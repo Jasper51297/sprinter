@@ -1,0 +1,174 @@
+import type { LiveResponse, LiveTrainState } from '@sprinter/contracts';
+import { describe, expect, it } from 'vitest';
+import { assessLive, liveRequestFor, parseLiveResponse, type LiveTarget } from './live.ts';
+
+const ARR = 1_800_000_000;
+const DEP = ARR + 120;
+const target: LiveTarget = {
+  serviceDate: '20261211',
+  stationCode: 'ut',
+  stationName: 'Utrecht Centraal',
+  inbound: { label: 'IC 2811', trainNumber: '2811', plannedArrival: ARR },
+  onward: { label: 'IC 3511', trainNumber: '3511', plannedDeparture: DEP, plannedPlatform: '19' },
+  neededS: 55,
+  doorLeadS: 20,
+};
+
+function train(
+  number: string,
+  fetchedAt: number,
+  stop: Partial<LiveTrainState['stops'][number]>,
+): LiveTrainState {
+  return {
+    train_number: number,
+    service_date: '20261211',
+    fetched_at: fetchedAt,
+    source: 'ns',
+    stops: [
+      {
+        station_code: 'UT',
+        planned_arrival: null,
+        actual_arrival: null,
+        planned_departure: null,
+        actual_departure: null,
+        planned_platform: null,
+        actual_platform: null,
+        cancelled: false,
+        ...stop,
+      },
+    ],
+  };
+}
+
+function response(
+  now: number,
+  opts: {
+    inDelay?: number;
+    outDelay?: number;
+    platform?: string;
+    age?: number;
+    cancel?: boolean;
+  } = {},
+): LiveResponse {
+  const fetched = now - (opts.age ?? 5);
+  return {
+    trains: [
+      train('2811', fetched, {
+        planned_arrival: ARR,
+        actual_arrival: ARR + (opts.inDelay ?? 0),
+        planned_platform: '18',
+      }),
+      train('3511', fetched, {
+        planned_departure: DEP,
+        actual_departure: DEP + (opts.outDelay ?? 0),
+        planned_platform: '19',
+        actual_platform: opts.platform ?? null,
+        cancelled: opts.cancel ?? false,
+      }),
+    ],
+  };
+}
+
+const NOW = ARR - 300;
+
+describe('liveRequestFor', () => {
+  it('sends the two train numbers and the service date', () => {
+    expect(liveRequestFor(target)).toEqual({
+      service_date: '20261211',
+      train_numbers: ['2811', '3511'],
+    });
+  });
+
+  it('drops trains without a number (metro) and gives up when none is left', () => {
+    const metro = { ...target, onward: { ...target.onward, trainNumber: null } };
+    expect(liveRequestFor(metro)?.train_numbers).toEqual(['2811']);
+    const none = { ...metro, inbound: { ...metro.inbound, trainNumber: null } };
+    expect(liveRequestFor(none)).toBeNull();
+  });
+});
+
+describe('assessLive', () => {
+  it('says GO with fresh data and enough slack', () => {
+    const a = assessLive({ target, response: response(NOW), now: NOW });
+    expect(a.verdict).toBe('GO');
+    expect(a.slackS).toBe(65);
+    expect(a.boardingClosesAt).toBe(DEP - 20);
+    expect(a.platform).toEqual({ code: '19', changed: false, confirmed: true });
+  });
+
+  it('says TIGHT when slack is under 30 s', () => {
+    const a = assessLive({ target, response: response(NOW, { inDelay: 40 }), now: NOW });
+    expect(a.verdict).toBe('TIGHT');
+    expect(a.inboundDelayS).toBe(40);
+  });
+
+  it('says NO-GO when the inbound delay eats the slack', () => {
+    const a = assessLive({ target, response: response(NOW, { inDelay: 120 }), now: NOW });
+    expect(a.verdict).toBe('NO-GO');
+    expect(a.slackS).toBe(-55);
+  });
+
+  it('says NO-GO when the onward train is cancelled or boarding has closed', () => {
+    expect(
+      assessLive({ target, response: response(NOW, { cancel: true }), now: NOW }).verdict,
+    ).toBe('NO-GO');
+    const late = DEP - 10;
+    expect(assessLive({ target, response: response(late), now: late }).verdict).toBe('NO-GO');
+  });
+
+  it('is STALE (never GO) when the data is older than 60 s, even with lots of slack', () => {
+    const a = assessLive({ target, response: response(NOW, { age: 61, outDelay: 600 }), now: NOW });
+    expect(a.verdict).toBe('STALE');
+    expect(a.ageS).toBe(61);
+    expect(assessLive({ target, response: response(NOW, { age: 60 }), now: NOW }).verdict).toBe(
+      'GO',
+    );
+  });
+
+  it('is STALE without data or when a train is missing', () => {
+    expect(assessLive({ target, response: null, now: NOW }).verdict).toBe('STALE');
+    const onlyOne = { trains: response(NOW).trains.slice(0, 1) };
+    const a = assessLive({ target, response: onlyOne, now: NOW });
+    expect(a.verdict).toBe('STALE');
+    expect(a.reasons[0]).toContain('3511');
+  });
+
+  it('is never GO after a platform change until the walk is re-estimated', () => {
+    const r = response(NOW, { platform: '5a' });
+    const pending = assessLive({ target, response: r, now: NOW });
+    expect(pending.verdict).toBe('TIGHT');
+    expect(pending.platform).toEqual({ code: '5a', changed: true, confirmed: true });
+    const none = assessLive({ target, response: r, now: NOW, reestimatedNeededS: null });
+    expect(none.verdict).toBe('TIGHT');
+    expect(assessLive({ target, response: r, now: NOW, reestimatedNeededS: 80 }).verdict).toBe(
+      'GO',
+    );
+    expect(assessLive({ target, response: r, now: NOW, reestimatedNeededS: 130 }).verdict).toBe(
+      'NO-GO',
+    );
+  });
+
+  it('caps at TIGHT when one side has no live data (metro)', () => {
+    const metro = { ...target, onward: { ...target.onward, trainNumber: null } };
+    const r = { trains: response(NOW).trains.slice(0, 1) };
+    expect(assessLive({ target: metro, response: r, now: NOW }).verdict).toBe('TIGHT');
+  });
+});
+
+describe('parseLiveResponse', () => {
+  it('accepts a contract-shaped response', () => {
+    const r = response(NOW);
+    expect(parseLiveResponse(JSON.parse(JSON.stringify(r)))).toEqual(r);
+  });
+
+  it('rejects anything else', () => {
+    expect(parseLiveResponse(null)).toBeNull();
+    expect(parseLiveResponse({ trains: 'x' })).toBeNull();
+    const bad = JSON.parse(JSON.stringify(response(NOW)));
+    bad.trains[0].fetched_at = 'yesterday';
+    expect(parseLiveResponse(bad)).toBeNull();
+    const badStop = JSON.parse(JSON.stringify(response(NOW)));
+    badStop.trains[1].stops[0].actual_platform = 12;
+    expect(parseLiveResponse(badStop)).toBeNull();
+  });
+});

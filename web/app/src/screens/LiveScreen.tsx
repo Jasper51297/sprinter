@@ -1,0 +1,251 @@
+/**
+ * Screen 4: live mode for one change. A huge GO / TIGHT / NO-GO / STALE, the countdown to the
+ * door-close moment and the currently assigned platform, readable at arm's length in sunlight.
+ * Polls /api/live every 15 s and keeps the screen on while open.
+ */
+import type { Itinerary, RideLeg, TransferLeg } from '@sprinter/engine';
+import { useEffect, useMemo, useState } from 'react';
+import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
+import type { DataStatus, SearchLookup } from '../engine/api.ts';
+import { assessLive, liveRequestFor, type LiveTarget, type Verdict } from '../domain/live.ts';
+import { ESTIMATE_LABEL, platformLabel, tripLabel } from '../domain/present.ts';
+import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/time.ts';
+import { POLL_ERROR_TEXT, startLivePolling, type LivePollState } from '../live/poller.ts';
+import { useWakeLock } from '../live/wake-lock.ts';
+import { href, type Group } from '../routes.ts';
+import { pickItinerary, useApp } from '../state.tsx';
+import { NotFound } from './ItineraryScreen.tsx';
+
+const VERDICT_CLASS: Readonly<Record<Verdict, string>> = {
+  GO: 'go',
+  TIGHT: 'tight',
+  'NO-GO': 'nogo',
+  STALE: 'stale',
+};
+
+export function buildLiveTarget(
+  it: Itinerary,
+  leg: TransferLeg,
+  lookup: SearchLookup,
+  status: DataStatus,
+): LiveTarget | null {
+  const rides = it.legs.filter((l): l is RideLeg => l.kind === 'ride');
+  const inboundRide = rides.find((r) => r.tripIdx === leg.inboundTripIdx);
+  const onwardRide = rides.find((r) => r.tripIdx === leg.onwardTripIdx);
+  const inTrip = lookup.trips[leg.inboundTripIdx];
+  const outTrip = lookup.trips[leg.onwardTripIdx];
+  const complex = lookup.complexes[leg.complexIdx];
+  if (!inboundRide || !onwardRide || !inTrip || !outTrip || !complex) {
+    return null;
+  }
+  return {
+    serviceDate: inTrip.serviceDate,
+    stationCode: complex.iffCode,
+    stationName: complex.name,
+    inbound: {
+      label: tripLabel(lookup, leg.inboundTripIdx),
+      trainNumber: inTrip.trainNumber,
+      plannedArrival: inboundRide.arrival,
+    },
+    onward: {
+      label: tripLabel(lookup, leg.onwardTripIdx),
+      trainNumber: outTrip.trainNumber,
+      plannedDeparture: onwardRide.departure,
+      plannedPlatform: lookup.platforms[leg.to.plannedIdx]?.code ?? null,
+    },
+    neededS: leg.needed.seconds,
+    // Operator rule from the snapshot's ModeConfig; 20 s is the documented default for every mode.
+    doorLeadS: status.doorCloseLeadS[outTrip.mode] ?? 20,
+  };
+}
+
+function useLivePoll(target: LiveTarget | null, token: string | null): LivePollState {
+  const [state, setState] = useState<LivePollState>({
+    response: null,
+    receivedAt: null,
+    error: null,
+  });
+  const request = target === null ? null : liveRequestFor(target);
+  const key = request === null ? null : JSON.stringify(request);
+  useEffect(() => {
+    if (request === null) {
+      return undefined;
+    }
+    return startLivePolling({ request, token, onUpdate: setState });
+    // `key` captures the request's content; the object itself is rebuilt on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, token]);
+  return state;
+}
+
+function useTicker(now: () => number): number {
+  const [t, setT] = useState(now);
+  useEffect(() => {
+    const id = setInterval(() => setT(now()), 1000);
+    return () => clearInterval(id);
+  }, [now]);
+  return t;
+}
+
+function delayText(s: number | null): string {
+  if (s === null) {
+    return '';
+  }
+  return s === 0 ? ' (on time)' : ` (${formatSignedMinutes(s)})`;
+}
+
+export function LiveScreen(props: {
+  readonly group: Group;
+  readonly index: number;
+  readonly leg: number;
+}) {
+  const app = useApp();
+  const it = pickItinerary(app, props.group, props.index);
+  const candidate = it?.legs[props.leg];
+  const leg = candidate?.kind === 'transfer' ? candidate : null;
+  const lookup = app.search?.lookup ?? null;
+  const target = useMemo(
+    () =>
+      it === null || leg === null || lookup === null
+        ? null
+        : buildLiveTarget(it, leg, lookup, app.status),
+    [it, leg, lookup, app.status],
+  );
+  const poll = useLivePoll(target, app.token);
+  const now = useTicker(app.now);
+  const wake = useWakeLock(target !== null);
+  const [re, setRe] = useState<{ code: string; neededS: number | null } | null>(null);
+
+  const first = target === null ? null : assessLive({ target, response: poll.response, now });
+  const changedCode = first?.platform.changed === true ? first.platform.code : null;
+  const profile = app.search?.query.profile ?? null;
+  const engine = app.engine;
+  const arrivalAt = target?.inbound.plannedArrival ?? null;
+  useEffect(() => {
+    if (changedCode === null || leg === null || profile === null || arrivalAt === null) {
+      return undefined;
+    }
+    let cancelled = false;
+    engine
+      .reestimate({
+        complexIdx: leg.complexIdx,
+        fromPlatformIdx: leg.from.actualIdx ?? leg.from.plannedIdx,
+        toPlatformCode: changedCode,
+        inboundTripIdx: leg.inboundTripIdx,
+        onwardTripIdx: leg.onwardTripIdx,
+        at: arrivalAt,
+        profile,
+      })
+      .then(
+        (est) => !cancelled && setRe({ code: changedCode, neededS: est?.seconds ?? null }),
+        () => !cancelled && setRe({ code: changedCode, neededS: null }),
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [changedCode, leg, profile, engine, arrivalAt]);
+
+  if (
+    it === null ||
+    leg === null ||
+    lookup === null ||
+    target === null ||
+    first === null ||
+    profile === null
+  ) {
+    return <NotFound />;
+  }
+  const a =
+    changedCode === null
+      ? first
+      : assessLive({
+          target,
+          response: poll.response,
+          now,
+          reestimatedNeededS: re !== null && re.code === changedCode ? re.neededS : undefined,
+        });
+  const fb = leg.fallback;
+  const fallbackText =
+    fb === null || fb.arrival === null
+      ? 'No fallback computed for this change.'
+      : `${fb.itinerary?.trainNumbers.filter((n) => n !== null).join(', ') ?? 'Next train'}` +
+        `${fb.itinerary === null ? '' : ` at ${formatClock(fb.itinerary.departure)}`}` +
+        `, arriving ${formatClock(fb.arrival)}` +
+        (fb.costVsPlanS === null ? '' : ` (${formatSignedMinutes(fb.costVsPlanS)})`);
+
+  return (
+    <section className={`live live-${VERDICT_CLASS[a.verdict]}`} aria-labelledby="live-title">
+      <h2 id="live-title" className="live-title">
+        Live: change at {target.stationName}
+      </h2>
+      <p className="live-trains">
+        {target.inbound.label} → {target.onward.label}
+      </p>
+      <p className="verdict" aria-live="assertive" aria-atomic="true" data-testid="verdict">
+        {a.verdict}
+      </p>
+      <p className="live-reason">{a.reasons[0]}</p>
+
+      <div className="live-grid">
+        <div>
+          <span className="live-label">Doors close in</span>
+          <span className="live-big" data-testid="countdown">
+            {formatCountdown(a.boardingClosesAt - now)}
+          </span>
+        </div>
+        <div>
+          <span className="live-label">
+            Platform{' '}
+            {a.platform.changed ? '(CHANGED)' : a.platform.confirmed ? '(live)' : '(planned)'}
+          </span>
+          <span className="live-big" data-testid="platform">
+            {a.platform.code ?? platformLabel(lookup, leg.to.plannedIdx)}
+          </span>
+        </div>
+      </div>
+
+      {a.verdict === 'NO-GO' ? (
+        <section className="live-fallback" aria-labelledby="live-fb-title">
+          <h3 id="live-fb-title">Fallback</h3>
+          <p data-testid="fallback">{fallbackText}</p>
+        </section>
+      ) : (
+        <p className="live-small">If you miss it: {fallbackText}</p>
+      )}
+
+      <ul className="live-details">
+        {a.reasons.slice(1).map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+        <li>
+          Arrives {formatClock(a.inboundArrival)}
+          {delayText(a.inboundDelayS)} · departs {formatClock(a.onwardDeparture)}
+          {delayText(a.onwardDelayS)}
+        </li>
+        {a.slackS !== null && <li>Slack: {Math.round(a.slackS)} s</li>}
+        <li data-testid="age">
+          {a.ageS === null ? 'No live data yet.' : `Live data ${a.ageS} s old.`}
+          {poll.error !== null && ` ${POLL_ERROR_TEXT[poll.error]}`}
+        </li>
+        <li>
+          {wake === 'active'
+            ? 'Screen kept on.'
+            : wake === 'unsupported'
+              ? 'This browser cannot keep the screen on.'
+              : 'Screen may turn off.'}
+        </li>
+        <li>{ESTIMATE_LABEL}</li>
+      </ul>
+
+      <div className="live-actions">
+        <OutcomeLogger leg={leg} lookup={lookup} profileId={profile.id} />
+        <a
+          className="button"
+          href={href({ name: 'itinerary', group: props.group, index: props.index })}
+        >
+          Exit live mode
+        </a>
+      </div>
+    </section>
+  );
+}

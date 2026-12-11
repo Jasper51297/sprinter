@@ -1,0 +1,223 @@
+/**
+ * Screen 6a: the four mobility profiles. Every personal value is editable; the operator's
+ * door-close lead is shown but cannot be edited (decision M2, CLAUDE.md rule 7).
+ */
+import type { MobilityProfile, ProfileId } from '@sprinter/engine';
+import { useState, type FormEvent } from 'react';
+import { ProfileChips } from '../components/ProfileChips.tsx';
+import {
+  ESCALATOR_SPEED,
+  FLOOR_PERCENT,
+  PROFILE_FIELDS,
+  validateProfile,
+  type NumericProfileKey,
+} from '../domain/profiles.ts';
+import { MODE_LABEL } from '../domain/present.ts';
+import { useApp } from '../state.tsx';
+
+type Draft = Record<NumericProfileKey | 'escalatorSpeed' | 'floorPercent', string> & {
+  escalatorMode: MobilityProfile['escalator']['mode'];
+  floorOn: boolean;
+};
+
+function toDraft(p: MobilityProfile): Draft {
+  return {
+    flatPaceMps: String(p.flatPaceMps),
+    stairUpMps: String(p.stairUpMps),
+    stairDownMps: String(p.stairDownMps),
+    alightS: String(p.alightS),
+    personalReserveS: String(p.personalReserveS),
+    escalatorMode: p.escalator.mode,
+    escalatorSpeed: String(p.escalator.addedSpeedMps),
+    floorOn: p.confidenceFloor !== null,
+    floorPercent: String(Math.round((p.confidenceFloor ?? 0.7) * 100)),
+  };
+}
+
+const num = (s: string): number => (s.trim() === '' ? Number.NaN : Number(s.replace(',', '.')));
+
+function fromDraft(base: MobilityProfile, d: Draft): MobilityProfile {
+  return {
+    ...base,
+    flatPaceMps: num(d.flatPaceMps),
+    stairUpMps: num(d.stairUpMps),
+    stairDownMps: num(d.stairDownMps),
+    alightS: num(d.alightS),
+    personalReserveS: num(d.personalReserveS),
+    escalator: {
+      mode: d.escalatorMode,
+      addedSpeedMps: d.escalatorMode === 'stand' ? 0 : num(d.escalatorSpeed),
+    },
+    confidenceFloor: d.floorOn ? num(d.floorPercent) / 100 : null,
+  };
+}
+
+function ProfileForm(props: { readonly profile: MobilityProfile; readonly onReset: () => void }) {
+  const app = useApp();
+  const [draft, setDraft] = useState<Draft>(() => toDraft(props.profile));
+  const [errors, setErrors] = useState<string[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const set = (patch: Partial<Draft>): void => {
+    setDraft((d) => ({ ...d, ...patch }));
+    setMessage(null);
+  };
+  const save = async (e: FormEvent): Promise<void> => {
+    e.preventDefault();
+    const next = fromDraft(props.profile, draft);
+    const problems = validateProfile(next);
+    setErrors(problems);
+    if (problems.length === 0) {
+      await app.saveProfile(next);
+      setMessage(`${props.profile.label} saved on this phone.`);
+    }
+  };
+  const leads = Object.entries(app.status.doorCloseLeadS);
+  return (
+    <form className="profile-form" onSubmit={(e) => void save(e)} noValidate>
+      {PROFILE_FIELDS.map((f) => (
+        <label key={f.key} className="field">
+          <span>
+            {f.label} ({f.unit})
+          </span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={f.min}
+            max={f.max}
+            step={f.step}
+            value={draft[f.key]}
+            onChange={(e) => set({ [f.key]: e.target.value })}
+          />
+          <span className="sub">{f.help}</span>
+        </label>
+      ))}
+      <label className="field">
+        <span>Escalators</span>
+        <select
+          value={draft.escalatorMode}
+          onChange={(e) =>
+            set({ escalatorMode: e.target.value as MobilityProfile['escalator']['mode'] })
+          }
+        >
+          <option value="stand">Stand</option>
+          <option value="walk">Walk up/down</option>
+          <option value="run">Run up/down</option>
+        </select>
+      </label>
+      {draft.escalatorMode !== 'stand' && (
+        <label className="field">
+          <span>Your speed on top of the escalator (m/s)</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={ESCALATOR_SPEED.min}
+            max={ESCALATOR_SPEED.max}
+            step={ESCALATOR_SPEED.step}
+            value={draft.escalatorSpeed}
+            onChange={(e) => set({ escalatorSpeed: e.target.value })}
+          />
+        </label>
+      )}
+      <label className="field checkbox">
+        <input
+          type="checkbox"
+          checked={draft.floorOn}
+          onChange={(e) => set({ floorOn: e.target.checked })}
+        />
+        <span>Hide bets with a known chance below a floor</span>
+      </label>
+      {draft.floorOn && (
+        <label className="field">
+          <span>Confidence floor (%)</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={FLOOR_PERCENT.min}
+            max={FLOOR_PERCENT.max}
+            step={1}
+            value={draft.floorPercent}
+            onChange={(e) => set({ floorPercent: e.target.value })}
+          />
+        </label>
+      )}
+      <div className="field readonly" role="group" aria-labelledby="door-lead-label">
+        <span id="door-lead-label">Doors close before departure (operator rule, not editable)</span>
+        <ul>
+          {leads.map(([mode, s]) => (
+            <li key={mode}>
+              {MODE_LABEL[mode as keyof typeof MODE_LABEL]}: {s} s
+            </li>
+          ))}
+        </ul>
+        <span className="sub">
+          NS does not allow boarding after the whistle, so Sprinter never plans it. Your reserve
+          comes on top.
+        </span>
+      </div>
+      {errors.length > 0 && (
+        <ul className="error" role="alert">
+          {errors.map((er) => (
+            <li key={er}>{er}</li>
+          ))}
+        </ul>
+      )}
+      {message !== null && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
+      <div className="bottom-actions">
+        <button type="submit" className="button primary">
+          Save {props.profile.label}
+        </button>
+        <button
+          type="button"
+          className="button subtle"
+          onClick={() => {
+            void app.resetProfile(props.profile.id).then(props.onReset);
+          }}
+        >
+          Reset to defaults
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function ProfilesScreen() {
+  const app = useApp();
+  const [editing, setEditing] = useState<ProfileId>(app.activeProfileId);
+  // Bumped on reset so the form re-reads the defaults; saving keeps the form (and its message).
+  const [resets, setResets] = useState(0);
+  const profile = app.profiles[editing];
+  return (
+    <section className="screen profiles-screen" aria-labelledby="profiles-title">
+      <h2 id="profiles-title">Profiles</h2>
+      <p className="sub">
+        Starting values; Sprinter will learn from your logged outcomes later. Searches use{' '}
+        <strong>{app.profiles[app.activeProfileId].label}</strong>.
+      </p>
+      <ProfileChips
+        profiles={app.profiles}
+        value={editing}
+        onChange={setEditing}
+        legend="Profile to edit"
+        name="edit-profile"
+      />
+      {editing !== app.activeProfileId && (
+        <button
+          type="button"
+          className="button subtle"
+          onClick={() => void app.setActiveProfile(editing)}
+        >
+          Use {profile.label} for searches
+        </button>
+      )}
+      <ProfileForm
+        key={`${editing}:${resets}`}
+        profile={profile}
+        onReset={() => setResets((n) => n + 1)}
+      />
+    </section>
+  );
+}

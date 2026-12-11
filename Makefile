@@ -16,7 +16,7 @@ CHECK_VERIFY_FLAGS ?= --allow-pending
 .PHONY: osm-download stations station osm-survey
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 setup: ## Install pinned Python and Node dependencies
 	cd server && uv sync --locked
@@ -110,3 +110,12 @@ station: ## One station's artefact from OSM: make station STATION=rtd
 
 osm-survey: ## OSM coverage survey of the target complexes (Markdown on stdout; STATION= optional)
 	cd server && uv run python -m sprinter_data.osm.survey $(if $(STATION),--stations '$(STATION)')
+
+# ---- Phase 3 (ui stream) ------------------------------------------------------------------------
+.PHONY: app e2e
+
+app: ## Build the PWA into web/app/dist
+	cd web && npm run build
+
+e2e: ## Browser tests of the PWA: offline search, live mode (installs Playwright's Chromium once)
+	cd web/app && npx playwright install chromium && npx playwright test

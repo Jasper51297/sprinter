@@ -6,17 +6,20 @@
   "workspaces": [
     "contracts",
     "engine",
-    "verify"
+    "verify",
+    "app"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc -p contracts && tsc -p engine && tsc -p engine/tsconfig.test.json && tsc -p verify",
+    "typecheck": "tsc -p contracts && tsc -p engine && tsc -p engine/tsconfig.test.json && tsc -p verify && tsc -p app && tsc -p app/tsconfig.test.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "build": "npm run build -w @sprinter/app",
+    "e2e": "npm run e2e -w @sprinter/app",
     "codegen": "node contracts/scripts/codegen.ts"
   },
   "devDependencies": {
