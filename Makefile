@@ -86,3 +86,10 @@ delay-model: ## Download the 3 latest complete Rijden de Treinen months (CC BY 4
 .PHONY: proto
 proto: ## Regenerate the committed GTFS-Realtime + OVapi protobuf bindings (dev only)
 	cd server && uv run python -m sprinter_data.realtime.proto.generate
+
+.PHONY: serve-api serve-worker
+serve-api: ## Run the API locally on 127.0.0.1:8000 (reads SPRINTER_ENV_FILE / .env)
+	cd server && uv run uvicorn --factory sprinter_api.app:create_app --host 127.0.0.1 --port 8000 --no-access-log
+
+serve-worker: ## Run the realtime poller + nightly jobs locally (reads SPRINTER_ENV_FILE / .env)
+	cd server && uv run python -m sprinter_worker.main

@@ -1,0 +1,155 @@
+"""Worker entry point: an asyncio scheduler for the realtime poller and the nightly jobs.
+
+- every minute: poll the OVapi feeds, publish ``overlay.json``, archive changes;
+- nightly (04:30 Europe/Amsterdam): download GTFS-NL if changed, build today's snapshot, make it
+  current; compact yesterday's archive partitions;
+- monthly (the 5th, 05:30): refit the delay model from the three latest archive months.
+
+Blocking jobs run in a thread so polling never stalls. Run: ``python -m sprinter_worker.main``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import signal
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
+from datetime import time as dtime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from sprinter_data.logsetup import configure_logging
+from sprinter_data.realtime.archive import RealtimeArchive
+from sprinter_data.realtime.overlay import SnapshotIndex
+from sprinter_data.realtime.poller import FeedPoller
+from sprinter_data.realtime.service import RealtimeService
+from sprinter_data.settings import DataPaths, Settings, load_settings
+from sprinter_data.snapshot.arrow_io import read_snapshot
+
+from . import jobs
+
+AMS = ZoneInfo("Europe/Amsterdam")
+POLL_EVERY_S = 60.0
+NIGHTLY_AT = dtime(4, 30)
+MONTHLY_DAY, MONTHLY_AT = 5, dtime(5, 30)
+
+log = logging.getLogger("sprinter.worker")
+
+
+def seconds_until(at: dtime, now: datetime, *, day_of_month: int | None = None) -> float:
+    """Seconds from ``now`` (aware) to the next local ``at`` (optionally on a day of month)."""
+    local = now.astimezone(AMS)
+    candidate = datetime.combine(local.date(), at, tzinfo=AMS)
+    while candidate <= local or (day_of_month is not None and candidate.day != day_of_month):
+        candidate = datetime.combine(candidate.date() + timedelta(days=1), at, tzinfo=AMS)
+    return (candidate - local).total_seconds()
+
+
+class Worker:
+    def __init__(self, settings: Settings, *, poller: FeedPoller | None = None) -> None:
+        self.settings = settings
+        self.paths: DataPaths = settings.paths
+        self.poller = poller or FeedPoller(settings.require_ovapi_contact())
+        self.realtime = RealtimeService(
+            self.poller, RealtimeArchive(self.paths.archive), self.paths.overlay
+        )
+        self._index_dir: Path | None = None
+        self.stop = asyncio.Event()
+
+    def refresh_index(self) -> None:
+        folder = jobs.current_snapshot_dir(self.paths)
+        if folder is None or folder == self._index_dir:
+            return
+        manifest, tables = read_snapshot(folder)
+        self.realtime.set_index(SnapshotIndex(manifest.snapshot_id, tables))
+        self._index_dir = folder
+        log.info("realtime now maps onto snapshot %s", manifest.snapshot_id)
+
+    async def realtime_tick(self) -> None:
+        await asyncio.to_thread(self.refresh_index)
+        await self.realtime.poll_once()
+
+    def nightly(self) -> None:
+        today = datetime.now(AMS).date()
+        feed = jobs.download_feed(self.paths, self.settings.require_ovapi_contact())
+        jobs.build_daily_snapshot(self.paths, feed, today)
+        jobs.archive_housekeeping(self.paths, today)
+        self.realtime.archive.forget_before((today - timedelta(days=1)).strftime("%Y%m%d"))
+
+    def monthly(self) -> None:
+        jobs.refit_delay_model(self.paths, datetime.now(AMS).date())
+
+    async def _every(self, seconds: float, tick: Callable[[], Awaitable[None]]) -> None:
+        while not self.stop.is_set():
+            try:
+                await tick()
+            except Exception:  # a failed cycle must not kill the worker
+                log.exception("realtime cycle failed")
+            await self._sleep(seconds)
+
+    async def _daily(
+        self, name: str, job: Callable[[], None], next_in: Callable[[], float]
+    ) -> None:
+        while not self.stop.is_set():
+            await self._sleep(next_in())
+            if self.stop.is_set():
+                break
+            try:
+                await asyncio.to_thread(job)
+            except Exception:
+                log.exception("%s job failed", name)
+
+    async def _sleep(self, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(self.stop.wait(), timeout=max(seconds, 0.0))
+        except TimeoutError:
+            pass
+
+    async def run(self, *, bootstrap: bool = True) -> None:
+        if bootstrap and jobs.current_snapshot_dir(self.paths) is None:
+            try:
+                await asyncio.to_thread(self.nightly)  # first start: build a snapshot now
+            except Exception:
+                log.exception("initial snapshot build failed; retrying tonight")
+        tasks = [
+            asyncio.create_task(self._every(POLL_EVERY_S, self.realtime_tick)),
+            asyncio.create_task(
+                self._daily(
+                    "nightly", self.nightly, lambda: seconds_until(NIGHTLY_AT, datetime.now(AMS))
+                )
+            ),
+            asyncio.create_task(
+                self._daily(
+                    "monthly",
+                    self.monthly,
+                    lambda: seconds_until(MONTHLY_AT, datetime.now(AMS), day_of_month=MONTHLY_DAY),
+                )
+            ),
+        ]
+        try:
+            await self.stop.wait()
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            self.realtime.close()
+            await self.poller.aclose()
+
+
+def main() -> int:  # pragma: no cover - process wiring, exercised in the container
+    configure_logging()
+    worker = Worker(load_settings())
+
+    async def _run() -> None:
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, worker.stop.set)
+        await worker.run()
+
+    asyncio.run(_run())
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

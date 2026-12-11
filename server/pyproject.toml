@@ -22,6 +22,9 @@ dependencies = [
     # GTFS-Realtime decoding (OVapi feeds). The committed bindings are gencode 7.35, which needs
     # a runtime at least that new.
     "protobuf>=7.35",
+    # HTTP API for the PWA (served same-origin) and its ASGI server.
+    "fastapi>=0.120",
+    "uvicorn>=0.35",
 ]
 
 [dependency-groups]

@@ -33,7 +33,12 @@ class Settings(BaseSettings):
 
     # Paths (overridable per environment; defaults suit a checkout).
     sprinter_data_dir: Path = REPO_ROOT / "data"
-    sprinter_static_dir: Path | None = None
+    sprinter_static_dir: Path | None = None  # built PWA (web/app/dist); served at / if present
+    sprinter_stations_dir: Path | None = None  # station artefacts; default <data>/stations
+
+    @property
+    def paths(self) -> DataPaths:
+        return DataPaths(self.sprinter_data_dir, self.sprinter_stations_dir)
 
     def require_ns_key(self) -> SecretStr:
         if self.ns_api_key is None or not self.ns_api_key.get_secret_value().strip():
@@ -44,6 +49,23 @@ class Settings(BaseSettings):
         if not self.ovapi_user_agent_contact or not self.ovapi_user_agent_contact.strip():
             raise SettingsError("OVAPI_USER_AGENT_CONTACT is not set (see .env.example)")
         return self.ovapi_user_agent_contact.strip()
+
+
+class DataPaths:
+    """Where every runtime artefact lives, relative to one data directory (a volume in Docker)."""
+
+    def __init__(self, data_dir: Path, stations_dir: Path | None = None) -> None:
+        self.data = data_dir
+        self.runtime = data_dir / "runtime"
+        self.snapshots = self.runtime / "snapshots"
+        self.current_snapshot = self.snapshots / "current.json"
+        self.overlay = self.runtime / "overlay.json"
+        self.feeds = data_dir / "raw" / "gtfs-nl"
+        self.archive = data_dir / "archive" / "realtime"
+        self.rdt = data_dir / "raw" / "rdt"
+        self.delay_model = data_dir / "models" / "delay-model.json"
+        self.stations = stations_dir if stations_dir is not None else data_dir / "stations"
+        self.modes = REPO_ROOT / "config" / "modes.yaml"
 
 
 def env_file_path() -> Path:
