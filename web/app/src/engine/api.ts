@@ -59,10 +59,60 @@ export interface SearchLookup {
   readonly trips: Readonly<Record<number, TripInfo>>;
 }
 
+/**
+ * Why a search used planned times only.
+ *
+ * - `not-requested`: the caller gave no clock, or the results were saved by an older version.
+ * - `demo`: the FakeEngine has no live data at all.
+ * - `no-token`: no device token on this phone, so nothing was asked.
+ * - `offline`: the server could not be reached.
+ * - `timeout`: the server did not answer within the overlay timeout.
+ * - `refused`: the server refused the device token (401, or 429 after failed attempts).
+ * - `unavailable`: the server has no overlay (503), another HTTP error, or the data was invalid.
+ * - `mismatch`: the overlay belongs to a different timetable snapshot than the one loaded.
+ * - `stale`: the overlay's `as_of` is more than 10 minutes old.
+ */
+export type PlannedReason =
+  | 'not-requested'
+  | 'demo'
+  | 'no-token'
+  | 'offline'
+  | 'timeout'
+  | 'refused'
+  | 'unavailable'
+  | 'mismatch'
+  | 'stale';
+
+/** Whether a search used the realtime overlay (delays, cancellations, platform changes). */
+export type RealtimeStatus =
+  | {
+      readonly kind: 'live';
+      /** The overlay's `as_of` (UTC epoch seconds, server clock). */
+      readonly asOf: Epoch;
+      /** The overlay's age when the search ran (never negative). */
+      readonly ageS: Seconds;
+      /**
+       * Set when the overlay could not be refreshed for this search and an older one (still
+       * within the 10-minute limit) was used instead.
+       */
+      readonly notRefreshed: PlannedReason | null;
+    }
+  | { readonly kind: 'planned'; readonly reason: PlannedReason };
+
 export interface SearchView {
   readonly query: Query;
   readonly result: SearchResult;
   readonly lookup: SearchLookup;
+  /** Whether delays were applied to this result. */
+  readonly realtime: RealtimeStatus;
+}
+
+export interface SearchOptions {
+  /**
+   * The current time (UTC epoch seconds), from the UI's clock. Needed to judge how old the
+   * realtime overlay is; without it the search uses planned times only.
+   */
+  readonly now?: Epoch;
 }
 
 export type DataSourceKind = 'demo' | 'network' | 'cache' | 'missing';
@@ -103,7 +153,12 @@ export interface ReestimateRequest {
 export interface AppEngine {
   status(): Promise<DataStatus>;
   stations(): Promise<readonly StationOption[]>;
-  search(query: Query): Promise<SearchView>;
+  /**
+   * Plan a journey. With `options.now`, the real engine first makes sure it holds a realtime
+   * overlay at most 60 s old (fetching one if needed) and applies it; any problem with the
+   * overlay means planned times, never a failed search.
+   */
+  search(query: Query, options?: SearchOptions): Promise<SearchView>;
   /** null = no legal path to that platform, or the platform is unknown (never a guess). */
   reestimate(request: ReestimateRequest): Promise<TransferEstimate | null>;
 }

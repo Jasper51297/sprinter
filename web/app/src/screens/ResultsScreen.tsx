@@ -1,15 +1,21 @@
 /**
  * Screen 2: official-style options and Sprinter bets, clearly separated.
  * Bets are ranked by expected saving; unknown-risk bets come last (decision M3).
+ * The top says whether live delays were applied to this search, and "Refresh" asks the same
+ * question again with fresh live data.
  */
+import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
 import { ESTIMATE_LABEL } from '../domain/present.ts';
+import { realtimeResultText } from '../domain/realtime.ts';
 import { formatDateTime } from '../domain/time.ts';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
 export function ResultsScreen() {
   const app = useApp();
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const view = app.search;
   if (view === null) {
     return (
@@ -23,8 +29,19 @@ export function ResultsScreen() {
     );
   }
   const name = (id: string): string => app.stations.find((s) => s.id === id)?.name ?? id;
-  const { query, lookup } = view;
+  const { query, lookup, realtime } = view;
   const floor = query.profile.confidenceFloor;
+  const refresh = async (): Promise<void> => {
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      await app.refreshSearch();
+    } catch {
+      setRefreshError('Refresh failed. Try again.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
   return (
     <section className="screen results-screen" aria-labelledby="results-title">
       <h2 id="results-title">
@@ -33,6 +50,26 @@ export function ResultsScreen() {
       <p className="sub">
         From {formatDateTime(query.departAfter)} · profile {query.profile.label}
       </p>
+      <p
+        className={realtime.kind === 'live' ? 'note realtime-note' : 'note realtime-note planned'}
+        role="note"
+        data-testid="realtime-note"
+      >
+        {realtimeResultText(realtime)}
+      </p>
+      <button
+        type="button"
+        className="button subtle"
+        disabled={refreshing}
+        onClick={() => void refresh()}
+      >
+        {refreshing ? 'Refreshing…' : 'Refresh'}
+      </button>
+      {refreshError !== null && (
+        <p className="error" role="alert">
+          {refreshError}
+        </p>
+      )}
 
       <section className="baseline-section" aria-labelledby="baseline-title">
         <h3 id="baseline-title">Official-style options</h3>

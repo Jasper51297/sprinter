@@ -2,7 +2,7 @@
 
 Routes (all under ``/api`` need the device token):
 
-- ``GET  /api/overlay``: latest realtime overlay (written by the worker).
+- ``GET  /api/overlay``: latest realtime overlay (written by the worker; ETag, ``no-store``).
 - ``POST /api/live``: ``LiveRequest`` -> ``LiveResponse`` from the NS journey endpoint (15 s cache).
   A POST so train numbers never appear in a URL or a proxy log.
 - ``GET  /api/snapshot/manifest``: manifest of the current timetable snapshot.
@@ -266,10 +266,17 @@ def create_app(
 
     @api.get("/overlay")
     def overlay(request: Request) -> Response:
+        """The whole overlay (no parameters, so nothing about a journey). The app keeps it in
+        memory only and revalidates it with If-None-Match: ``no-store`` keeps realtime data out
+        of every HTTP cache, the ETag still makes the next request a cheap 304."""
         if not paths.overlay.is_file():
             raise HTTPException(503, "no realtime overlay yet")
         return _file(
-            request, paths.overlay, digests.etag(paths.overlay), media_type="application/json"
+            request,
+            paths.overlay,
+            digests.etag(paths.overlay),
+            media_type="application/json",
+            cache_control="no-store",
         )
 
     @api.post("/live", response_model=LiveResponse)

@@ -11,7 +11,7 @@ const ready = createAppEngine(Math.floor(Date.now() / 1000));
 const api: AppEngine = {
   status: async () => (await ready).status(),
   stations: async () => (await ready).stations(),
-  search: async (query) => (await ready).search(query),
+  search: async (query, options) => (await ready).search(query, options),
   reestimate: async (request) => (await ready).reestimate(request),
 };
 

@@ -36,7 +36,13 @@ import type {
 } from '@sprinter/engine';
 import { network, type BuiltNetwork, type WalkFeatures } from '@sprinter/engine/testing';
 import { amsterdamDate, amsterdamOffsetS, amsterdamParts } from '../domain/time.ts';
-import type { AppEngine, DataStatus, ReestimateRequest, SearchView } from './api.ts';
+import type {
+  AppEngine,
+  DataStatus,
+  RealtimeStatus,
+  ReestimateRequest,
+  SearchView,
+} from './api.ts';
 import { buildLookup, doorCloseLeads, stationOptions } from './lookup.ts';
 
 interface DemoStation {
@@ -666,6 +672,9 @@ function scenarioFor(query: Query): Scenario | null {
   };
 }
 
+/** Demo data has no live delays: every demo search is on planned (invented) times. */
+const DEMO_REALTIME: RealtimeStatus = { kind: 'planned', reason: 'demo' };
+
 /** Create the demo engine. `builtAt` is shown as the (demo) data age. */
 export function createFakeEngine(builtAt: Epoch): AppEngine {
   const stationsNet = buildNetwork(null);
@@ -693,11 +702,17 @@ export function createFakeEngine(builtAt: Epoch): AppEngine {
           query,
           result: empty,
           lookup: buildLookup(stationsNet.snapshot, empty),
+          realtime: DEMO_REALTIME,
         });
       }
       const net = buildNetwork(scenario);
       const result = demoSearch(net, query);
-      return Promise.resolve({ query, result, lookup: buildLookup(net.snapshot, result) });
+      return Promise.resolve({
+        query,
+        result,
+        lookup: buildLookup(net.snapshot, result),
+        realtime: DEMO_REALTIME,
+      });
     },
     reestimate: (req: ReestimateRequest): Promise<TransferEstimate | null> => {
       const { platforms } = stationsNet.snapshot;

@@ -2,9 +2,15 @@
  * App-wide state: the engine, local storage, profiles, device token and the current search.
  * Screens read it with `useApp()`.
  */
-import type { Itinerary, MobilityProfile, ProfileId } from '@sprinter/engine';
+import type { Itinerary, MobilityProfile, ProfileId, Query } from '@sprinter/engine';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { AppEngine, DataStatus, SearchView, StationOption } from './engine/api.ts';
+import type {
+  AppEngine,
+  DataStatus,
+  RealtimeStatus,
+  SearchView,
+  StationOption,
+} from './engine/api.ts';
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILES,
@@ -13,6 +19,7 @@ import {
   type ProfileSet,
 } from './domain/profiles.ts';
 import { rankAggressive, sortBaseline, type RankedOptions } from './domain/ranking.ts';
+import { PLANNED_REASON_TEXT } from './domain/realtime.ts';
 import type { Epoch } from '@sprinter/engine';
 import type { Store } from './storage/db.ts';
 import type { Group } from './routes.ts';
@@ -31,9 +38,16 @@ export interface AppValue {
   readonly activeProfileId: ProfileId;
   readonly token: string | null;
   readonly search: SearchView | null;
+  /**
+   * The realtime overlay as of the latest search in this session (shown in the header);
+   * null until a search has asked for it.
+   */
+  readonly realtime: RealtimeStatus | null;
   readonly ranked: RankedOptions;
   readonly baseline: readonly Itinerary[];
   runSearch(from: string, to: string, departAfter: Epoch): Promise<void>;
+  /** Run the current search again (same question) with fresh live data. */
+  refreshSearch(): Promise<void>;
   setActiveProfile(id: ProfileId): Promise<void>;
   saveProfile(profile: MobilityProfile): Promise<void>;
   resetProfile(id: ProfileId): Promise<void>;
@@ -59,9 +73,10 @@ interface Loaded {
   readonly activeProfileId: ProfileId;
   readonly token: string | null;
   readonly search: SearchView | null;
+  readonly realtime: RealtimeStatus | null;
 }
 
-function isSearchView(v: unknown): v is SearchView {
+function isSearchView(v: unknown): v is Omit<SearchView, 'realtime'> {
   return (
     typeof v === 'object' &&
     v !== null &&
@@ -70,6 +85,32 @@ function isSearchView(v: unknown): v is SearchView {
     'lookup' in v &&
     typeof (v as { result: unknown }).result === 'object'
   );
+}
+
+const isReason = (v: unknown): boolean =>
+  typeof v === 'string' && Object.hasOwn(PLANNED_REASON_TEXT, v);
+
+function isRealtimeStatus(v: unknown): v is RealtimeStatus {
+  if (typeof v !== 'object' || v === null) {
+    return false;
+  }
+  const r = v as Record<string, unknown>;
+  return r['kind'] === 'live'
+    ? typeof r['asOf'] === 'number' &&
+        typeof r['ageS'] === 'number' &&
+        (r['notRefreshed'] === null || isReason(r['notRefreshed']))
+    : r['kind'] === 'planned' && isReason(r['reason']);
+}
+
+/** The saved last search; results saved before realtime existed used planned times only. */
+function savedSearch(v: unknown): SearchView | null {
+  if (!isSearchView(v)) {
+    return null;
+  }
+  const realtime = (v as { realtime?: unknown }).realtime;
+  return isRealtimeStatus(realtime)
+    ? (v as SearchView)
+    : { ...v, realtime: { kind: 'planned', reason: 'not-requested' } };
 }
 
 export type LoadState =
@@ -99,7 +140,8 @@ export function useAppState(engine: AppEngine, store: Store, now: () => Epoch): 
           profiles: sanitizeProfiles(profiles),
           activeProfileId: isProfileId(active) ? active : DEFAULT_PROFILE_ID,
           token: typeof token === 'string' && token !== '' ? token : null,
-          search: isSearchView(last) ? last : null,
+          search: savedSearch(last),
+          realtime: null,
         });
       }
     })().catch(() => {
@@ -116,12 +158,22 @@ export function useAppState(engine: AppEngine, store: Store, now: () => Epoch): 
     setLoaded((prev) => (prev === null ? prev : { ...prev, ...patch }));
   }, []);
 
+  /** Every search passes the clock, so the worker can judge (and refresh) the live data. */
+  const searchWith = useCallback(
+    async (query: Query) => {
+      const view = await engine.search(query, { now: now() });
+      update({ search: view, realtime: view.realtime });
+      await store.set('lastSearch', view);
+    },
+    [engine, store, now, update],
+  );
+
   const runSearch = useCallback(
     async (from: string, to: string, departAfter: Epoch) => {
       if (loaded === null) {
         return;
       }
-      const view = await engine.search({
+      await searchWith({
         from,
         to,
         departAfter,
@@ -129,11 +181,16 @@ export function useAppState(engine: AppEngine, store: Store, now: () => Epoch): 
         profile: loaded.profiles[loaded.activeProfileId],
         maxTransfers: MAX_TRANSFERS,
       });
-      update({ search: view });
-      await store.set('lastSearch', view);
     },
-    [engine, store, loaded, update],
+    [loaded, searchWith],
   );
+
+  const refreshSearch = useCallback(async () => {
+    const query = loaded?.search?.query;
+    if (query !== undefined) {
+      await searchWith(query);
+    }
+  }, [loaded, searchWith]);
 
   const setActiveProfile = useCallback(
     async (id: ProfileId) => {
@@ -208,6 +265,7 @@ export function useAppState(engine: AppEngine, store: Store, now: () => Epoch): 
       ranked,
       baseline,
       runSearch,
+      refreshSearch,
       setActiveProfile,
       saveProfile,
       resetProfile,

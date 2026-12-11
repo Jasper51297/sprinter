@@ -20,7 +20,13 @@ from ns_samples import JOURNEY_BODY, STATIONS_BODY
 from sprinter_api.app import CSP, create_app
 from sprinter_api.auth import DeviceAuth
 from sprinter_api.live import journey_to_state, station_map
-from sprinter_contracts.realtime import LiveResponse
+from sprinter_contracts.realtime import (
+    FeedSource,
+    LiveResponse,
+    RealtimeOverlay,
+    StopUpdate,
+    TripUpdate,
+)
 from sprinter_data.settings import Settings
 
 REPO = Path(__file__).resolve().parents[2]
@@ -149,7 +155,7 @@ def test_overlay_and_delay_model_with_etags(client: TestClient, tmp_path: Path) 
     assert r.json() == {"trips": []}
     etag = r.headers["ETag"]
     assert etag == f'"{hashlib.sha256(overlay.read_bytes()).hexdigest()}"'
-    assert r.headers["Cache-Control"] == "no-cache"
+    assert r.headers["Cache-Control"] == "no-store"  # realtime: memory only on the phone
     again = client.get("/api/overlay", headers={**AUTH, "If-None-Match": etag})
     assert again.status_code == 304
     assert client.get("/api/overlay", headers={**AUTH, "If-None-Match": '"x"'}).status_code == 200
@@ -158,6 +164,60 @@ def test_overlay_and_delay_model_with_etags(client: TestClient, tmp_path: Path) 
     model.parent.mkdir(parents=True)
     model.write_text("{}", encoding="utf-8")
     assert client.get("/api/delay-model", headers=AUTH).status_code == 200
+
+
+def _overlay_json(trips: int, as_of: int = 1_797_000_000) -> str:
+    overlay = RealtimeOverlay(
+        as_of=as_of,
+        snapshot_id="tt2027_20261214",
+        sources=[FeedSource(name="KV7", feed_timestamp=as_of - 5, fetched_at=as_of - 2)],
+        trips=[
+            TripUpdate(
+                trip_id=f"T_IC{3500 + i}@20261214",
+                stops=[StopUpdate(seq=2, arrival_delay_s=120), StopUpdate(seq=3, skipped=True)],
+            )
+            for i in range(trips)
+        ],
+    )
+    return json.dumps(overlay.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)
+
+
+def test_overlay_for_searches_gzip_conditional_and_never_stored(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """What the app relies on before every search: the whole overlay, compressed, revalidated
+    with If-None-Match (304 without a body) and never written to an HTTP cache."""
+    path = tmp_path / "runtime" / "overlay.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(_overlay_json(300), encoding="utf-8")
+    gzip = {**AUTH, "Accept-Encoding": "gzip"}
+
+    r = client.get("/api/overlay", headers=gzip)
+    assert r.status_code == 200
+    assert r.headers["Content-Encoding"] == "gzip"
+    assert r.num_bytes_downloaded < path.stat().st_size // 5  # bytes on the wire
+    assert r.headers["Cache-Control"] == "no-store"
+    assert RealtimeOverlay.model_validate(r.json()).model_dump_json() == (
+        RealtimeOverlay.model_validate_json(path.read_bytes()).model_dump_json()
+    )
+    etag = r.headers["ETag"]
+    assert etag == f'"{hashlib.sha256(path.read_bytes()).hexdigest()}"'  # compression-independent
+
+    same = client.get("/api/overlay", headers={**gzip, "If-None-Match": etag})
+    assert same.status_code == 304
+    assert same.content == b""
+    assert same.headers["ETag"] == etag
+    assert same.headers["Cache-Control"] == "no-store"
+
+    # The worker publishes a newer overlay: a new ETag, the full body again.
+    path.write_text(_overlay_json(301, as_of=1_797_000_060), encoding="utf-8")
+    newer = client.get("/api/overlay", headers={**gzip, "If-None-Match": etag})
+    assert newer.status_code == 200
+    assert newer.headers["ETag"] != etag
+    assert newer.json()["as_of"] == 1_797_000_060
+
+    # No query string is needed or used: the request says nothing about a journey.
+    assert client.get("/api/overlay", headers=gzip).json() == newer.json()
 
 
 def test_snapshot_manifest_and_files(client: TestClient, tmp_path: Path) -> None:

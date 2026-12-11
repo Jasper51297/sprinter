@@ -23,6 +23,8 @@ export const DATA_URLS = {
     `/api/snapshot/${encodeURIComponent(snapshotId)}/${file}`,
   stations: '/api/stations',
   delayModel: '/api/delay-model',
+  /** The whole realtime overlay: no parameters, so it says nothing about your journey. */
+  overlay: '/api/overlay',
 } as const;
 
 /** The subset of the Cache Storage API used here (a real `Cache` satisfies it). */

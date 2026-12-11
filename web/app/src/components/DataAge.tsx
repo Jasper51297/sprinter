@@ -1,6 +1,10 @@
-/** How old the data is. Always visible in the header (offline-first: you must know). */
-import type { DataStatus, DatasetStatus } from '../engine/api.ts';
+/**
+ * How old the data is. Always visible in the header (offline-first: you must know), including
+ * whether the latest search had live delays ("Live: 40 s old") or planned times only.
+ */
+import type { DataStatus, DatasetStatus, RealtimeStatus } from '../engine/api.ts';
 import type { Epoch } from '@sprinter/engine';
+import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge } from '../domain/time.ts';
 
 function describe(name: string, d: DatasetStatus, now: Epoch): string {
@@ -11,8 +15,12 @@ function describe(name: string, d: DatasetStatus, now: Epoch): string {
   return d.source === 'cache' ? `${name}: ${age} (offline copy)` : `${name}: ${age}`;
 }
 
-export function DataAge(props: { readonly status: DataStatus; readonly now: Epoch }) {
-  const { status, now } = props;
+export function DataAge(props: {
+  readonly status: DataStatus;
+  readonly realtime: RealtimeStatus | null;
+  readonly now: Epoch;
+}) {
+  const { status, realtime, now } = props;
   if (status.demo) {
     return (
       <p className="data-age demo" role="note">
@@ -23,7 +31,8 @@ export function DataAge(props: { readonly status: DataStatus; readonly now: Epoc
   return (
     <p className="data-age">
       {describe('Timetable', status.timetable, now)} · {describe('Delays', status.delays, now)} ·{' '}
-      {describe('Stations', status.stations, now)}
+      {describe('Stations', status.stations, now)} ·{' '}
+      <span data-testid="live-status">{realtimeHeaderText(realtime, now)}</span>
     </p>
   );
 }
