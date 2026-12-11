@@ -1,0 +1,124 @@
+{
+  "attribution": [
+    "Synthetic test data, no real timetable."
+  ],
+  "created_at": 1796986800,
+  "files": [
+    {
+      "bytes": 1386,
+      "file": "change_rules.arrow",
+      "rows": 2,
+      "sha256": "994849210abc192fe64c1b5109a5d0f524c14ffd70679bd22e19c8ebd4db64ea",
+      "table": "change_rules"
+    },
+    {
+      "bytes": 1506,
+      "file": "complexes.arrow",
+      "rows": 3,
+      "sha256": "ef785ede0ba680f952f4c014b03c194b4021e94ce7f1b620234bb53450596342",
+      "table": "complexes"
+    },
+    {
+      "bytes": 1522,
+      "file": "platforms.arrow",
+      "rows": 5,
+      "sha256": "571a79f24a443c90a80628e9f92c67f804ed7ba375558ba9058a7058440454e2",
+      "table": "platforms"
+    },
+    {
+      "bytes": 1282,
+      "file": "routes.arrow",
+      "rows": 2,
+      "sha256": "7109c765f9988e0c6c8adaa54fee92d53586ea3873f456590ee7cec65de7aa0d",
+      "table": "routes"
+    },
+    {
+      "bytes": 1538,
+      "file": "stop_events.arrow",
+      "rows": 6,
+      "sha256": "383248319426c8447d977fc4cc38ae456f77509d753e456e106eb3484f3dda78",
+      "table": "stop_events"
+    },
+    {
+      "bytes": 2362,
+      "file": "trips.arrow",
+      "rows": 3,
+      "sha256": "41b89466a4934624626e276e8acb270694139e19a308ce5fe49e05f46ccb2b43",
+      "table": "trips"
+    }
+  ],
+  "format_version": 1,
+  "modes": {
+    "cross_mode_change_s": 300,
+    "format_version": 1,
+    "modes": [
+      {
+        "conservative_change_s": 180,
+        "door_close_lead_s": 20,
+        "door_close_lead_verified": true,
+        "enabled": true,
+        "gtfs_route_types": [
+          2
+        ],
+        "mode": "rail",
+        "source_note": "NS: boarding ends at the whistle, 15-20 s before the published departure (ns.nl 'fluiten is niet meer instappen', via web.archive.org, 2026). Applied to all rail operators until their own rules are verified."
+      },
+      {
+        "conservative_change_s": 120,
+        "door_close_lead_s": 20,
+        "door_close_lead_verified": false,
+        "enabled": true,
+        "gtfs_route_types": [
+          1
+        ],
+        "mode": "metro",
+        "source_note": "GVB/RET door-closing practice not yet verified; NS value used as a safe default."
+      },
+      {
+        "conservative_change_s": 120,
+        "door_close_lead_s": 10,
+        "door_close_lead_verified": false,
+        "enabled": false,
+        "gtfs_route_types": [
+          0
+        ],
+        "mode": "tram",
+        "source_note": "v2. Placeholder values."
+      },
+      {
+        "conservative_change_s": 180,
+        "door_close_lead_s": 10,
+        "door_close_lead_verified": false,
+        "enabled": false,
+        "gtfs_route_types": [
+          3
+        ],
+        "mode": "bus",
+        "source_note": "v2. Placeholder values."
+      },
+      {
+        "conservative_change_s": 300,
+        "door_close_lead_s": 60,
+        "door_close_lead_verified": false,
+        "enabled": false,
+        "gtfs_route_types": [
+          4
+        ],
+        "mode": "ferry",
+        "source_note": "v2. Placeholder values."
+      }
+    ]
+  },
+  "service_dates": [
+    "20261211"
+  ],
+  "snapshot_id": "contract-sample-v1",
+  "source": {
+    "feed_version": null,
+    "name": "contract-sample (synthetic)",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "timezone": "Europe/Amsterdam",
+  "valid_from": 1796943600,
+  "valid_to": 1797032220
+}

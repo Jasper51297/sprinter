@@ -1,0 +1,240 @@
+{
+  "$defs": {
+    "CaseQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "depart_after": {
+          "description": "Local clock time HH:MM (Europe/Amsterdam) on the case's date. After midnight, keep counting: '24:15' is 00:15 the next morning (GTFS style).",
+          "examples": [
+            "14:31",
+            "9:05",
+            "24:15"
+          ],
+          "pattern": "^([01]?\\d|2\\d|3[0-5]):[0-5]\\d$",
+          "type": "string"
+        },
+        "from": {
+          "description": "Origin station name or code.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "#/$defs/ProfileId",
+          "default": "running"
+        },
+        "to": {
+          "description": "Destination station name or code.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "depart_after"
+      ],
+      "title": "CaseQuery",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "description": "What happened when you actually did it (optional, but valuable for calibration).",
+      "properties": {
+        "on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When you did it (YYYY-MM-DD)."
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "spare_s": {
+          "anyOf": [
+            {
+              "maximum": 600,
+              "minimum": -600,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seconds to spare when you boarded (negative = missed by)."
+        }
+      },
+      "required": [
+        "outcome"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "How an attempted tight transfer went, as logged by the traveller.",
+      "enum": [
+        "room",
+        "just",
+        "missed"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "ProfileId": {
+      "description": "The four mobility profiles. Their parameter values live with the engine and are editable.",
+      "enum": [
+        "relaxed",
+        "brisk",
+        "running",
+        "sprint"
+      ],
+      "title": "ProfileId",
+      "type": "string"
+    },
+    "TrainRef": {
+      "additionalProperties": false,
+      "description": "Identify one train at the transfer station. Give the train number, the time, or both.",
+      "properties": {
+        "platform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Platform as shown on the boards ('5a'). Used as a check."
+        },
+        "time": {
+          "anyOf": [
+            {
+              "description": "Local clock time HH:MM (Europe/Amsterdam) on the case's date. After midnight, keep counting: '24:15' is 00:15 the next morning (GTFS style).",
+              "examples": [
+                "14:31",
+                "9:05",
+                "24:15"
+              ],
+              "pattern": "^([01]?\\d|2\\d|3[0-5]):[0-5]\\d$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Arrival (for 'arrive') or departure (for 'depart') time."
+        },
+        "train": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{1,6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Train number (ritnummer)."
+        }
+      },
+      "title": "TrainRef",
+      "type": "object"
+    },
+    "TransferSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "arrive": {
+          "$ref": "#/$defs/TrainRef",
+          "description": "The train you arrive on."
+        },
+        "depart": {
+          "$ref": "#/$defs/TrainRef",
+          "description": "The train you want to catch."
+        },
+        "station": {
+          "description": "Station name ('Utrecht Centraal') or NS station code ('ut').",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "station",
+        "arrive",
+        "depart"
+      ],
+      "title": "TransferSpec",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A real tight connection you know exists. The engine must find it.",
+  "properties": {
+    "date": {
+      "description": "Service date of the journey (YYYY-MM-DD).",
+      "format": "date",
+      "type": "string"
+    },
+    "description": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "fixture": {
+      "description": "Frozen timetable, e.g. 'tt2027_20261214'.",
+      "pattern": "^[a-z0-9_]+$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,80}$",
+      "type": "string"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "observed": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Observation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "query": {
+      "$ref": "#/$defs/CaseQuery"
+    },
+    "transfer": {
+      "$ref": "#/$defs/TransferSpec"
+    }
+  },
+  "required": [
+    "id",
+    "description",
+    "fixture",
+    "date",
+    "query",
+    "transfer"
+  ],
+  "title": "GoldenCase",
+  "type": "object"
+}

@@ -1,0 +1,62 @@
+/**
+ * Default mobility profiles (decisions M1 and M2 in docs/decisions.md, 2026-12-11).
+ *
+ * These are starting points, not truths: every value is editable in the app and is calibrated
+ * from your logged outcomes. The operator's door-close lead (NS: 20 s before the published
+ * departure, when the whistle blows) is NOT here: it comes from config/modes.yaml and no profile
+ * can reduce it. `personalReserveS` is your own margin on top of it.
+ */
+import type { MobilityProfile, ProfileId } from './contracts.ts';
+
+export const DEFAULT_PROFILES: Readonly<Record<ProfileId, MobilityProfile>> = {
+  relaxed: {
+    id: 'relaxed',
+    label: 'Relaxed',
+    flatPaceMps: 1.3,
+    stairUpMps: 0.25,
+    stairDownMps: 0.3,
+    escalator: { mode: 'stand', addedSpeedMps: 0 },
+    alightS: 20,
+    personalReserveS: 10,
+    liftPolicy: 'only-if-no-alternative',
+    confidenceFloor: null,
+  },
+  brisk: {
+    id: 'brisk',
+    label: 'Brisk',
+    flatPaceMps: 1.8,
+    stairUpMps: 0.35,
+    stairDownMps: 0.45,
+    escalator: { mode: 'walk', addedSpeedMps: 0.7 },
+    alightS: 12,
+    personalReserveS: 5,
+    liftPolicy: 'only-if-no-alternative',
+    confidenceFloor: null,
+  },
+  running: {
+    id: 'running',
+    label: 'Running',
+    flatPaceMps: 3.2,
+    stairUpMps: 0.55,
+    stairDownMps: 0.6,
+    escalator: { mode: 'walk', addedSpeedMps: 1.0 },
+    alightS: 8,
+    personalReserveS: 3,
+    liftPolicy: 'only-if-no-alternative',
+    confidenceFloor: null,
+  },
+  sprint: {
+    id: 'sprint',
+    label: 'Sprint',
+    flatPaceMps: 4.5,
+    stairUpMps: 0.75,
+    stairDownMps: 0.7,
+    escalator: { mode: 'run', addedSpeedMps: 1.3 },
+    alightS: 5,
+    personalReserveS: 0,
+    liftPolicy: 'only-if-no-alternative',
+    confidenceFloor: null,
+  },
+};
+
+export const PROFILE_ORDER: readonly ProfileId[] = ['relaxed', 'brisk', 'running', 'sprint'];

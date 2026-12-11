@@ -1,0 +1,93 @@
+{
+  "$defs": {
+    "Mode": {
+      "description": "Transport modes. v1 enables rail and metro; the others are configuration rows.",
+      "enum": [
+        "rail",
+        "metro",
+        "tram",
+        "bus",
+        "ferry"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "ModeSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "conservative_change_s": {
+          "description": "Pass-1 change time within this mode when no official per-station time (IFF) is known.",
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "door_close_lead_s": {
+          "description": "Seconds before the published departure after which boarding is no longer allowed (NS: the whistle). Never reduced by a profile.",
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "door_close_lead_verified": {
+          "description": "True only when the value comes from the operator's own documentation.",
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "gtfs_route_types": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "source_note": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "enabled",
+        "gtfs_route_types",
+        "conservative_change_s",
+        "door_close_lead_s",
+        "door_close_lead_verified",
+        "source_note"
+      ],
+      "title": "ModeSettings",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cross_mode_change_s": {
+      "description": "Pass-1 change time between different modes (e.g. rail <-> metro).",
+      "maximum": 3600,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "format_version": {
+      "const": 1,
+      "default": 1,
+      "type": "integer"
+    },
+    "modes": {
+      "items": {
+        "$ref": "#/$defs/ModeSettings"
+      },
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "modes",
+    "cross_mode_change_s"
+  ],
+  "title": "ModeConfig",
+  "type": "object"
+}

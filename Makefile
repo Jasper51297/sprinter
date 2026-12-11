@@ -7,7 +7,7 @@ SHELL := /bin/bash
 FEED_DIR  := data/raw/gtfs-nl
 FIXTURES  := data/fixtures/timetables
 
-.PHONY: help setup lint format typecheck test verify check fixtures
+.PHONY: help setup lint format typecheck test verify check fixtures codegen codegen-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -35,7 +35,15 @@ test: ## Unit + property tests with coverage gates
 verify: ## Golden / negative / baseline verification (the correctness oracle)
 	cd web && node verify/src/cli.ts
 
-check: lint typecheck test verify ## Everything CI runs
+codegen: ## Regenerate JSON Schema, TS types and the contract sample from the Python contracts
+	cd server && uv run python -m sprinter_contracts.export && uv run python -m sprinter_data.snapshot.sample
+	cd web && node contracts/scripts/codegen.ts
+
+codegen-check: ## Fail if generated contract files are out of date
+	cd server && uv run python -m sprinter_contracts.export --check
+	cd web && node contracts/scripts/codegen.ts --check
+
+check: lint typecheck codegen-check test verify ## Everything CI runs
 
 fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
 	@test -f "$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip" || { echo "download the source feed first (see README)"; exit 1; }

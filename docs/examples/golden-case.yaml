@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../contracts/schema/golden-case.schema.json
+#
+# EXAMPLE ONLY: shows the format. It has not been checked against the timetable.
+# Real cases go in data/golden/<id>.yaml, one case per file.
+id: amf-ht-via-ut-example
+description: Amersfoort to Den Bosch, crossing Utrecht from 5a to 11a in 3 minutes
+fixture: tt2027_20261214      # the frozen timetable this case is checked against
+date: 2026-12-14              # service date of the journey
+
+query:                        # the search the engine runs
+  from: Amersfoort Centraal
+  to: "'s-Hertogenbosch"      # quote names that start with an apostrophe (or use the code: ht)
+  depart_after: 14:05
+  profile: running            # relaxed | brisk | running | sprint
+
+transfer:                     # the tight connection that must be found
+  station: Utrecht Centraal   # name, or NS code such as ut
+  arrive:
+    train: 3567               # train number if you know it...
+    time: 14:31               # ...and/or the arrival time
+    platform: 5a              # optional, used as a check
+  depart:
+    time: 14:34
+    platform: 11a
+
+observed:                     # optional: what happened when you did it
+  outcome: just               # room | just | missed
+  spare_s: 10
+  on: 2026-11-20
+
+notes: Stand at the front door of the second coach; the stairs are faster than the escalator.

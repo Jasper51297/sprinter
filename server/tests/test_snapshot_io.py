@@ -1,0 +1,167 @@
+"""Snapshot writer/reader: contract enforcement and the committed contract sample."""
+
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sprinter_data.snapshot import arrow_io, sample
+
+REPO = Path(__file__).resolve().parents[2]
+COMMITTED_SAMPLE = REPO / "data" / "fixtures" / "snapshots" / "contract-sample"
+
+
+def _write(tmp_path: Path, columns: dict[str, dict[str, list[Any]]]) -> None:
+    arrow_io.write_snapshot(
+        tmp_path,
+        snapshot_id="t",
+        created_at=0,
+        service_dates=["20261211"],
+        valid_from=0,
+        valid_to=10**10 // 10,
+        source=arrow_io.SnapshotSource(name="t", sha256="0" * 64),
+        modes=sample.load_mode_config(REPO / "config" / "modes.yaml"),
+        attribution=["t"],
+        columns=columns,
+    )
+
+
+def test_committed_sample_is_reproducible(tmp_path: Path) -> None:
+    sample.write_sample(tmp_path)
+    for path in sorted(COMMITTED_SAMPLE.iterdir()):
+        assert (tmp_path / path.name).read_bytes() == path.read_bytes(), (
+            f"{path.name} differs: run `make codegen` to regenerate the contract sample"
+        )
+
+
+def test_committed_sample_reads_back() -> None:
+    manifest, tables = arrow_io.read_snapshot(COMMITTED_SAMPLE)
+    assert manifest.snapshot_id == "contract-sample-v1"
+    assert tables["platforms"].column("code").to_pylist()[1] is None  # metro: no code
+    expected = json.loads((COMMITTED_SAMPLE / "expected.json").read_text())
+    assert tables["stop_events"].column("arrival").to_pylist() == expected["event_arrivals"]
+
+
+def test_sample_cli(tmp_path: Path) -> None:
+    assert sample.main(["--out", str(tmp_path / "s")]) == 0
+    assert (tmp_path / "s" / "manifest.json").exists()
+
+
+@pytest.fixture
+def cols() -> dict[str, dict[str, list[Any]]]:
+    return copy.deepcopy(sample.build_columns())
+
+
+def test_rejects_missing_table(tmp_path: Path, cols: dict[str, Any]) -> None:
+    del cols["routes"]
+    with pytest.raises(arrow_io.SnapshotError, match="exactly the tables"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_wrong_columns(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["routes"]["colour"] = ["red", "blue"]
+    with pytest.raises(arrow_io.SnapshotError, match="do not match contract"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_ragged_columns(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["routes"]["mode"].append("rail")
+    with pytest.raises(arrow_io.SnapshotError, match="different lengths"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_null_in_non_nullable(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["routes"]["mode"][0] = None
+    with pytest.raises(arrow_io.SnapshotError, match="non-nullable"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_type_overflow(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["stop_events"]["pickup"][0] = 300  # uint8
+    with pytest.raises(arrow_io.SnapshotError, match="stop_events"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_unsorted(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["routes"]["route_id"].reverse()
+    with pytest.raises(arrow_io.SnapshotError, match="not sorted"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_index_out_of_range(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["platforms"]["complex_idx"][0] = 99
+    with pytest.raises(arrow_io.SnapshotError, match="out of range"):
+        _write(tmp_path, cols)
+
+
+def test_minus_one_allowed_only_where_documented(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["change_rules"]["to_platform_idx"][0] = -1
+    with pytest.raises(arrow_io.SnapshotError, match="out of range"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_trip_event_mismatch(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["trips"]["first_event"][1] = 3
+    with pytest.raises(arrow_io.SnapshotError, match="do not match stop_events"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_single_stop_trip(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["trips"]["event_count"][2] = 1
+    with pytest.raises(arrow_io.SnapshotError, match="at least 2"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_departure_before_arrival(tmp_path: Path, cols: dict[str, Any]) -> None:
+    ev = cols["stop_events"]
+    ev["departure"][0] = ev["arrival"][0] - 60
+    with pytest.raises(arrow_io.SnapshotError, match="departure before arrival"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_time_travel(tmp_path: Path, cols: dict[str, Any]) -> None:
+    ev = cols["stop_events"]
+    ev["arrival"][1] = ev["departure"][0] - 60
+    ev["departure"][1] = ev["arrival"][1]
+    with pytest.raises(arrow_io.SnapshotError, match="before previous departure"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_orphan_events(tmp_path: Path, cols: dict[str, Any]) -> None:
+    for values in cols["stop_events"].values():
+        values.append(values[-1])
+    cols["stop_events"]["seq"][-1] = 3
+    with pytest.raises(arrow_io.SnapshotError, match="belong to no trip"):
+        _write(tmp_path, cols)
+
+
+def test_reader_detects_tampering(tmp_path: Path) -> None:
+    target = tmp_path / "s"
+    shutil.copytree(COMMITTED_SAMPLE, target)
+    data = bytearray((target / "routes.arrow").read_bytes())
+    data[-20] ^= 0xFF
+    (target / "routes.arrow").write_bytes(bytes(data))
+    with pytest.raises(arrow_io.SnapshotError, match="sha256"):
+        arrow_io.read_snapshot(target)
+
+
+def test_reader_detects_schema_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "s"
+    shutil.copytree(COMMITTED_SAMPLE, target)
+    spec = arrow_io.SPECS["routes"]
+    drifted = spec.model_copy(
+        update={
+            "columns": [
+                c.model_copy(update={"nullable": True}) if c.name == "mode" else c
+                for c in spec.columns
+            ]
+        }
+    )
+    monkeypatch.setitem(arrow_io.SPECS, "routes", drifted)
+    with pytest.raises(arrow_io.SnapshotError, match="schema does not match"):
+        arrow_io.read_snapshot(target)

@@ -6,5 +6,9 @@
   "description": "Golden / negative / baseline verification harness (make verify).",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@sprinter/contracts": "*",
+    "@sprinter/engine": "*"
   }
 }

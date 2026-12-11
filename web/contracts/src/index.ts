@@ -1,2 +1,4 @@
-// Generated boundary types are re-exported from here (see `make codegen`, Phase 1).
-export {};
+// Boundary contracts shared with the Python side. Everything here is generated from
+// server/src/sprinter_contracts by `make codegen`; edit the Python models, never these files.
+export * from './generated/contracts.ts';
+export { SNAPSHOT_TABLES } from './generated/snapshot-tables.ts';

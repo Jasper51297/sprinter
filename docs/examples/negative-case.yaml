@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../contracts/schema/negative-case.schema.json
+#
+# EXAMPLE ONLY: shows the format. It has not been checked against the timetable.
+# Real cases go in data/negative/<id>.yaml, one case per file.
+id: ut-1-to-21-one-minute-example
+description: Utrecht platform 1 to 21 in one minute
+fixture: tt2027_20261214
+date: 2026-12-14
+transfer:
+  station: Utrecht Centraal
+  arrive:
+    time: 9:12
+    platform: 1
+  depart:
+    time: 9:13
+    platform: 21
+reason: About 350 m apart with stairs down and up; not possible even at a sprint.
+# profiles: [sprint]          # optional; default is every profile

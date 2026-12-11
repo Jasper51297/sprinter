@@ -8,7 +8,7 @@ for an average traveller. Sprinter models *your* transfer time between *these tw
 It shows the itineraries the official planners throw away, each one as a bet: slack in
 seconds, the chance you make it, and what missing it costs you.
 
-Status: **Phase 0 (bootstrap).** See `docs/decisions.md` for the plan and decisions.
+Status: **Phase 1 (contracts).** See `docs/decisions.md` for decisions, `docs/golden-cases.md` for writing test cases.
 
 ## Layout
 
@@ -17,7 +17,9 @@ Status: **Phase 0 (bootstrap).** See `docs/decisions.md` for the plan and decisi
 | `server/` | Python 3.13 (uv) | API, realtime feed worker, data builders (GTFS, IFF, OSM, delay history) |
 | `web/engine` | TypeScript | Pure routing engine (runs on the phone for offline search, and in Node for tests) |
 | `web/verify` | TypeScript | Golden / negative / baseline verification harness |
-| `web/contracts` | TypeScript (generated) | Types generated from the Python boundary contracts |
+| `web/contracts` | TypeScript (generated) | Types generated from the Python boundary contracts (`make codegen`) |
+| `contracts/schema` | JSON Schema (generated) | Language-neutral contracts; also gives editor validation for YAML cases |
+| `config/modes.yaml` | config | Which modes are enabled and their defaults (door-close lead, change times) |
 | `data/fixtures` | data | Frozen, filtered timetables the test cases are pinned to |
 | `docs/` | docs | Decisions, data sources, models |
 

@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "ProfileId": {
+      "description": "The four mobility profiles. Their parameter values live with the engine and are editable.",
+      "enum": [
+        "relaxed",
+        "brisk",
+        "running",
+        "sprint"
+      ],
+      "title": "ProfileId",
+      "type": "string"
+    },
+    "TrainRef": {
+      "additionalProperties": false,
+      "description": "Identify one train at the transfer station. Give the train number, the time, or both.",
+      "properties": {
+        "platform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Platform as shown on the boards ('5a'). Used as a check."
+        },
+        "time": {
+          "anyOf": [
+            {
+              "description": "Local clock time HH:MM (Europe/Amsterdam) on the case's date. After midnight, keep counting: '24:15' is 00:15 the next morning (GTFS style).",
+              "examples": [
+                "14:31",
+                "9:05",
+                "24:15"
+              ],
+              "pattern": "^([01]?\\d|2\\d|3[0-5]):[0-5]\\d$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Arrival (for 'arrive') or departure (for 'depart') time."
+        },
+        "train": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{1,6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Train number (ritnummer)."
+        }
+      },
+      "title": "TrainRef",
+      "type": "object"
+    },
+    "TransferSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "arrive": {
+          "$ref": "#/$defs/TrainRef",
+          "description": "The train you arrive on."
+        },
+        "depart": {
+          "$ref": "#/$defs/TrainRef",
+          "description": "The train you want to catch."
+        },
+        "station": {
+          "description": "Station name ('Utrecht Centraal') or NS station code ('ut').",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "station",
+        "arrive",
+        "depart"
+      ],
+      "title": "TransferSpec",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A transfer that is genuinely impossible. The engine must never offer it.",
+  "properties": {
+    "date": {
+      "format": "date",
+      "type": "string"
+    },
+    "description": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "fixture": {
+      "pattern": "^[a-z0-9_]+$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,80}$",
+      "type": "string"
+    },
+    "profiles": {
+      "items": {
+        "$ref": "#/$defs/ProfileId"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "reason": {
+      "description": "Why it is impossible (distance, stairs, time).",
+      "minLength": 1,
+      "type": "string"
+    },
+    "transfer": {
+      "$ref": "#/$defs/TransferSpec"
+    }
+  },
+  "required": [
+    "id",
+    "description",
+    "fixture",
+    "date",
+    "transfer",
+    "reason"
+  ],
+  "title": "NegativeCase",
+  "type": "object"
+}

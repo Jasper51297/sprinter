@@ -41,6 +41,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Generated contract types are up to date
+        run: node contracts/scripts/codegen.ts --check
       - run: npm run test:coverage
       - name: Dependency audit
         run: npm audit --audit-level=high

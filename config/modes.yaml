@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../contracts/schema/mode-config.schema.json
+#
+# Mode configuration. Copied into every snapshot manifest.
+# Adding tram/bus/ferry later = set enabled: true and rebuild; no code change.
+# Pass-1 (baseline) change times here apply only where NS's official per-station time (IFF) is
+# unknown. They are documented defaults, not measurements: calibrate them, don't trust them.
+format_version: 1
+cross_mode_change_s: 300
+modes:
+  - mode: rail
+    enabled: true
+    gtfs_route_types: [2]
+    conservative_change_s: 180
+    door_close_lead_s: 20
+    door_close_lead_verified: true
+    source_note: >-
+      NS: boarding ends at the whistle, 15-20 s before the published departure
+      (ns.nl 'fluiten is niet meer instappen', via web.archive.org, 2026). Applied to all
+      rail operators until their own rules are verified.
+  - mode: metro
+    enabled: true
+    gtfs_route_types: [1]
+    conservative_change_s: 120
+    door_close_lead_s: 20
+    door_close_lead_verified: false
+    source_note: GVB/RET door-closing practice not yet verified; NS value used as a safe default.
+  - mode: tram
+    enabled: false
+    gtfs_route_types: [0]
+    conservative_change_s: 120
+    door_close_lead_s: 10
+    door_close_lead_verified: false
+    source_note: v2. Placeholder values.
+  - mode: bus
+    enabled: false
+    gtfs_route_types: [3]
+    conservative_change_s: 180
+    door_close_lead_s: 10
+    door_close_lead_verified: false
+    source_note: v2. Placeholder values.
+  - mode: ferry
+    enabled: false
+    gtfs_route_types: [4]
+    conservative_change_s: 300
+    door_close_lead_s: 60
+    door_close_lead_verified: false
+    source_note: v2. Placeholder values.

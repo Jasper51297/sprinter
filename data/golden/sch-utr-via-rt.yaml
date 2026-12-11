@@ -1,0 +1,27 @@
+id: sch-utr-via-rt
+description: Schiedam to Utrecht via Rotterdam with a two minute layover on Rotterdam CS
+fixture: tt2027_20261214      # the frozen timetable this case is checked against
+date: 2026-12-07              # service date of the journey
+
+query:                        # the search the engine runs
+  from: Schiedam Centraal
+  to: Utrecht Centraal       # quote names that start with an apostrophe (or use the code: ht)
+  depart_after: 07:59
+  profile: running            # relaxed | brisk | running | sprint
+
+transfer:                     # the tight connection that must be found
+  station: Rotterdam Centraal # name, or NS code such as ut
+  arrive:
+    train: 5015               # train number if you know it...
+    time: 08:03               # ...and/or the arrival time
+    platform: 6               # optional, used as a check
+  depart:
+    time: 08:05
+    platform: 14
+
+observed:                     # optional: what happened when you did it
+  outcome: just               # room | just | missed
+  spare_s: 10
+  on: 2026-12-07
+
+notes: Enter halfway the frond coach. Stairs are faster than the escalator

@@ -13,6 +13,8 @@ dependencies = [
     "polars>=1.20",
     # Snapshot format: Arrow IPC, read by apache-arrow in the browser.
     "pyarrow>=19.0",
+    # IANA timezone database, so Europe/Amsterdam works in slim containers too.
+    "tzdata>=2025.1",
 ]
 
 [dependency-groups]
@@ -56,6 +58,11 @@ strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
 packages = ["sprinter_contracts", "sprinter_api", "sprinter_worker", "sprinter_data"]
+
+[[tool.mypy.overrides]]
+# pyarrow ships no type information (no py.typed); treat it as Any at the boundary.
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

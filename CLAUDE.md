@@ -13,7 +13,9 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
 
 ## Commands
 
-`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make check` (everything CI runs)
+`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make codegen` · `make check` (everything CI runs)
+
+**Contracts:** Python pydantic models in `server/src/sprinter_contracts/` are the single source of truth for every Python↔TS boundary (snapshot, station artefacts, delay model, realtime, cases). Change them there, run `make codegen`, commit the generated files. Never hand-edit `contracts/schema/` or `web/contracts/src/generated/`. Engine-internal types live in `web/engine/src/contracts.ts`.
 
 ## Rules (each one was learned or decided; keep them)
 
@@ -41,5 +43,6 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
     - GTFS-NL is CC0, but its `shapes.txt` is ODbL and ticketing files are NC-ND, so they are excluded from fixtures and snapshots.
     - Rijden de Treinen is CC BY 4.0 (attribution). OSM is ODbL (attribution).
     - NS forbids its logo in our app.
-12. **The user prefers Python and is not fluent in TypeScript.** Explain TS changes in plain prose. Keep their touchpoints language-neutral (YAML cases, `make` targets).
-13. **Organisation policy:** when writing code, apply the `pmc-secure-coding` skill. Pin dependencies (`uv.lock`, `package-lock.json`, exact versions) and pin Actions to commit SHAs.
+12. **Hand-written YAML** (cases, overrides) is loaded with `sprinter_contracts.yamlio` (no YAML 1.1 sexagesimal numbers or yes/no booleans). Never use `yaml.safe_load` for those files.
+13.  Explain TS changes in plain prose. Keep their touchpoints language-neutral (YAML cases, `make` targets).
+14. **Organisation policy:** when writing code, apply the `pmc-secure-coding` skill. Pin dependencies (`uv.lock`, `package-lock.json`, exact versions) and pin Actions to commit SHAs.

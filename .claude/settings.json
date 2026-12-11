@@ -32,7 +32,10 @@
       "Bash(git show*)",
       "Bash(git branch)",
       "Bash(git branch --list*)",
-      "Bash(git branch --show-current)"
+      "Bash(git branch --show-current)",
+      "Bash(make codegen)",
+      "Bash(make codegen-check)",
+      "Bash(uv run python -m sprinter_contracts.*)"
     ],
     "deny": [
       "Read(./.env)",

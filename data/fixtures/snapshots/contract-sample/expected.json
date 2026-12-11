@@ -1,0 +1,48 @@
+{
+  "change_rule_from_trip": [
+    0,
+    -1
+  ],
+  "event_arrivals": [
+    1797029400,
+    1797031020,
+    1796996040,
+    1796997600,
+    1797031500,
+    1797032220
+  ],
+  "event_departures": [
+    1797029520,
+    1797031020,
+    1796996040,
+    1796997600,
+    1797031500,
+    1797032220
+  ],
+  "ic3567_arrival_asd_local": "2026-12-12T00:17:00+01:00",
+  "platform_codes": [
+    "4",
+    null,
+    null,
+    "11a",
+    "5a"
+  ],
+  "row_counts": {
+    "change_rules": 2,
+    "complexes": 3,
+    "platforms": 5,
+    "routes": 2,
+    "stop_events": 6,
+    "trips": 3
+  },
+  "standard_change_s": [
+    300,
+    -1,
+    240
+  ],
+  "train_numbers": [
+    "3567",
+    "3570",
+    null
+  ]
+}

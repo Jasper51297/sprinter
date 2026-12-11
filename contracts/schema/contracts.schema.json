@@ -1,0 +1,1635 @@
+{
+  "$defs": {
+    "AccessPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "level": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lon": {
+          "type": "number"
+        },
+        "position_m": {
+          "description": "Distance along the platform.",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "position_m",
+        "lat",
+        "lon",
+        "level"
+      ],
+      "title": "AccessPoint",
+      "type": "object"
+    },
+    "BaselineItinerary": {
+      "additionalProperties": false,
+      "properties": {
+        "arrival": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "departure": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "train_numbers": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "transfers": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "departure",
+        "arrival",
+        "train_numbers",
+        "transfers"
+      ],
+      "title": "BaselineItinerary",
+      "type": "object"
+    },
+    "BaselineRecording": {
+      "additionalProperties": false,
+      "properties": {
+        "fixture": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "from_station": {
+          "description": "IFF station code.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "itineraries": {
+          "items": {
+            "$ref": "#/$defs/BaselineItinerary"
+          },
+          "type": "array"
+        },
+        "query_time": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "recorded_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source": {
+          "const": "ns-trips-v3",
+          "default": "ns-trips-v3",
+          "type": "string"
+        },
+        "to_station": {
+          "description": "IFF station code.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format_version",
+        "source",
+        "recorded_at",
+        "fixture",
+        "from_station",
+        "to_station",
+        "query_time",
+        "itineraries"
+      ],
+      "title": "BaselineRecording",
+      "type": "object"
+    },
+    "CaseError": {
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source_file": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_file",
+        "message"
+      ],
+      "title": "CaseError",
+      "type": "object"
+    },
+    "Coverage": {
+      "enum": [
+        "osm-routed",
+        "osm-partial",
+        "heuristic"
+      ],
+      "title": "Coverage",
+      "type": "string"
+    },
+    "DelayEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "arrival_delay_counts": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "bucket": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Time bucket, e.g. 'weekday-peak'."
+        },
+        "level": {
+          "$ref": "#/$defs/DelayLevel"
+        },
+        "n": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p_platform_change": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "series": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "station": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "IFF station code."
+        }
+      },
+      "required": [
+        "level",
+        "series",
+        "station",
+        "bucket",
+        "n",
+        "arrival_delay_counts",
+        "p_platform_change"
+      ],
+      "title": "DelayEntry",
+      "type": "object"
+    },
+    "DelayLevel": {
+      "enum": [
+        "series_station_bucket",
+        "station_bucket",
+        "station",
+        "global"
+      ],
+      "title": "DelayLevel",
+      "type": "string"
+    },
+    "DelayModel": {
+      "additionalProperties": false,
+      "properties": {
+        "bin_edges_s": {
+          "description": "k+1 strictly increasing edges -> k bins. Values outside are clipped into the first/last bin.",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "type": "array"
+        },
+        "built_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/DelayEntry"
+          },
+          "type": "array"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "months": {
+          "items": {
+            "pattern": "^\\d{4}-\\d{2}$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format_version",
+        "built_at",
+        "source",
+        "months",
+        "bin_edges_s",
+        "entries"
+      ],
+      "title": "DelayModel",
+      "type": "object"
+    },
+    "Escalator": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "enum": [
+            "up",
+            "down"
+          ],
+          "type": "string"
+        },
+        "length_m": {
+          "exclusiveMinimum": 0,
+          "maximum": 200,
+          "type": "number"
+        },
+        "rise_m": {
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "type": "number"
+        }
+      },
+      "required": [
+        "length_m",
+        "rise_m",
+        "direction"
+      ],
+      "title": "Escalator",
+      "type": "object"
+    },
+    "FeedSource": {
+      "additionalProperties": false,
+      "properties": {
+        "feed_timestamp": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fetched_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "feed_timestamp",
+        "fetched_at"
+      ],
+      "title": "FeedSource",
+      "type": "object"
+    },
+    "GeometrySource": {
+      "enum": [
+        "osm",
+        "osm+manual",
+        "heuristic"
+      ],
+      "title": "GeometrySource",
+      "type": "string"
+    },
+    "LiveRequest": {
+      "additionalProperties": false,
+      "description": "POST body for /api/live (a POST so journeys never appear in proxy access logs).",
+      "properties": {
+        "service_date": {
+          "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+          "pattern": "^\\d{8}$",
+          "type": "string"
+        },
+        "train_numbers": {
+          "items": {
+            "pattern": "^\\d{1,6}$",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "service_date",
+        "train_numbers"
+      ],
+      "title": "LiveRequest",
+      "type": "object"
+    },
+    "LiveResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "trains": {
+          "items": {
+            "$ref": "#/$defs/LiveTrainState"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "trains"
+      ],
+      "title": "LiveResponse",
+      "type": "object"
+    },
+    "LiveStop": {
+      "additionalProperties": false,
+      "properties": {
+        "actual_arrival": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "actual_departure": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "actual_platform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cancelled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "planned_arrival": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "planned_departure": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "planned_platform": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "station_code": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "station_code",
+        "planned_arrival",
+        "actual_arrival",
+        "planned_departure",
+        "actual_departure",
+        "planned_platform",
+        "actual_platform",
+        "cancelled"
+      ],
+      "title": "LiveStop",
+      "type": "object"
+    },
+    "LiveTrainState": {
+      "additionalProperties": false,
+      "properties": {
+        "fetched_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "service_date": {
+          "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+          "pattern": "^\\d{8}$",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "ns",
+            "ovapi"
+          ],
+          "type": "string"
+        },
+        "stops": {
+          "items": {
+            "$ref": "#/$defs/LiveStop"
+          },
+          "type": "array"
+        },
+        "train_number": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "train_number",
+        "service_date",
+        "fetched_at",
+        "source",
+        "stops"
+      ],
+      "title": "LiveTrainState",
+      "type": "object"
+    },
+    "Mode": {
+      "description": "Transport modes. v1 enables rail and metro; the others are configuration rows.",
+      "enum": [
+        "rail",
+        "metro",
+        "tram",
+        "bus",
+        "ferry"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "ModeConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "cross_mode_change_s": {
+          "description": "Pass-1 change time between different modes (e.g. rail <-> metro).",
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "modes": {
+          "items": {
+            "$ref": "#/$defs/ModeSettings"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "format_version",
+        "modes",
+        "cross_mode_change_s"
+      ],
+      "title": "ModeConfig",
+      "type": "object"
+    },
+    "ModeSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "conservative_change_s": {
+          "description": "Pass-1 change time within this mode when no official per-station time (IFF) is known.",
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "door_close_lead_s": {
+          "description": "Seconds before the published departure after which boarding is no longer allowed (NS: the whistle). Never reduced by a profile.",
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "door_close_lead_verified": {
+          "description": "True only when the value comes from the operator's own documentation.",
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "gtfs_route_types": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "source_note": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "enabled",
+        "gtfs_route_types",
+        "conservative_change_s",
+        "door_close_lead_s",
+        "door_close_lead_verified",
+        "source_note"
+      ],
+      "title": "ModeSettings",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "description": "What happened when you actually did it (optional, but valuable for calibration).",
+      "properties": {
+        "on": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When you did it (YYYY-MM-DD)."
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "spare_s": {
+          "anyOf": [
+            {
+              "maximum": 600,
+              "minimum": -600,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seconds to spare when you boarded (negative = missed by)."
+        }
+      },
+      "required": [
+        "outcome",
+        "spare_s",
+        "on"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "Outcome": {
+      "description": "How an attempted tight transfer went, as logged by the traveller.",
+      "enum": [
+        "room",
+        "just",
+        "missed"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "OutcomeExport": {
+      "additionalProperties": false,
+      "properties": {
+        "app_version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "exported_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/OutcomeRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "exported_at",
+        "app_version",
+        "records"
+      ],
+      "title": "OutcomeExport",
+      "type": "object"
+    },
+    "OutcomeRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "predicted": {
+          "$ref": "#/$defs/PredictedTransfer"
+        },
+        "profile_id": {
+          "$ref": "#/$defs/ProfileId"
+        },
+        "spare_s": {
+          "anyOf": [
+            {
+              "maximum": 600,
+              "minimum": -600,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "transfer": {
+          "$ref": "#/$defs/TransferRef"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "transfer",
+        "profile_id",
+        "predicted",
+        "outcome"
+      ],
+      "title": "OutcomeRecord",
+      "type": "object"
+    },
+    "PathFeatures": {
+      "additionalProperties": false,
+      "description": "One candidate path from an access point of platform A to one of platform B.",
+      "properties": {
+        "escalators": {
+          "items": {
+            "$ref": "#/$defs/Escalator"
+          },
+          "type": "array"
+        },
+        "geometry": {
+          "$ref": "#/$defs/GeometrySource"
+        },
+        "horizontal_m": {
+          "maximum": 5000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "lifts": {
+          "default": 0,
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "safety_flags": {
+          "items": {
+            "$ref": "#/$defs/SafetyFlag"
+          },
+          "type": "array"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/PathSegment"
+          },
+          "type": "array"
+        },
+        "stairs_down_rise_m": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "stairs_up_rise_m": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "horizontal_m",
+        "stairs_up_rise_m",
+        "stairs_down_rise_m",
+        "escalators",
+        "lifts",
+        "safety_flags",
+        "geometry",
+        "segments"
+      ],
+      "title": "PathFeatures",
+      "type": "object"
+    },
+    "PathSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SegmentKind"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "length_m": {
+          "maximum": 5000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "rise_m": {
+          "description": "Signed: + is up.",
+          "maximum": 100,
+          "minimum": -100,
+          "type": "number"
+        },
+        "safety_flags": {
+          "items": {
+            "$ref": "#/$defs/SafetyFlag"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "length_m",
+        "rise_m",
+        "label",
+        "safety_flags"
+      ],
+      "title": "PathSegment",
+      "type": "object"
+    },
+    "PlatformPair": {
+      "additionalProperties": false,
+      "properties": {
+        "from_platform_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/PathFeatures"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "to_platform_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "from_platform_id",
+        "to_platform_id",
+        "paths"
+      ],
+      "title": "PlatformPair",
+      "type": "object"
+    },
+    "PredictedTransfer": {
+      "additionalProperties": false,
+      "properties": {
+        "available_s": {
+          "type": "number"
+        },
+        "breakdown": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "alight, on_platform, horizontal, vertical, door_lead, reserve, calibration.",
+          "type": "object"
+        },
+        "needed_s": {
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "needed_s",
+        "available_s",
+        "breakdown"
+      ],
+      "title": "PredictedTransfer",
+      "type": "object"
+    },
+    "ProfileId": {
+      "description": "The four mobility profiles. Their parameter values live with the engine and are editable.",
+      "enum": [
+        "relaxed",
+        "brisk",
+        "running",
+        "sprint"
+      ],
+      "title": "ProfileId",
+      "type": "string"
+    },
+    "RealtimeOverlay": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "snapshot_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/FeedSource"
+          },
+          "type": "array"
+        },
+        "trips": {
+          "items": {
+            "$ref": "#/$defs/TripUpdate"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "format_version",
+        "as_of",
+        "snapshot_id",
+        "sources",
+        "trips"
+      ],
+      "title": "RealtimeOverlay",
+      "type": "object"
+    },
+    "ResolvedCase": {
+      "additionalProperties": false,
+      "properties": {
+        "fixture": {
+          "pattern": "^[a-z0-9_]+$",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,80}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "golden",
+            "negative"
+          ],
+          "type": "string"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Observation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/ProfileId"
+          },
+          "type": "array"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResolvedQuery"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present for golden cases."
+        },
+        "service_date": {
+          "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+          "pattern": "^\\d{8}$",
+          "type": "string"
+        },
+        "source_file": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "transfer": {
+          "$ref": "#/$defs/ResolvedTransfer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "source_file",
+        "fixture",
+        "service_date",
+        "query",
+        "transfer",
+        "profiles",
+        "observed"
+      ],
+      "title": "ResolvedCase",
+      "type": "object"
+    },
+    "ResolvedCaseSet": {
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/ResolvedCase"
+          },
+          "type": "array"
+        },
+        "errors": {
+          "description": "Cases that could not be validated or resolved. Reported as failures.",
+          "items": {
+            "$ref": "#/$defs/CaseError"
+          },
+          "type": "array"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "format_version",
+        "cases",
+        "errors"
+      ],
+      "title": "ResolvedCaseSet",
+      "type": "object"
+    },
+    "ResolvedQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "depart_after": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from_complex_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "#/$defs/ProfileId"
+        },
+        "to_complex_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "from_complex_id",
+        "to_complex_id",
+        "depart_after",
+        "profile"
+      ],
+      "title": "ResolvedQuery",
+      "type": "object"
+    },
+    "ResolvedTrainRef": {
+      "additionalProperties": false,
+      "properties": {
+        "platform_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "time": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "train_number": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trip_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "trip_id",
+        "train_number",
+        "platform_id",
+        "time"
+      ],
+      "title": "ResolvedTrainRef",
+      "type": "object"
+    },
+    "ResolvedTransfer": {
+      "additionalProperties": false,
+      "properties": {
+        "arrive": {
+          "$ref": "#/$defs/ResolvedTrainRef"
+        },
+        "complex_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "depart": {
+          "$ref": "#/$defs/ResolvedTrainRef"
+        }
+      },
+      "required": [
+        "complex_id",
+        "arrive",
+        "depart"
+      ],
+      "title": "ResolvedTransfer",
+      "type": "object"
+    },
+    "SafetyFlag": {
+      "description": "Places where running is unsafe or discouraged. Shown prominently; pace is not changed.",
+      "enum": [
+        "crowded",
+        "narrow_platform",
+        "level_crossing"
+      ],
+      "title": "SafetyFlag",
+      "type": "string"
+    },
+    "SegmentKind": {
+      "enum": [
+        "platform",
+        "walk",
+        "stairs",
+        "escalator",
+        "lift",
+        "crossing"
+      ],
+      "title": "SegmentKind",
+      "type": "string"
+    },
+    "SnapshotFile": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "file": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "rows": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "table": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "file",
+        "sha256",
+        "bytes",
+        "rows"
+      ],
+      "title": "SnapshotFile",
+      "type": "object"
+    },
+    "SnapshotManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/SnapshotFile"
+          },
+          "type": "array"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "modes": {
+          "$ref": "#/$defs/ModeConfig"
+        },
+        "service_dates": {
+          "items": {
+            "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+            "pattern": "^\\d{8}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "snapshot_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/SnapshotSource"
+        },
+        "timezone": {
+          "const": "Europe/Amsterdam",
+          "default": "Europe/Amsterdam",
+          "type": "string"
+        },
+        "valid_from": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "valid_to": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "format_version",
+        "snapshot_id",
+        "created_at",
+        "timezone",
+        "service_dates",
+        "valid_from",
+        "valid_to",
+        "source",
+        "modes",
+        "files",
+        "attribution"
+      ],
+      "title": "SnapshotManifest",
+      "type": "object"
+    },
+    "SnapshotSource": {
+      "additionalProperties": false,
+      "properties": {
+        "feed_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "sha256",
+        "feed_version"
+      ],
+      "title": "SnapshotSource",
+      "type": "object"
+    },
+    "StationArtefact": {
+      "additionalProperties": false,
+      "properties": {
+        "builder_version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "complex_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "on_platform_default_m": {
+          "description": "v1 'best door' assumption: walking distance on the platform between the train door and the nearest access point.",
+          "maximum": 5000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "osm_timestamp": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pairs": {
+          "items": {
+            "$ref": "#/$defs/PlatformPair"
+          },
+          "type": "array"
+        },
+        "platforms": {
+          "items": {
+            "$ref": "#/$defs/StationPlatform"
+          },
+          "type": "array"
+        },
+        "source_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unmapped_platforms": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "format_version",
+        "complex_id",
+        "name",
+        "coverage",
+        "osm_timestamp",
+        "source_sha256",
+        "builder_version",
+        "on_platform_default_m",
+        "platforms",
+        "pairs",
+        "unmapped_platforms",
+        "notes"
+      ],
+      "title": "StationArtefact",
+      "type": "object"
+    },
+    "StationPlatform": {
+      "additionalProperties": false,
+      "properties": {
+        "access_points": {
+          "items": {
+            "$ref": "#/$defs/AccessPoint"
+          },
+          "type": "array"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "length_m": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "platform_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform_id",
+        "code",
+        "mode",
+        "length_m",
+        "access_points"
+      ],
+      "title": "StationPlatform",
+      "type": "object"
+    },
+    "StopUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "actual_platform_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Currently assigned platform when it differs from planned."
+        },
+        "arrival_delay_s": {
+          "anyOf": [
+            {
+              "maximum": 86400,
+              "minimum": -3600,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "departure_delay_s": {
+          "anyOf": [
+            {
+              "maximum": 86400,
+              "minimum": -3600,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "skipped": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "seq",
+        "arrival_delay_s",
+        "departure_delay_s",
+        "actual_platform_code",
+        "skipped"
+      ],
+      "title": "StopUpdate",
+      "type": "object"
+    },
+    "TransferRef": {
+      "additionalProperties": false,
+      "properties": {
+        "complex_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "from_platform_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "inbound_trip_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "onward_trip_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "service_date": {
+          "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+          "pattern": "^\\d{8}$",
+          "type": "string"
+        },
+        "to_platform_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "complex_id",
+        "from_platform_id",
+        "to_platform_id",
+        "inbound_trip_id",
+        "onward_trip_id",
+        "service_date"
+      ],
+      "title": "TransferRef",
+      "type": "object"
+    },
+    "TripUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "cancelled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "stops": {
+          "items": {
+            "$ref": "#/$defs/StopUpdate"
+          },
+          "type": "array"
+        },
+        "trip_id": {
+          "description": "Snapshot trip instance id ('<gtfs_trip_id>@<date>').",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "trip_id",
+        "cancelled",
+        "stops"
+      ],
+      "title": "TripUpdate",
+      "type": "object"
+    }
+  },
+  "description": "All Sprinter boundary contracts. Generated from pydantic models; do not edit.",
+  "title": "SprinterContracts"
+}

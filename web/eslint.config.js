@@ -6,6 +6,14 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
+    // Tests may assert presence with `!` and build fixtures freely.
+    files: ['**/*.test.ts'],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      '@typescript-eslint/no-dynamic-delete': 'off',
+    },
+  },
+  {
     // The engine is pure: no I/O, no clocks, no randomness that isn't injected.
     files: ['engine/src/**/*.ts'],
     ignores: ['engine/src/**/*.test.ts'],
