@@ -65,9 +65,14 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
    - `official-change-not-allowed` (pass-1 rule type 3)
    - `onward-may-wait` (type 1 rule)
    - `official-only` (an official rule allows the change, but your profile says it does not fit:
-     risk `unknown`)
+     risk `unknown`). Its text names the rule: "allowed by an NS-designated connection" or
+     "meets NS's change time (N s)", then what your profile needs for the time available.
    - `boards-after-whistle` (decision M11: the profile does not respect the whistle and the slack
-     is shorter than the operator's door-close lead; the probability is kept)
+     is shorter than the operator's door-close lead; the probability is kept). Only on tight
+     transfers that your personal estimate made possible.
+
+   Baseline (pass 1) and fallback transfers are always judged with your profile *as if it
+   respected the whistle*, so their risk does not change with the switch.
 
 ## The bet
 

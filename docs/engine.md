@@ -27,7 +27,9 @@ every risk is `unknown`. Neither is an error.
 
 Building it: `createTransferModels(snapshot, stations, calibration)`,
 `createRiskModel(snapshot, delayModel, calibration)`, then
-`createEngine(snapshot, transferModels, risk, calibration)` (`web/engine/src/index.ts`).
+`createEngine(snapshot, transferModels, risk)` (`web/engine/src/index.ts`). Calibration is read
+only by the transfer and risk models; `createEngine` ignores a fourth argument, which the
+`EngineFactory` contract still allows.
 
 ## The timetable as the search sees it (`search/timetable.ts`, `realtime/overlay.ts`)
 
@@ -68,6 +70,12 @@ Everything is stored in flat number arrays, because the same code must run fast 
   - **Calibration** only rescales the movement (platform walk + path):
     max(0, α × movement + β). It can make the walk shorter or longer but never negative, so it
     can never eat into getting off, the gates, the door lead or your reserve.
+  - **Time of day.** β can differ per time bucket (peak, off-peak, weekend). The model then uses
+    the moment you would be ready if you started walking now *or* at a coming bucket mark,
+    whichever is sooner: "ready = min over start ≥ arrival of (start + walk(start))". So arriving
+    earlier never makes you ready later, which the search relies on (it only tries the first
+    train of a line you can catch). A wait shows up in the calibration term, with an assumption
+    saying how long and until when.
   - **Input checks.** A profile with a zero, negative or missing speed, a negative reserve or
     getting-off time, a mode configuration without an enabled mode, or calibration with α ≤ 0
     is refused with an error (`TransferInputError`), never turned into a plan. A transfer time
@@ -80,7 +88,12 @@ Everything is stored in flat number arrays, because the same code must run fast 
     ranked by expected saving.
   - On: the lead is counted, and nothing reduces it.
   - Either way, pass 1 (the official-style baseline) and every fallback respect the whistle:
-    they use the conservative model, which does not depend on this option.
+    they use the conservative model, which does not depend on this option. Their *risk* does not
+    depend on it either: for baseline and fallback legs the engine judges the change with your
+    profile as if the switch were on (the slack, the `official-only` check, the pace).
+  - The driver appears only on transfers that your personal estimate made possible (tight
+    transfers in aggressive options). A change that meets NS's time is not a "board after the
+    whistle" change, whatever its slack against your own estimate.
 - **Conservative model (pass 1 and all fallbacks):** the official change rules for that platform
   pair, most specific first (trip + trip, then trip + any or any + trip, then the pair). Type 3
   means "not allowed". Type 0 or 1 naming a trip means "allowed as long as the onward train has
@@ -127,8 +140,11 @@ arriving later on another. Not always:
   own conservative model, and only when no rule forbids changes without naming the inbound
   train.
 - **Mode.** Default change times and the ticket gates depend on the mode you arrive by, so
-  labels of different modes are not compared. Where calibration makes the change time depend
-  on the time of day, labels in different time buckets are not compared either.
+  labels of different modes are not compared.
+- **Time of day.** Nothing to do in the search: the transfer model itself guarantees that an
+  earlier arrival is never ready later (see Calibration above). An earlier version kept labels of
+  different time buckets apart instead; that still missed journeys where an earlier train of the
+  same line hid a later one (review round 2), so it was removed.
 - **The window.** A journey leaving after the query window never makes one leaving inside it
   disappear (see below).
 
@@ -178,6 +194,9 @@ anywhere better and is dropped.
    A change that *only* the official rules allow (your model says it does not fit, e.g. a
    designated 2-minute connection for the relaxed profile) is not silently trusted: its risk is
    `unknown` with the driver `official-only`, it gets a fallback, and it makes the bet unknown.
+   The driver says which official rule it was: "allowed by an NS-designated connection" or
+   "meets NS's change time (N s)", followed by what your profile needs for the time available
+   (or that your model has no walking path).
 3. **The diff.** A pass-2 journey becomes an **aggressive option** when:
    - it leaves inside the window;
    - at least one of its transfers is *tight*, meaning the official rules would not offer it
@@ -207,7 +226,10 @@ Every transfer in every itinerary carries:
   aggressive itineraries it is whichever model allowed the change (the personal one for tight
   transfers);
 - the official time (`conservativeNeededS`), **slack**, risk, and the **pace you would need** to
-  use up exactly the available time.
+  use up exactly the available time;
+- `personalNeeded`: your own personal estimate (with your whistle setting), or `null` when your
+  model has no path. Live mode uses it, so the countdown follows your own pace even on a
+  baseline change.
 
 ## Risk (`risk/`)
 
@@ -253,7 +275,10 @@ checked:
 
 The last three come from two extra searches with the same pass-2 rules:
 - **from the origin to "on the inbound train when it reaches the station"**, which gives the
-  fewest trains needed and the latest departure;
+  fewest trains needed and the latest departure. The inbound train is always tried there, even
+  when an earlier train of the same line is catchable, and no other train's arrival can hide it.
+  Otherwise the earlier train would be reported as "cannot be reached" instead of
+  `dominated-by`;
 - **from "just got off the inbound train" onwards**, boarding only the expected onward train
   first.
 
@@ -265,8 +290,9 @@ The last three come from two extra searches with the same pass-2 rules:
   - overnight trips and trips across service dates;
   - cancellations, delays, skipped stops and platform changes;
   - live risk, the bet formula and the whistle option (`whistle.test.ts`).
-- **Regression tests for the independent review** (`review.test.ts`), one group per finding.
-  Each case fails on the engine before the fixes.
+- **Regression tests for the independent reviews** (`review.test.ts` for round 1,
+  `review2.test.ts` for round 2), one group per finding. Each case fails on the engine before
+  the fixes (the reviewer's scripts, turned into tests).
 - **A brute-force reference** (`engine.property.test.ts`) answers the same question by plain
   recursion over stop events:
   - "from every departure in the window, what is the earliest arrival with 1, 2, … trains,
@@ -278,6 +304,8 @@ The last three come from two extra searches with the same pass-2 rules:
   overlays (delays, skipped stops, cancellations, platform changes), calibration, trips after
   midnight and on the next service date, and both whistle settings. The tests check that:
   - pass 1 finds **exactly** the reference's best journeys (departure, arrival, trains);
+  - pass 2 finds every best journey of a second reference that changes wherever your personal
+    model *or* the official rules allow (the exhaustive pass-2 reference);
   - pass 2 is never worse than pass 1 (earliest arrival, and every in-window pass-1 journey is
     matched or beaten);
   - every emitted transfer has needed ≤ available, and a personal estimate never needs less than
@@ -285,6 +313,13 @@ The last three come from two extra searches with the same pass-2 rules:
   - rides and transfers alternate, times move forward, and boarding and alighting are allowed
     where they happen;
   - the fast path of each transfer model equals its full estimate.
+
+  `lines.property.test.ts` does the same on networks built from **lines** (several trains of
+  one line a few minutes apart, so "the first catchable train" matters), with calibration whose
+  β differs between peak and off-peak around 09:00. A second property there builds exactly the
+  shape of review round 2's finding 1 (two trains of one line around the peak boundary) and
+  fails on the engine before the fix. The reference search is shared in
+  `web/engine/src/testing/reference.ts`.
 - **Coverage:** 100% of `engine/src/transfer/**` (the gate), ≥ 90% of the engine overall.
 - **`make verify`** runs the golden and negative cases on the frozen fixture timetables.
 - **`make bench`** times ten typical one-hour, four-transfer queries on the fixture snapshot. The
@@ -307,7 +342,9 @@ These are implementation decisions where the specification left room. Each is ea
    at most 60 s old (M9). Its age is measured against the query's departure time, because the
    engine has no clock.
 5. **Calibration time bucket** = the risk model's bucket (weekday-peak / weekday-offpeak /
-   weekend) of the inbound arrival. σ shrinks with the logged outcomes *in that bucket*. A
+   weekend). β is taken at the moment you start walking (arrival, or a later bucket mark if that
+   makes you ready sooner); σ at the inbound arrival. σ shrinks with the logged outcomes *in
+   that bucket*. A
    pair's own `sigmaS` from calibration is not used (the specification does not mention it).
    Calibration rescales only the movement; the 10 s ticket gates (M7) are not calibrated, so a
    negative β can shrink the walk but never the gates.
@@ -322,3 +359,6 @@ These are implementation decisions where the specification left room. Each is ea
 9. **Platform-code collisions.** Within one station, a realtime platform code that matches more
    than one platform of the same mode is not resolved: the planned platform is kept and shown as
    "not confirmed".
+10. **Validated profiles are frozen.** `validateProfile` checks a profile once per object and
+    then freezes it (and its escalator settings), so a later change cannot skip the checks.
+    Changing a profile means making a new object, which is how the app already works.
