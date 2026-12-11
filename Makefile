@@ -12,7 +12,7 @@ RESOLVED  := data/runtime/verify/resolved-cases.json
 # FAILs always fail. Remove this when the real engine lands (Phase 4).
 CHECK_VERIFY_FLAGS ?= --allow-pending
 
-.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
+.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -67,3 +67,6 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 	  --out-dir ../$(FIXTURES)/tt2026_20261211 --dates 20261211,20261212 --route-types 1,2 --workdir ../data/raw
 	cd server && uv run python -m sprinter_data.gtfs.subset --source ../$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip \
 	  --out-dir ../$(FIXTURES)/tt2027_20261214 --dates 20261214,20261215 --route-types 1,2 --workdir ../data/raw
+
+bench: ## Engine speed on the fixture snapshot (build it first with `make cases`)
+	cd web && SPRINTER_BENCH_SAMPLES=5 npx vitest run verify/src/engine.bench.test.ts --reporter=verbose
