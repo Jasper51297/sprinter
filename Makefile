@@ -97,6 +97,20 @@ serve-api: ## Run the API locally on 127.0.0.1:8000 (reads SPRINTER_ENV_FILE / .
 serve-worker: ## Run the realtime poller + nightly jobs locally (reads SPRINTER_ENV_FILE / .env)
 	cd server && uv run python -m sprinter_worker.main
 
+# ---- Docker: local testing (compose.local.yaml; production is compose.yaml alone) ---------------
+.PHONY: local-up local-down local-logs
+LOCAL_COMPOSE = docker compose -p sprinter-local -f compose.yaml -f compose.local.yaml
+
+local-up: ## Build and run the containers on this machine only: http://localhost:8000 (uses .env)
+	$(LOCAL_COMPOSE) up -d --build
+	@echo "Open http://localhost:$${SPRINTER_LOCAL_PORT:-8000} and enter your device token under Settings."
+
+local-down: ## Stop the local test containers (keeps their data; make local-down V=1 deletes it)
+	$(LOCAL_COMPOSE) down $(if $(V),--volumes)
+
+local-logs: ## Follow the local test containers' logs
+	$(LOCAL_COMPOSE) logs -f
+
 # ---- Phase 3 (stations stream) ----------------------------------------------------------------
 .PHONY: osm-download stations station osm-survey
 

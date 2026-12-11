@@ -1,0 +1,24 @@
+# Local testing on this machine (docs/deploy.md, "Testing locally"). Layered on compose.yaml:
+#   make local-up     -> http://localhost:8000   (make local-logs, make local-down)
+# It publishes the API on 127.0.0.1 only (not reachable from other machines) and leaves out the
+# Nginx Proxy Manager network. compose.yaml on its own (production) is unchanged: no host port.
+# The project name sprinter-local (set by the make targets) keeps these containers and their data
+# volume apart from a production stack on the same machine.
+services:
+  api:
+    image: sprinter:local-test
+    ports:
+      - "127.0.0.1:${SPRINTER_LOCAL_PORT:-8000}:8000"
+    networks: !reset [default]
+    environment:
+      # The browser's origin is http://localhost:<port> here, not the public one. Empty makes the
+      # API compare the Origin header with the Host header instead (same-origin check).
+      SPRINTER_PUBLIC_ORIGIN: ""
+      # No proxy in front: trust X-Forwarded-For from nobody but the container itself.
+      FORWARDED_ALLOW_IPS: 127.0.0.1
+
+  worker:
+    image: sprinter:local-test
+
+# The proxy network is not used locally and need not exist.
+networks: !reset {}

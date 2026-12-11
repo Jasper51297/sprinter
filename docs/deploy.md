@@ -36,6 +36,32 @@ On first start the worker builds today's snapshot and fits the delay model; unti
 answers 503 on `/api/snapshot/manifest` and `/api/delay-model`. Health: `docker compose ps`
 (the api container has a healthcheck on `/healthz`).
 
+## Testing locally (before or next to the real deployment)
+
+`compose.local.yaml` layers on `compose.yaml` for a test run on your own machine. It uses the
+same image, `.env` and hardening, but:
+
+- **publishes the API on `127.0.0.1:8000` only**, so other machines can't reach it (another
+  port: `SPRINTER_LOCAL_PORT` in `.env`);
+- **needs no Nginx Proxy Manager network**;
+- **checks the browser's origin against the address you opened** (`localhost` or `127.0.0.1`)
+  instead of `SPRINTER_PUBLIC_ORIGIN`;
+- **runs as project `sprinter-local`**, with its own image tag (`sprinter:local-test`) and data
+  volume. A production stack on the same machine is not touched.
+
+```sh
+make local-up      # build + start api and worker; open http://localhost:8000
+make local-logs    # follow both logs (first start: timetable download + build, about 1 minute)
+make local-down    # stop; data is kept (make local-down V=1 deletes the local data volume)
+```
+
+Enter your device token under **Settings**, then reload the page once. The worker downloads the
+national timetable and the delay archive on first start; until then the app shows demo data.
+
+**Phones:** the local port is not reachable from a phone. Even on a LAN address, a browser only
+allows the app's offline storage over HTTPS (or on `localhost`), so test on a phone through the
+real NPM deployment.
+
 ## 3. NPM proxy host
 
 In NPM, *Hosts -> Proxy Hosts -> Add Proxy Host*:

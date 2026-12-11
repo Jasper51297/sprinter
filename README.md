@@ -25,7 +25,7 @@ Status: **Phase 1 (contracts).** See `docs/decisions.md` for decisions, `docs/go
 
 ## Setup
 
-Requires [uv](https://docs.astral.sh/uv/), Node ≥ 22 and (later) Docker.
+Requires [uv](https://docs.astral.sh/uv/), Node ≥ 22 and Docker.
 
 ```bash
 make setup      # install pinned Python + Node dependencies
@@ -43,6 +43,14 @@ cp .env.example .env   # then fill in; .env is gitignored
 
 The NS API key is used only by the server. Your phone authenticates to the server with a
 device token; only the token's hash is stored in `.env`.
+
+### Running it
+
+```bash
+make local-up     # containers on this machine only: http://localhost:8000 (make local-down to stop)
+```
+
+Deploying behind Nginx Proxy Manager, and testing locally: `docs/deploy.md`.
 
 ### Rebuilding the timetable fixtures
 
