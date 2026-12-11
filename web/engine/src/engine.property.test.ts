@@ -500,15 +500,24 @@ describe('engine properties (random networks)', () => {
             if (leg.kind === 'ride') {
               const trip = snap.trips[leg.tripIdx]!;
               const events = Array.from({ length: trip.eventCount }, (_, k) => trip.firstEvent + k);
+              // A trip may call at one platform twice (a loop): take the boarding event that
+              // has a matching alighting event after it.
+              const alightAfter = (b: number) =>
+                events.find(
+                  (e) =>
+                    e > b &&
+                    ev.arrival[e] === leg.arrival &&
+                    snap.events.platformIdx[e] === leg.to.plannedIdx &&
+                    ev.dropOff[e] === 0,
+                );
               const board = events.find(
                 (e) =>
                   ev.departure[e] === leg.departure &&
-                  snap.events.platformIdx[e] === leg.from.plannedIdx,
+                  snap.events.platformIdx[e] === leg.from.plannedIdx &&
+                  ev.pickup[e] === 0 &&
+                  alightAfter(e) !== undefined,
               );
-              const alight = events.find(
-                (e) =>
-                  ev.arrival[e] === leg.arrival && snap.events.platformIdx[e] === leg.to.plannedIdx,
-              );
+              const alight = board === undefined ? undefined : alightAfter(board);
               expect(board).toBeDefined();
               expect(alight).toBeDefined();
               expect(ev.pickup[board!]).toBe(0);

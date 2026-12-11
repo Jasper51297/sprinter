@@ -15,9 +15,10 @@
  *   - a label whose trip has an official rule that can make a change easier (designated
  *     connection, type 0/1/2) is never dropped for another trip's label, and a label whose trip
  *     has a rule that can make it harder (type 2/3) never drops another trip's label;
- *   - a journey leaving after the query window never drops one leaving inside it.
  *   The same rules hold for the trips being ridden in a pattern ("route bag"), and boarding also
  *   considers later trips of the pattern that have such a favourable rule further along.
+ * - Runs for a query window board origin trains only inside the window (`lastOriginDeparture`),
+ *   so a journey leaving after the window can never drop one leaving inside it.
  * - Range queries run once per origin departure, latest first, and keep their labels between
  *   runs (rRAPTOR): a journey that leaves later and arrives no later makes an earlier one
  *   pointless, so earlier runs only add what is genuinely new.
@@ -62,8 +63,8 @@ export interface Label {
   readonly cls: number;
   /** RULE_FAV / RULE_UNFAV of the inbound trip at this platform. */
   readonly ruleFlags: number;
-  /** The first ride leaves the origin after the query window. */
-  readonly outside: boolean;
+  /** Set when a better label replaced this one in its bag (internal bookkeeping). */
+  dead: boolean;
 }
 
 export interface Seed {
@@ -88,10 +89,16 @@ export interface SearchOptions {
   readonly excludeTrips?: ReadonlySet<number>;
   /** Diagnosis: in round 1 only these trips may be boarded. */
   readonly firstRoundTrips?: ReadonlySet<number>;
-  /** Last departure time of the query window (journeys leaving later never beat earlier ones). */
-  readonly windowEnd?: number;
+  /** Origin trains leaving after this are not boarded (the end of the query window). */
+  readonly lastOriginDeparture?: number;
   /** Complexes (1) where calibration makes the change time depend on the time-of-day bucket. */
   readonly bucketComplexes?: Uint8Array;
+  /**
+   * An upper bound on `needed` for any change no rule forbids (the largest official change
+   * time). An arrival this much earlier on another train can make every change a designated
+   * connection allows, so the later train's privilege no longer matters. Infinity = unknown.
+   */
+  readonly ruleHorizonS?: number;
 }
 
 export interface SearchStats {
@@ -107,19 +114,31 @@ interface RouteEntry {
   parent: Label;
   boardEvent: number;
   dep: number;
-  outside: boolean;
 }
 
 const BUCKET_INDEX = { 'weekday-peak': 0, 'weekday-offpeak': 1, weekend: 2 } as const;
 
-type Comparable = Pick<Label, 'cls' | 'outside' | 'trip' | 'ruleFlags'>;
-
-/** a may replace b in a stop bag (same platform; arrival and band compared by the caller). */
-function comparable(a: Comparable, b: Comparable): boolean {
+/**
+ * A label (cls, trip, flags, arrival) at a platform may replace another one there (arrival and
+ * band are compared by the caller): same class, and the arriving trip cannot matter for a rule.
+ * A favourable rule of b's train stops mattering when a arrived at least `horizon` earlier: a can
+ * then make every change b's rule allows, with at least as much slack.
+ */
+function comparable(
+  aCls: number,
+  aTrip: number,
+  aFlags: number,
+  aArr: number,
+  bCls: number,
+  bTrip: number,
+  bFlags: number,
+  bArr: number,
+  horizon: number,
+): boolean {
   return (
-    a.cls === b.cls &&
-    (!a.outside || b.outside) &&
-    (a.trip === b.trip || ((b.ruleFlags & RULE_FAV) === 0 && (a.ruleFlags & RULE_UNFAV) === 0))
+    aCls === bCls &&
+    (aTrip === bTrip ||
+      ((aFlags & RULE_UNFAV) === 0 && ((bFlags & RULE_FAV) === 0 || bArr - aArr >= horizon)))
   );
 }
 
@@ -132,13 +151,21 @@ export class McRaptor {
   private markedNext: Uint8Array;
   private markedPrevList: number[] = [];
   private markedNextList: number[] = [];
+  /** Labels added in the previous / current round of this run, per complex. */
+  private freshPrev: (Label[] | undefined)[];
+  private freshNext: (Label[] | undefined)[];
   private readonly queuePos: Int32Array;
+  /** Last position of a queued pattern at a station marked in the previous round. */
+  private readonly queueLast: Int32Array;
   private queue: number[] = [];
   private readonly routeBag: RouteEntry[] = [];
   private run = 0;
   private seedPlatforms: number[] = [];
   private found: Label[] = [];
-  private readonly windowEnd: number;
+  private readonly lastOriginDeparture: number;
+  private readonly horizon: number;
+  /** Some trips may not be boarded (excluded, or only some in round 1). */
+  private readonly restricted: boolean;
   private readonly o: SearchOptions;
 
   constructor(o: SearchOptions) {
@@ -156,8 +183,13 @@ export class McRaptor {
     }
     this.markedPrev = new Uint8Array(tt.snapshot.complexes.length);
     this.markedNext = new Uint8Array(tt.snapshot.complexes.length);
+    this.freshPrev = new Array<Label[] | undefined>(tt.snapshot.complexes.length);
+    this.freshNext = new Array<Label[] | undefined>(tt.snapshot.complexes.length);
     this.queuePos = new Int32Array(tt.patternCount).fill(-1);
-    this.windowEnd = o.windowEnd ?? Infinity;
+    this.queueLast = new Int32Array(tt.patternCount);
+    this.lastOriginDeparture = o.lastOriginDeparture ?? Infinity;
+    this.horizon = o.ruleHorizonS ?? Infinity;
+    this.restricted = o.excludeTrips !== undefined || o.firstRoundTrips !== undefined;
   }
 
   /** Every destination label of every run so far, per round (the current Pareto bags). */
@@ -190,11 +222,11 @@ export class McRaptor {
         dep: s.time,
         cls: 0,
         ruleFlags: 0,
-        outside: false,
+        dead: false,
       };
       (bags0[s.platform] ??= []).push(label);
       this.seedPlatforms.push(s.platform);
-      this.mark(this.o.tt.platformComplex[s.platform] as number);
+      this.mark(this.o.tt.platformComplex[s.platform] as number, label);
     }
     this.swapMarks();
     for (let k = 1; k <= this.o.maxTrips && this.markedPrevList.length > 0; k++) {
@@ -204,25 +236,33 @@ export class McRaptor {
     }
     for (const c of this.markedPrevList) {
       this.markedPrev[c] = 0;
+      this.freshPrev[c] = undefined;
     }
     this.markedPrevList = [];
     return this.found;
   }
 
-  private mark(complex: number): void {
+  private mark(complex: number, label: Label): void {
     if (this.markedNext[complex] === 0) {
       this.markedNext[complex] = 1;
       this.markedNextList.push(complex);
+      this.freshNext[complex] = [label];
+    } else {
+      (this.freshNext[complex] as Label[]).push(label);
     }
   }
 
   private swapMarks(): void {
     for (const c of this.markedPrevList) {
       this.markedPrev[c] = 0;
+      this.freshPrev[c] = undefined;
     }
     const flags = this.markedPrev;
     this.markedPrev = this.markedNext;
     this.markedNext = flags;
+    const fresh = this.freshPrev;
+    this.freshPrev = this.freshNext;
+    this.freshNext = fresh;
     this.markedPrevList = this.markedNextList;
     this.markedNextList = [];
   }
@@ -243,8 +283,10 @@ export class McRaptor {
           if (queued === -1) {
             this.queue.push(pat);
             this.queuePos[pat] = pos;
-          } else if (pos < queued) {
-            this.queuePos[pat] = pos;
+            this.queueLast[pat] = pos;
+          } else {
+            this.queuePos[pat] = Math.min(queued, pos);
+            this.queueLast[pat] = Math.max(this.queueLast[pat] as number, pos);
           }
         }
       }
@@ -263,8 +305,11 @@ export class McRaptor {
     const n = (tt.patStopStart[pat + 1] as number) - s0;
     const routeBag = this.routeBag;
     routeBag.length = 0;
-    const prevBags = this.bags[k - 1] as (Label[] | undefined)[];
+    const last = this.queueLast[pat] as number;
     for (let pos = start; pos < n; pos++) {
+      if (routeBag.length === 0 && pos > last) {
+        break; // nothing boarded, and no later stop where anything could board
+      }
       const q = tt.patStops[s0 + pos] as number;
       const cq = tt.platformComplex[q] as number;
       for (const e of routeBag) {
@@ -273,19 +318,13 @@ export class McRaptor {
           this.alight(k, e, ev, q, cq);
         }
       }
-      if (pos < n - 1 && this.markedPrev[cq] === 1) {
-        for (
-          let i = tt.complexPlatStart[cq] as number;
-          i < (tt.complexPlatStart[cq + 1] as number);
-          i++
-        ) {
-          const bag = prevBags[tt.complexPlats[i] as number];
-          if (bag !== undefined) {
-            for (const label of bag) {
-              if (label.run === this.run) {
-                this.board(label, pat, pos, q, k);
-              }
-            }
+      // Board from the labels this run added at this station in the previous round (older
+      // labels were extended in their own run or round already).
+      const fresh = pos < n - 1 ? this.freshPrev[cq] : undefined;
+      if (fresh !== undefined) {
+        for (const label of fresh) {
+          if (!label.dead) {
+            this.board(label, pat, pos, q, k);
           }
         }
       }
@@ -293,11 +332,11 @@ export class McRaptor {
   }
 
   /** Earliest arrival at the destination of a journey that would make `label`'s extensions pointless. */
-  private targetBound(k: number, band: number, outside: boolean): number {
+  private targetBound(k: number, band: number): number {
     let bound = Infinity;
     for (let j = 1; j <= k; j++) {
       for (const t of this.targets[j] as Label[]) {
-        if (t.band <= band && (!t.outside || outside) && t.arr < bound) {
+        if (t.band <= band && t.arr < bound) {
           bound = t.arr;
         }
       }
@@ -309,19 +348,27 @@ export class McRaptor {
   private tryBoard(label: Label, tp: number, pos: number, q: number, k: number): number {
     const tt = this.o.tt;
     const trip = tt.patTrips[tp] as number;
-    const only = k === 1 ? this.o.firstRoundTrips : undefined;
-    if (
-      trip === label.trip ||
-      this.o.excludeTrips?.has(trip) === true ||
-      (only !== undefined && !only.has(trip))
-    ) {
+    if (trip === label.trip) {
       return -1;
+    }
+    if (this.restricted) {
+      const only = k === 1 ? this.o.firstRoundTrips : undefined;
+      if (this.o.excludeTrips?.has(trip) === true || (only !== undefined && !only.has(trip))) {
+        return -1;
+      }
     }
     const ev = (tt.tripFirst[trip] as number) + pos;
     if (tt.pickup[ev] !== 0) {
       return -1;
     }
     let band = label.band;
+    if (
+      label.trip < 0 &&
+      !label.viaTransfer &&
+      (tt.departure[ev] as number) > this.lastOriginDeparture
+    ) {
+      return -2;
+    }
     if (label.trip >= 0 || label.viaTransfer) {
       const needed = this.o.needed(label.platform, q, label.trip, trip, label.arr);
       const slack = needed === null ? NaN : (tt.departure[ev] as number) - label.arr - needed;
@@ -358,6 +405,9 @@ export class McRaptor {
     let tp = lo;
     for (; tp < end; tp++) {
       const band = this.tryBoard(label, tp, pos, q, k);
+      if (band === -2) {
+        return; // origin: past the window, and later trips leave later still
+      }
       if (band < 0) {
         continue;
       }
@@ -373,18 +423,69 @@ export class McRaptor {
     }
     // 2. Later trips with a favourable official rule further along (e.g. a designated
     //    connection the earlier trip does not have), while they can still beat the destination.
-    const bound = this.targetBound(k, label.band, label.outside);
+    //    Trips far enough behind the boarded one at every later stop (the rule horizon) can't
+    //    gain anything from a designated connection, nor can any trip after them (no overtaking).
+    const first = tt.patTrips[tp] as number;
+    const stops = (tt.patStopStart[pat + 1] as number) - (tt.patStopStart[pat] as number);
+    let bound = -1;
     for (let next = tp + 1; next < end; next++) {
       next = tt.nextFav[(tt.tripFirst[tt.patTrips[next] as number] as number) + pos] as number;
       if (next >= end) {
         break;
       }
       const trip = tt.patTrips[next] as number;
+      if (this.behind(first, trip, pos, stops - 1, false)) {
+        break;
+      }
+      if (bound < 0) {
+        bound = this.targetBound(k, label.band);
+      }
       if ((tt.departure[(tt.tripFirst[trip] as number) + pos] as number) >= bound) {
         break;
       }
       this.tryBoard(label, next, pos, q, k);
     }
+  }
+
+  /**
+   * True when `later` arrives at least the rule horizon after `earlier` at every stop after
+   * `pos` up to `last` (only at its favourable-rule stops when `favOnly`).
+   */
+  private behind(
+    earlier: number,
+    later: number,
+    pos: number,
+    last: number,
+    favOnly: boolean,
+  ): boolean {
+    const tt = this.o.tt;
+    if (this.horizon === Infinity) {
+      return false;
+    }
+    const a = tt.tripFirst[earlier] as number;
+    const b = tt.tripFirst[later] as number;
+    for (let s = pos + 1; s <= last; s++) {
+      if (favOnly && ((tt.eventRuleFlags[b + s] as number) & RULE_FAV) === 0) {
+        continue;
+      }
+      if ((tt.arrival[b + s] as number) - (tt.arrival[a + s] as number) < this.horizon) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** An entry on `earlier` may replace one on `later` from `pos` on (rules can't matter). */
+  private covers(earlier: number, later: number, pos: number): boolean {
+    const tt = this.o.tt;
+    if (earlier === later) {
+      return true;
+    }
+    if ((tt.unfavUntil[earlier] as number) > pos) {
+      return false;
+    }
+    const favUntil = tt.favUntil[later] as number;
+    return favUntil <= pos || this.behind(earlier, later, pos, favUntil, true);
   }
 
   private addRoute(
@@ -398,44 +499,30 @@ export class McRaptor {
     const tt = this.o.tt;
     const origin = parent.round === 0 && !parent.viaTransfer && parent.trip < 0;
     const dep = origin ? (tt.departure[boardEvent] as number) : parent.dep;
-    const outside = origin ? dep > this.windowEnd : parent.outside;
-    const fav = (t: number) => (tt.favUntil[t] as number) > pos;
-    const unfav = (t: number) => (tt.unfavUntil[t] as number) > pos;
-    /** A (earlier or same trip) may replace B on this pattern from here on. */
-    const covers = (
-      aPos: number,
-      aTrip: number,
-      aBand: number,
-      aOut: boolean,
-      bPos: number,
-      bTrip: number,
-      bBand: number,
-      bOut: boolean,
-    ) =>
-      aPos <= bPos &&
-      aBand <= bBand &&
-      (!aOut || bOut) &&
-      (aTrip === bTrip || (!fav(bTrip) && !unfav(aTrip)));
+    // An entry on an earlier (or the same) trip replaces one on a later trip from here on,
+    // unless the later trip has a favourable rule further along that could still matter, or
+    // the earlier one an unfavourable one (then the arriving trip can matter).
     const bag = this.routeBag;
     for (const e of bag) {
-      if (covers(e.tripPos, e.trip, e.band, e.outside, tripPos, trip, band, outside)) {
+      if (e.tripPos <= tripPos && e.band <= band && this.covers(e.trip, trip, pos)) {
         return;
       }
     }
     let w = 0;
     for (const e of bag) {
-      if (!covers(tripPos, trip, band, outside, e.tripPos, e.trip, e.band, e.outside)) {
+      const replaced = tripPos <= e.tripPos && band <= e.band && this.covers(trip, e.trip, pos);
+      if (!replaced) {
         bag[w++] = e;
       }
     }
     bag.length = w;
-    bag.push({ tripPos, trip, band, parent, boardEvent, dep, outside });
+    bag.push({ tripPos, trip, band, parent, boardEvent, dep });
   }
 
-  private dominatedAtTarget(arr: number, band: number, k: number, outside: boolean): boolean {
+  private dominatedAtTarget(arr: number, band: number, k: number): boolean {
     for (let j = 1; j <= k; j++) {
       for (const t of this.targets[j] as Label[]) {
-        if (t.arr <= arr && t.band <= band && (!t.outside || outside)) {
+        if (t.arr <= arr && t.band <= band) {
           return true;
         }
       }
@@ -451,13 +538,13 @@ export class McRaptor {
     const arr = tt.arrival[ev] as number;
     const atTarget =
       this.o.targetEvent === undefined ? cq === this.o.targetComplex : ev === this.o.targetEvent;
-    if (this.dominatedAtTarget(arr, e.band, k, e.outside)) {
+    if (this.dominatedAtTarget(arr, e.band, k)) {
       return;
     }
     if (atTarget) {
       const label = this.label(k, e, ev, q, arr, 0, 0);
       this.targets[k] = (this.targets[k] as Label[]).filter(
-        (t) => !(arr <= t.arr && e.band <= t.band && (!e.outside || t.outside)),
+        (t) => !(arr <= t.arr && e.band <= t.band),
       );
       (this.targets[k] as Label[]).push(label);
       this.found.push(label);
@@ -467,12 +554,15 @@ export class McRaptor {
     const cls =
       (tt.tripModeIdx[e.trip] as number) * 4 + (bucketed ? BUCKET_INDEX[timeBucket(arr)] + 1 : 0);
     const ruleFlags = tt.eventRuleFlags[ev] as number;
-    const candidate = { arr, band: e.band, trip: e.trip, cls, ruleFlags, outside: e.outside };
     for (let j = 0; j <= k; j++) {
       const bag = (this.bags[j] as (Label[] | undefined)[])[q];
       if (bag !== undefined) {
         for (const l of bag) {
-          if (l.arr <= arr && l.band <= e.band && comparable(l, candidate)) {
+          if (
+            l.arr <= arr &&
+            l.band <= e.band &&
+            comparable(l.cls, l.trip, l.ruleFlags, l.arr, cls, e.trip, ruleFlags, arr, this.horizon)
+          ) {
             return;
           }
         }
@@ -486,14 +576,20 @@ export class McRaptor {
     } else {
       let w = 0;
       for (const l of bag) {
-        if (!(arr <= l.arr && e.band <= l.band && comparable(label, l))) {
+        if (!(
+          arr <= l.arr &&
+          e.band <= l.band &&
+          comparable(cls, e.trip, ruleFlags, arr, l.cls, l.trip, l.ruleFlags, l.arr, this.horizon)
+        )) {
           bag[w++] = l;
+        } else {
+          l.dead = true;
         }
       }
       bag.length = w;
       bag.push(label);
     }
-    this.mark(cq);
+    this.mark(cq, label);
   }
 
   private label(
@@ -520,7 +616,7 @@ export class McRaptor {
       dep: e.dep,
       cls,
       ruleFlags,
-      outside: e.outside,
+      dead: false,
     };
   }
 }

@@ -13,8 +13,10 @@
  * Calibration only rescales the movement and never makes it negative: alight, gates, door lead
  * and reserve are never reduced, so with the lead on, nothing plans boarding after the whistle.
  */
+import type { Mode } from '@sprinter/contracts';
 import type {
   CalibrationState,
+  Platform,
   TimetableSnapshot,
   TransferContext,
   TransferEstimate,
@@ -29,7 +31,7 @@ import {
   SIGMA_BY_GEOMETRY_S,
 } from './constants.ts';
 import { NO_CALIBRATION, pairCalibration, type PairCalibration } from './calibration.ts';
-import { doorLeadS, gatesS, tripMode } from './modes.ts';
+import { doorLeadS, gatesS, tripModesOf } from './modes.ts';
 import type { PathCatalog, SelectedPath } from './paths.ts';
 
 /** A transfer model that can also answer "how many seconds" cheaply (the search's hot path). */
@@ -73,6 +75,18 @@ export function createPersonalModel(
   catalog: PathCatalog,
   calibration?: CalibrationState,
 ): PersonalTransferModel {
+  const tripModes = tripModesOf(snapshot);
+  const modeOf = (trip: number, platform: number): Mode =>
+    tripModes[trip] ?? (snapshot.platforms[platform] as Platform).mode;
+  /** The operator's door-close lead, when the profile respects it (decision M11). */
+  const doorLeadOf = (ctx: TransferContext, outMode: Mode): number =>
+    ctx.profile.respectDoorCloseLead === true ? doorLeadS(snapshot.modes, outMode) : 0;
+  const gatesOf = (ctx: TransferContext, outMode: Mode): number =>
+    gatesS(modeOf(ctx.inboundTripIdx, ctx.fromPlatformIdx), outMode);
+  /** Movement after calibration: rescaled, never below zero. */
+  const calibratedOf = (movement: number, cal: PairCalibration): number =>
+    Math.max(0, cal.alpha * movement + cal.betaS);
+
   const parts = (ctx: TransferContext) => {
     const selected = catalog.select(ctx.fromPlatformIdx, ctx.toPlatformIdx, ctx.profile);
     if (selected === null) {
@@ -80,12 +94,10 @@ export function createPersonalModel(
     }
     const cal = calibrationFor(snapshot, calibration, ctx);
     const movement = selected.onPlatformS + selected.horizontalS + selected.verticalS;
-    const calibrated = Math.max(0, cal.alpha * movement + cal.betaS);
-    const outMode = tripMode(snapshot, ctx.onwardTripIdx, ctx.toPlatformIdx);
-    // The operator's door-close lead, when the profile respects it (decision M11).
-    const doorLead =
-      ctx.profile.respectDoorCloseLead === true ? doorLeadS(snapshot.modes, outMode) : 0;
-    const gates = gatesS(tripMode(snapshot, ctx.inboundTripIdx, ctx.fromPlatformIdx), outMode);
+    const calibrated = calibratedOf(movement, cal);
+    const outMode = modeOf(ctx.onwardTripIdx, ctx.toPlatformIdx);
+    const doorLead = doorLeadOf(ctx, outMode);
+    const gates = gatesOf(ctx, outMode);
     // Fixed terms: never reduced by calibration (CLAUDE.md rule 7).
     const fixed = ctx.profile.alightS + gates + doorLead + ctx.profile.personalReserveS;
     return {
@@ -99,9 +111,28 @@ export function createPersonalModel(
     };
   };
 
+  /** Same number as parts(ctx).seconds, without building anything (the search's hot path). */
+  const neededSeconds = (ctx: TransferContext): number | null => {
+    const selected = catalog.select(ctx.fromPlatformIdx, ctx.toPlatformIdx, ctx.profile);
+    if (selected === null) {
+      return null;
+    }
+    const movement = selected.onPlatformS + selected.horizontalS + selected.verticalS;
+    const outMode = modeOf(ctx.onwardTripIdx, ctx.toPlatformIdx);
+    return (
+      ctx.profile.alightS +
+      gatesOf(ctx, outMode) +
+      doorLeadOf(ctx, outMode) +
+      ctx.profile.personalReserveS +
+      (calibration === undefined
+        ? movement
+        : calibratedOf(movement, calibrationFor(snapshot, calibration, ctx)))
+    );
+  };
+
   return {
     kind: 'aggressive',
-    neededSeconds: (ctx) => parts(ctx)?.seconds ?? null,
+    neededSeconds,
     requiredPaceMps(ctx: TransferContext, availableS: number): number | null {
       const p = parts(ctx);
       if (p === null) {

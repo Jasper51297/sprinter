@@ -60,6 +60,8 @@ export class PathCatalog {
   private readonly pairs = new Map<number, PairGeometry | null>();
   private readonly artefactPairs = new Map<string, ReadonlyMap<string, PlatformPair>>();
   private readonly selections = new WeakMap<MobilityProfile, Map<number, SelectedPath | null>>();
+  private lastProfile: MobilityProfile | undefined;
+  private lastCache: Map<number, SelectedPath | null> | undefined;
 
   private readonly snapshot: TimetableSnapshot;
   private readonly stations: ReadonlyMap<string, StationArtefact>;
@@ -82,12 +84,15 @@ export class PathCatalog {
 
   /** The fastest candidate path for this profile (cached per profile object). */
   select(fromIdx: number, toIdx: number, profile: MobilityProfile): SelectedPath | null {
-    let cache = this.selections.get(profile);
+    // One search uses one profile: remember its cache to skip the WeakMap on the hot path.
+    let cache = profile === this.lastProfile ? this.lastCache : this.selections.get(profile);
     if (cache === undefined) {
       validateProfile(profile);
       cache = new Map();
       this.selections.set(profile, cache);
     }
+    this.lastProfile = profile;
+    this.lastCache = cache;
     const key = fromIdx * this.snapshot.platforms.length + toIdx;
     let selected = cache.get(key);
     if (selected === undefined) {

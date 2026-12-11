@@ -19,7 +19,7 @@ import {
 } from './constants.ts';
 import { baseNumber, distanceM, heuristicPath, samePhysicalPlatform } from './geometry.ts';
 import { createTransferModels, neededSecondsOf } from './index.ts';
-import { defaultChangeS, doorLeadS, gatesS, tripMode } from './modes.ts';
+import { defaultChangeS, describeDefaultChange, doorLeadS, gatesS, tripMode } from './modes.ts';
 import {
   TransferInputError,
   validateCalibration,
@@ -280,20 +280,32 @@ describe('modes', () => {
     expect(doorLeadS(modes, 'ferry')).toBe(25);
   });
 
-  it('applies the NS-style defaults', () => {
+  it('applies the NS-style defaults, and says where they come from', () => {
     const rtd = snapshot.complexes[0]!;
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'rail').seconds).toBe(180);
-    expect(
-      defaultChangeS(TEST_MODE_CONFIG, { ...rtd, standardChangeS: 240 }, 'rail', 'rail'),
-    ).toMatchObject({ seconds: 240, why: expect.stringContaining('standard change time') });
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'metro', 'metro').seconds).toBe(120);
+    const iff = { ...rtd, standardChangeS: 240 };
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'rail')).toBe(180);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, rtd, 'rail', 'rail')).toContain(
+      '180 s (default for rail',
+    );
+    expect(defaultChangeS(TEST_MODE_CONFIG, iff, 'rail', 'rail')).toBe(240);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, iff, 'rail', 'rail')).toContain(
+      'standard change time',
+    );
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'metro', 'metro')).toBe(120);
     // The IFF time is for trains only.
-    expect(
-      defaultChangeS(TEST_MODE_CONFIG, { ...rtd, standardChangeS: 240 }, 'metro', 'metro').seconds,
-    ).toBe(120);
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'metro').seconds).toBe(300);
+    expect(defaultChangeS(TEST_MODE_CONFIG, iff, 'metro', 'metro')).toBe(120);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, iff, 'metro', 'metro')).toContain(
+      'default for metro',
+    );
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'metro')).toBe(300);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, rtd, 'rail', 'metro')).toContain(
+      'between rail and metro',
+    );
     // A mode without configuration falls back to the cross-mode time.
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'tram', 'tram').seconds).toBe(300);
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'tram', 'tram')).toBe(300);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, rtd, 'tram', 'tram')).toContain(
+      'between tram and tram',
+    );
   });
 });
 
@@ -695,6 +707,11 @@ describe('review fixes: the door lead and fixed terms are never eaten', () => {
       ctxFor(snapshot, metro, six, net.tripIdx('MET 1'), net.tripIdx('SPR 28527')),
     )!;
     expect(fromMetro.breakdown.gates).toBe(GATE_S);
+    // No inbound train known (fallbackFrom): the platform's mode decides.
+    expect(
+      models.aggressive.estimate(ctxFor(snapshot, metro, six, -1, net.tripIdx('SPR 28527')))!
+        .breakdown.gates,
+    ).toBe(GATE_S);
     expect(
       models.aggressive.estimate(ctxFor(snapshot, six, net.platformIdx('rtd', '14'), 0, 1))!
         .breakdown.gates,

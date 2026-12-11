@@ -9,14 +9,16 @@
  * reported as `breakdown.reserve`. The path reported is the physical path the personal model
  * would use (for display and for the risk model's geometry check); it does not change `seconds`.
  */
+import type { Mode } from '@sprinter/contracts';
 import type {
   CalibrationState,
   Complex,
+  Platform,
   TimetableSnapshot,
   TransferContext,
   TransferEstimate,
 } from '../contracts.ts';
-import { defaultChangeS, tripMode } from './modes.ts';
+import { defaultChangeS, describeDefaultChange, tripMode, tripModesOf } from './modes.ts';
 import type { PathCatalog, SelectedPath } from './paths.ts';
 import { calibrationFor, sigmaS, type FastTransferModel } from './personal.ts';
 import { describeRule, type ChangeRuleIndex } from './rules.ts';
@@ -27,9 +29,14 @@ export function createConservativeModel(
   rules: ChangeRuleIndex,
   calibration?: CalibrationState,
 ): FastTransferModel {
-  const decide = (ctx: TransferContext) => {
-    const selected = catalog.select(ctx.fromPlatformIdx, ctx.toPlatformIdx, ctx.profile);
-    if (selected === null) {
+  /** The decision without words (hot path): seconds, or null when not allowed. */
+  const tripModes = tripModesOf(snapshot);
+  const modeOf = (trip: number, platform: number): Mode =>
+    tripModes[trip] ?? (snapshot.platforms[platform] as Platform).mode;
+  const seconds = (ctx: TransferContext): number | null => {
+    const from = snapshot.platforms[ctx.fromPlatformIdx];
+    const to = snapshot.platforms[ctx.toPlatformIdx];
+    if (from === undefined || to === undefined || from.complexIdx !== to.complexIdx) {
       return null;
     }
     const outcome = rules.lookup(
@@ -38,28 +45,49 @@ export function createConservativeModel(
       ctx.inboundTripIdx,
       ctx.onwardTripIdx,
     );
-    if (outcome.kind === 'forbidden') {
+    if (outcome.kind !== 'none') {
+      return outcome.kind === 'forbidden' ? null : outcome.seconds;
+    }
+    return defaultChangeS(
+      snapshot.modes,
+      snapshot.complexes[from.complexIdx] as Complex,
+      modeOf(ctx.inboundTripIdx, ctx.fromPlatformIdx),
+      modeOf(ctx.onwardTripIdx, ctx.toPlatformIdx),
+    );
+  };
+
+  /** The same decision with its explanation (for estimates shown to people). */
+  const decide = (ctx: TransferContext) => {
+    const s = seconds(ctx);
+    if (s === null) {
       return null;
     }
-    if (outcome.kind === 'seconds') {
-      return {
-        selected,
-        seconds: outcome.seconds,
-        why: describeRule(outcome.rule, outcome.seconds),
-      };
-    }
-    const fallback = defaultChangeS(
-      snapshot.modes,
-      snapshot.complexes[selected.pair.complexIdx] as Complex,
-      tripMode(snapshot, ctx.inboundTripIdx, ctx.fromPlatformIdx),
-      tripMode(snapshot, ctx.onwardTripIdx, ctx.toPlatformIdx),
+    const selected = catalog.select(
+      ctx.fromPlatformIdx,
+      ctx.toPlatformIdx,
+      ctx.profile,
+    ) as SelectedPath;
+    const outcome = rules.lookup(
+      ctx.fromPlatformIdx,
+      ctx.toPlatformIdx,
+      ctx.inboundTripIdx,
+      ctx.onwardTripIdx,
     );
-    return { selected, ...fallback };
+    const why =
+      outcome.kind === 'seconds'
+        ? describeRule(outcome.rule, outcome.seconds)
+        : describeDefaultChange(
+            snapshot.modes,
+            snapshot.complexes[selected.pair.complexIdx] as Complex,
+            tripMode(snapshot, ctx.inboundTripIdx, ctx.fromPlatformIdx),
+            tripMode(snapshot, ctx.onwardTripIdx, ctx.toPlatformIdx),
+          );
+    return { selected, seconds: s, why };
   };
 
   return {
     kind: 'conservative',
-    neededSeconds: (ctx) => decide(ctx)?.seconds ?? null,
+    neededSeconds: seconds,
     estimate(ctx: TransferContext): TransferEstimate | null {
       const d = decide(ctx);
       return d === null

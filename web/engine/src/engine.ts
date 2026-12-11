@@ -55,6 +55,7 @@ import { formatLocalTime } from './time/amsterdam.ts';
 import {
   doorLeadS,
   neededSecondsOf,
+  officialChangeBoundS,
   validateProfile,
   type PersonalTransferModel,
 } from './transfer/index.ts';
@@ -104,6 +105,8 @@ export class SprinterEngine implements Engine {
   private readonly risk: RiskModel;
   /** Complexes where calibration makes change times depend on the time-of-day bucket. */
   private readonly bucketComplexes: Uint8Array | undefined;
+  /** Upper bound on official change times (see officialChangeBoundS). */
+  private readonly ruleHorizonS: number;
 
   constructor(
     snapshot: TimetableSnapshot,
@@ -127,6 +130,7 @@ export class SprinterEngine implements Engine {
     }
     snapshot.platforms.forEach((p, i) => this.platformIndex.set(p.id, i));
     this.conservativeSeconds = neededSecondsOf(models.conservative);
+    this.ruleHorizonS = officialChangeBoundS(snapshot, models.conservative);
     this.personalSeconds = neededSecondsOf(models.aggressive);
   }
 
@@ -229,8 +233,12 @@ export class SprinterEngine implements Engine {
   // Planning
   // -------------------------------------------------------------------------------------------
 
-  private bucketOption(): { bucketComplexes?: Uint8Array } {
-    return this.bucketComplexes === undefined ? {} : { bucketComplexes: this.bucketComplexes };
+  /** Search options that depend on the engine's inputs, not on the query. */
+  private bucketOption(): { bucketComplexes?: Uint8Array; ruleHorizonS: number } {
+    return {
+      ruleHorizonS: this.ruleHorizonS,
+      ...(this.bucketComplexes === undefined ? {} : { bucketComplexes: this.bucketComplexes }),
+    };
   }
 
   private timetable(overlay?: RealtimeOverlay): Timetable {
@@ -321,7 +329,12 @@ export class SprinterEngine implements Engine {
     return sorted.length > 0 ? sorted : [departAfter];
   }
 
-  /** One McRAPTOR range search from `from` to `to`; returns the destination labels found. */
+  /**
+   * One McRAPTOR range search from `from`; returns the destination labels found. The runs for
+   * the window board origin trains only inside it, so a journey leaving after the window never
+   * hides one leaving inside it. With `afterWindow`, one more, separate run from just after the
+   * window finds the best journeys leaving later (references for "time saved", never shown).
+   */
   private range(
     tt: Timetable,
     from: number,
@@ -333,6 +346,7 @@ export class SprinterEngine implements Engine {
       to?: number;
       targetEvent?: number;
       windowEnd: number;
+      afterWindow?: boolean;
     },
     stats: SearchStats,
   ): Label[] {
@@ -342,7 +356,7 @@ export class SprinterEngine implements Engine {
     }
     // One seed is enough: boarding from the origin needs no transfer, at any of its platforms.
     const seedPlatform = tt.complexPlats[start] as number;
-    const raptor = new McRaptor({
+    const searchOptions = {
       tt,
       needed: options.needed,
       useBand: options.useBand,
@@ -350,16 +364,22 @@ export class SprinterEngine implements Engine {
       targetComplex: options.to ?? -1,
       ...(options.targetEvent === undefined ? {} : { targetEvent: options.targetEvent }),
       skipComplexes: [from],
-      windowEnd: options.windowEnd,
       ...this.bucketOption(),
-    });
+    };
+    const seed = (time: number) => [
+      { platform: seedPlatform, time, inboundTrip: -1, viaTransfer: false },
+    ];
+    const raptor = new McRaptor({ ...searchOptions, lastOriginDeparture: options.windowEnd });
     const labels: Label[] = [];
     for (const time of departures) {
-      labels.push(
-        ...raptor.runFrom([{ platform: seedPlatform, time, inboundTrip: -1, viaTransfer: false }]),
-      );
+      labels.push(...raptor.runFrom(seed(time)));
     }
     addStats(stats, raptor.stats);
+    if (options.afterWindow === true) {
+      const after = new McRaptor(searchOptions);
+      labels.push(...after.runFrom(seed(options.windowEnd + 1)));
+      addStats(stats, after.stats);
+    }
     return labels;
   }
 
@@ -388,6 +408,7 @@ export class SprinterEngine implements Engine {
           maxTrips,
           to,
           windowEnd,
+          afterWindow: true,
         },
         stats,
       ).map((l) => journeyOf(l, tt));
