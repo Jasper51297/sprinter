@@ -74,6 +74,21 @@ def test_ensure_clips_reuses_up_to_date_clips(
     assert extract.ensure_clips([t], pbf=pbf, clip_dir=out) == m1
 
 
+def test_clips_outlive_the_country_extract(
+    country: tuple[Path, dict[str, int]], tmp_path: Path
+) -> None:
+    pbf, _ = country
+    t = target(platform("P1", "1", 0, 0))
+    out = tmp_path / "clips"
+    m1 = extract.ensure_clips([t], pbf=pbf, clip_dir=out)
+    pbf.unlink()
+    download.source_info_path(pbf).unlink()
+    assert extract.ensure_clips([t], pbf=pbf, clip_dir=out) == m1
+    other = target(platform("P2", "2", 500, 0), complex_id="stoparea:other")
+    with pytest.raises(download.DownloadError, match="make osm-download"):
+        extract.ensure_clips([other], pbf=pbf, clip_dir=out)
+
+
 def test_missing_manifest_is_explained(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="make stations"):
         extract.read_manifest(tmp_path)

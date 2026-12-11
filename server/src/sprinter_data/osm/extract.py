@@ -29,7 +29,7 @@ from pathlib import Path
 import osmium
 from pydantic import BaseModel, ConfigDict
 
-from .download import DEFAULT_DIR, PBF_NAME, OsmSource, read_source_info
+from .download import DEFAULT_DIR, PBF_NAME, DownloadError, OsmSource, read_source_info
 from .geo import LAT_M, LON_M_AT_EQUATOR, distance_m
 from .targets import TARGET_CODES, TargetComplex, fixture_snapshot, load_targets
 
@@ -235,14 +235,21 @@ def ensure_clips(
     clip_dir: Path = DEFAULT_CLIP_DIR,
     force: bool = False,
 ) -> ClipManifest:
-    """Clip the targets that have no up-to-date clip yet (same source, version and anchors)."""
-    source = read_source_info(pbf)
+    """Clip the targets that have no up-to-date clip yet (same source, version and anchors).
+
+    Up-to-date clips are reused even when the country extract has been deleted since.
+    """
+    try:
+        source: OsmSource | None = read_source_info(pbf)
+    except DownloadError:
+        source = None
     try:
         manifest: ClipManifest | None = read_manifest(clip_dir)
     except FileNotFoundError:
         manifest = None
     if manifest is not None and (
-        manifest.source.sha256 != source.sha256 or manifest.clip_version != CLIP_VERSION
+        manifest.clip_version != CLIP_VERSION
+        or (source is not None and manifest.source.sha256 != source.sha256)
     ):
         manifest = None
     clips = dict(manifest.clips) if manifest else {}
@@ -257,6 +264,10 @@ def ensure_clips(
             or not (clip_dir / entry.file).exists()
         ):
             todo.append(t)
+    if source is None:
+        if manifest is not None and not todo:
+            return manifest
+        return ClipManifest(clip_version=CLIP_VERSION, source=read_source_info(pbf), clips={})
     if todo:
         clips.update(clip(pbf, todo, clip_dir))
     result = ClipManifest(clip_version=CLIP_VERSION, source=source, clips=clips)
