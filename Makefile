@@ -13,6 +13,7 @@ RESOLVED  := data/runtime/verify/resolved-cases.json
 CHECK_VERIFY_FLAGS ?= --allow-pending
 
 .PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
+.PHONY: osm-download stations station osm-survey
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -93,3 +94,19 @@ serve-api: ## Run the API locally on 127.0.0.1:8000 (reads SPRINTER_ENV_FILE / .
 
 serve-worker: ## Run the realtime poller + nightly jobs locally (reads SPRINTER_ENV_FILE / .env)
 	cd server && uv run python -m sprinter_worker.main
+
+# ---- Phase 3 (stations stream) ----------------------------------------------------------------
+.PHONY: osm-download stations station osm-survey
+
+osm-download: ## Download the Geofabrik Netherlands OSM extract once (~1.4 GB, data/raw/osm)
+	cd server && uv run python -m sprinter_data.osm.download
+
+stations: ## Station artefacts (data/stations) from OSM for all target complexes
+	cd server && uv run python -m sprinter_data.osm.build
+
+station: ## One station's artefact from OSM: make station STATION=rtd
+	@test -n "$(STATION)" || { echo 'need STATION (NS code, e.g. rtd)'; exit 2; }
+	cd server && uv run python -m sprinter_data.osm.build --stations '$(STATION)'
+
+osm-survey: ## OSM coverage survey of the target complexes (Markdown on stdout; STATION= optional)
+	cd server && uv run python -m sprinter_data.osm.survey $(if $(STATION),--stations '$(STATION)')

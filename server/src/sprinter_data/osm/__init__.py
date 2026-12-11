@@ -1,0 +1,14 @@
+"""OpenStreetMap -> station artefacts (per-complex walking paths between platforms).
+
+Pipeline (each step is a module with its own CLI):
+
+1. ``download``: fetch the Geofabrik Netherlands extract once into ``data/raw/osm/`` and record
+   its sha256 and replication timestamp.
+2. ``extract``: clip that extract, with pyosmium, to the elements within ``CLIP_RADIUS_M`` of
+   each target complex (one small ``.osm.pbf`` per complex).
+3. ``survey``: what OSM maps per complex (platform refs, pedestrian network, gaps).
+4. ``build``: pedestrian graph -> candidate paths per ordered platform pair ->
+   ``StationArtefact`` JSON in ``data/stations/``.
+
+Map data © OpenStreetMap contributors, ODbL 1.0. The artefacts are a derived database.
+"""

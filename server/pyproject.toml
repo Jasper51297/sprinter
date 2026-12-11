@@ -25,6 +25,9 @@ dependencies = [
     # HTTP API for the PWA (served same-origin) and its ASGI server.
     "fastapi>=0.120",
     "uvicorn>=0.35",
+    # OpenStreetMap PBF reading for the station builder (pyosmium, osmcode.org). Exact pin:
+    # 4.4.0 was one day old when this was added.
+    "osmium==4.3.2",
 ]
 
 [dependency-groups]
