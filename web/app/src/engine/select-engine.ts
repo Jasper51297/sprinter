@@ -9,6 +9,9 @@
  * Every /api request carries the device token from Settings (stored on this phone only). The
  * snapshot is SHA-256 checked before it is decoded; a corrupt download is an error, never
  * silently replaced by demo data.
+ *
+ * The real engine also gets an overlay client (data/overlay.ts): each search fetches or reuses
+ * the realtime overlay for the loaded snapshot, in memory only. The demo engine has none.
  */
 import type { DelayModel, StationArtefact } from '@sprinter/contracts';
 import {
@@ -32,6 +35,7 @@ import {
   type LoadedJson,
   type LoadedSnapshot,
 } from '../data/loader.ts';
+import { createOverlayClient } from '../data/overlay.ts';
 import { openStore } from '../storage/db.ts';
 import type { AppEngine, DataStatus } from './api.ts';
 import { createFakeEngine } from './fake-engine.ts';
@@ -42,6 +46,8 @@ export interface DataSources {
   readonly fetch: FetchLike;
   openCache(): Promise<CacheLike>;
   deviceToken(): Promise<string | null>;
+  /** How long a search waits for the realtime overlay (default 3 s); tests shorten it. */
+  readonly overlayTimeoutMs?: number;
 }
 
 /** Adds `Authorization: Bearer <token>` to every request (no header without a token). */
@@ -93,7 +99,8 @@ export async function createAppEngine(
   sources: DataSources = browserSources(),
 ): Promise<AppEngine> {
   const cache = await sources.openCache();
-  const fetchFn = withDeviceToken(sources.fetch, await sources.deviceToken());
+  const token = await sources.deviceToken();
+  const fetchFn = withDeviceToken(sources.fetch, token);
   const snap = await loadSnapshotFiles(fetchFn, cache);
   if (snap === null) {
     return createFakeEngine(now);
@@ -111,6 +118,12 @@ export async function createAppEngine(
     engine: createEngine(snapshot, transferModels, risk),
     transferModels,
     status: dataStatus(snap, stations, delays),
+    overlays: createOverlayClient({
+      fetch: fetchFn,
+      hasToken: token !== null,
+      snapshotId: snap.manifest.snapshot_id,
+      ...(sources.overlayTimeoutMs === undefined ? {} : { timeoutMs: sources.overlayTimeoutMs }),
+    }),
   });
 }
 

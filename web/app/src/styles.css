@@ -311,6 +311,12 @@ legend {
   padding-left: 0.75rem;
 }
 
+/* Results: whether live delays were applied. Planned-only is marked in the warning colour. */
+.realtime-note.planned {
+  border-left-color: var(--warn);
+  color: var(--warn);
+}
+
 /* ---------- Search ---------- */
 
 .search-screen {

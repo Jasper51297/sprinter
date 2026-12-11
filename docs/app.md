@@ -14,7 +14,7 @@ for how the real engine plugs in.
 | Command | What it does |
 |---|---|
 | `make app` | Builds the app into `web/app/dist` (what the server will publish). |
-| `make e2e` | Builds it and runs the browser tests (offline search, live mode) in a mobile Chrome. The first run downloads Playwright's Chromium. |
+| `make e2e` | Builds it and runs the browser tests (offline search, live mode, realtime overlay in searches) in a mobile Chrome. The first run downloads Playwright's Chromium. |
 | `cd web && npm run dev -w @sprinter/app` | Development server with hot reload. `/api` and `/data` are forwarded to a local server on port 8000. |
 | `make check` | Also covers the app: lint, types and the unit/component tests. |
 
@@ -34,7 +34,16 @@ A search covers departures in the next hour with at most three changes (`SEARCH_
 
 ### 2. Results
 
-Two clearly separate lists:
+At the top, one line says whether live data was applied to this search:
+
+- **"Live delays applied: times include delays, cancellations and platform changes known when
+  you searched (live data 40 s old)."** When an older overlay had to be used because it could
+  not be refreshed, the line adds "It could not be refreshed (offline)." (or another reason).
+- **"Planned times only (offline): delays, cancellations and platform changes are not
+  included."**, in the warning colour, with the reason in brackets (see "Realtime in searches").
+
+**Refresh** asks the same question again (same stations, departure time and profile) with fresh
+live data. Below that come two clearly separate lists:
 
 - **Official-style options**: the connections an official planner would show, using NS change
   times. One line each: departure → arrival, duration, number of changes, trains.
@@ -158,7 +167,10 @@ count as off. Edited profiles are stored on the phone.
 Every screen except live mode ends with the attribution: GTFS-NL (CC0), Rijden de Treinen
 (CC BY 4.0) and © OpenStreetMap contributors (ODbL). There is no NS logo anywhere.
 
-The header of every screen shows how old the data is (or the demo banner).
+The header of every screen shows how old the data is (or the demo banner), ending with the live
+data: "Live: 40 s old" for the overlay the latest search used (the age keeps growing until the
+next search), "Planned times only (offline)" or another reason when it had none, and "Live: not
+checked yet" before the first search after starting the app.
 
 ## Engine
 
@@ -187,7 +199,8 @@ mention.
   the browser's Cache Storage (`web/app/src/data/loader.ts`). When the network is unreachable,
   the cached copy is used and marked "offline copy". Every snapshot file is checked against the
   SHA-256 in its manifest before it is used or cached.
-- Live data is never cached.
+- Live data is never cached: the realtime overlay is kept in the worker's memory only (see
+  "Realtime in searches"), and live-mode answers are not stored.
 
 **Data the app uses.** These are the server's API routes (`server/src/sprinter_api/app.py`). Every
 request carries the device token from Settings as a bearer token.
@@ -198,7 +211,41 @@ request carries the device token from Settings as a bearer token.
 | `GET /api/snapshot/<snapshot_id>/<file>.arrow` | the files the manifest lists; SHA-256 checked before use |
 | `GET /api/stations` | a list of `StationArtefact` (all station maps) |
 | `GET /api/delay-model` | `DelayModel` (503 until the first fit) |
+| `GET /api/overlay` | `RealtimeOverlay` for searches (503 until the worker's first rebuild); see below |
 | `POST /api/live` | `LiveRequest` → `LiveResponse` |
+
+**Realtime in searches** (`web/app/src/data/overlay.ts`, in the engine worker). The worker
+rebuilds the overlay every 60 s; it lists only trips with a real change (delay, platform change,
+skipped stop, cancellation) running from about 30 minutes ago to 3 hours ahead.
+
+- **When.** Every search (and every Refresh) passes the phone's clock to the worker. An overlay
+  already in memory is reused while it is at most 60 s old (by its `as_of`) and the server
+  confirmed it in the last 60 s. Otherwise the worker asks again: a conditional GET
+  (`If-None-Match`; a 304 keeps the overlay it has) with a 3 s timeout.
+- **Privacy.** The request is the whole overlay: a GET without parameters, so it says nothing
+  about your journey.
+- **Checks.** The overlay's shape and value ranges are validated before use, like the snapshot
+  manifest. It is ignored (planned times only) when its `snapshot_id` is not the loaded
+  timetable's ("live data is for another timetable": usually the server has a newer timetable,
+  which restarting the app loads), or when its `as_of` is more than 10 minutes old ("live data
+  too old").
+- **Never blocks a search.** Offline, a timeout, 401, 429, 503, another HTTP error or invalid
+  data: an overlay already in memory that still passes the checks is used, marked "not
+  refreshed"; otherwise the search uses planned times and says why ("offline", "live data took
+  too long", "device token refused", "live data unavailable"). Without a device token nothing is
+  asked. After a 401 the worker asks no more until the app restarts (the token is read once, at
+  start, and every refused attempt counts towards the server's lockout); after a 429 it waits for
+  the `Retry-After`.
+- **Everything the search computes.** The overlay goes into `engine.search`, which applies it to
+  both passes (baseline and bets) and to every fallback of that search. The risk model treats
+  realtime as known only when it covers the inbound arrival and is at most 60 s old (decision
+  M9); older data falls back to history and is flagged.
+- **Memory only.** Overlays go stale within minutes, so they are never written to Cache Storage,
+  IndexedDB or the browser's HTTP cache (the request uses `cache: 'no-store'`, the server sends
+  `Cache-Control: no-store`). A saved search keeps only its status ("live, 40 s old" or
+  "planned, offline"), never the overlay.
+- **Cost.** The first search with a new overlay rebuilds the engine's timetable view once (about
+  20–40 ms on the fixture snapshot); later searches with the same overlay reuse it.
 
 **Which engine runs** (`web/app/src/engine/select-engine.ts`):
 - **The real engine.** Used once a timetable has been downloaded: from the network, or from the
@@ -206,6 +253,10 @@ request carries the device token from Settings as a bearer token.
 - **The demo engine.** Used only before any timetable was ever downloaded (no device token yet, or
   never online), with the "Demo data" banner on every screen.
 - **A corrupt download.** Shown as an error, never replaced by demo data.
+
+The real engine also gets the overlay client: each search asks it for an overlay first (see
+"Realtime in searches"). The demo engine has no live data, so its results say "Planned times only
+(demo data)".
 
 The engine is created when the app starts, so after entering the device token for the first
 time, reload the app once.
@@ -229,6 +280,16 @@ time, reload the app once.
   cross-language contract sample), the polling client, local storage, colour contrast, and the
   screens themselves (search → results → transfer → log → history; live GO/NO-GO/STALE; profiles;
   settings; import).
+- **Realtime in searches** (`data/overlay.test.ts`, `engine/select-engine.test.ts`,
+  `engine/real-engine.test.ts`, `domain/realtime.test.ts`, `screens/realtime.test.tsx`): the
+  overlay is a plain GET without parameters; reused within 60 s; a 304 reuses the held overlay;
+  a delayed train changes the result, a cancelled train moves the fallback; a mismatched
+  snapshot and an `as_of` over 10 minutes old are ignored; timeout, offline, 503, 401, 429 and
+  invalid data fall back to planned times; the header and results texts; Refresh.
 - **Browser tests** (`make e2e`): after one load, the app searches with the network switched off;
   live mode goes GO → NO-GO with the fallback → STALE against a simulated `/api/live`, with the
-  clock under test control. Both also check that the browser reports no CSP violations.
+  clock under test control. A third runs the real engine on the contract-sample snapshot served
+  by mocked routes: a simulated `/api/overlay` makes IC 3570 five minutes late (14:34 → 15:05,
+  "Live: 20 s old"); after Refresh with the overlay gone (503) and the held one over 10 minutes
+  old, the result is back to 15:00 with "Planned times only (live data unavailable)". All three
+  also check that the browser reports no CSP violations.

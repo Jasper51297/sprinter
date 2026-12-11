@@ -11,7 +11,7 @@ export function startEngineWorker(): AppEngine {
   return {
     status: () => remote.status(),
     stations: () => remote.stations(),
-    search: (query) => remote.search(query),
+    search: (query, options) => remote.search(query, options),
     reestimate: (request) => remote.reestimate(request),
   };
 }

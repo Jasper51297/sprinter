@@ -86,7 +86,7 @@ export function App(props: {
         {!live && (
           <header className="app-header">
             <h1>Sprinter</h1>
-            <DataAge status={app.status} now={now()} />
+            <DataAge status={app.status} realtime={app.realtime} now={now()} />
             {updateReady && (
               <button type="button" className="button subtle update" onClick={updates.apply}>
                 New version ready: reload

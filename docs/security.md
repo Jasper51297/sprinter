@@ -54,6 +54,10 @@ no personal data. Decisions D3/D4 and CLAUDE.md rules 4, 9 and 10 set the frame.
   capped at WARNING because it logs full upstream URLs (NS query strings name trains and dates).
 - Anything that identifies a journey travels in a POST body (`/api/live`), never in a URL, so
   it does not show up in NPM's access log either.
+- The realtime overlay is fetched whole before searches (`GET /api/overlay`, no parameters), so
+  that request says nothing about the journey. It is sent with `Cache-Control: no-store` and the
+  app keeps it in memory only. After a 401 the app stops asking for it until it restarts, so a
+  wrong token does not keep adding failed attempts towards the lockout.
 - Container logs rotate (10 MB x 3). The realtime archive holds public transit data only.
 
 ## Residual risks
