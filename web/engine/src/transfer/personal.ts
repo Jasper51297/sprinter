@@ -1,12 +1,17 @@
 /**
  * The personal transfer model (pass 2), docs/transfer-model.md:
  *
- *   t_needed = alight + onPlatform + path + doorLead + reserve + calibration
+ *   t_needed = alight + movement' + gates + doorLead + reserve
+ *   movement  = onPlatform + path            (walking on the platforms, the fastest path)
+ *   movement' = max(0, α × movement + β)     (calibration; zero correction without it)
  *
  * - onPlatform = on-platform metres (artefact default, or 20 m) / flat pace ("best door", v1)
  * - path       = the fastest candidate path for this profile (paths.ts)
- * - doorLead   = the operator's door-close lead for the ONWARD trip's mode; no profile reduces it
- * - calibration = (α − 1) × (onPlatform + path) + β(pair, bucket); zero without calibration
+ * - gates      = 10 s between rail and metro (decision M7)
+ * - doorLead   = the operator's door-close lead for the ONWARD trip's mode when the profile
+ *                respects it (`respectDoorCloseLead`, off by default: decision M11), else 0
+ * Calibration only rescales the movement and never makes it negative: alight, gates, door lead
+ * and reserve are never reduced, so with the lead on, nothing plans boarding after the whistle.
  */
 import type {
   CalibrationState,
@@ -18,18 +23,24 @@ import type {
 import {
   BEST_DOOR_ASSUMPTION,
   CALIBRATION_SHRINK_N,
+  GATES_ASSUMPTION,
   HEURISTIC_ASSUMPTION,
   LIFT_ASSUMPTION,
   SIGMA_BY_GEOMETRY_S,
 } from './constants.ts';
 import { NO_CALIBRATION, pairCalibration, type PairCalibration } from './calibration.ts';
-import { doorLeadS, tripMode } from './modes.ts';
+import { doorLeadS, gatesS, tripMode } from './modes.ts';
 import type { PathCatalog, SelectedPath } from './paths.ts';
 
 /** A transfer model that can also answer "how many seconds" cheaply (the search's hot path). */
 export interface FastTransferModel extends TransferModel {
   /** Equal to `estimate(ctx)?.seconds ?? null`, without building the breakdown. */
   neededSeconds(ctx: TransferContext): number | null;
+}
+
+/** The personal model also knows which flat pace would use up exactly the available time. */
+export interface PersonalTransferModel extends FastTransferModel {
+  requiredPaceMps(ctx: TransferContext, availableS: number): number | null;
 }
 
 /** σ of an estimate: by geometry source, shrinking with logged outcomes for the pair. */
@@ -61,7 +72,7 @@ export function createPersonalModel(
   snapshot: TimetableSnapshot,
   catalog: PathCatalog,
   calibration?: CalibrationState,
-): FastTransferModel {
+): PersonalTransferModel {
   const parts = (ctx: TransferContext) => {
     const selected = catalog.select(ctx.fromPlatformIdx, ctx.toPlatformIdx, ctx.profile);
     if (selected === null) {
@@ -69,19 +80,41 @@ export function createPersonalModel(
     }
     const cal = calibrationFor(snapshot, calibration, ctx);
     const movement = selected.onPlatformS + selected.horizontalS + selected.verticalS;
-    const doorLead = doorLeadS(
-      snapshot.modes,
-      tripMode(snapshot, ctx.onwardTripIdx, ctx.toPlatformIdx),
-    );
-    const calibrationS = (cal.alpha - 1) * movement + cal.betaS;
-    const seconds =
-      ctx.profile.alightS + movement + doorLead + ctx.profile.personalReserveS + calibrationS;
-    return { selected, cal, doorLead, calibrationS, seconds };
+    const calibrated = Math.max(0, cal.alpha * movement + cal.betaS);
+    const outMode = tripMode(snapshot, ctx.onwardTripIdx, ctx.toPlatformIdx);
+    // The operator's door-close lead, when the profile respects it (decision M11).
+    const doorLead =
+      ctx.profile.respectDoorCloseLead === true ? doorLeadS(snapshot.modes, outMode) : 0;
+    const gates = gatesS(tripMode(snapshot, ctx.inboundTripIdx, ctx.fromPlatformIdx), outMode);
+    // Fixed terms: never reduced by calibration (CLAUDE.md rule 7).
+    const fixed = ctx.profile.alightS + gates + doorLead + ctx.profile.personalReserveS;
+    return {
+      selected,
+      cal,
+      doorLead,
+      gates,
+      fixed,
+      calibrationS: calibrated - movement,
+      seconds: fixed + calibrated,
+    };
   };
 
   return {
     kind: 'aggressive',
     neededSeconds: (ctx) => parts(ctx)?.seconds ?? null,
+    requiredPaceMps(ctx: TransferContext, availableS: number): number | null {
+      const p = parts(ctx);
+      if (p === null) {
+        return null;
+      }
+      // Solve fixed + α × (flatMetres / v + vertical) + β = available for v.
+      const flatM = p.selected.pair.onPlatformM + p.selected.path.horizontal_m;
+      const budget = availableS - p.fixed;
+      const denominator = budget - p.cal.betaS - p.cal.alpha * p.selected.verticalS;
+      return flatM > 0 && budget >= 0 && denominator > 0
+        ? (p.cal.alpha * flatM) / denominator
+        : null;
+    },
     estimate(ctx: TransferContext): TransferEstimate | null {
       const p = parts(ctx);
       if (p === null) {
@@ -95,6 +128,9 @@ export function createPersonalModel(
       if (selected.path.lifts > 0) {
         assumptions.push(LIFT_ASSUMPTION);
       }
+      if (p.gates > 0) {
+        assumptions.push(GATES_ASSUMPTION);
+      }
       if (cal.alpha !== 1 || cal.n > 0) {
         assumptions.push('corrected with your logged outcomes (calibration)');
       }
@@ -106,6 +142,7 @@ export function createPersonalModel(
           onPlatform: selected.onPlatformS,
           horizontal: selected.horizontalS,
           vertical: selected.verticalS,
+          gates: p.gates,
           doorLead: p.doorLead,
           reserve: ctx.profile.personalReserveS,
           calibration: p.calibrationS,

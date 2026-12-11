@@ -8,8 +8,12 @@
  *   known delay of an earlier stop of the same trip; stops before the first update keep their
  *   planned times. Times are kept consistent (no stop departs before it arrives, no stop
  *   arrives before the previous one departed).
- * - `actual_platform_code` moves the stop to the platform with that code in the same complex.
- *   A code the snapshot does not know keeps the planned platform (reported as unconfirmed).
+ * - `actual_platform_code` moves the stop to the platform with that code in the same complex:
+ *   the planned platform itself when its code matches, else the only platform of the same mode
+ *   with that code. An unknown or ambiguous code keeps the planned platform, reported as
+ *   unconfirmed (never a silent pick).
+ * - `arrivalKnown` marks stops whose arrival is covered by realtime: an update with a delay at
+ *   this stop or at an earlier stop of the trip. Stops before the first update are not.
  * Trip ids the snapshot does not contain are ignored.
  */
 import type { RealtimeOverlay, StopUpdate } from '@sprinter/contracts';
@@ -26,8 +30,10 @@ export interface EffectiveEvents {
   readonly tripCancelled: Uint8Array;
   /** 1 when the overlay has an update for the trip (its platforms are confirmed). */
   readonly tripRealtime: Uint8Array;
-  /** 1 when the overlay named a platform code that this complex does not have. */
+  /** 1 when the overlay named a platform code this complex does not have (or ambiguously). */
   readonly platformUnresolved: Uint8Array;
+  /** 1 when realtime covers this stop's arrival (a delay given here or at an earlier stop). */
+  readonly arrivalKnown: Uint8Array;
 }
 
 export function plannedEvents(snapshot: TimetableSnapshot): EffectiveEvents {
@@ -41,6 +47,7 @@ export function plannedEvents(snapshot: TimetableSnapshot): EffectiveEvents {
     tripCancelled: new Uint8Array(snapshot.trips.length),
     tripRealtime: new Uint8Array(snapshot.trips.length),
     platformUnresolved: new Uint8Array(e.length),
+    arrivalKnown: new Uint8Array(e.length),
   };
 }
 
@@ -50,12 +57,26 @@ export function applyOverlay(
   tripIndex: ReadonlyMap<string, number>,
 ): EffectiveEvents {
   const out = plannedEvents(snapshot);
-  const platformByCode = new Map<string, number>();
+  // complex|mode|code → platforms with that code (more than one = ambiguous).
+  const platformsByCode = new Map<string, number[]>();
   snapshot.platforms.forEach((p, i) => {
     if (p.code !== null) {
-      platformByCode.set(`${p.complexIdx}|${p.code}`, i);
+      const key = `${p.complexIdx}|${p.mode}|${p.code}`;
+      platformsByCode.set(key, [...(platformsByCode.get(key) ?? []), i]);
     }
   });
+  const resolve = (plannedIdx: number, code: string): number | null => {
+    const planned = snapshot.platforms[plannedIdx] as {
+      complexIdx: number;
+      mode: string;
+      code: string | null;
+    };
+    if (planned.code === code) {
+      return plannedIdx;
+    }
+    const candidates = platformsByCode.get(`${planned.complexIdx}|${planned.mode}|${code}`) ?? [];
+    return candidates.length === 1 ? (candidates[0] as number) : null;
+  };
   for (const update of overlay.trips) {
     const tripIdx = tripIndex.get(update.trip_id);
     const trip = tripIdx === undefined ? undefined : snapshot.trips[tripIdx];
@@ -72,11 +93,15 @@ export function applyOverlay(
     }
     const bySeq = new Map<number, StopUpdate>(update.stops.map((s) => [s.seq, s]));
     let delay = 0;
+    let known = false;
     let previousDeparture = -Infinity;
     for (let ev = trip.firstEvent; ev < last; ev++) {
       const stop = bySeq.get(snapshot.events.seq[ev] as number);
       const arrivalDelay: number = stop?.arrival_delay_s ?? delay;
       const departureDelay: number = stop?.departure_delay_s ?? arrivalDelay;
+      known ||= stop !== undefined && stop.arrival_delay_s !== null;
+      out.arrivalKnown[ev] = known ? 1 : 0;
+      known ||= stop !== undefined && stop.departure_delay_s !== null;
       delay = departureDelay;
       const arrival = Math.max(
         previousDeparture,
@@ -94,11 +119,11 @@ export function applyOverlay(
         out.dropOff[ev] = 1;
       }
       if (stop !== undefined && stop.actual_platform_code !== null) {
-        const planned = snapshot.platforms[snapshot.events.platformIdx[ev] as number] as {
-          complexIdx: number;
-        };
-        const actual = platformByCode.get(`${planned.complexIdx}|${stop.actual_platform_code}`);
-        if (actual === undefined) {
+        const actual = resolve(
+          snapshot.events.platformIdx[ev] as number,
+          stop.actual_platform_code,
+        );
+        if (actual === null) {
           out.platformUnresolved[ev] = 1;
         } else {
           out.platformIdx[ev] = actual;

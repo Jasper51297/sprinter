@@ -94,7 +94,8 @@ function hub() {
     ]);
 }
 
-const HEURISTIC_RUNNING_S = 8 + 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55 + 20 + 3;
+// Running, default profile: no door-close lead (decision M11).
+const HEURISTIC_RUNNING_S = 8 + 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55 + 3;
 
 describe('search: two passes and the diff', () => {
   const net = hub().build();
@@ -131,7 +132,7 @@ describe('search: two passes and the diff', () => {
       departure: net.time('07:59'),
       arrival: net.time('08:40'),
       transfers: 1,
-      worstSlackBand: 3,
+      worstSlackBand: 2,
       savingS: 900,
     });
     expect(trains(it)).toEqual(['1', '2']);
@@ -140,7 +141,7 @@ describe('search: two passes and the diff', () => {
     expect(leg.needed.seconds).toBeCloseTo(HEURISTIC_RUNNING_S, 9);
     expect(leg.slackS).toBeCloseTo(120 - HEURISTIC_RUNNING_S, 9);
     expect(leg).toMatchObject({ conservativeNeededS: 180, tight: true });
-    expect(leg.requiredPaceMps).toBeCloseTo(170 / (120 - 8 - 20 - 3 - (6 / 0.6 + 6 / 0.55)), 9);
+    expect(leg.requiredPaceMps).toBeCloseTo(170 / (120 - 8 - 3 - (6 / 0.6 + 6 / 0.55)), 9);
     // Honest risk: no delay model and estimated geometry.
     expect(leg.risk).toMatchObject({ pMake: null, band: 'unknown' });
     expect(leg.risk.drivers.map((d) => d.kind)).toEqual([
@@ -278,7 +279,9 @@ describe('bets with known risk', () => {
 
   it('hides known options below the profile confidence floor', () => {
     const engine = engineFor(net, { delayModel: punctual });
-    const strict: MobilityProfile = { ...running, confidenceFloor: 0.999 };
+    // Every sample is a whole minute early (−60 s), so pMake = Φ(75 / 20) ≈ 0.9999: only a
+    // floor of 1 hides it.
+    const strict: MobilityProfile = { ...running, confidenceFloor: 1 };
     expect(engine.search(query(net, 'a', 'b', '07:59', { profile: strict })).aggressive).toEqual(
       [],
     );
@@ -297,7 +300,7 @@ describe('bets with known risk', () => {
     const engine = engineFor(net, { calibration });
     const leg = transfers(engine.search(query(net, 'a', 'b', '07:59')).aggressive[0]!)[0]!;
     const vertical = 6 / 0.6 + 6 / 0.55;
-    expect(leg.requiredPaceMps).toBeCloseTo((0.9 * 170) / (120 - 8 - 20 - 3 - 0.9 * vertical), 9);
+    expect(leg.requiredPaceMps).toBeCloseTo((0.9 * 170) / (120 - 8 - 3 - 0.9 * vertical), 9);
   });
 });
 
@@ -478,10 +481,7 @@ describe('explainTransfer', () => {
     expect(d.kind).toBe('infeasible');
     if (d.kind === 'infeasible') {
       expect(d.availableS).toBe(120);
-      expect(d.needed.seconds).toBeCloseTo(
-        20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.3 + 6 / 0.25 + 20 + 10,
-        9,
-      );
+      expect(d.needed.seconds).toBeCloseTo(20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.3 + 6 / 0.25 + 10, 9);
     }
   });
 
@@ -520,7 +520,7 @@ describe('explainTransfer', () => {
     ]);
   });
 
-  it('names a better journey that leaves after the window (not shown, still better)', () => {
+  it('is not hidden by a better journey that leaves after the window (decision 7)', () => {
     // IC 7 leaves a at 08:05, outside a zero window at 07:59, and arrives 08:38 without a change.
     const net2 = hub()
       .trip('IC 7', [
@@ -530,11 +530,11 @@ describe('explainTransfer', () => {
       .build();
     const q2 = query(net2, 'a', 'b', '07:59', { windowS: 0 });
     const engine2 = engineFor(net2);
-    expect(engine2.search(q2).aggressive).toEqual([]);
-    const d = engine2.explainTransfer(q2, expected(net2, 'hub', 'IC 1', 'IC 2'));
-    expect(d.kind).toBe('dominated-by');
-    expect(d.kind === 'dominated-by' && trains(d.itinerary)).toEqual(['7']);
-    expect(d.kind === 'dominated-by' && d.itinerary.kind).toBe('baseline');
+    const shown = engine2.search(q2).aggressive;
+    expect(shown.map((it) => trains(it))).toEqual([['1', '2']]);
+    // Shown honestly: leaving at 08:05 instead would arrive 2 minutes earlier.
+    expect(shown[0]!.savingS).toBe(-120);
+    expect(engine2.explainTransfer(q2, expected(net2, 'hub', 'IC 1', 'IC 2')).kind).toBe('found');
   });
 
   it('says when the destination cannot be reached after the onward train', () => {

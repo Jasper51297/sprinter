@@ -5,10 +5,13 @@
  * 1. No delay model, or a metro inbound trip → unknown (`no-delay-history`).
  * 2. Heuristic geometry and no logged outcome for the pair → unknown (`heuristic-geometry`).
  *    A path that needs a lift → unknown (`lift-required`, decision M4).
- * 3. Otherwise pMake = P(D + E ≤ slack), D the inbound delay from the most specific histogram,
- *    E ~ N(0, σ_model² + 300 s²); the 300 s² is the ±30 s rounding of published minutes.
- *    Live mode: the realtime delay is a point value already inside `slackS`, and the residual
- *    σ is 30 s, so pMake = Φ(slack / √(σ_model² + 30²)).
+ * 3. Otherwise pMake = P(D + E ≤ slack), D the inbound delay in whole minutes from the most
+ *    specific histogram (a 60 s bin is a point mass at its lower edge, a wider bin an even
+ *    spread over its whole minutes), E ~ N(0, σ_model² + 300 s²); the 300 s² is the ±30 s
+ *    rounding of published minutes, the one place where rounding enters.
+ *    Live mode (realtime covering the inbound arrival here, at most 60 s old): the realtime
+ *    delay is a point value already inside `slackS`, and the residual σ is 30 s, so
+ *    pMake = Φ(slack / √(σ_model² + 30²)). Older realtime falls back to history.
  * Unknown is `pMake: null`, never a guess. Drivers are listed most important first.
  */
 import type { DelayModel } from '@sprinter/contracts';
@@ -36,8 +39,8 @@ export const ROUNDING_VARIANCE_S2 = 300;
 export const LIVE_RESIDUAL_SIGMA_S = 30;
 /** `platform-change-likely` from this share of arrivals on another platform. */
 export const PLATFORM_CHANGE_LIKELY = 0.15;
-/** Realtime older than this is flagged `realtime-stale` (feeds refresh about once a minute). */
-export const REALTIME_STALE_S = 180;
+/** Realtime older than this is not trusted as "known" and is flagged `realtime-stale` (M9). */
+export const REALTIME_STALE_S = 60;
 
 export function bandOf(pMake: number): Exclude<RiskBand, 'unknown'> {
   return pMake >= 0.9 ? 'high' : pMake >= 0.7 ? 'medium' : 'low';
@@ -61,12 +64,13 @@ export function createRiskModel(
         detail: `${Math.round(pChange * 100)}% of arrivals here use another platform than planned`,
       });
     }
-    if (input.live === undefined) {
+    if (input.live === undefined || input.platformConfirmed === false) {
       drivers.push({
         kind: 'platform-not-confirmed',
         detail: 'platforms not yet confirmed by realtime data',
       });
-    } else if (input.live.ageS > REALTIME_STALE_S) {
+    }
+    if (input.live !== undefined && input.live.ageS > REALTIME_STALE_S) {
       drivers.push({
         kind: 'realtime-stale',
         detail: `realtime data is ${Math.round(input.live.ageS)} s old`,
@@ -146,7 +150,7 @@ export function createRiskModel(
         kind: 'model-uncertainty',
         detail: `transfer time ± ${Math.round(input.needed.sigmaS)} s (${input.needed.geometry} geometry)`,
       };
-      if (input.live !== undefined) {
+      if (input.live !== undefined && input.live.ageS <= REALTIME_STALE_S) {
         const sigma = Math.sqrt(input.needed.sigmaS ** 2 + LIVE_RESIDUAL_SIGMA_S ** 2);
         const pMake = normalCdf(input.slackS / sigma);
         const delayDriver: RiskDriver[] =

@@ -138,8 +138,15 @@ export interface MobilityProfile {
   readonly escalator: { readonly mode: 'stand' | 'walk' | 'run'; readonly addedSpeedMps: number };
   /** From the train stopping to you standing on the platform (you wait at the door). */
   readonly alightS: Seconds;
-  /** Your own margin on top of the operator's door-close lead (which is never reduced). */
+  /** Your own margin, on top of the operator's door-close lead when you respect it. */
   readonly personalReserveS: Seconds;
+  /**
+   * Plan with the operator's door-close lead (NS: no boarding in the last 20 s, the whistle).
+   * Off by default (decision M11): transfers that only work by boarding after the whistle are
+   * then offered, with the risk driver `boards-after-whistle`. Official-style results (pass 1)
+   * and fallbacks always respect it. A stored profile without this field means false.
+   */
+  readonly respectDoorCloseLead: boolean;
   /** Lifts are used only when no stairs/escalator path exists; risk then becomes unknown. */
   readonly liftPolicy: 'only-if-no-alternative';
   /** Hide aggressive options below this chance of making it (null = show everything). */
@@ -177,10 +184,22 @@ export interface TransferBreakdown {
   readonly onPlatform: Seconds;
   readonly horizontal: Seconds;
   readonly vertical: Seconds;
-  /** Operator rule: boarding ends this long before the published departure. */
+  /**
+   * Ticket gates: check out and in between rail and metro (decision M7, 10 s); 0 otherwise.
+   * Added in Phase 3 (review fixes).
+   */
+  readonly gates: Seconds;
+  /**
+   * Operator rule: boarding ends this long before the published departure. 0 when the profile
+   * does not respect the door-close lead (decision M11); never reduced when it does.
+   */
   readonly doorLead: Seconds;
   readonly reserve: Seconds;
-  /** Learned correction (can be negative). */
+  /**
+   * Learned correction (can be negative). It only scales the movement terms (onPlatform,
+   * horizontal, vertical) and never makes them negative; alight, gates, door lead and reserve
+   * are never reduced.
+   */
   readonly calibration: Seconds;
 }
 
@@ -226,7 +245,11 @@ export type RiskDriverKind =
   | 'lift-required'
   | 'official-change-not-allowed'
   | 'onward-may-wait'
-  | 'realtime-stale';
+  | 'realtime-stale'
+  /** Allowed by an official (NS-designated) connection, but too short for your profile. */
+  | 'official-only'
+  /** Only feasible by boarding after the whistle (the door-close lead is off in your profile). */
+  | 'boards-after-whistle';
 
 export interface RiskDriver {
   readonly kind: RiskDriverKind;
@@ -253,7 +276,11 @@ export interface RiskInput {
   readonly onwardTripIdx: number;
   /** Planned arrival of the inbound train (picks the delay model's time bucket). */
   readonly at: Epoch;
-  /** Present in live mode: what the realtime feed says right now. */
+  /**
+   * Present in live mode, only when realtime data covers the inbound arrival at this stop.
+   * Data older than the freshness limit is not used as "known" (history is used instead) and
+   * is flagged `realtime-stale`.
+   */
   readonly live?: { readonly inboundDelayS: Seconds; readonly ageS: Seconds };
   /**
    * The platform pair (added in Phase 3, optional). Lets the risk model look up the official
@@ -262,6 +289,11 @@ export interface RiskInput {
    */
   readonly fromPlatformIdx?: number;
   readonly toPlatformIdx?: number;
+  /**
+   * False when realtime data exists but did not confirm the platforms (e.g. an unknown
+   * platform code). Absent = no statement. Added in Phase 3 (review fixes).
+   */
+  readonly platformConfirmed?: boolean;
 }
 
 export interface RiskModel {

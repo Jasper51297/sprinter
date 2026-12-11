@@ -18,17 +18,29 @@ import type {
 } from '../contracts.ts';
 import { createConservativeModel } from './conservative.ts';
 import { PathCatalog } from './paths.ts';
-import { createPersonalModel, type FastTransferModel } from './personal.ts';
+import {
+  createPersonalModel,
+  type FastTransferModel,
+  type PersonalTransferModel,
+} from './personal.ts';
 import { ChangeRuleIndex } from './rules.ts';
+import { validateCalibration, validateModes } from './validate.ts';
 
-export type { FastTransferModel } from './personal.ts';
+export type { FastTransferModel, PersonalTransferModel } from './personal.ts';
+export {
+  TransferInputError,
+  validateCalibration,
+  validateModes,
+  validateProfile,
+} from './validate.ts';
+export { doorLeadS, gatesS, tripMode } from './modes.ts';
 export { ChangeRuleIndex, type RuleOutcome } from './rules.ts';
 export { pairOutcomes } from './calibration.ts';
 export * from './constants.ts';
 
 export interface SprinterTransferModels extends TransferModels {
   readonly conservative: FastTransferModel;
-  readonly aggressive: FastTransferModel;
+  readonly aggressive: PersonalTransferModel;
 }
 
 export function createTransferModels(
@@ -36,6 +48,10 @@ export function createTransferModels(
   stations: ReadonlyMap<string, StationArtefact> = new Map(),
   calibration?: CalibrationState,
 ): SprinterTransferModels {
+  validateModes(snapshot.modes);
+  if (calibration !== undefined) {
+    validateCalibration(calibration);
+  }
   const catalog = new PathCatalog(snapshot, stations);
   return {
     conservative: createConservativeModel(

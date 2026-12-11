@@ -1,6 +1,7 @@
 /** Mode look-ups shared by the transfer models: a trip's mode, door-close lead, NS-style defaults. */
 import type { Mode, ModeConfig } from '@sprinter/contracts';
 import type { Complex, Platform, Route, TimetableSnapshot } from '../contracts.ts';
+import { GATE_S } from './constants.ts';
 
 /** The mode of a trip; for "no trip" (index -1) the mode of the platform instead. */
 export function tripMode(snapshot: TimetableSnapshot, tripIdx: number, platformIdx: number): Mode {
@@ -21,6 +22,12 @@ export function doorLeadS(modes: ModeConfig, mode: Mode): number {
   return settings === undefined
     ? Math.max(...modes.modes.map((m) => m.door_close_lead_s))
     : settings.door_close_lead_s;
+}
+
+/** Ticket gates between rail and metro (decision M7); none within one mode. */
+export function gatesS(inMode: Mode, outMode: Mode): number {
+  const pair = new Set([inMode, outMode]);
+  return pair.has('rail') && pair.has('metro') ? GATE_S : 0;
 }
 
 /** Steps 2–3 of the conservative model: the change time when no official rule applies. */

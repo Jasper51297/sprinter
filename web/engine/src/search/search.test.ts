@@ -132,7 +132,7 @@ describe('McRAPTOR criteria', () => {
       maxTransfers: 1,
     });
     expect(plan.pass2.map((x) => [x.arr, x.band])).toEqual([
-      [net.time('08:40'), 3],
+      [net.time('08:40'), 2],
       [net.time('08:55'), 0],
     ]);
     // Pass 1 has no band criterion: one journey.

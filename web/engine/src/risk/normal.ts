@@ -35,12 +35,3 @@ export function erfc(x: number): number {
 export function normalCdf(x: number): number {
   return 0.5 * erfc(-x / Math.SQRT2);
 }
-
-/** Gauss–Legendre nodes and weights on [-1, 1] (5 points: exact for polynomials of degree 9). */
-export const GAUSS_LEGENDRE_5: readonly (readonly [node: number, weight: number])[] = [
-  [0, 0.5688888888888889],
-  [-0.5384693101056831, 0.4786286704993665],
-  [0.5384693101056831, 0.4786286704993665],
-  [-0.906179845938664, 0.2369268850561891],
-  [0.906179845938664, 0.2369268850561891],
-];

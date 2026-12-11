@@ -1,10 +1,12 @@
 /**
  * The timetable as the search sees it: effective (realtime) stop events plus index structures.
  *
- * RAPTOR scans *patterns*: trips with the same mode and the same sequence of platforms, sorted
- * by time. Within one pattern no trip may overtake another (otherwise "the earliest trip you can
- * board" would not be the earliest to arrive), so a group whose trips overtake is split into
- * several patterns. Everything is stored in flat typed arrays (fast and compact on a phone).
+ * RAPTOR scans *patterns*: trips with the same mode, the same sequence of platforms and the same
+ * boarding/alighting availability at every stop (after realtime: a skipped stop or a set-down-
+ * only stop makes a different pattern), sorted by time. Within one pattern no trip may overtake
+ * another, so a group whose trips overtake is split into several patterns. Together this makes
+ * "the first trip you can catch" the best one on the pattern: it is no later anywhere further
+ * along, and it lets you off wherever any later one does. Everything is stored in flat typed arrays (fast and compact on a phone).
  */
 import type { RealtimeOverlay } from '@sprinter/contracts';
 import type { TimetableSnapshot } from '../contracts.ts';
@@ -30,6 +32,42 @@ export interface Timetable extends EffectiveEvents {
   readonly platPatStart: Int32Array;
   readonly platPatPattern: Int32Array;
   readonly platPatPos: Int32Array;
+  /** Small integer per mode of each trip (labels of different modes are not comparable). */
+  readonly tripModeIdx: Uint8Array;
+  /**
+   * Official rules that name the inbound trip, per stop event: RULE_FAV when the trip has a
+   * rule from this platform that can make a change easier than the general rules (type 0/1/2),
+   * RULE_UNFAV when one can make it harder (type 2/3). An earlier arrival on another trip is
+   * then not automatically better (see raptor.ts).
+   */
+  readonly eventRuleFlags: Uint8Array;
+  /** Per trip: the last stop position with a RULE_FAV / RULE_UNFAV rule, or -1. */
+  readonly favUntil: Int32Array;
+  readonly unfavUntil: Int32Array;
+  /**
+   * Per stop event (trip t at position pos): the index in patTrips of the first trip at or
+   * after t in its pattern that has a RULE_FAV rule after pos; the pattern's end when none.
+   */
+  readonly nextFav: Int32Array;
+}
+
+export const RULE_FAV = 1;
+export const RULE_UNFAV = 2;
+
+/** Rule flags per (platform, inbound trip), from rules that name the inbound trip. */
+function inboundRuleFlags(snapshot: TimetableSnapshot): Map<number, number> {
+  const flags = new Map<number, number>();
+  const trips = snapshot.trips.length;
+  for (const r of snapshot.changeRules) {
+    if (r.fromTripIdx === null) {
+      continue;
+    }
+    const bits =
+      r.transferType === 3 ? RULE_UNFAV : r.transferType === 2 ? RULE_FAV | RULE_UNFAV : RULE_FAV;
+    const key = r.fromPlatformIdx * trips + r.fromTripIdx;
+    flags.set(key, (flags.get(key) ?? 0) | bits);
+  }
+  return flags;
 }
 
 /** Flatten lists of numbers into (start offsets, values). */
@@ -81,7 +119,12 @@ export function buildTimetable(
     const stops = Array.from(
       ev.platformIdx.subarray(trip.firstEvent, trip.firstEvent + trip.eventCount),
     );
-    const key = `${tripMode[t] as string}|${stops.join(',')}`;
+    // Availability per stop: 0 board+alight, 1 alight only, 2 board only, 3 neither.
+    let access = '';
+    for (let e = trip.firstEvent; e < trip.firstEvent + trip.eventCount; e++) {
+      access += String((ev.pickup[e] as number) + 2 * (ev.dropOff[e] as number));
+    }
+    const key = `${tripMode[t] as string}|${stops.join(',')}|${access}`;
     const group = groups.get(key);
     if (group === undefined) {
       groups.set(key, [t]);
@@ -139,10 +182,52 @@ export function buildTimetable(
   const [platPatStart, platPatPattern] = flatten(atPlatform.map((l) => l.map(([p]) => p)));
   const platPatPos = Int32Array.from(atPlatform.flatMap((l) => l.map(([, pos]) => pos)));
 
+  // Trip-specific official rules, on the effective (realtime) platforms.
+  const ruleFlags = inboundRuleFlags(snapshot);
+  const eventRuleFlags = new Uint8Array(ev.platformIdx.length);
+  const favUntil = new Int32Array(snapshot.trips.length).fill(-1);
+  const unfavUntil = new Int32Array(snapshot.trips.length).fill(-1);
+  if (ruleFlags.size > 0) {
+    snapshot.trips.forEach((trip, t) => {
+      for (let pos = 0; pos < trip.eventCount; pos++) {
+        const e = trip.firstEvent + pos;
+        const f = ruleFlags.get((ev.platformIdx[e] as number) * snapshot.trips.length + t) ?? 0;
+        eventRuleFlags[e] = f;
+        if ((f & RULE_FAV) !== 0) favUntil[t] = pos;
+        if ((f & RULE_UNFAV) !== 0) unfavUntil[t] = pos;
+      }
+    });
+  }
+  const nextFav = new Int32Array(ev.platformIdx.length);
+  patternTrips.forEach((trips, p) => {
+    const end = patTripStart[p + 1] as number;
+    const length = (patternStops[p] as number[]).length;
+    for (let pos = 0; pos < length; pos++) {
+      let next = end;
+      for (let i = trips.length - 1; i >= 0; i--) {
+        const t = trips[i] as number;
+        if ((favUntil[t] as number) > pos) {
+          next = (patTripStart[p] as number) + i;
+        }
+        nextFav[(tripFirst[t] as number) + pos] = next;
+      }
+    }
+  });
+  const modeIds = new Map<string, number>();
+  const tripModeIdx = Uint8Array.from(tripMode, (m) => {
+    if (!modeIds.has(m)) modeIds.set(m, modeIds.size);
+    return modeIds.get(m) as number;
+  });
+
   return {
     ...ev,
     snapshot,
     overlay: overlay ?? null,
+    tripModeIdx,
+    eventRuleFlags,
+    favUntil,
+    unfavUntil,
+    nextFav,
     tripFirst,
     tripMode,
     platformComplex,

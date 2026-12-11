@@ -88,6 +88,7 @@ function conservativeEstimate(
       onPlatform: 0,
       horizontal: 0,
       vertical: 0,
+      gates: 0,
       doorLead: 0,
       reserve: seconds,
       calibration: 0,

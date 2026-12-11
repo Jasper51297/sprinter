@@ -179,7 +179,7 @@ describe('engine with a realtime overlay', () => {
     // It still is: the official rule is 180 s.
     expect(it).toHaveLength(1);
     const l = leg(it[0]!);
-    expect(l.needed.seconds).toBeCloseTo(8 + 20 / 3.2 + 10 / 3.2 + 20 + 3, 9);
+    expect(l.needed.seconds).toBeCloseTo(8 + 20 / 3.2 + 10 / 3.2 + 3, 9);
     expect(l.to).toEqual({
       plannedIdx: net.platformIdx('hub', '14'),
       actualIdx: net.platformIdx('hub', '5a'),

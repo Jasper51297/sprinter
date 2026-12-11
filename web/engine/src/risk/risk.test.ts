@@ -47,6 +47,7 @@ const estimate = (over: Partial<TransferEstimate> = {}): TransferEstimate => ({
     onPlatform: 6,
     horizontal: 40,
     vertical: 20,
+    gates: 0,
     doorLead: 20,
     reserve: 3,
     calibration: 3,
@@ -197,30 +198,37 @@ describe('delay index', () => {
     expect(idx.platformChange({ series: null, station: null, bucket: 'weekend' })).toBeNull();
   });
 
-  it('integrates P(D + E ≤ slack) within 1e-3 of the exact integral', () => {
-    // Exact: the mean of Φ((s − x)/σ) over x ∈ [lo, hi] is σ/(hi − lo) · [G((s − lo)/σ) − G((s − hi)/σ)]
-    // with G(u) = uΦ(u) + φ(u). 5-point quadrature per bin (as specified) is within 6e-4 of it;
-    // the worst case is a 240 s bin against σ ≈ 19 s, where pMake is close to 0 anyway.
-    const e = entry('global', [3, 10, 40, 25, 10, 5, 3, 2, 1, 1, 0, 1]);
-    const idx = new DelayIndex(model([e]));
-    const G = (u: number) => u * normalCdf(u) + Math.exp((-u * u) / 2) / Math.sqrt(2 * Math.PI);
-    for (const sigmaModel of [8, 10, 30]) {
-      const sigma = Math.sqrt(sigmaModel ** 2 + 300);
-      for (let slack = -400; slack <= 600; slack += 7) {
-        let exact = 0;
-        e.arrival_delay_counts.forEach((count, b) => {
-          const lo = EDGES[b]!;
-          const hi = EDGES[b + 1]!;
-          exact +=
-            (count / e.n) *
-            (sigma / (hi - lo)) *
-            (G((slack - lo) / sigma) - G((slack - hi) / sigma));
-        });
-        expect(Math.abs(idx.pMake(e, slack, sigma) - exact)).toBeLessThan(1e-3);
-      }
+  it('reads the histogram as whole minutes on the lower edges (the archive records minutes)', () => {
+    // All samples in [0, 60): a point mass at 0, not spread over the minute.
+    const zero = entry('global', [0, 0, 100]);
+    const idx = new DelayIndex(model([zero]));
+    const sigma = Math.sqrt(10 ** 2 + 300);
+    for (const slack of [-30, 0, 30, 60, 90]) {
+      expect(idx.pMake(zero, slack, sigma)).toBeCloseTo(normalCdf(slack / sigma), 12);
     }
-    // Mixture variance: one bin [0, 60] → (60²)/12.
-    expect(new DelayIndex(model([])).delayVariance(entry('global', [0, 0, 7]))).toBeCloseTo(300, 9);
+    // A 120 s bin [300, 420) holds the whole minutes 300 and 360, half each.
+    const wide = entry('global', [0, 0, 0, 0, 0, 0, 0, 10]);
+    const p = new DelayIndex(model([wide])).pMake(wide, 400, sigma);
+    expect(p).toBeCloseTo(
+      0.5 * normalCdf((400 - 300) / sigma) + 0.5 * normalCdf((400 - 360) / sigma),
+      12,
+    );
+    // A mixture of bins: the sum over every whole minute of its share.
+    const mixed = entry('global', [3, 10, 40, 25, 10, 5, 3, 2, 1, 1, 0, 1]);
+    const mixedIdx = new DelayIndex(model([mixed]));
+    let expected = 0;
+    mixed.arrival_delay_counts.forEach((count, b) => {
+      const minutes: number[] = [];
+      for (let v = EDGES[b]!; v < EDGES[b + 1]!; v += 60) minutes.push(v);
+      for (const v of minutes)
+        expected += (count / mixed.n / minutes.length) * normalCdf((45 - v) / sigma);
+    });
+    expect(mixedIdx.pMake(mixed, 45, sigma)).toBeCloseTo(expected, 12);
+    // Same entry again: cached values give the same answer.
+    expect(mixedIdx.pMake(mixed, 45, sigma)).toBeCloseTo(expected, 12);
+    // Variance of a point mass is 0; of two equally likely minutes 60 s apart, 30².
+    expect(idx.delayVariance(zero)).toBe(0);
+    expect(new DelayIndex(model([wide])).delayVariance(wide)).toBeCloseTo(900, 9);
   });
 });
 
@@ -333,9 +341,19 @@ describe('createRiskModel', () => {
     expect(live.pMake).toBeCloseTo(normalCdf(20 / Math.sqrt(100 + 900)), 9);
     expect(live.drivers[0]?.kind).toBe('inbound-delay');
     expect(live.drivers.map((d) => d.kind)).not.toContain('platform-not-confirmed');
-    const onTimeLive = rm.assess(input({ live: { inboundDelayS: 0, ageS: REALTIME_STALE_S + 1 } }));
+    const onTimeLive = rm.assess(input({ live: { inboundDelayS: 0, ageS: REALTIME_STALE_S } }));
     expect(onTimeLive.drivers[0]?.kind).toBe('model-uncertainty');
-    expect(onTimeLive.drivers.map((d) => d.kind)).toContain('realtime-stale');
+    expect(onTimeLive.pMake).toBeCloseTo(normalCdf(15 / Math.sqrt(100 + 900)), 9);
+    // Older than the freshness limit (M9: 60 s): history is used and the data is flagged.
+    const stale = rm.assess(input({ live: { inboundDelayS: 0, ageS: REALTIME_STALE_S + 1 } }));
+    expect(stale.pMake).toBeCloseTo(rm.assess(input()).pMake!, 12);
+    expect(stale.drivers.map((d) => d.kind)).toContain('realtime-stale');
+    // Live data that could not confirm the platform keeps "platform not confirmed".
+    const unresolved = rm.assess(
+      input({ live: { inboundDelayS: 0, ageS: 10 }, platformConfirmed: false }),
+    );
+    expect(unresolved.drivers.map((d) => d.kind)).toContain('platform-not-confirmed');
+    expect(REALTIME_STALE_S).toBe(60);
   });
 
   it('names the official rule: not allowed, or the onward train may wait', () => {

@@ -34,21 +34,32 @@ export function journeyOf(label: Label, tt: Timetable): Journey {
   };
 }
 
-/** a is at least as good as b: leaves no earlier, arrives no later, no more transfers (and band). */
-export function dominates(a: Journey, b: Journey, useBand: boolean): boolean {
+/**
+ * a is at least as good as b: leaves no earlier, arrives no later, no more transfers (and band).
+ * A journey leaving after the query window (`windowEnd`) never beats one leaving inside it.
+ */
+export function dominates(a: Journey, b: Journey, useBand: boolean, windowEnd = Infinity): boolean {
   return (
-    a.dep >= b.dep && a.arr <= b.arr && a.transfers <= b.transfers && (!useBand || a.band <= b.band)
+    a.dep >= b.dep &&
+    a.arr <= b.arr &&
+    a.transfers <= b.transfers &&
+    (!useBand || a.band <= b.band) &&
+    (a.dep <= windowEnd || b.dep > windowEnd)
   );
 }
 
 /** The non-dominated journeys; of equal ones the first (after sorting) is kept. */
-export function pareto(journeys: readonly Journey[], useBand: boolean): Journey[] {
+export function pareto(
+  journeys: readonly Journey[],
+  useBand: boolean,
+  windowEnd = Infinity,
+): Journey[] {
   const sorted = [...journeys].sort(
     (a, b) => b.dep - a.dep || a.arr - b.arr || a.transfers - b.transfers || a.band - b.band,
   );
   const kept: Journey[] = [];
   for (const j of sorted) {
-    if (!kept.some((k) => dominates(k, j, useBand))) {
+    if (!kept.some((k) => dominates(k, j, useBand, windowEnd))) {
       kept.push(j);
     }
   }

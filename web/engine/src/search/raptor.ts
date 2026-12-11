@@ -8,7 +8,16 @@
  *   boarded only if `needed(p → q, A, B) ≤ departure(B) − arrival(A)` and B allows boarding.
  *   Staying on the same trip is never a transfer.
  * - Criteria: arrival (earlier is better), rounds (fewer), worst slack band (lower). A label is
- *   dropped when another one in the same or an earlier round is at least as good on both.
+ *   dropped when another *comparable* one in the same or an earlier round is at least as good
+ *   on both. Two labels are comparable only when the trip they arrived on cannot matter:
+ *   - same inbound mode (default change times and ticket gates depend on it), and the same
+ *     time-of-day bucket where calibration makes the change time depend on it;
+ *   - a label whose trip has an official rule that can make a change easier (designated
+ *     connection, type 0/1/2) is never dropped for another trip's label, and a label whose trip
+ *     has a rule that can make it harder (type 2/3) never drops another trip's label;
+ *   - a journey leaving after the query window never drops one leaving inside it.
+ *   The same rules hold for the trips being ridden in a pattern ("route bag"), and boarding also
+ *   considers later trips of the pattern that have such a favourable rule further along.
  * - Range queries run once per origin departure, latest first, and keep their labels between
  *   runs (rRAPTOR): a journey that leaves later and arrives no later makes an earlier one
  *   pointless, so earlier runs only add what is genuinely new.
@@ -16,7 +25,8 @@
  *   a journey already at the destination cannot lead anywhere better and is dropped.
  */
 import type { SlackBand } from '../contracts.ts';
-import type { Timetable } from './timetable.ts';
+import { timeBucket } from '../time/amsterdam.ts';
+import { RULE_FAV, RULE_UNFAV, type Timetable } from './timetable.ts';
 
 /** 0: slack ≥ 120 s, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s. */
 export function slackBand(slackS: number): SlackBand {
@@ -48,6 +58,12 @@ export interface Label {
   readonly viaTransfer: boolean;
   /** Departure of the first ride (for seeds: the seed time). */
   readonly dep: number;
+  /** Comparability class: inbound mode, and the time bucket where calibration needs it. */
+  readonly cls: number;
+  /** RULE_FAV / RULE_UNFAV of the inbound trip at this platform. */
+  readonly ruleFlags: number;
+  /** The first ride leaves the origin after the query window. */
+  readonly outside: boolean;
 }
 
 export interface Seed {
@@ -72,6 +88,10 @@ export interface SearchOptions {
   readonly excludeTrips?: ReadonlySet<number>;
   /** Diagnosis: in round 1 only these trips may be boarded. */
   readonly firstRoundTrips?: ReadonlySet<number>;
+  /** Last departure time of the query window (journeys leaving later never beat earlier ones). */
+  readonly windowEnd?: number;
+  /** Complexes (1) where calibration makes the change time depend on the time-of-day bucket. */
+  readonly bucketComplexes?: Uint8Array;
 }
 
 export interface SearchStats {
@@ -87,6 +107,20 @@ interface RouteEntry {
   parent: Label;
   boardEvent: number;
   dep: number;
+  outside: boolean;
+}
+
+const BUCKET_INDEX = { 'weekday-peak': 0, 'weekday-offpeak': 1, weekend: 2 } as const;
+
+type Comparable = Pick<Label, 'cls' | 'outside' | 'trip' | 'ruleFlags'>;
+
+/** a may replace b in a stop bag (same platform; arrival and band compared by the caller). */
+function comparable(a: Comparable, b: Comparable): boolean {
+  return (
+    a.cls === b.cls &&
+    (!a.outside || b.outside) &&
+    (a.trip === b.trip || ((b.ruleFlags & RULE_FAV) === 0 && (a.ruleFlags & RULE_UNFAV) === 0))
+  );
 }
 
 export class McRaptor {
@@ -104,7 +138,7 @@ export class McRaptor {
   private run = 0;
   private seedPlatforms: number[] = [];
   private found: Label[] = [];
-
+  private readonly windowEnd: number;
   private readonly o: SearchOptions;
 
   constructor(o: SearchOptions) {
@@ -123,6 +157,7 @@ export class McRaptor {
     this.markedPrev = new Uint8Array(tt.snapshot.complexes.length);
     this.markedNext = new Uint8Array(tt.snapshot.complexes.length);
     this.queuePos = new Int32Array(tt.patternCount).fill(-1);
+    this.windowEnd = o.windowEnd ?? Infinity;
   }
 
   /** Every destination label of every run so far, per round (the current Pareto bags). */
@@ -153,6 +188,9 @@ export class McRaptor {
         parent: null,
         viaTransfer: s.viaTransfer,
         dep: s.time,
+        cls: 0,
+        ruleFlags: 0,
+        outside: false,
       };
       (bags0[s.platform] ??= []).push(label);
       this.seedPlatforms.push(s.platform);
@@ -254,6 +292,49 @@ export class McRaptor {
     }
   }
 
+  /** Earliest arrival at the destination of a journey that would make `label`'s extensions pointless. */
+  private targetBound(k: number, band: number, outside: boolean): number {
+    let bound = Infinity;
+    for (let j = 1; j <= k; j++) {
+      for (const t of this.targets[j] as Label[]) {
+        if (t.band <= band && (!t.outside || outside) && t.arr < bound) {
+          bound = t.arr;
+        }
+      }
+    }
+    return bound;
+  }
+
+  /** Try boarding trip at pattern index tp from `label`; returns the resulting band or -1. */
+  private tryBoard(label: Label, tp: number, pos: number, q: number, k: number): number {
+    const tt = this.o.tt;
+    const trip = tt.patTrips[tp] as number;
+    const only = k === 1 ? this.o.firstRoundTrips : undefined;
+    if (
+      trip === label.trip ||
+      this.o.excludeTrips?.has(trip) === true ||
+      (only !== undefined && !only.has(trip))
+    ) {
+      return -1;
+    }
+    const ev = (tt.tripFirst[trip] as number) + pos;
+    if (tt.pickup[ev] !== 0) {
+      return -1;
+    }
+    let band = label.band;
+    if (label.trip >= 0 || label.viaTransfer) {
+      const needed = this.o.needed(label.platform, q, label.trip, trip, label.arr);
+      const slack = needed === null ? NaN : (tt.departure[ev] as number) - label.arr - needed;
+      // `!(slack >= 0)` also refuses NaN: never accept a transfer the model cannot justify.
+      if (!(slack >= 0)) {
+        return -1;
+      }
+      band = this.o.useBand ? Math.max(band, slackBand(slack)) : band;
+    }
+    this.addRoute(tp, trip, band, label, ev, pos);
+    return band;
+  }
+
   private board(label: Label, pat: number, pos: number, q: number, k: number): void {
     const tt = this.o.tt;
     const end = tt.patTripStart[pat + 1] as number;
@@ -270,38 +351,39 @@ export class McRaptor {
         hi = mid;
       }
     }
+    // 1. The earliest catchable trip. From the origin that is all: later departures have
+    //    their own run. After a transfer, later trips too while they improve the band, until
+    //    one reaches the label's own band without a rule that could hurt it further along.
     const transfer = label.trip >= 0 || label.viaTransfer;
-    const only = k === 1 ? this.o.firstRoundTrips : undefined;
-    let best = 4;
-    for (let tp = lo; tp < end; tp++) {
-      const trip = tt.patTrips[tp] as number;
+    let tp = lo;
+    for (; tp < end; tp++) {
+      const band = this.tryBoard(label, tp, pos, q, k);
+      if (band < 0) {
+        continue;
+      }
       if (
-        trip === label.trip ||
-        this.o.excludeTrips?.has(trip) === true ||
-        (only !== undefined && !only.has(trip))
+        !transfer ||
+        (band <= label.band && (tt.unfavUntil[tt.patTrips[tp] as number] as number) <= pos)
       ) {
-        continue;
-      }
-      const ev = (tt.tripFirst[trip] as number) + pos;
-      if (tt.pickup[ev] !== 0) {
-        continue;
-      }
-      let band = label.band;
-      if (transfer) {
-        const needed = this.o.needed(label.platform, q, label.trip, trip, label.arr);
-        const slack = needed === null ? -1 : (tt.departure[ev] as number) - label.arr - needed;
-        if (slack < 0) {
-          continue;
-        }
-        band = this.o.useBand ? Math.max(band, slackBand(slack)) : band;
-      }
-      if (band < best) {
-        best = band;
-        this.addRoute(tp, trip, band, label, ev);
-      }
-      if (band <= label.band) {
         break;
       }
+    }
+    if (!transfer) {
+      return;
+    }
+    // 2. Later trips with a favourable official rule further along (e.g. a designated
+    //    connection the earlier trip does not have), while they can still beat the destination.
+    const bound = this.targetBound(k, label.band, label.outside);
+    for (let next = tp + 1; next < end; next++) {
+      next = tt.nextFav[(tt.tripFirst[tt.patTrips[next] as number] as number) + pos] as number;
+      if (next >= end) {
+        break;
+      }
+      const trip = tt.patTrips[next] as number;
+      if ((tt.departure[(tt.tripFirst[trip] as number) + pos] as number) >= bound) {
+        break;
+      }
+      this.tryBoard(label, next, pos, q, k);
     }
   }
 
@@ -311,31 +393,49 @@ export class McRaptor {
     band: number,
     parent: Label,
     boardEvent: number,
+    pos: number,
   ): void {
+    const tt = this.o.tt;
+    const origin = parent.round === 0 && !parent.viaTransfer && parent.trip < 0;
+    const dep = origin ? (tt.departure[boardEvent] as number) : parent.dep;
+    const outside = origin ? dep > this.windowEnd : parent.outside;
+    const fav = (t: number) => (tt.favUntil[t] as number) > pos;
+    const unfav = (t: number) => (tt.unfavUntil[t] as number) > pos;
+    /** A (earlier or same trip) may replace B on this pattern from here on. */
+    const covers = (
+      aPos: number,
+      aTrip: number,
+      aBand: number,
+      aOut: boolean,
+      bPos: number,
+      bTrip: number,
+      bBand: number,
+      bOut: boolean,
+    ) =>
+      aPos <= bPos &&
+      aBand <= bBand &&
+      (!aOut || bOut) &&
+      (aTrip === bTrip || (!fav(bTrip) && !unfav(aTrip)));
     const bag = this.routeBag;
     for (const e of bag) {
-      if (e.tripPos <= tripPos && e.band <= band) {
+      if (covers(e.tripPos, e.trip, e.band, e.outside, tripPos, trip, band, outside)) {
         return;
       }
     }
     let w = 0;
     for (const e of bag) {
-      if (!(tripPos <= e.tripPos && band <= e.band)) {
+      if (!covers(tripPos, trip, band, outside, e.tripPos, e.trip, e.band, e.outside)) {
         bag[w++] = e;
       }
     }
     bag.length = w;
-    const dep =
-      parent.round === 0 && !parent.viaTransfer && parent.trip < 0
-        ? (this.o.tt.departure[boardEvent] as number)
-        : parent.dep;
-    bag.push({ tripPos, trip, band, parent, boardEvent, dep });
+    bag.push({ tripPos, trip, band, parent, boardEvent, dep, outside });
   }
 
-  private dominatedAtTarget(arr: number, band: number, k: number): boolean {
+  private dominatedAtTarget(arr: number, band: number, k: number, outside: boolean): boolean {
     for (let j = 1; j <= k; j++) {
       for (const t of this.targets[j] as Label[]) {
-        if (t.arr <= arr && t.band <= band) {
+        if (t.arr <= arr && t.band <= band && (!t.outside || outside)) {
           return true;
         }
       }
@@ -347,39 +447,46 @@ export class McRaptor {
     if (this.skip[cq] === 1) {
       return;
     }
-    const arr = this.o.tt.arrival[ev] as number;
+    const tt = this.o.tt;
+    const arr = tt.arrival[ev] as number;
     const atTarget =
       this.o.targetEvent === undefined ? cq === this.o.targetComplex : ev === this.o.targetEvent;
-    if (this.dominatedAtTarget(arr, e.band, k)) {
+    if (this.dominatedAtTarget(arr, e.band, k, e.outside)) {
       return;
     }
     if (atTarget) {
-      const bag = this.targets[k] as Label[];
-      this.targets[k] = bag.filter((t) => !(arr <= t.arr && e.band <= t.band));
-      const label = this.label(k, e, ev, q, arr);
+      const label = this.label(k, e, ev, q, arr, 0, 0);
+      this.targets[k] = (this.targets[k] as Label[]).filter(
+        (t) => !(arr <= t.arr && e.band <= t.band && (!e.outside || t.outside)),
+      );
       (this.targets[k] as Label[]).push(label);
       this.found.push(label);
       return;
     }
+    const bucketed = this.o.bucketComplexes?.[cq] === 1;
+    const cls =
+      (tt.tripModeIdx[e.trip] as number) * 4 + (bucketed ? BUCKET_INDEX[timeBucket(arr)] + 1 : 0);
+    const ruleFlags = tt.eventRuleFlags[ev] as number;
+    const candidate = { arr, band: e.band, trip: e.trip, cls, ruleFlags, outside: e.outside };
     for (let j = 0; j <= k; j++) {
       const bag = (this.bags[j] as (Label[] | undefined)[])[q];
       if (bag !== undefined) {
         for (const l of bag) {
-          if (l.arr <= arr && l.band <= e.band) {
+          if (l.arr <= arr && l.band <= e.band && comparable(l, candidate)) {
             return;
           }
         }
       }
     }
     const bags = this.bags[k] as (Label[] | undefined)[];
-    const label = this.label(k, e, ev, q, arr);
+    const label = this.label(k, e, ev, q, arr, cls, ruleFlags);
     const bag = bags[q];
     if (bag === undefined) {
       bags[q] = [label];
     } else {
       let w = 0;
       for (const l of bag) {
-        if (!(arr <= l.arr && e.band <= l.band)) {
+        if (!(arr <= l.arr && e.band <= l.band && comparable(label, l))) {
           bag[w++] = l;
         }
       }
@@ -389,7 +496,15 @@ export class McRaptor {
     this.mark(cq);
   }
 
-  private label(k: number, e: RouteEntry, ev: number, q: number, arr: number): Label {
+  private label(
+    k: number,
+    e: RouteEntry,
+    ev: number,
+    q: number,
+    arr: number,
+    cls: number,
+    ruleFlags: number,
+  ): Label {
     this.stats.labels++;
     return {
       arr,
@@ -403,6 +518,9 @@ export class McRaptor {
       parent: e.parent,
       viaTransfer: false,
       dep: e.dep,
+      cls,
+      ruleFlags,
+      outside: e.outside,
     };
   }
 }

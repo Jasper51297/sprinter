@@ -14,6 +14,7 @@ import {
   LIFT_COST_S,
 } from './constants.ts';
 import { heuristicPath } from './geometry.ts';
+import { validateProfile } from './validate.ts';
 
 export interface PairGeometry {
   readonly complexIdx: number;
@@ -83,6 +84,7 @@ export class PathCatalog {
   select(fromIdx: number, toIdx: number, profile: MobilityProfile): SelectedPath | null {
     let cache = this.selections.get(profile);
     if (cache === undefined) {
+      validateProfile(profile);
       cache = new Map();
       this.selections.set(profile, cache);
     }
