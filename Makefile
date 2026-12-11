@@ -6,8 +6,13 @@ SHELL := /bin/bash
 
 FEED_DIR  := data/raw/gtfs-nl
 FIXTURES  := data/fixtures/timetables
+SNAPSHOTS := data/runtime/snapshots
+RESOLVED  := data/runtime/verify/resolved-cases.json
+# `make check` (and CI) tolerate PENDING results while the engine is a stub. Case ERRORs and
+# FAILs always fail. Remove this when the real engine lands (Phase 4).
+CHECK_VERIFY_FLAGS ?= --allow-pending
 
-.PHONY: help setup lint format typecheck test verify check fixtures codegen codegen-check
+.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -33,7 +38,17 @@ test: ## Unit + property tests with coverage gates
 	cd web && npm run test:coverage
 
 verify: ## Golden / negative / baseline verification (the correctness oracle)
-	cd web && node verify/src/cli.ts
+	cd server && uv run python -m sprinter_data.cases.resolve
+	cd web && node verify/src/cli.ts --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
+	  --recordings ../data/baseline-recordings $(VERIFY_FLAGS)
+
+cases: ## Check your golden/negative cases against their timetables (fast, while writing them)
+	cd server && uv run python -m sprinter_data.cases.resolve --strict
+
+lookup: ## Trains at a station: make lookup FIXTURE=tt2027_20261214 DATE=2026-12-14 STATION=rtd TIME=8:03
+	@test -n "$(FIXTURE)" -a -n "$(DATE)" -a -n "$(STATION)" || { echo 'need FIXTURE, DATE and STATION'; exit 2; }
+	cd server && uv run python -m sprinter_data.cases.lookup --fixture '$(FIXTURE)' --date '$(DATE)' \
+	  --station '$(STATION)' $(if $(TIME),--time '$(TIME)') $(if $(TRAIN),--train '$(TRAIN)')
 
 codegen: ## Regenerate JSON Schema, TS types and the contract sample from the Python contracts
 	cd server && uv run python -m sprinter_contracts.export && uv run python -m sprinter_data.snapshot.sample
@@ -43,7 +58,8 @@ codegen-check: ## Fail if generated contract files are out of date
 	cd server && uv run python -m sprinter_contracts.export --check
 	cd web && node contracts/scripts/codegen.ts --check
 
-check: lint typecheck codegen-check test verify ## Everything CI runs
+check: lint typecheck codegen-check test ## Everything CI runs
+	$(MAKE) verify VERIFY_FLAGS=$(CHECK_VERIFY_FLAGS)
 
 fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
 	@test -f "$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip" || { echo "download the source feed first (see README)"; exit 1; }

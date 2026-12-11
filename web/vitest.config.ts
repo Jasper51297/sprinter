@@ -6,7 +6,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['engine/src/**/*.ts', 'verify/src/**/*.ts'],
-      exclude: ['**/*.test.ts'],
+      // cli.ts is exercised end to end by `make verify`.
+      exclude: ['**/*.test.ts', 'verify/src/cli.ts'],
       thresholds: {
         // Definition of done #4: no untested branch in the transfer-time calculation.
         'engine/src/transfer/**': { branches: 100, functions: 100, lines: 100, statements: 100 },

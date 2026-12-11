@@ -1,7 +1,7 @@
 # Timetable snapshot format (v1)
 
-The snapshot is the timetable the phone searches offline. Python writes it
-(`server/src/sprinter_data/snapshot/arrow_io.py`); the TypeScript engine reads it
+The snapshot is the timetable the phone searches offline. Python builds it from GTFS
+(`server/src/sprinter_data/snapshot/build.py`) and writes it (`arrow_io.py`); the TypeScript engine reads it
 (`web/engine/src/snapshot/decode.ts`).
 
 **Source of truth:** `SNAPSHOT_TABLES` in `server/src/sprinter_contracts/snapshot.py`. The
@@ -37,6 +37,18 @@ server compresses them in transit.
   columns may be nullable.
 - **Trip instances:** `trip_id = "<gtfs_trip_id>@<YYYYMMDD>"`. The engine needs no calendar logic.
 - **Grouping:** trip *t* owns `stop_events` rows `first_event .. first_event + event_count − 1`.
+
+## Complexes (interchanges)
+
+A complex is a set of platforms you can walk between, inside one interchange. It starts as a
+GTFS stop area (`parent_station`), then:
+
+- a **metro-only stop area joins the nearest rail station within 250 m**;
+- **stop areas with the same normalised name within 250 m merge**.
+
+The merged complex keeps the id, name and NS code of the rail stop area. Rationale and the
+measured distances: decision D11 in `docs/decisions.md`. The builder reports every merge.
+`standard_change_s` is `-1` until the IFF station table is wired in.
 
 ## Guarantees checked on write (and on read in Python)
 

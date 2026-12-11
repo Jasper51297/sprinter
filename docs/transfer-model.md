@@ -1,0 +1,95 @@
+# Transfer model (v1)
+
+This is the contract between the **stations** stream (which produces `PathFeatures`) and the
+**engine** stream (which turns them into seconds). It also defines the conservative pass-1 model.
+
+## Personal model (pass 2): t_needed
+
+```
+t_needed = alight + onPlatform + path + doorLead + reserve + calibration
+```
+
+| Term | Value |
+|---|---|
+| `alight` | `profile.alightS` |
+| `onPlatform` | `artefact.on_platform_default_m / profile.flatPaceMps`. This is the v1 "best door" assumption: it covers door → access point on A plus access point → door on B. With no artefact: 20 m. v1.5 replaces it with `VehiclePosition`. |
+| `path` | the minimum over the candidate paths P of `pathTime(P)` (below) |
+| `doorLead` | `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s). No profile can reduce it. |
+| `reserve` | `profile.personalReserveS` |
+| `calibration` | `(α − 1) × (onPlatform + path) + β(pair, bucket)`. Zero without calibration. |
+
+```
+pathTime(P) = P.horizontal_m / flatPaceMps
+            + P.stairs_up_rise_m / stairUpMps + P.stairs_down_rise_m / stairDownMps
+            + Σ escalators: ESCALATOR_ENTRY_S + length_m / (ESCALATOR_BELT_MPS + escalatorSpeed)
+            + P.lifts × LIFT_COST_S
+```
+
+- `escalatorSpeed` is `profile.escalator.addedSpeedMps`, and 0 when the mode is `stand`.
+- Paths with lifts are only used when no path without lifts exists (`liftPolicy`). Such a
+  transfer gets a `lift-required` risk driver.
+
+| Constant | Value | Note |
+|---|---|---|
+| `ESCALATOR_BELT_MPS` | 0.5 | typical NL escalator |
+| `ESCALATOR_ENTRY_S` | 3 | stepping on/off, short queue |
+| `LIFT_COST_S` | 90 | wait + travel; deliberately pessimistic |
+| `HEURISTIC_ON_PLATFORM_M` | 20 | when no artefact |
+
+**Uncertainty (`sigmaS`).** By geometry: `osm` 10 s, `osm+manual` 8 s, `heuristic` 30 s. It
+shrinks with logged outcomes for the pair: `σ / sqrt(1 + n/5)`.
+
+**Feasible:** the engine emits a transfer only if `t_needed ≤ available`.
+- `available = departure(onward at B) − arrival(inbound at A)`, using realtime times and
+  platforms when an overlay is present.
+- Staying on the same trip is not a transfer.
+- Boarding where `pickup = 1` or alighting where `drop_off = 1` is impossible.
+
+## PathFeatures semantics (what the station builder must produce)
+
+- **Scope:** a path runs from an *access point* on platform A to an access point on platform B.
+  It excludes the walk along the platform between the train door and the access point; that
+  is `onPlatform`.
+- **`horizontal_m`:** walking distance along footways, corridors, platforms and bridges.
+  **Excludes** stairs, escalators and lifts, whose time comes from rise or length instead.
+- **`stairs_up_rise_m` / `stairs_down_rise_m`:** summed vertical rise of the stairs used, per
+  direction.
+- **`escalators`:** in travel order. `direction` is the direction you travel. A path may only use
+  an escalator in its running direction; when the direction is unknown, assume both.
+- **`lifts`:** the number of lift rides.
+- **`safety_flags`:** the union of the segments' flags (crowded, narrow platform, level
+  crossing). Only legal pedestrian ways are routed; a pedestrian level crossing is legal, but
+  always flagged.
+- **`segments`:** ordered, for the transfer-detail view.
+- **Candidate paths:** up to 4 per ordered platform pair. Take the fastest path under each of
+  the four default profiles and deduplicate. Profiles weigh stairs, escalators and distance
+  differently, so the best path can differ.
+
+## Heuristic fallback (engine; no artefact, or the pair is missing from it)
+
+| Situation | horizontal_m | stairs | Note |
+|---|---|---|---|
+| Same platform stop, or codes with the same base number (`5`, `5a`, `5b`) | max(10, straight-line distance between the platform coordinates) | none | same physical platform |
+| Different platforms, both rail | max(150, 1.5 × straight-line) | 6 m down + 6 m up | tunnel or bridge assumed |
+| Rail ↔ metro (or metro ↔ metro, different platform) | max(200, 1.5 × straight-line) | 8 m down + 8 m up | metro usually deeper |
+
+`geometry = 'heuristic'`, σ = 30 s. The assumptions list includes "estimated geometry: no
+station map for this platform pair".
+
+## Conservative model (pass 1, NS-style)
+
+This is the time NS-style rules require between arrival and departure. It is used for the
+baseline pass and for every fallback.
+
+1. **Change rules** from the snapshot for this platform pair, most specific first: trip + trip,
+   then trip + any / any + trip, then generic.
+   - type 3 → **not allowed** (`estimate` returns null)
+   - type 0 or 1 *with a trip* → allowed whenever `available ≥ 0` (an NS-designated connection)
+   - type 2 → `min_transfer_time`
+2. Otherwise, **rail → rail**: the complex's `standard_change_s` (IFF) when known, else
+   ModeConfig `rail.conservative_change_s` (180 s).
+3. **metro → metro**: ModeConfig `metro.conservative_change_s`. Across modes: `cross_mode_change_s`.
+
+The NS change time already includes boarding, so no separate door lead is added. The returned
+`TransferEstimate` puts the whole value in `breakdown.reserve`, with the assumption "official
+NS-style change time" (or the rule that applied).

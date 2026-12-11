@@ -32,6 +32,15 @@ Last research pass: **2026-12-11**.
   - Types: 0 = 65,583; 1 = 385; 3 = 6,932; null = 467.
   - **`min_transfer_time` is always empty.** These rows come from NS IFF `changes.dat` (allowed / preferred / not allowed). [feed; origin: secondary]
 
+- **Interchanges split across stop areas:**
+  - 16 train/metro interchanges have their metro in a separate stop area under a different id, sometimes with a different name ("Centraal Station" for Amsterdam Centraal). All 16 are within 165 m of the rail station. [feed 2026-12-11]
+  - The builder merges them (decision D11).
+  - Some RET metro stop areas are named **"Onbekend"** (unknown), up to 19 km apart, so names alone are not a safe key. [feed]
+- **Train numbers:**
+  - Some train numbers are unusual: the 08:05 Rotterdam → Leeuwarden Intercity is `28527` in the 2027 timetable, and the same slot was `700827` on 11 Dec. [feed]
+  - Cases can identify trains by time + platform instead.
+- **Station names:** "Schiedam Centrum" (code `sdm`) is the NS name; "Schiedam Centraal" does not exist. [feed]
+
 ## 2. GTFS-Realtime (OVapi)
 
 - **Endpoints:** `https://gtfs.ovapi.nl/nl/{tripUpdates,trainUpdates,vehiclePositions,alerts}.pb`, all updated every 60 s. Sizes about 4.7 / 2.2 / 0.6 / 0.7 MB. [primary]

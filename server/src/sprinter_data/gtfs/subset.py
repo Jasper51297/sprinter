@@ -25,7 +25,6 @@ import argparse
 import hashlib
 import io
 import json
-import shutil
 import tempfile
 import zipfile
 from dataclasses import dataclass, field
@@ -34,14 +33,14 @@ from pathlib import Path
 
 import polars as pl
 
-# Refuse absurd members (zip-bomb guard). stop_times.txt for all of NL is ~1.3 GB uncompressed.
-MAX_MEMBER_BYTES = 6 * 1024**3
+from .reader import active_services, read_member, stream_stop_times
+from .timeutil import parse_service_date
+
 # Files never copied into a subset (licence or size reasons, see module docstring).
 EXCLUDED_MEMBERS = frozenset(
     {"shapes.txt", "ticketing_identifiers.txt", "ticketing_deep_links.txt"}
 )
 _FIXED_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
-_WEEKDAY_COLUMNS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 @dataclass(frozen=True)
@@ -72,65 +71,6 @@ class SubsetReport:
         )
 
 
-def parse_service_date(value: str) -> date:
-    """Parse a GTFS service date 'YYYYMMDD'."""
-    if len(value) != 8 or not value.isdigit():
-        raise ValueError(f"service date must be YYYYMMDD, got {value!r}")
-    return date(int(value[:4]), int(value[4:6]), int(value[6:]))
-
-
-def _read_member(zf: zipfile.ZipFile, name: str) -> pl.DataFrame:
-    info = zf.getinfo(name)
-    if info.file_size > MAX_MEMBER_BYTES:
-        raise ValueError(f"{name} is {info.file_size} bytes, above the safety limit")
-    with zf.open(info) as fh:
-        return pl.read_csv(io.BytesIO(fh.read()), infer_schema=False)
-
-
-def _active_services(zf: zipfile.ZipFile, dates: list[date]) -> pl.DataFrame:
-    """Return (service_id, date) rows for services running on the selected dates."""
-    wanted = {d.strftime("%Y%m%d") for d in dates}
-    active: set[tuple[str, str]] = set()
-    names = set(zf.namelist())
-
-    if "calendar.txt" in names:
-        cal = _read_member(zf, "calendar.txt")
-        for row in cal.iter_rows(named=True):
-            start = parse_service_date(row["start_date"])
-            end = parse_service_date(row["end_date"])
-            for d in dates:
-                if start <= d <= end and row[_WEEKDAY_COLUMNS[d.weekday()]] == "1":
-                    active.add((row["service_id"], d.strftime("%Y%m%d")))
-
-    if "calendar_dates.txt" in names:
-        exc = _read_member(zf, "calendar_dates.txt").filter(pl.col("date").is_in(wanted))
-        for row in exc.iter_rows(named=True):
-            key = (row["service_id"], row["date"])
-            if row["exception_type"] == "1":
-                active.add(key)
-            elif row["exception_type"] == "2":
-                active.discard(key)
-
-    return pl.DataFrame(
-        sorted(active), schema={"service_id": pl.String, "date": pl.String}, orient="row"
-    )
-
-
-def _filter_stop_times(zf: zipfile.ZipFile, trip_ids: pl.Series, workdir: Path) -> pl.DataFrame:
-    """Stream stop_times.txt (too big for memory) and keep rows of the selected trips."""
-    info = zf.getinfo("stop_times.txt")
-    if info.file_size > MAX_MEMBER_BYTES:
-        raise ValueError("stop_times.txt is above the safety limit")
-    extracted = workdir / "stop_times.txt"
-    with zf.open(info) as src, extracted.open("wb") as dst:
-        shutil.copyfileobj(src, dst, length=16 * 1024 * 1024)
-    return (
-        pl.scan_csv(extracted, infer_schema=False)
-        .filter(pl.col("trip_id").is_in(trip_ids.implode()))
-        .collect()
-    )
-
-
 def _sorted(df: pl.DataFrame, *keys: str) -> pl.DataFrame:
     present = [k for k in keys if k in df.columns]
     return df.sort(present) if present else df
@@ -155,12 +95,12 @@ def build_subset(
 
     with zipfile.ZipFile(source) as zf, tempfile.TemporaryDirectory(dir=workdir) as tmp:
         names = set(zf.namelist())
-        routes = _read_member(zf, "routes.txt").filter(
+        routes = read_member(zf, "routes.txt").filter(
             pl.col("route_type").is_in([str(t) for t in sorted(route_types)])
         )
-        services = _active_services(zf, dates)
+        services = active_services(zf, dates)
         trips = (
-            _read_member(zf, "trips.txt")
+            read_member(zf, "trips.txt")
             .join(routes.select("route_id"), on="route_id", how="semi")
             .join(services.select("service_id").unique(), on="service_id", how="semi")
         )
@@ -168,15 +108,15 @@ def build_subset(
             trips = trips.with_columns(pl.lit(None, dtype=pl.String).alias("shape_id"))
         routes = routes.join(trips.select("route_id").unique(), on="route_id", how="semi")
 
-        stop_times = _filter_stop_times(zf, trips["trip_id"], Path(tmp))
+        stop_times = stream_stop_times(zf, trips["trip_id"], Path(tmp))
 
-        all_stops = _read_member(zf, "stops.txt")
+        all_stops = read_member(zf, "stops.txt")
         used = all_stops.join(stop_times.select("stop_id").unique(), on="stop_id", how="semi")
         parent_ids = used["parent_station"].drop_nulls().unique()
         parents = all_stops.filter(pl.col("stop_id").is_in(parent_ids.implode()))
         stops = pl.concat([used, parents]).unique(subset="stop_id", keep="first")
 
-        agency = _read_member(zf, "agency.txt")
+        agency = read_member(zf, "agency.txt")
         if "agency_id" in routes.columns and "agency_id" in agency.columns:
             agency = agency.join(routes.select("agency_id").unique(), on="agency_id", how="semi")
 
@@ -192,7 +132,7 @@ def build_subset(
         }
 
         if "transfers.txt" in names:
-            transfers = _read_member(zf, "transfers.txt")
+            transfers = read_member(zf, "transfers.txt")
             keep_trips = trips["trip_id"].implode()
             keep_stops = stops["stop_id"].implode()
             for col in ("from_trip_id", "to_trip_id"):
@@ -209,7 +149,7 @@ def build_subset(
 
         feed_version: str | None = None
         if "feed_info.txt" in names:
-            info = _read_member(zf, "feed_info.txt")
+            info = read_member(zf, "feed_info.txt")
             iso = sorted(d.strftime("%Y%m%d") for d in dates)
             info = info.with_columns(
                 pl.lit(iso[0]).alias("feed_start_date"), pl.lit(iso[-1]).alias("feed_end_date")
@@ -219,7 +159,7 @@ def build_subset(
             tables["feed_info.txt"] = info
 
         if "licenses.txt" in names:
-            lic = _read_member(zf, "licenses.txt")
+            lic = read_member(zf, "licenses.txt")
             excluded_tables = [m.removesuffix(".txt") for m in EXCLUDED_MEMBERS]
             tables["licenses.txt"] = lic.filter(
                 pl.col("licensed_table_name").is_null()

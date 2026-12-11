@@ -9,7 +9,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from sprinter_data.gtfs import subset
+from sprinter_data.gtfs import reader, subset
 
 FRI = date(2026, 12, 11)
 SAT = date(2026, 12, 12)
@@ -232,7 +232,7 @@ def test_rejects_empty_selection(feed: Path) -> None:
 
 
 def test_member_size_guard(feed: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(subset, "MAX_MEMBER_BYTES", 10)
+    monkeypatch.setattr(reader, "MAX_MEMBER_BYTES", 10)
     with pytest.raises(ValueError, match="safety limit"):
         subset.build_subset(feed, [FRI], {2})
 

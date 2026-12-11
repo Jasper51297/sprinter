@@ -13,7 +13,9 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
 
 ## Commands
 
-`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make codegen` · `make check` (everything CI runs)
+`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make cases` · `make lookup` · `make codegen` · `make check` (everything CI runs)
+
+**Verification:** `make verify` resolves `data/golden` + `data/negative` (Python) and runs them through the engine (TS). Statuses: PASS / FAIL / PENDING (engine is the stub) / ERROR (case can't be resolved). `make check` and CI tolerate PENDING only until the engine lands (Phase 4: remove `CHECK_VERIFY_FLAGS`). Use the `/sprint-case` skill to add cases.
 
 **Contracts:** Python pydantic models in `server/src/sprinter_contracts/` are the single source of truth for every Python↔TS boundary (snapshot, station artefacts, delay model, realtime, cases). Change them there, run `make codegen`, commit the generated files. Never hand-edit `contracts/schema/` or `web/contracts/src/generated/`. Engine-internal types live in `web/engine/src/contracts.ts`.
 
@@ -22,6 +24,8 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
 1. **Time.** The engine uses UTC epoch seconds (`Epoch`). Europe/Amsterdam is for display only. Never use naive datetimes (ruff `DTZ` enforces this in Python).
 2. **GTFS times are not clock times.** They are offsets from local noon − 12 h of the service date, and they can exceed `24:00:00`. DST days (last Sunday of March/October) need their own tests.
 3. **Platform codes are strings** (`"5a"`, `"1-2"`). In GTFS-NL, `5`, `5a` and `5b` are *separate* stops under one `stoparea:*` parent. Metro platforms have no `platform_code`.
+   - **Train and metro are often separate stop areas** (Rotterdam/Den Haag/Amsterdam Centraal, 16 in total). The snapshot builder merges a metro-only area into the nearest rail station within 250 m, so a complex = one interchange. Some RET stop areas are literally named "Onbekend".
+   - **polars joins don't preserve row order and never match null keys.** Sort after joining; filter with predicates instead of anti-joining on nullable columns.
 4. **No secret ever reaches the client, the repo, or a `VITE_*` variable.**
    - The NS key lives only in the server's `.env` (gitignored; `.env.example` is the template).
    - The phone authenticates with a device token whose *hash* is in `.env`.

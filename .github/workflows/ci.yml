@@ -53,7 +53,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: cd server && uv sync --locked
       - run: cd web && npm ci
-      - run: make verify
+      # PENDING is tolerated only while the engine is a stub; case errors always fail.
+      - run: make verify VERIFY_FLAGS=--allow-pending

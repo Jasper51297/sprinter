@@ -1,11 +1,11 @@
 id: sch-utr-via-rt
 description: Schiedam to Utrecht via Rotterdam with a two minute layover on Rotterdam CS
 fixture: tt2027_20261214      # the frozen timetable this case is checked against
-date: 2026-12-07              # service date of the journey
+date: 2026-12-14              # service date in the fixture
 
 query:                        # the search the engine runs
-  from: Schiedam Centraal
-  to: Utrecht Centraal       # quote names that start with an apostrophe (or use the code: ht)
+  from: Schiedam Centrum      # NS name (code: sdm)
+  to: Utrecht Centraal        # quote names that start with an apostrophe (or use the code: ht)
   depart_after: 07:59
   profile: running            # relaxed | brisk | running | sprint
 

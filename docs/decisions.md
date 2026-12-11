@@ -32,6 +32,10 @@ new entry; don't rewrite history.
 | D8 | **Two passes, then diff.** Pass 1 uses NS-style rules (IFF per-station change time + train-to-train exceptions). Pass 2 uses the personal model. "Aggressive" = uses ≥1 transfer infeasible under pass 1. | From the brief. Pass 1 doubles as a correctness check against NS's planner. |
 | D9 | **Fallbacks are computed with the conservative model.** | The downside of a bet must be dependable, not another gamble. |
 
+| D10 | The GTFS → snapshot builder was moved forward from the Phase 3 data stream into Phase 2. | `make verify` needs real fixture snapshots to run cases end to end. |
+| D11 | **Complex = interchange.** A metro-only stop area joins the nearest rail station within 250 m, and same-named areas within 250 m merge. The merged complex keeps the NS station's id, name and code. | GTFS-NL splits 16 train/metro interchanges into separate stop areas (e.g. Rotterdam Centraal 51 m apart, Den Haag Centraal 165 m). The nearest non-interchange metro stop is 446 m away, so 250 m separates them cleanly. Without merging, no train↔metro transfer could be planned there. |
+| D12 | Until the engine lands, `make check` and CI accept PENDING results (`--allow-pending`). Case ERRORs and FAILs always fail. Plain `make verify` stays strict. | Keeps `main` green while still catching broken cases today. Remove in Phase 4. |
+
 ### Transfer model and profiles (the user's calls)
 
 | # | Decision |
