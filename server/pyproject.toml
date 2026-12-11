@@ -1,0 +1,71 @@
+[project]
+name = "sprinter-server"
+version = "0.1.0"
+description = "Sprinter backend: API, feed worker, and offline data builders (GTFS, IFF, OSM, delay history)."
+requires-python = ">=3.13,<3.14"
+license = { text = "Proprietary (personal project)" }
+dependencies = [
+    # Boundary contracts shared with the TypeScript engine (source of truth -> JSON Schema -> TS).
+    "pydantic>=2.10",
+    # Golden/negative cases and station overrides are hand-written YAML.
+    "pyyaml>=6.0",
+    # GTFS processing (the national feed is ~280 MB; polars streams it fast).
+    "polars>=1.20",
+    # Snapshot format: Arrow IPC, read by apache-arrow in the browser.
+    "pyarrow>=19.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.120",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "src/sprinter_contracts",
+    "src/sprinter_api",
+    "src/sprinter_worker",
+    "src/sprinter_data",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/F/W: pycodestyle + pyflakes; I: isort; B: bugbear; UP: pyupgrade; S: bandit (security);
+# DTZ: forbid naive datetimes (this project lives and dies by timezone correctness).
+select = ["E", "F", "W", "I", "B", "UP", "S", "DTZ", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest works
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["sprinter_contracts", "sprinter_api", "sprinter_worker", "sprinter_data"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_empty = true

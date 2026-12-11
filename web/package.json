@@ -1,0 +1,32 @@
+{
+  "name": "sprinter-web",
+  "private": true,
+  "description": "Sprinter TypeScript workspace: routing engine, verification harness, PWA.",
+  "type": "module",
+  "workspaces": [
+    "contracts",
+    "engine",
+    "verify"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc -p contracts && tsc -p engine && tsc -p engine/tsconfig.test.json && tsc -p verify",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.16.0",
+    "fast-check": "4.11.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

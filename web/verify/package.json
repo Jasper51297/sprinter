@@ -1,0 +1,10 @@
+{
+  "name": "@sprinter/verify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Golden / negative / baseline verification harness (make verify).",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

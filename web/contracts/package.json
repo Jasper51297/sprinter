@@ -1,0 +1,10 @@
+{
+  "name": "@sprinter/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Types generated from the pydantic boundary contracts (do not edit by hand).",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

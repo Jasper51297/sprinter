@@ -1,0 +1,61 @@
+# Decisions
+
+This is the decision record. It keeps the project brief's appendix (decided items, open questions,
+out of scope) and logs each decision with its date and reason. When a decision changes, add a
+new entry; don't rewrite history.
+
+## From the brief (before planning)
+
+- **PWA, not native.** Fastest iteration, and it can be verified automatically in a browser.
+  Revisit if live mode needs background location or better notifications than the web gives.
+- **Train + metro for v1.** Platform-to-platform running is overwhelmingly a station problem.
+  Tram, bus and ferry are v2. The data layer makes adding them configuration (a `ModeConfig`
+  row), not a rewrite.
+- **Engine separated from UI.** The engine is the hard, checkable part. Keeping it pure makes it
+  testable and lets parallel development happen.
+- **Out of scope:** ticketing, fares, OV-chipkaart; any claim that a connection *will* be made.
+  The app presents bets, with their odds and their downside. It never promises.
+
+## Decided 2026-12-11 (planning session)
+
+### Architecture
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | **Python** for the server, feed worker and all data builders; **TypeScript** only for the routing engine, the verification harness and the PWA. | The user prefers Python. Offline search requires the engine to run on the phone, and phones only run JS. |
+| D2 | Pydantic models are the single source of truth for every Python↔TS boundary (snapshot, station artefacts, delay model, overlay, live state, YAML cases). JSON Schema and TS types are generated from them, and CI fails on drift. | Two languages must not drift apart silently. |
+| D3 | Self-hosted **Docker Compose**, published through the user's existing **Nginx Proxy Manager**. | User preference. Supersedes the brief's Cloudflare Worker suggestion. |
+| D4 | The service is internet-facing, so every `/api` call needs a **device token**: hashed in `.env`, compared in constant time, failed attempts throttled. The PWA is served same-origin, so there is no CORS. | Protect the NS quota and the service itself. |
+| D5 | Private **GitHub** repo; GitHub Actions for CI (lint, type, test, verify, dependency audit) and later the nightly timetable check. Actions are pinned to commit SHAs. | User choice; supply-chain hygiene. |
+| D6 | Snapshot format: **Arrow IPC** (written by pyarrow, read by apache-arrow JS). | Columns load as typed arrays on the phone; standard cross-language format. |
+| D7 | Routing: **McRAPTOR over platform-level stops**. Criteria: arrival time, transfers, worst-transfer slack band. Risk probabilities are computed *after* the search. | Transfer time depends on the platform pair, so labels can't live at station level. Keeping probabilities out of the search keeps search correctness independent of the risk model. |
+| D8 | **Two passes, then diff.** Pass 1 uses NS-style rules (IFF per-station change time + train-to-train exceptions). Pass 2 uses the personal model. "Aggressive" = uses ≥1 transfer infeasible under pass 1. | From the brief. Pass 1 doubles as a correctness check against NS's planner. |
+| D9 | **Fallbacks are computed with the conservative model.** | The downside of a bet must be dependable, not another gamble. |
+
+### Transfer model and profiles (the user's calls)
+
+| # | Decision |
+|---|---|
+| M1 | **Profile defaults** (all editable and calibrated over time):<br>• flat pace (m/s): relaxed 1.3, brisk 1.8, running 3.2, sprint 4.5<br>• stairs ↑ (vertical m/s): 0.25 / 0.35 / 0.55 / 0.75<br>• stairs ↓ (vertical m/s): 0.30 / 0.45 / 0.60 / 0.70<br>• escalator: stand / walk +0.7 / walk +1.0 / run +1.3 m/s on top of the belt<br>• alighting: 20 / 12 / 8 / 5 s |
+| M2 | **Boarding is split:**<br>• an **operator door-close lead**: NS 20 s; other operators default to 20 s until verified<br>• plus a **personal reserve**: 10 / 5 / 3 / 0 s<br>The effective totals are 30 / 25 / 23 / 20 s. *Changed from the originally chosen 30 / 20 / 15 / 10 s* because NS states that after the whistle (15–20 s before the published departure) boarding is no longer allowed. The engine never plans boarding after the whistle. |
+| M3 | **Ranking:** show every physically possible option, ranked by expected time saved. Options with unknown risk are listed after known ones. Each profile may set a confidence floor (default none). |
+| M4 | **Vertical movement:**<br>• escalator = entry delay + length ÷ (belt + own speed)<br>• lifts only when no other path exists, and then risk is `unknown`<br>• crowding is not modelled up front; it is learned per station and time of day from logged outcomes |
+| M5 | **Safety: warn only.** Profile pace applies everywhere, and flagged segments (crowded or narrow platform, pedestrian level crossing) are shown prominently. The walking graph contains only mapped, legal pedestrian ways, so routes never cross tracks. |
+| M6 | **Vehicle position:** an optional field in the contracts now. v1 assumes "best door" and says so in every breakdown. v1.5 uses NS composition data, without NS coach images (NS forbids its logo). |
+
+### Risk
+
+| # | Decision |
+|---|---|
+| R1 | Rail risk comes from the **Rijden de Treinen archive** (per-stop delays since 2019, CC BY 4.0). It provides empirical arrival-delay histograms with hierarchical pooling, plus platform-change probability. This resolves open question 1 (heuristic vs probabilistic) in favour of probabilistic for rail from day one. |
+| R2 | Metro risk is `unknown` until the worker's own archive holds ≥4 weeks per line. The archive starts as soon as the worker runs. |
+| R3 | Heuristic station geometry with no logged outcomes gives risk `unknown`. |
+| R4 | Published times have 1-minute resolution, which enters the model as an explicit ±30 s uniform term. |
+
+### Open questions from the brief: status
+
+1. *Risk model*: resolved by R1–R4.
+2. *How aggressive is the default*: resolved by M3.
+3. *Escalators and lifts*: resolved by M4.
+4. *Vehicle position within the train*: noted in the data model (M6); planned for v1.5.
+5. *Crowding*: learned correction (M4). NS trips also expose an in-train `crowdForecast`, which may serve as a weak signal later.

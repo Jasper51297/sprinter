@@ -1,0 +1,30 @@
+{
+  "excluded_files": [
+    "shapes.txt",
+    "ticketing_deep_links.txt",
+    "ticketing_identifiers.txt"
+  ],
+  "feed_version": "9760",
+  "licence": "CC0-1.0 (GTFS-NL via OVapi); shapes and ticketing files excluded",
+  "route_types": [
+    1,
+    2
+  ],
+  "row_counts": {
+    "agency.txt": 15,
+    "calendar_dates.txt": 2634,
+    "feed_info.txt": 1,
+    "licenses.txt": 1,
+    "routes.txt": 122,
+    "stop_times.txt": 142946,
+    "stops.txt": 2285,
+    "transfers.txt": 9051,
+    "trips.txt": 10831
+  },
+  "service_dates": [
+    "20261214",
+    "20261215"
+  ],
+  "source": "NL-20261211.gtfs.zip",
+  "source_sha256": "5b6d442d74f8bcfdfc2b5875b33a1f7851347dd9212a5bd9c21fcda8f16ee246"
+}
