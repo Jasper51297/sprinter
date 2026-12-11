@@ -47,6 +47,9 @@ Two clearly separate lists:
   - the expected saving (chance-weighted gain minus loss), or "unknown";
   - a green **Free bet** badge when missing it costs nothing compared with the official option;
   - any safety warning on the way;
+  - when a change only works by boarding after the whistle (your profile does not respect it,
+    decision M11): "You'd board after the whistle: NS doesn't allow this and the doors may
+    already be closing.";
   - the label **"Sprinter estimate — not NS information"**.
 
 Bets are ranked by expected saving. Bets whose chance is unknown come after all bets with a
@@ -67,11 +70,16 @@ One change, in full:
 - available time, the time you need, the slack, the pace you would need on the flat (m/s and
   km/h), the chance, and the official change time;
 - **where the time goes**: getting off, along the platforms (best-door assumption), walking or
-  running, stairs/escalators/lifts, the operator's door-close lead (marked "never reduced"), your
-  reserve and the learned correction, with the total and its uncertainty;
+  running, stairs/escalators/lifts, ticket gates (10 s between train and metro, decision M7),
+  the operator's door-close lead (counted only when your profile respects the whistle, then
+  marked "never reduced"; otherwise 0 and marked "not counted"), your reserve and the learned
+  correction, with the total and its uncertainty;
 - **the way**: each path segment with its length, climb or descent and any warning, and whether
   the path comes from OpenStreetMap or is estimated;
-- what the chance depends on, what happens if you miss it, and every assumption.
+- what the chance depends on, what happens if you miss it, and every assumption;
+- when the change only works by boarding after the whistle (decision M11), the warning
+  "You'd board after the whistle: NS doesn't allow this and the doors may already be closing."
+  at the top. The same sentence appears on the bet card, in the itinerary and in live mode.
 
 At the bottom: Live mode and Log outcome.
 
@@ -81,7 +89,8 @@ A full-screen view meant to be read at arm's length while running:
 
 - a huge **GO**, **TIGHT**, **NO-GO** or **STALE**, on a green, yellow, dark red or grey
   background (all colour pairs have a contrast of at least 7:1; a test checks this);
-- a countdown to the moment the doors close (the departure minus the operator's door-close lead);
+- a countdown to the moment the doors close (the departure minus the operator's door-close lead),
+  shown whatever your whistle setting;
 - the currently assigned platform, marked "live", "planned" or "CHANGED";
 - on NO-GO, a framed **Fallback**: the train to take instead and when you would arrive;
 - below: arrival and departure with their delays, the slack, how old the live data is, whether
@@ -95,11 +104,16 @@ Wake Lock API.
 
 1. **STALE** when there is no live data yet, when a train is missing from it, or when it is more
    than 60 seconds old. STALE is never GO, whatever the numbers say.
-2. **NO-GO** when either train is cancelled at the station, or the doors have already closed.
+2. **NO-GO** when either train is cancelled at the station, or boarding has ended: at the
+   whistle when your profile respects it, otherwise at the departure itself.
 3. If the onward platform changed, the walk is re-estimated for the new platform. Until that new
    estimate exists, or if none can be made, the best possible answer is TIGHT.
 4. Otherwise: negative slack is **NO-GO**; slack under 30 seconds is **TIGHT**; more is **GO**.
 5. If one side has no live data at all (a metro has no train number), the answer is at most TIGHT.
+6. **Whistle warning** (decision M11): when your profile does not respect the whistle and the
+   slack is shorter than the operator's door-close lead, or the whistle has already gone, the
+   screen shows "You'd board after the whistle: NS doesn't allow this and the doors may already
+   be closing." The verdict follows the same profile setting as the search.
 
 The 30-second GO threshold and the 60-second staleness limit are constants in
 `web/app/src/domain/live.ts`.
@@ -122,9 +136,12 @@ IndexedDB, and export/import happen only when you press the button. Learning fro
 **Profiles**: the four profiles with every personal value editable: pace on the flat, stairs up
 and down, getting off, your reserve, how you use escalators (and your speed on them), and an
 optional confidence floor. Values outside sensible limits are refused with an explanation.
-"Reset to defaults" restores decision M1. The operator's door-close lead (20 s for NS) is shown
-but **cannot be edited**: boarding after the whistle is not allowed, so Sprinter never plans it.
-Edited profiles are stored on the phone.
+"Reset to defaults" restores decision M1. The operator's door-close lead itself (20 s for NS)
+cannot be edited, but each profile has a switch **"Respect the NS whistle (no boarding in the
+last 20 s before departure)"**, off by default (decision M11). Off, Sprinter may suggest a
+change that only works by boarding after the whistle, always with the warning above. Official
+options and fallbacks always respect the whistle. Profiles stored before this switch existed
+count as off. Edited profiles are stored on the phone.
 
 **Settings**:
 

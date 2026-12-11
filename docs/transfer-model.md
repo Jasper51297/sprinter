@@ -7,6 +7,7 @@ This is the contract between the **stations** stream (which produces `PathFeatur
 
 ```
 t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
+         = alight + max(0, α × (onPlatform + path) + β) + gates + doorLead + reserve
 ```
 
 | Term | Value |
@@ -15,9 +16,14 @@ t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
 | `onPlatform` | `artefact.on_platform_default_m / profile.flatPaceMps`. This is the v1 "best door" assumption: it covers door → access point on A plus access point → door on B. With no artefact: 20 m. v1.5 replaces it with `VehiclePosition`. |
 | `path` | the minimum over the candidate paths P of `pathTime(P)` (below) |
 | `gates` | `GATE_S` (10 s) when the transfer is between rail and metro: check-out plus check-in at the ticket gates (decision M7). 0 otherwise. |
-| `doorLead` | `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s). No profile can reduce it. |
+| `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
 | `reserve` | `profile.personalReserveS` |
-| `calibration` | `(α − 1) × (onPlatform + path) + β(pair, bucket)`. Zero without calibration. |
+| `calibration` | `max(0, α × (onPlatform + path) + β(pair, bucket)) − (onPlatform + path)`. Zero without calibration. It rescales only the movement and never makes it negative, so it can never eat into `alight`, `gates`, `doorLead` or `reserve`. |
+
+**Input checks.** The engine refuses (with an error, never a plan) a profile with a non-positive
+or non-finite speed, a negative or non-finite time, or a confidence floor outside 0–1; a mode
+config without an enabled mode or with a negative time; and calibration with α ≤ 0 or a
+non-finite β.
 
 ```
 pathTime(P) = P.horizontal_m / flatPaceMps

@@ -42,13 +42,21 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
    driver `heuristic-geometry`.
 3. Otherwise, use the most specific entry with `n ≥ 30`: series_station_bucket → station_bucket
    → station → global.
-   - `D` = inbound arrival delay, drawn from the histogram (uniform within each bin).
+   - `D` = inbound arrival delay in **whole minutes**, as the archive records it. A bin 60 s wide
+     is a point mass at its lower edge; a wider bin spreads its share evenly over the whole
+     minutes it contains (lower, lower + 60, …, upper − 60). So the 0–60 s bin means "on time"
+     (D = 0), and [300, 420) means D = 300 or 360 s with equal weight.
    - `E` = model error, normal with mean 0 and variance `σ_model² + 300`. The 300 s² is the
-     uniform ±30 s rounding of published minute times.
-   - `pMake = P(D + E ≤ slack)`, computed with 5-point quadrature per bin.
+     uniform ±30 s rounding of published minute times: the one place where rounding enters.
+   - `pMake = P(D + E ≤ slack) = Σ over whole minutes d: P(D = d) × Φ((slack − d) / σ_E)`
+     (an exact sum; no quadrature).
    - Onward delay is ignored (conservative).
 4. **Bands:** p ≥ 0.9 `high`, p ≥ 0.7 `medium`, otherwise `low`.
-5. **Live mode:** `D` is the realtime delay (a point value), and the residual σ is 30 s.
+5. **Live mode:** `D` is the realtime delay (a point value), and the residual σ is 30 s. The
+   engine passes realtime only when the update covers the inbound arrival at the transfer stop
+   (a delay given there or at an earlier stop) and is at most 60 s old (decision M9). The
+   available time already uses realtime times, so `pMake = Φ(slack / √(σ_model² + 30²))`. Older
+   data falls back to the history above, with the driver `realtime-stale`.
 6. **Drivers** are always listed, most important first, e.g.:
    - `inbound-delay` (when the delay term dominates)
    - `model-uncertainty`
@@ -56,6 +64,10 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
    - `platform-not-confirmed` (no realtime yet)
    - `official-change-not-allowed` (pass-1 rule type 3)
    - `onward-may-wait` (type 1 rule)
+   - `official-only` (an official rule allows the change, but your profile says it does not fit:
+     risk `unknown`)
+   - `boards-after-whistle` (decision M11: the profile does not respect the whistle and the slack
+     is shorter than the operator's door-close lead; the probability is kept)
 
 ## The bet
 
