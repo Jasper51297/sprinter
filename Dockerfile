@@ -41,12 +41,14 @@ RUN groupadd --system --gid 10001 sprinter \
 WORKDIR /app
 COPY --from=build /app/server /app/server
 COPY config/ /app/config/
+COPY data/stations/ /app/stations/
 COPY --from=web /pwa /app/pwa
 ENV PATH="/app/server/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     SPRINTER_DATA_DIR=/data \
     SPRINTER_STATIC_DIR=/app/pwa \
+    SPRINTER_STATIONS_DIR=/app/stations \
     FORWARDED_ALLOW_IPS=127.0.0.1
 USER 10001:10001
 VOLUME ["/data"]

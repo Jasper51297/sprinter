@@ -68,5 +68,6 @@ To rotate the device token: new token, new hash in `.env`, `docker compose up -d
 - The root filesystem is read-only; everything the services write goes to `/data` or `/tmp`.
 - The worker needs ~1.5 GB of memory during the nightly snapshot build and the monthly refit
   (`mem_limit: 3g`).
-- Station artefacts are read from `/data/stations/<complex_id>.json` (override with
-  `SPRINTER_STATIONS_DIR`).
+- Station maps (`data/stations/stoparea_*.json`, built from OSM with `make stations` and reviewed in
+  git) are copied into the image at `/app/stations`. After changing them, rebuild the image.
+  `SPRINTER_STATIONS_DIR` points elsewhere if you want to serve them from the volume instead.
