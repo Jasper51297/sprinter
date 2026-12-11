@@ -37,6 +37,18 @@ station pairs on fixture `tt2027_20261214`, recorded on 2026-12-11 by `make veri
 replayed offline. How they were drawn and normalised: `data/baseline-recordings/README.md`. The
 NS API cannot plan past dates, so a new fixture needs a fresh recording before its dates pass.
 
+For each recording, `web/verify/src/baseline.ts` searches the same pair over the departure window
+NS answered for. It keeps our baseline (pass 1) itineraries that use trains only, and compares
+the two sets by departure, arrival and number of transfers (train numbers are display only:
+combined trains run under two numbers). A pair agrees when at most one itinerary differs.
+Each difference is classified:
+
+- **NS faster**: NS arrives earlier for the same departure. That would be a missed connection,
+  an engine bug.
+- **ours faster**: we accept a change NS refuses. This is expected until NS's IFF change times are loaded.
+
+The comparison is reported, not enforced, until IFF is loaded (decision D13).
+
 ## Engine checks (Phase 3)
 
 - The real engine replaced the stub; how it works is in `docs/engine.md`.

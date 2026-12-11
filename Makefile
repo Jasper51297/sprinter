@@ -8,9 +8,8 @@ FEED_DIR  := data/raw/gtfs-nl
 FIXTURES  := data/fixtures/timetables
 SNAPSHOTS := data/runtime/snapshots
 RESOLVED  := data/runtime/verify/resolved-cases.json
-# `make check` (and CI) tolerate PENDING results while the engine is a stub. Case ERRORs and
-# FAILs always fail. Remove this when the real engine lands (Phase 4).
-CHECK_VERIFY_FLAGS ?= --allow-pending
+# The real engine has landed (Phase 4): `make check` runs verify strictly (decision D12).
+CHECK_VERIFY_FLAGS ?=
 
 .PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
 .PHONY: osm-download stations station osm-survey

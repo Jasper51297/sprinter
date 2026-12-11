@@ -36,6 +36,9 @@ new entry; don't rewrite history.
 | D11 | **Complex = interchange.** A metro-only stop area joins the nearest rail station within 250 m, and same-named areas within 250 m merge. The merged complex keeps the NS station's id, name and code. | GTFS-NL splits 16 train/metro interchanges into separate stop areas (e.g. Rotterdam Centraal 51 m apart, Den Haag Centraal 165 m). The nearest non-interchange metro stop is 446 m away, so 250 m separates them cleanly. Without merging, no train↔metro transfer could be planned there. |
 | D12 | Until the engine lands, `make check` and CI accept PENDING results (`--allow-pending`). Case ERRORs and FAILs always fail. Plain `make verify` stays strict. | Keeps `main` green while still catching broken cases today. Remove in Phase 4. |
 
+| D13 | The NS baseline comparison (definition of done #3) runs in every `make verify` and is **reported, not enforced**, until NS's per-station change times (IFF, needs NDOV/GOVI registration) are loaded. First result, 2026-12-11: 41 of 50 pairs agree within one itinerary; 5 differences are changes we accept and NS refuses (180 s default instead of NS's station times); **0 cases where NS reaches the destination earlier** (no missed connections). Itineraries are compared by departure, arrival and number of transfers; combined trains run under two numbers with identical times. | Enforcing now would keep CI red for a known data gap, not an engine fault. |
+| D14 | The engine has landed, so `make check` and CI run `make verify` strictly (no `--allow-pending`). | Completes D12. |
+
 ### Transfer model and profiles (the user's calls)
 
 | # | Decision |

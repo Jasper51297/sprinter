@@ -257,6 +257,24 @@ def resolve_all(
     return ResolvedCaseSet(cases=cases, errors=errors)
 
 
+def ensure_recording_snapshots(
+    data_dir: Path, fixtures_dir: Path, snapshots_dir: Path, modes: ModeConfig
+) -> list[str]:
+    """Build the snapshot of every fixture an NS baseline recording refers to."""
+    fixtures: set[str] = set()
+    for path in sorted((data_dir / "baseline-recordings").glob("*.json")):
+        fixture = json.loads(path.read_text(encoding="utf-8")).get("fixture")
+        if isinstance(fixture, str):
+            fixtures.add(fixture)
+    built = []
+    for fixture in sorted(fixtures):
+        gtfs = fixtures_dir / fixture / "gtfs.zip"
+        if gtfs.exists():
+            ensure_snapshot(gtfs, snapshots_dir / fixture, modes)
+            built.append(fixture)
+    return built
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Resolve golden/negative cases.")
     parser.add_argument("--data", type=Path, default=REPO_ROOT / "data")
@@ -269,7 +287,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--strict", action="store_true", help="exit 1 if any case has an error")
     args = parser.parse_args(argv)
 
-    result = resolve_all(args.data, args.fixtures, args.snapshots, load_mode_config(args.modes))
+    modes = load_mode_config(args.modes)
+    result = resolve_all(args.data, args.fixtures, args.snapshots, modes)
+    ensure_recording_snapshots(args.data, args.fixtures, args.snapshots, modes)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(result.model_dump(mode="json", by_alias=True), indent=2) + "\n",

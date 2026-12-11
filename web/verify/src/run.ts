@@ -245,7 +245,9 @@ export function formatReport(report: VerifyReport, baselineNote: string): string
       lines.push(`  ${r.status.padEnd(7)} ${r.sourceFile}: ${r.detail}`);
     }
   }
-  lines.push(`baseline ${baselineNote}`);
+  if (baselineNote !== '') {
+    lines.push(`baseline ${baselineNote}`);
+  }
   if (!report.engineImplemented) {
     lines.push(
       'engine   STUB: no golden or negative case can pass until the engine lands (Phase 3)',

@@ -258,3 +258,15 @@ def test_resolve_train_direct_errors(repo: Path) -> None:
         resolve.resolve_train(
             index, index.station("ut"), dt.date(2026, 12, 14), TrainRef(time="3:00"), "depart"
         )
+
+
+def test_recordings_get_their_fixture_snapshot_built(repo: Path) -> None:
+    rec_dir = repo / "data" / "baseline-recordings"
+    rec_dir.mkdir()
+    (rec_dir / "a-b.json").write_text(json.dumps({"fixture": "fx"}))
+    (rec_dir / "missing.json").write_text(json.dumps({"fixture": "not-a-fixture"}))
+    built = resolve.ensure_recording_snapshots(
+        repo / "data", repo / "fixtures", repo / "snapshots", MODES
+    )
+    assert built == ["fx"]
+    assert (repo / "snapshots" / "fx" / "manifest.json").exists()

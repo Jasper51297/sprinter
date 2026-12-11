@@ -17,14 +17,17 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { ResolvedCaseSet } from '@sprinter/contracts';
+import type { BaselineRecording, ResolvedCaseSet } from '@sprinter/contracts';
 import {
   createEngine,
   createRiskModel,
   createTransferModels,
   ENGINE_IMPLEMENTED,
+  formatLocalTime,
+  type Engine,
   type TimetableSnapshot,
 } from '@sprinter/engine';
+import { compareRecording, formatBaseline, type BaselineComparison } from './baseline.ts';
 import { loadDelayModel, loadSnapshotDir, loadStationArtefacts } from './load.ts';
 import { exitCode, formatReport, runVerification } from './run.ts';
 
@@ -55,30 +58,52 @@ for (const fixture of new Set(cases.cases.map((c) => c.fixture))) {
   snapshots.set(fixture, await loadSnapshotDir(join(values.snapshots, fixture)));
 }
 
-const recordings =
-  values.recordings !== undefined && existsSync(values.recordings)
-    ? readdirSync(values.recordings).filter((f) => f.endsWith('.json'))
-    : [];
-const baselineNote =
-  recordings.length === 0
-    ? 'skipped: no NS recordings yet (`make verify-record` arrives with the NS client, Phase 3)'
-    : `${recordings.length} recordings found; comparison arrives with the engine (Phase 3)`;
-
 const stations = await loadStationArtefacts(values.stations);
 const delayModel = await loadDelayModel(values['delay-model']);
+
+const engines = new Map<string, Engine>();
+const engineFor = (snapshot: TimetableSnapshot): Engine => {
+  let engine = engines.get(snapshot.id);
+  if (engine === undefined) {
+    engine = createEngine(
+      snapshot,
+      createTransferModels(snapshot, stations),
+      createRiskModel(snapshot, delayModel),
+    );
+    engines.set(snapshot.id, engine);
+  }
+  return engine;
+};
 
 const report = runVerification({
   cases,
   snapshots,
-  engineFor: (snapshot) =>
-    createEngine(
-      snapshot,
-      createTransferModels(snapshot, stations),
-      createRiskModel(snapshot, delayModel),
-    ),
+  engineFor,
   engineImplemented: ENGINE_IMPLEMENTED,
 });
-console.log(formatReport(report, baselineNote));
+
+// Baseline comparison against recorded NS planner answers (definition of done #3).
+const recordingFiles =
+  values.recordings !== undefined && existsSync(values.recordings)
+    ? readdirSync(values.recordings)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+    : [];
+const comparisons: BaselineComparison[] = [];
+for (const file of recordingFiles) {
+  const rec = JSON.parse(
+    await readFile(join(values.recordings ?? '', file), 'utf8'),
+  ) as BaselineRecording;
+  let snapshot = snapshots.get(rec.fixture);
+  if (snapshot === undefined) {
+    snapshot = await loadSnapshotDir(join(values.snapshots, rec.fixture));
+    snapshots.set(rec.fixture, snapshot);
+  }
+  comparisons.push(compareRecording(file, rec, snapshot, engineFor(snapshot)));
+}
+
+console.log(formatReport(report, ''));
+console.log(formatBaseline(comparisons, formatLocalTime));
 console.log(
   `models   station geometry: ${stations.size === 0 ? 'heuristic only (no data/stations)' : `${stations.size} station artefacts`}; ` +
     `risk: ${delayModel === undefined ? 'unknown (no delay model)' : `delay model from ${delayModel.source}`}`,

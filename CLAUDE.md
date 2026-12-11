@@ -15,7 +15,7 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
 
 `make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make cases` · `make lookup` · `make codegen` · `make check` (everything CI runs)
 
-**Verification:** `make verify` resolves `data/golden` + `data/negative` (Python) and runs them through the engine (TS). Statuses: PASS / FAIL / PENDING (engine is the stub) / ERROR (case can't be resolved). `make check` and CI tolerate PENDING only until the engine lands (Phase 4: remove `CHECK_VERIFY_FLAGS`). Use the `/sprint-case` skill to add cases.
+**Verification:** `make verify` resolves `data/golden` + `data/negative` (Python) and runs them through the engine (TS). Statuses: PASS / FAIL / PENDING (engine is the stub) / ERROR (case can't be resolved). `make verify` also replays 50 recorded NS planner answers against our pass 1 (report only until NS's IFF change times are loaded, decision D13). Use the `/sprint-case` skill to add cases.
 
 **Contracts:** Python pydantic models in `server/src/sprinter_contracts/` are the single source of truth for every Python↔TS boundary (snapshot, station artefacts, delay model, realtime, cases). Change them there, run `make codegen`, commit the generated files. Never hand-edit `contracts/schema/` or `web/contracts/src/generated/`. Engine-internal types live in `web/engine/src/contracts.ts`.
 
