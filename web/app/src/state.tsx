@@ -226,12 +226,13 @@ export function useAppState(engine: AppEngine, store: Store, now: () => Epoch): 
 
   const saveToken = useCallback(
     async (token: string | null) => {
-      update({ token });
+      // Store first: the screen says "saved" only once the token is on the phone.
       if (token === null) {
         await store.remove('deviceToken');
       } else {
         await store.set('deviceToken', token);
       }
+      update({ token });
     },
     [store, update],
   );

@@ -4,10 +4,11 @@ The app lives in `web/app`. It is an installable web app (PWA): open it once in 
 browser, choose "Add to Home Screen", and it then starts like a native app and keeps working
 without a network. This page describes what each screen does and the rules behind it.
 
-**Status (Phase 3):** the real routing engine is not connected yet. Every search is answered by
-a **FakeEngine** that invents a small, realistic network around the two stations you choose. A
-yellow "Demo data" banner is shown on every screen while that is the case. See "Engine" below
-for how the real engine plugs in.
+**Status:** the app runs the real routing engine on the timetable, station maps and delay model
+it downloads from your Sprinter server (with your device token), and applies the server's live
+delays when online. Before anything was ever downloaded (no token yet, or the server not
+reached), a **FakeEngine** answers instead and a yellow "Demo data" banner is shown on every
+screen. See "Which engine runs" below.
 
 ## Running it
 

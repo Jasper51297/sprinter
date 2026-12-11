@@ -4,6 +4,9 @@
  *
  * - `outcomes`: your logged transfer outcomes (OutcomeRecord + display names).
  * - `kv`: settings: edited profiles, active profile, device token, last search.
+ *
+ * Every write resolves only after its transaction has committed (`tx.done`), so "saved" on
+ * screen means saved on the phone: a reload or a closed tab right after cannot lose it.
  */
 import type { OutcomeRecord } from '@sprinter/contracts';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
@@ -41,7 +44,8 @@ export async function openStore(name: string = DB_NAME): Promise<Store> {
   });
   return {
     async addOutcome(outcome) {
-      await db.put('outcomes', outcome);
+      const tx = db.transaction('outcomes', 'readwrite');
+      await Promise.all([tx.store.put(outcome), tx.done]);
     },
     async setSpare(id, spareS) {
       const tx = db.transaction('outcomes', 'readwrite');
@@ -52,7 +56,8 @@ export async function openStore(name: string = DB_NAME): Promise<Store> {
       await tx.done;
     },
     async deleteOutcome(id) {
-      await db.delete('outcomes', id);
+      const tx = db.transaction('outcomes', 'readwrite');
+      await Promise.all([tx.store.delete(id), tx.done]);
     },
     async listOutcomes() {
       const all = await db.getAllFromIndex('outcomes', 'by-at');
@@ -72,10 +77,12 @@ export async function openStore(name: string = DB_NAME): Promise<Store> {
     },
     get: (key) => db.get('kv', key),
     async set(key, value) {
-      await db.put('kv', value, key);
+      const tx = db.transaction('kv', 'readwrite');
+      await Promise.all([tx.store.put(value, key), tx.done]);
     },
     async remove(key) {
-      await db.delete('kv', key);
+      const tx = db.transaction('kv', 'readwrite');
+      await Promise.all([tx.store.delete(key), tx.done]);
     },
   };
 }
