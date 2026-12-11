@@ -1,0 +1,158 @@
+/**
+ * Mobility profiles as edited in the app (decisions M1, M2).
+ *
+ * The four profiles start from the engine's defaults and every value is editable, within sane
+ * limits. The operator's door-close lead is NOT a profile value and cannot be edited: NS forbids
+ * boarding after the whistle, so the engine never plans it (CLAUDE.md rule 7).
+ */
+import type { MobilityProfile, ProfileId } from '@sprinter/engine';
+import { DEFAULT_PROFILES, PROFILE_ORDER } from '@sprinter/engine';
+
+export { DEFAULT_PROFILES, PROFILE_ORDER };
+
+export type ProfileSet = Readonly<Record<ProfileId, MobilityProfile>>;
+
+export type NumericProfileKey =
+  'flatPaceMps' | 'stairUpMps' | 'stairDownMps' | 'alightS' | 'personalReserveS';
+
+export interface NumericField {
+  readonly key: NumericProfileKey;
+  readonly label: string;
+  readonly unit: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly help: string;
+}
+
+export const PROFILE_FIELDS: readonly NumericField[] = [
+  {
+    key: 'flatPaceMps',
+    label: 'Pace on the flat',
+    unit: 'm/s',
+    min: 0.5,
+    max: 8,
+    step: 0.1,
+    help: 'Walking about 1.3, running 3.2, sprinting 4.5.',
+  },
+  {
+    key: 'stairUpMps',
+    label: 'Stairs up (vertical)',
+    unit: 'm/s',
+    min: 0.1,
+    max: 2,
+    step: 0.05,
+    help: 'Metres of height per second climbing stairs.',
+  },
+  {
+    key: 'stairDownMps',
+    label: 'Stairs down (vertical)',
+    unit: 'm/s',
+    min: 0.1,
+    max: 2,
+    step: 0.05,
+    help: 'Metres of height per second going down stairs.',
+  },
+  {
+    key: 'alightS',
+    label: 'Getting off',
+    unit: 's',
+    min: 0,
+    max: 120,
+    step: 1,
+    help: 'From the train stopping to you standing on the platform.',
+  },
+  {
+    key: 'personalReserveS',
+    label: 'Your reserve',
+    unit: 's',
+    min: 0,
+    max: 120,
+    step: 1,
+    help: 'Your own margin, on top of the operator door-close lead.',
+  },
+];
+
+export const ESCALATOR_SPEED = { min: 0, max: 3, step: 0.1 } as const;
+/** Confidence floor in percent (5–99), or none. */
+export const FLOOR_PERCENT = { min: 5, max: 99 } as const;
+
+const inRange = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+/** Problems with a profile, in plain words. Empty when valid. */
+export function validateProfile(p: MobilityProfile): string[] {
+  const errors: string[] = [];
+  for (const f of PROFILE_FIELDS) {
+    if (!inRange(p[f.key], f.min, f.max)) {
+      errors.push(`${f.label} must be between ${f.min} and ${f.max} ${f.unit}.`);
+    }
+  }
+  if (!inRange(p.escalator.addedSpeedMps, ESCALATOR_SPEED.min, ESCALATOR_SPEED.max)) {
+    errors.push(`Escalator speed must be between 0 and ${ESCALATOR_SPEED.max} m/s.`);
+  }
+  if (
+    p.confidenceFloor !== null &&
+    !inRange(p.confidenceFloor, FLOOR_PERCENT.min / 100, FLOOR_PERCENT.max / 100)
+  ) {
+    errors.push(
+      `Confidence floor must be between ${FLOOR_PERCENT.min} and ${FLOOR_PERCENT.max} %, or off.`,
+    );
+  }
+  return errors;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Rebuild the profile set from what was stored on the phone. Anything missing or out of range
+ * falls back to the default for that one value, so a corrupt store can never break search.
+ */
+export function sanitizeProfiles(stored: unknown): ProfileSet {
+  const result = { ...DEFAULT_PROFILES };
+  if (!isObj(stored)) {
+    return result;
+  }
+  for (const id of PROFILE_ORDER) {
+    const s = stored[id];
+    if (!isObj(s)) {
+      continue;
+    }
+    const d = DEFAULT_PROFILES[id];
+    const num = (key: NumericProfileKey): number => {
+      const f = PROFILE_FIELDS.find((x) => x.key === key);
+      const v = s[key];
+      return f !== undefined && inRange(v, f.min, f.max) ? v : d[key];
+    };
+    const esc = isObj(s['escalator']) ? s['escalator'] : {};
+    const mode = esc['mode'];
+    const floor = s['confidenceFloor'];
+    result[id] = {
+      ...d,
+      flatPaceMps: num('flatPaceMps'),
+      stairUpMps: num('stairUpMps'),
+      stairDownMps: num('stairDownMps'),
+      alightS: num('alightS'),
+      personalReserveS: num('personalReserveS'),
+      escalator: {
+        mode: mode === 'stand' || mode === 'walk' || mode === 'run' ? mode : d.escalator.mode,
+        addedSpeedMps: inRange(esc['addedSpeedMps'], ESCALATOR_SPEED.min, ESCALATOR_SPEED.max)
+          ? esc['addedSpeedMps']
+          : d.escalator.addedSpeedMps,
+      },
+      confidenceFloor:
+        floor === null || inRange(floor, FLOOR_PERCENT.min / 100, FLOOR_PERCENT.max / 100)
+          ? floor
+          : d.confidenceFloor,
+    };
+  }
+  return result;
+}
+
+export function isProfileId(v: unknown): v is ProfileId {
+  return typeof v === 'string' && (PROFILE_ORDER as readonly string[]).includes(v);
+}
+
+/** Default profile for a fresh install. */
+export const DEFAULT_PROFILE_ID: ProfileId = 'brisk';

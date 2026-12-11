@@ -3,3 +3,6 @@ coverage
 dist
 package-lock.json
 contracts/src/generated
+playwright-report
+test-results
+dev-dist
