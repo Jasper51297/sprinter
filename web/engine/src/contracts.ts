@@ -242,14 +242,26 @@ export interface Risk {
 }
 
 export interface RiskInput {
+  /**
+   * available − needed. With a realtime overlay, `available` uses realtime times, so a known
+   * delay is already inside this slack.
+   */
   readonly slackS: Seconds;
   readonly needed: TransferEstimate;
   readonly complexIdx: number;
   readonly inboundTripIdx: number;
   readonly onwardTripIdx: number;
+  /** Planned arrival of the inbound train (picks the delay model's time bucket). */
   readonly at: Epoch;
   /** Present in live mode: what the realtime feed says right now. */
   readonly live?: { readonly inboundDelayS: Seconds; readonly ageS: Seconds };
+  /**
+   * The platform pair (added in Phase 3, optional). Lets the risk model look up the official
+   * change rule and logged outcomes for the pair; without it those drivers are skipped and
+   * the pair counts as having no logged outcomes.
+   */
+  readonly fromPlatformIdx?: number;
+  readonly toPlatformIdx?: number;
 }
 
 export interface RiskModel {
