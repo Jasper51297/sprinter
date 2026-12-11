@@ -54,7 +54,9 @@ export function buildLiveTarget(
       plannedDeparture: onwardRide.departure,
       plannedPlatform: lookup.platforms[leg.to.plannedIdx]?.code ?? null,
     },
-    neededS: leg.needed.seconds,
+    // Your own estimate with your profile as set (the leg's `needed` may be NS's official time
+    // on an official-style option); older engines without it fall back to `needed`.
+    neededS: (leg.personalNeeded ?? leg.needed).seconds,
     // Operator rule from the snapshot's ModeConfig; 20 s is the documented default for every mode.
     doorLeadS: status.doorCloseLeadS[outTrip.mode] ?? 20,
     respectDoorCloseLead,

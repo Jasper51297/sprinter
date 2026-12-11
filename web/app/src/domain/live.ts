@@ -14,9 +14,10 @@
  * 4. Otherwise: slack < 0 → NO-GO; slack < 30 s → TIGHT; else GO.
  * 5. A side without live data (e.g. metro, which has no train number) caps the answer at TIGHT.
  *
- * "Slack" = (onward departure − inbound arrival) − the time you need. The time you need includes
- * the operator's door-close lead when the profile respects it: GO then means you board before
- * the whistle with time to spare by Sprinter's estimate. It is never a promise.
+ * "Slack" = (onward departure − inbound arrival) − the time you need. The time you need is your
+ * own personal estimate (`TransferLeg.personalNeeded`, never NS's official time), so it includes
+ * the operator's door-close lead exactly when the profile respects it: GO then means you board
+ * before the whistle with time to spare by Sprinter's estimate. It is never a promise.
  */
 import type { LiveRequest, LiveResponse, LiveStop, LiveTrainState } from '@sprinter/contracts';
 import type { Epoch, Seconds } from '@sprinter/engine';

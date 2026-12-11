@@ -527,9 +527,13 @@ function transfer(
     slackS,
     requiredPaceMps: budget > 0 ? round1((ON_PLATFORM_M + path.horizontal_m) / budget) : null,
     tight: availableS < DEMO_STANDARD_CHANGE_S,
-    // Decision M11: boarding after the whistle is offered only with this warning.
+    // Decision M11: boarding after the whistle is offered only with this warning, and only
+    // on tight changes (one that meets the official time is not an after-whistle change).
     risk:
-      kind === 'aggressive' && profile.respectDoorCloseLead !== true && slackS < doorLead
+      kind === 'aggressive' &&
+      availableS < DEMO_STANDARD_CHANGE_S &&
+      profile.respectDoorCloseLead !== true &&
+      slackS < doorLead
         ? {
             ...risk,
             drivers: [
@@ -542,6 +546,7 @@ function transfer(
           }
         : risk,
     fallback,
+    personalNeeded: personal,
   };
 }
 
