@@ -15,6 +15,9 @@ dependencies = [
     "pyarrow>=19.0",
     # IANA timezone database, so Europe/Amsterdam works in slim containers too.
     "tzdata>=2025.1",
+    # OpenStreetMap PBF reading for the station builder (pyosmium, osmcode.org). Exact pin:
+    # 4.4.0 was one day old when this was added.
+    "osmium==4.3.2",
 ]
 
 [dependency-groups]
