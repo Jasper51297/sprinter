@@ -176,6 +176,12 @@ def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.Mon
         raise RuntimeError("feed down")
 
     monkeypatch.setattr(worker, "nightly", nightly)
+
+    def monthly() -> None:
+        calls.append("monthly")
+        raise RuntimeError("archive down")
+
+    monkeypatch.setattr(worker, "monthly", monthly)
     monkeypatch.setattr(worker_main, "POLL_EVERY_S", 0.01)
 
     async def tick() -> None:
@@ -186,7 +192,7 @@ def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(worker, "realtime_tick", tick)
     asyncio.run(asyncio.wait_for(worker.run(), timeout=5))
-    assert calls[0] == "nightly"
+    assert calls[:2] == ["nightly", "monthly"]
     assert calls.count("tick") >= 2
 
 

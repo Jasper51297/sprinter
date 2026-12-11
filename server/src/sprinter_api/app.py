@@ -38,7 +38,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from sprinter_contracts.realtime import LiveRequest, LiveResponse
 from sprinter_contracts.snapshot import SnapshotManifest
-from sprinter_data.logsetup import quiet_third_party
+from sprinter_data.logsetup import configure_logging
 from sprinter_data.ns.client import NsApiError, NsClient
 from sprinter_data.settings import DataPaths, Settings, load_settings
 
@@ -149,7 +149,7 @@ def create_app(
     ns_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
-    quiet_third_party()
+    configure_logging()
     paths = settings.paths
     token_hash = settings.sprinter_device_token_sha256
     auth = DeviceAuth(token_hash.get_secret_value() if token_hash else None)

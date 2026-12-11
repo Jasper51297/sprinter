@@ -112,6 +112,11 @@ class Worker:
                 await asyncio.to_thread(self.nightly)  # first start: build a snapshot now
             except Exception:
                 log.exception("initial snapshot build failed; retrying tonight")
+        if bootstrap and not self.paths.delay_model.is_file():
+            try:
+                await asyncio.to_thread(self.monthly)  # first start: fit a delay model now
+            except Exception:
+                log.exception("initial delay-model fit failed; retrying on the 5th")
         tasks = [
             asyncio.create_task(self._every(POLL_EVERY_S, self.realtime_tick)),
             asyncio.create_task(

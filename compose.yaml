@@ -1,0 +1,47 @@
+# Sprinter: API + worker, published through the existing Nginx Proxy Manager (docs/deploy.md).
+# Secrets come from .env (gitignored; template: .env.example) and never enter the image.
+name: sprinter
+
+x-hardening: &hardening
+  build: .
+  image: sprinter:local
+  env_file: .env
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - sprinter-data:/data
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  api:
+    <<: *hardening
+    environment:
+      SPRINTER_DATA_DIR: /data
+      # Address/subnet of Nginx Proxy Manager; only it may set X-Forwarded-For.
+      FORWARDED_ALLOW_IPS: ${SPRINTER_PROXY_IPS:-127.0.0.1}
+    expose: ["8000"]
+    networks: [default, proxy]
+
+  worker:
+    <<: *hardening
+    command: ["python", "-m", "sprinter_worker.main"]
+    environment:
+      SPRINTER_DATA_DIR: /data
+    healthcheck:
+      disable: true
+    # The nightly snapshot build and the monthly delay fit peak at about 1.5 GB.
+    mem_limit: 3g
+
+volumes:
+  sprinter-data:
+
+networks:
+  proxy:
+    external: true
+    name: ${SPRINTER_PROXY_NETWORK:-npm_default}
