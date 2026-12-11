@@ -5,7 +5,9 @@
 import type { TransferLeg } from '@sprinter/engine';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
 import {
+  boardsAfterWhistle,
   breakdownRows,
+  driverText,
   ESTIMATE_LABEL,
   kmh,
   platformLabel,
@@ -13,6 +15,7 @@ import {
   SAFETY_FLAG_LABEL,
   SEGMENT_LABEL,
   stationName,
+  WHISTLE_WARNING,
 } from '../domain/present.ts';
 import {
   formatClock,
@@ -48,6 +51,11 @@ export function TransferScreen(props: {
         {platformLabel(lookup, t.from.plannedIdx)} → {platformLabel(lookup, t.to.plannedIdx)}
       </p>
       {it.kind === 'aggressive' && <p className="estimate-label">{ESTIMATE_LABEL}</p>}
+      {boardsAfterWhistle(t) && (
+        <p className="whistle-warning" role="note">
+          {WHISTLE_WARNING}
+        </p>
+      )}
 
       {flags.length > 0 && (
         <section className="safety" aria-labelledby="safety-title">
@@ -170,7 +178,7 @@ export function TransferScreen(props: {
           <h3 id="risk-title">What the chance depends on</h3>
           <ul>
             {t.risk.drivers.map((d, i) => (
-              <li key={i}>{d.detail}</li>
+              <li key={i}>{driverText(d)}</li>
             ))}
           </ul>
         </section>

@@ -99,6 +99,7 @@ const estimate = {
     onPlatform: 6,
     horizontal: 60,
     vertical: 23,
+    gates: 0,
     doorLead: 20,
     reserve: 3,
     calibration: 11.4,
@@ -128,7 +129,7 @@ describe('golden cases', () => {
     );
     expect(r.results[0]!.status).toBe('FAIL');
     expect(r.results[0]!.detail).toContain('needs 131 s, has 120 s');
-    expect(r.results[0]!.detail).toContain('door lead 20');
+    expect(r.results[0]!.detail).toContain('gates 0, door lead 20');
     expect(exitCode(r, true)).toBe(1);
   });
 

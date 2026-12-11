@@ -2,13 +2,16 @@
 import type { Itinerary } from '@sprinter/engine';
 import type { SearchLookup } from '../engine/api.ts';
 import {
+  boardsAfterWhistle,
   decisiveTransfer,
   ESTIMATE_LABEL,
   itinerarySafetyFlags,
   riskText,
   SAFETY_FLAG_LABEL,
   SLACK_BAND_LABEL,
+  transferLegs,
   tripLabel,
+  WHISTLE_WARNING,
 } from '../domain/present.ts';
 import { formatClock, formatDuration, formatSignedMinutes } from '../domain/time.ts';
 import { href } from '../routes.ts';
@@ -80,6 +83,9 @@ export function BetCard(props: {
         </dl>
         {flags.length > 0 && (
           <p className="flag-line">Warning: {flags.map((f) => SAFETY_FLAG_LABEL[f]).join(', ')}</p>
+        )}
+        {transferLegs(it).some(boardsAfterWhistle) && (
+          <p className="whistle-warning">{WHISTLE_WARNING}</p>
         )}
         <p className="estimate-label">{ESTIMATE_LABEL}</p>
       </a>

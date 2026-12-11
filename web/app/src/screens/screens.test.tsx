@@ -16,16 +16,12 @@ describe('station matching', () => {
 });
 
 describe('profiles screen', () => {
-  it('edits and saves a profile; the door-close lead is shown but not editable', async () => {
+  it('edits and saves a profile; the operator door-close lead is shown, not editable', async () => {
     const user = userEvent.setup();
     const { store } = await renderApp({ hash: '#/profiles' });
     expect(await screen.findByRole('heading', { name: 'Profiles' })).toBeInTheDocument();
-    const doorLead = screen.getByRole('group', {
-      name: 'Doors close before departure (operator rule, not editable)',
-    });
-    expect(within(doorLead).getByText('Train: 20 s')).toBeInTheDocument();
-    expect(within(doorLead).queryByRole('spinbutton')).toBeNull();
-    expect(within(doorLead).queryByRole('textbox')).toBeNull();
+    expect(screen.getByText(/Doors close: Train 20 s/)).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: /Doors close/ })).toBeNull();
 
     const pace = screen.getByRole('spinbutton', { name: /Pace on the flat/ });
     await user.clear(pace);
@@ -34,6 +30,27 @@ describe('profiles screen', () => {
     expect(await screen.findByText('Running saved on this phone.')).toBeInTheDocument();
     const saved = (await store.get('profiles')) as Record<string, { flatPaceMps: number }>;
     expect(saved['running']?.flatPaceMps).toBe(2.1);
+  });
+
+  it('has a whistle switch per profile, off by default, saved with the profile (M11)', async () => {
+    const user = userEvent.setup();
+    const { store } = await renderApp({ hash: '#/profiles' });
+    const toggle = await screen.findByRole('checkbox', {
+      name: 'Respect the NS whistle (no boarding in the last 20 s before departure)',
+    });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/always with a warning/)).toBeInTheDocument();
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: 'Save Running' }));
+    expect(await screen.findByText('Running saved on this phone.')).toBeInTheDocument();
+    const saved = (await store.get('profiles')) as Record<
+      string,
+      { respectDoorCloseLead: boolean }
+    >;
+    expect(saved['running']?.respectDoorCloseLead).toBe(true);
+    // Another profile keeps its own setting.
+    await user.click(screen.getByRole('radio', { name: 'Sprint' }));
+    expect(screen.getByRole('checkbox', { name: /Respect the NS whistle/ })).not.toBeChecked();
   });
 
   it('refuses out-of-range values', async () => {

@@ -30,9 +30,18 @@ describe('profiles', () => {
     expect(sanitizeProfiles(null)).toEqual(DEFAULT_PROFILES);
   });
 
-  it('has no door-close lead in a profile: it is an operator rule', () => {
+  it('keeps the door-close lead itself out of profiles; only the switch (M11, off by default)', () => {
     for (const p of Object.values(sanitizeProfiles({}))) {
-      expect(Object.keys(p).some((k) => /door/i.test(k))).toBe(false);
+      expect(Object.keys(p).filter((k) => /door/i.test(k))).toEqual(['respectDoorCloseLead']);
+      expect(p.respectDoorCloseLead).toBe(false);
     }
+    // Stored on: kept. Stored before M11 (no field) or nonsense: off.
+    expect(
+      sanitizeProfiles({ brisk: { respectDoorCloseLead: true } }).brisk.respectDoorCloseLead,
+    ).toBe(true);
+    expect(sanitizeProfiles({ brisk: { flatPaceMps: 2 } }).brisk.respectDoorCloseLead).toBe(false);
+    expect(
+      sanitizeProfiles({ brisk: { respectDoorCloseLead: 'yes' } }).brisk.respectDoorCloseLead,
+    ).toBe(false);
   });
 });

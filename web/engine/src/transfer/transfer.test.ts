@@ -13,16 +13,25 @@ import { pairCalibration, pairOutcomes } from './calibration.ts';
 import {
   ESCALATOR_BELT_MPS,
   ESCALATOR_ENTRY_S,
+  GATE_S,
   HEURISTIC_ASSUMPTION,
   LIFT_COST_S,
 } from './constants.ts';
 import { baseNumber, distanceM, heuristicPath, samePhysicalPlatform } from './geometry.ts';
 import { createTransferModels, neededSecondsOf } from './index.ts';
-import { defaultChangeS, doorLeadS, tripMode } from './modes.ts';
+import { defaultChangeS, describeDefaultChange, doorLeadS, gatesS, tripMode } from './modes.ts';
+import {
+  TransferInputError,
+  validateCalibration,
+  validateModes,
+  validateProfile,
+} from './validate.ts';
 import { PathCatalog, pathTimes } from './paths.ts';
 import { ChangeRuleIndex, describeRule } from './rules.ts';
 
 const running = DEFAULT_PROFILES.running;
+/** Running, with the NS door-close lead respected (decision M11: off by default). */
+const runningWithWhistle: MobilityProfile = { ...running, respectDoorCloseLead: true };
 
 /**
  * Rotterdam-like station: rail 6 and 14 (74 m apart, as in the fixture), 5a/5b (one physical
@@ -271,20 +280,32 @@ describe('modes', () => {
     expect(doorLeadS(modes, 'ferry')).toBe(25);
   });
 
-  it('applies the NS-style defaults', () => {
+  it('applies the NS-style defaults, and says where they come from', () => {
     const rtd = snapshot.complexes[0]!;
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'rail').seconds).toBe(180);
-    expect(
-      defaultChangeS(TEST_MODE_CONFIG, { ...rtd, standardChangeS: 240 }, 'rail', 'rail'),
-    ).toMatchObject({ seconds: 240, why: expect.stringContaining('standard change time') });
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'metro', 'metro').seconds).toBe(120);
+    const iff = { ...rtd, standardChangeS: 240 };
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'rail')).toBe(180);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, rtd, 'rail', 'rail')).toContain(
+      '180 s (default for rail',
+    );
+    expect(defaultChangeS(TEST_MODE_CONFIG, iff, 'rail', 'rail')).toBe(240);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, iff, 'rail', 'rail')).toContain(
+      'standard change time',
+    );
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'metro', 'metro')).toBe(120);
     // The IFF time is for trains only.
-    expect(
-      defaultChangeS(TEST_MODE_CONFIG, { ...rtd, standardChangeS: 240 }, 'metro', 'metro').seconds,
-    ).toBe(120);
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'metro').seconds).toBe(300);
+    expect(defaultChangeS(TEST_MODE_CONFIG, iff, 'metro', 'metro')).toBe(120);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, iff, 'metro', 'metro')).toContain(
+      'default for metro',
+    );
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'rail', 'metro')).toBe(300);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, rtd, 'rail', 'metro')).toContain(
+      'between rail and metro',
+    );
     // A mode without configuration falls back to the cross-mode time.
-    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'tram', 'tram').seconds).toBe(300);
+    expect(defaultChangeS(TEST_MODE_CONFIG, rtd, 'tram', 'tram')).toBe(300);
+    expect(describeDefaultChange(TEST_MODE_CONFIG, rtd, 'tram', 'tram')).toContain(
+      'between tram and tram',
+    );
   });
 });
 
@@ -420,7 +441,7 @@ describe('change rules', () => {
 });
 
 describe('personal model', () => {
-  it('reproduces the Rotterdam 6 → 14 estimate for the running profile (~105 s)', () => {
+  it('reproduces the Rotterdam 6 → 14 estimate for running with the whistle (~105 s)', () => {
     const { snapshot, net } = rotterdam();
     const models = createTransferModels(snapshot);
     const ctx = ctxFor(
@@ -429,6 +450,7 @@ describe('personal model', () => {
       net.platformIdx('rtd', '14'),
       net.tripIdx('SPR 5015'),
       net.tripIdx('SPR 28527'),
+      runningWithWhistle,
     );
     const e = models.aggressive.estimate(ctx)!;
     expect(e.breakdown).toEqual({
@@ -436,6 +458,7 @@ describe('personal model', () => {
       onPlatform: 20 / 3.2,
       horizontal: 150 / 3.2,
       vertical: 6 / 0.6 + 6 / 0.55,
+      gates: 0,
       doorLead: 20,
       reserve: 3,
       calibration: 0,
@@ -448,6 +471,25 @@ describe('personal model', () => {
     expect(e.assumptions[0]).toContain('best door');
     expect(models.aggressive.neededSeconds(ctx)).toBe(e.seconds);
     expect(models.aggressive.kind).toBe('aggressive');
+  });
+
+  it('leaves the door lead out by default and puts it in when the profile asks (M11)', () => {
+    const { snapshot, net } = rotterdam();
+    const models = createTransferModels(snapshot);
+    const at = (profile: MobilityProfile) =>
+      models.aggressive.estimate(
+        ctxFor(snapshot, net.platformIdx('rtd', '6'), net.platformIdx('rtd', '14'), 0, 1, profile),
+      )!;
+    expect(running.respectDoorCloseLead).toBe(false);
+    expect(at(running).breakdown.doorLead).toBe(0);
+    expect(at(running).seconds).toBeCloseTo(85.034, 3);
+    expect(at(runningWithWhistle).breakdown.doorLead).toBe(20);
+    expect(at(runningWithWhistle).seconds - at(running).seconds).toBeCloseTo(20, 9);
+    // A profile stored before M11 has no field: treated as off.
+    const old = Object.fromEntries(
+      Object.entries(runningWithWhistle).filter(([key]) => key !== 'respectDoorCloseLead'),
+    ) as unknown as MobilityProfile;
+    expect(at(old).breakdown.doorLead).toBe(0);
   });
 
   it('takes the door lead from the onward trip mode', () => {
@@ -463,6 +505,7 @@ describe('personal model', () => {
       net.platformIdx('rtd', null),
       net.tripIdx('SPR 5015'),
       net.tripIdx('MET 1'),
+      runningWithWhistle,
     );
     expect(models.aggressive.estimate(ctx)?.breakdown.doorLead).toBe(7);
   });
@@ -540,6 +583,7 @@ describe('conservative model', () => {
       onPlatform: 0,
       horizontal: 0,
       vertical: 0,
+      gates: 0,
       doorLead: 0,
       reserve: 180,
       calibration: 0,
@@ -603,5 +647,202 @@ describe('neededSecondsOf', () => {
     expect(neededSecondsOf(plain)(ctx)).toBe(models.aggressive.neededSeconds(ctx));
     const never: TransferModel = { kind: 'aggressive', estimate: () => null };
     expect(neededSecondsOf(never)(ctx)).toBeNull();
+  });
+});
+
+describe('review fixes: the door lead and fixed terms are never eaten', () => {
+  const vertical = 6 / 0.6 + 6 / 0.55;
+  const movement = 20 / 3.2 + 150 / 3.2 + vertical;
+
+  function calibrated(alpha: number, betaS: number) {
+    const { snapshot, net } = rotterdam();
+    const calibration: CalibrationState = {
+      version: 1,
+      personal: { running: { alpha, n: 8 } } as CalibrationState['personal'],
+      pairs: { 'stoparea:rtd|rtd-6|rtd-14|weekday-peak': { betaS, sigmaS: 9, n: 20 } },
+    };
+    const models = createTransferModels(snapshot, new Map(), calibration);
+    // With the door-close lead on: calibration must never eat into it.
+    const ctx = ctxFor(
+      snapshot,
+      net.platformIdx('rtd', '6'),
+      net.platformIdx('rtd', '14'),
+      0,
+      1,
+      runningWithWhistle,
+    );
+    return { models, ctx };
+  }
+
+  it('lets calibration shrink only the movement, never below zero', () => {
+    const { models, ctx } = calibrated(1, -1000);
+    const e = models.aggressive.estimate(ctx)!;
+    expect(e.breakdown.calibration).toBeCloseTo(-movement, 9);
+    // alight 8 + door lead 20 + reserve 3: never reduced.
+    expect(e.seconds).toBeCloseTo(8 + 20 + 3, 9);
+    expect(models.aggressive.neededSeconds(ctx)).toBeCloseTo(31, 9);
+    const sum = Object.values(e.breakdown).reduce((a, b) => a + b, 0);
+    expect(e.seconds).toBeCloseTo(sum, 9);
+    // α scales the movement: (α − 1) × movement + β when that stays positive.
+    const scaled = calibrated(1.2, -5);
+    expect(scaled.models.aggressive.estimate(scaled.ctx)!.breakdown.calibration).toBeCloseTo(
+      0.2 * movement - 5,
+      9,
+    );
+  });
+
+  it('adds the ticket gates between train and metro (decision M7), and only there', () => {
+    const { snapshot, net } = rotterdam();
+    const models = createTransferModels(snapshot);
+    const six = net.platformIdx('rtd', '6');
+    const metro = net.platformIdx('rtd', null);
+    const toMetro = models.aggressive.estimate(
+      ctxFor(snapshot, six, metro, net.tripIdx('SPR 5015'), net.tripIdx('MET 1')),
+    )!;
+    expect(toMetro.breakdown.gates).toBe(GATE_S);
+    expect(toMetro.assumptions.some((a) => a.includes('ticket gates'))).toBe(true);
+    const sum = Object.values(toMetro.breakdown).reduce((a, b) => a + b, 0);
+    expect(toMetro.seconds).toBeCloseTo(sum, 9);
+    const fromMetro = models.aggressive.estimate(
+      ctxFor(snapshot, metro, six, net.tripIdx('MET 1'), net.tripIdx('SPR 28527')),
+    )!;
+    expect(fromMetro.breakdown.gates).toBe(GATE_S);
+    // No inbound train known (fallbackFrom): the platform's mode decides.
+    expect(
+      models.aggressive.estimate(ctxFor(snapshot, metro, six, -1, net.tripIdx('SPR 28527')))!
+        .breakdown.gates,
+    ).toBe(GATE_S);
+    expect(
+      models.aggressive.estimate(ctxFor(snapshot, six, net.platformIdx('rtd', '14'), 0, 1))!
+        .breakdown.gates,
+    ).toBe(0);
+    expect(gatesS('rail', 'metro')).toBe(10);
+    expect(gatesS('metro', 'metro')).toBe(0);
+    expect(gatesS('rail', 'tram')).toBe(0);
+    // The official time has no separate gate term (it is all reserve).
+    expect(
+      models.conservative.estimate(ctxFor(snapshot, six, metro, 0, net.tripIdx('MET 1')))!.breakdown
+        .gates,
+    ).toBe(0);
+  });
+
+  it('computes the pace that uses up exactly the available time, calibration included', () => {
+    const { models, ctx } = calibrated(1.2, -5);
+    const fixed = 8 + 20 + 3;
+    const pace = models.aggressive.requiredPaceMps(ctx, 120)!;
+    // At that pace: fixed + α × (170 m / pace + vertical) + β = 120.
+    expect(fixed + 1.2 * (170 / pace + vertical) - 5).toBeCloseTo(120, 9);
+    // Fixed terms alone exceed the time available: no pace helps.
+    expect(models.aggressive.requiredPaceMps(ctx, 30)).toBeNull();
+    // Vertical movement alone already takes too long.
+    expect(models.aggressive.requiredPaceMps(ctx, fixed + 1)).toBeNull();
+    const { snapshot, net } = rotterdam();
+    const plain = createTransferModels(snapshot);
+    const elsewhere = ctxFor(
+      snapshot,
+      net.platformIdx('rtd', '6'),
+      net.platformIdx('sdm', '1'),
+      0,
+      1,
+    );
+    expect(plain.aggressive.requiredPaceMps(elsewhere, 120)).toBeNull();
+    // Nothing to walk on the flat: no pace to require.
+    const noWalk = new Map([
+      [
+        'stoparea:rtd',
+        artefact(
+          'stoparea:rtd',
+          [
+            {
+              from_platform_id: 'rtd-6',
+              to_platform_id: 'rtd-14',
+              paths: [path({ horizontal_m: 0, stairs_up_rise_m: 3 })],
+            },
+          ],
+          0,
+        ),
+      ],
+    ]);
+    const flat = createTransferModels(snapshot, noWalk);
+    expect(
+      flat.aggressive.requiredPaceMps(
+        ctxFor(snapshot, net.platformIdx('rtd', '6'), net.platformIdx('rtd', '14'), 0, 1),
+        120,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('review fixes: invalid inputs fail loudly', () => {
+  const ok = DEFAULT_PROFILES.sprint;
+
+  it('refuses profiles that could undercut the door lead', () => {
+    const bad: Partial<MobilityProfile>[] = [
+      { personalReserveS: -20 },
+      { alightS: Number.NaN },
+      { flatPaceMps: 0 },
+      { stairUpMps: -1 },
+      { stairDownMps: Number.POSITIVE_INFINITY },
+      { escalator: { mode: 'walk', addedSpeedMps: -0.5 } },
+      { escalator: { mode: 'fly' as 'walk', addedSpeedMps: 1 } },
+      { confidenceFloor: 2 },
+      { confidenceFloor: -0.1 },
+      { respectDoorCloseLead: 'yes' as unknown as boolean },
+    ];
+    for (const change of bad) {
+      expect(() => validateProfile({ ...ok, ...change })).toThrow(TransferInputError);
+    }
+    expect(() => validateProfile({ ...ok, confidenceFloor: 0.8 })).not.toThrow();
+    const checkedTwice = { ...ok };
+    validateProfile(checkedTwice);
+    expect(() => validateProfile(checkedTwice)).not.toThrow();
+    // Through the models: the estimate refuses instead of computing.
+    const { snapshot, net } = rotterdam();
+    const models = createTransferModels(snapshot);
+    const ctx = {
+      ...ctxFor(snapshot, net.platformIdx('rtd', '6'), net.platformIdx('rtd', '14'), 0, 1),
+      profile: { ...ok, personalReserveS: -20 },
+    };
+    expect(() => models.aggressive.estimate(ctx)).toThrow(/personalReserveS/);
+  });
+
+  it('refuses an empty, disabled or invalid mode config at model creation', () => {
+    const { snapshot } = rotterdam();
+    const rail = TEST_MODE_CONFIG.modes[0];
+    const modes = (list: ModeConfig['modes'][number][], cross = 300) =>
+      ({ ...TEST_MODE_CONFIG, cross_mode_change_s: cross, modes: list }) as unknown as ModeConfig;
+    expect(() => createTransferModels({ ...snapshot, modes: modes([]) })).toThrow(
+      /no enabled mode/,
+    );
+    expect(() =>
+      createTransferModels({ ...snapshot, modes: modes([{ ...rail, enabled: false }]) }),
+    ).toThrow(/no enabled mode/);
+    expect(() =>
+      createTransferModels({ ...snapshot, modes: modes([{ ...rail, door_close_lead_s: -5 }]) }),
+    ).toThrow(/for rail/);
+    expect(() => createTransferModels({ ...snapshot, modes: modes([rail], Number.NaN) })).toThrow(
+      TransferInputError,
+    );
+    expect(() => validateModes(TEST_MODE_CONFIG)).not.toThrow();
+  });
+
+  it('refuses calibration that is not a finite, positive correction', () => {
+    const { snapshot } = rotterdam();
+    const cal = (personal: object, pairs: object) =>
+      ({ version: 1, personal, pairs }) as unknown as CalibrationState;
+    expect(() =>
+      createTransferModels(snapshot, new Map(), cal({ running: { alpha: 0, n: 1 } }, {})),
+    ).toThrow(/profile 'running'/);
+    expect(() =>
+      validateCalibration(cal({}, { 'x|a|b|weekend': { betaS: Number.NaN, sigmaS: 1, n: 1 } })),
+    ).toThrow(/pair/);
+    expect(() =>
+      validateCalibration(cal({}, { 'x|a|b|weekend': { betaS: 1, sigmaS: 1, n: -1 } })),
+    ).toThrow(TransferInputError);
+    expect(() =>
+      validateCalibration(
+        cal({ running: { alpha: 1.1, n: 3 } }, { 'x|a|b|weekend': { betaS: -4, sigmaS: 1, n: 2 } }),
+      ),
+    ).not.toThrow();
   });
 });

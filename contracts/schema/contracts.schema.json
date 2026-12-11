@@ -932,7 +932,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "alight, on_platform, horizontal, vertical, door_lead, reserve, calibration.",
+          "description": "alight, on_platform, horizontal, vertical, gates, door_lead, reserve, calibration.",
           "type": "object"
         },
         "needed_s": {

@@ -41,12 +41,18 @@ times. The search needs two more views of it.
   - delays propagate the GTFS-realtime way: a stop without its own update inherits the last known
     delay of an earlier stop; stops before the first update keep their planned times;
   - an `actual_platform_code` moves that stop to the platform with that code *in the same
-    station*. An unknown code keeps the planned platform, marked "not confirmed".
-- **Patterns.** Trips that call at exactly the same platforms in the same order (and have the
-  same mode) are grouped, then sorted by time. The search relies on one rule: within a pattern,
-  no trip overtakes another. If two trips in a group do overtake (an IC passing a Sprinter on
-  the same platforms), the group is split. Then "the first trip I can still catch" is also the
-  first one to arrive anywhere further along.
+    station*: the planned platform when its own code matches, else the only platform of the same
+    mode with that code. An unknown or ambiguous code keeps the planned platform, marked
+    "not confirmed" (never a silent pick);
+  - each stop also records whether realtime *covers* its arrival: a delay given at that stop or
+    at an earlier stop of the trip.
+- **Patterns.** Trips that call at exactly the same platforms in the same order, with the same
+  mode, and with the same boarding/alighting rules at every stop *after realtime* (a skipped or
+  set-down-only stop makes a different pattern) are grouped, then sorted by time. The search
+  relies on one rule: within a pattern, no trip overtakes another. If two trips in a group do
+  overtake (an IC passing a Sprinter on the same platforms), the group is split. Then "the first
+  trip I can still catch" is also the first one to arrive anywhere further along, and it lets
+  you off wherever a later one would.
 
 Everything is stored in flat number arrays, because the same code must run fast on a phone.
 
@@ -55,9 +61,26 @@ Everything is stored in flat number arrays, because the same code must run fast 
 `docs/transfer-model.md` is the specification; the code follows it term by term.
 
 - **Personal model (pass 2):** alight + walking on the platforms ("best door") + the fastest path
-  for your profile + the operator's door-close lead of the *onward* train + your reserve +
-  calibration. Paths come from the station artefact; a pair missing from it (or no artefact)
+  for your profile + ticket gates (10 s between train and metro, decision M7) + the operator's
+  door-close lead of the *onward* train (only if your profile respects the whistle; see below) +
+  your reserve. Paths come from the station artefact; a pair missing from it (or no artefact)
   uses the heuristic table.
+  - **Calibration** only rescales the movement (platform walk + path):
+    max(0, α × movement + β). It can make the walk shorter or longer but never negative, so it
+    can never eat into getting off, the gates, the door lead or your reserve.
+  - **Input checks.** A profile with a zero, negative or missing speed, a negative reserve or
+    getting-off time, a mode configuration without an enabled mode, or calibration with α ≤ 0
+    is refused with an error (`TransferInputError`), never turned into a plan. A transfer time
+    that is not a number is never accepted by the search.
+- **The whistle is a profile option (decision M11).** `respectDoorCloseLead` is off in all four
+  default profiles (and in profiles stored before the option existed).
+  - Off: your personal plans do not count the 20 s door-close lead. A transfer with less slack
+    than that lead only works by boarding after the whistle, and always carries the risk driver
+    `boards-after-whistle` ("You'd board after the whistle…"). Its chance is kept, so it stays
+    ranked by expected saving.
+  - On: the lead is counted, and nothing reduces it.
+  - Either way, pass 1 (the official-style baseline) and every fallback respect the whistle:
+    they use the conservative model, which does not depend on this option.
 - **Conservative model (pass 1 and all fallbacks):** the official change rules for that platform
   pair, most specific first (trip + trip, then trip + any or any + trip, then the pair). Type 3
   means "not allowed". Type 0 or 1 naming a trip means "allowed as long as the onward train has
@@ -84,8 +107,30 @@ labels per round.
 2. Number of trains, i.e. the round (fewer is better).
 3. Worst transfer's slack band (0: ≥ 120 s spare, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s).
 
-A label is dropped if another label at the same platform, in the same or an earlier round, is at
-least as good on arrival *and* band. That is how the search stays small.
+A label is dropped if another *comparable* label at the same platform, in the same or an earlier
+round, is at least as good on arrival *and* band. That is how the search stays small.
+
+**When an earlier arrival is not simply better.** Normally arriving earlier on any train beats
+arriving later on another. Not always:
+- **Trip-specific official rules.** If NS designates a connection from train Y to train Z (rule
+  type 0/1, or a type 2 minimum), arriving on Y can be worth more than arriving earlier on X. If
+  NS forbids X → Z (type 3), arriving on X is worth less. So a label whose train has such a
+  favourable rule is never dropped for another train's label, and a label whose train has an
+  unfavourable rule never drops another train's label. The same holds for the trains being
+  ridden in a pattern. When boarding, the search also tries later trains of the pattern that
+  have a favourable rule further along, as long as they can still beat the destination's best.
+
+  This protection is needed only briefly. An arrival at least the largest official change time
+  earlier (about 5 minutes: ModeConfig, NS station times, type 2 minimums) can make every change
+  a designated connection allows, with at least as much slack. So a privileged arrival is only
+  kept next to arrivals less than that much earlier. The engine assumes this bound only for its
+  own conservative model, and only when no rule forbids changes without naming the inbound
+  train.
+- **Mode.** Default change times and the ticket gates depend on the mode you arrive by, so
+  labels of different modes are not compared. Where calibration makes the change time depend
+  on the time of day, labels in different time buckets are not compared either.
+- **The window.** A journey leaving after the query window never makes one leaving inside it
+  disappear (see below).
 
 **Transfers are decided when boarding.** Labels sit on the platform where you got off. When the
 search considers boarding a train at platform *q*, it looks at the labels on *every* platform of
@@ -107,8 +152,10 @@ pointless, so the earlier runs only add what is genuinely new.
 One consequence matters for reading the results. Within a single run, the search can board a
 train that leaves the origin *after* the window ends, because inside one run the departure time
 is not a criterion. Such journeys are used as references for "time saved" (they are real
-journeys) but are never shown. Every journey that leaves inside the window has its own run, so
-for those the comparison by departure time is exact.
+journeys) but are never shown, and they never hide a journey leaving inside the window: SPR 1
+leaving at 08:50 and arriving 10:00 is shown even though IC 2, leaving at 09:10 (outside an
+08:00–09:00 window), arrives at the same time. Every journey that leaves inside the window has
+its own run, so for those the comparison by departure time is exact.
 
 **Destination pruning.** Once something has reached the destination at 08:42, any label that
 arrives somewhere at 08:42 or later, with no fewer trains and no better band, cannot lead
@@ -123,9 +170,14 @@ anywhere better and is dropped.
    rules allow it, and uses the slack band as a criterion.
 
    Why "either"? Your profile can be slower than the official time. The relaxed profile needs
-   about 225 s for a heuristic rail-to-rail change, where NS allows 180 s. With the personal model
-   alone, pass 2 could miss connections pass 1 finds. With "either", pass 2 is never worse than
-   pass 1, and the test suite checks that on random networks.
+   about 205 s for a heuristic rail-to-rail change (225 s when it respects the whistle), where
+   NS allows 180 s. With the personal model alone, pass 2 could miss connections pass 1 finds.
+   With "either", pass 2 is never worse than pass 1, and the test suite checks that on random
+   networks.
+
+   A change that *only* the official rules allow (your model says it does not fit, e.g. a
+   designated 2-minute connection for the relaxed profile) is not silently trusted: its risk is
+   `unknown` with the driver `official-only`, it gets a fallback, and it makes the bet unknown.
 3. **The diff.** A pass-2 journey becomes an **aggressive option** when:
    - it leaves inside the window;
    - at least one of its transfers is *tight*, meaning the official rules would not offer it
@@ -133,10 +185,11 @@ anywhere better and is dropped.
    - no pass-1 journey beats it (leaves no earlier, arrives no later, no more transfers).
 4. **Time saved** is measured against the earliest arrival among baseline journeys that leave no
    earlier than this option. If there is none, the saving and the bet are `null`.
-5. **Fallbacks (D9).** For every tight transfer the engine asks: if I miss it, standing on the
+5. **Fallbacks (D9).** For every tight (or official-only) transfer the engine asks: if I miss it, standing on the
    platform where I got off at my arrival time, what is the best *conservative* way on? The
    missed train and the train I got off are excluded. The fallback is cached per transfer.
-6. **The bet** (formula in `docs/risk-model.md`) covers all tight transfers in order:
+6. **The bet** (formula in `docs/risk-model.md`) covers all tight and official-only transfers in
+   order:
    - the expected arrival is "miss the first, take its fallback" + "make the first, miss the
      second" + … + "make them all";
    - `expectedSavingS` = baseline arrival − expected arrival, unknown if any probability or
@@ -167,15 +220,21 @@ Every transfer in every itinerary carries:
   - the only path needs a lift (decision M4).
 - Otherwise the chance is P(inbound delay + model error ≤ slack):
   - the delay comes from the most specific histogram with at least 30 samples;
-  - the model error is normal, with variance σ² + 300 s² (the ±30 s rounding of minute times);
-  - the integral uses 5-point Gauss–Legendre quadrature per histogram bin. Against the exact
-    integral the largest error measured is 6 × 10⁻⁴, at a slack where the chance is close to 0.
-- **Live mode:** with a realtime overlay the available time already uses realtime times, so the
-  delay is inside the slack. The chance is then Φ(slack / √(σ² + 30²)).
+  - the histogram is read as **whole minutes**, as the archive records them: a 60 s bin is a
+    point mass at its lower edge ("on time" = 0), a wider bin an even spread over the whole
+    minutes it contains. The chance is an exact sum over those minutes (no integration);
+  - the model error is normal, with variance σ² + 300 s² (the ±30 s rounding of minute times,
+    the one place where rounding enters).
+- **Live mode:** only when the realtime update covers the inbound arrival at this stop (a delay
+  given there or earlier on the trip) and is at most 60 s old (decision M9). The available time
+  already uses realtime times, so the delay is inside the slack, and the chance is
+  Φ(slack / √(σ² + 30²)). Older data falls back to history and is flagged `realtime-stale`; a
+  platform code that could not be resolved keeps `platform-not-confirmed`.
 - Bands: ≥ 0.9 high, ≥ 0.7 medium, else low.
-- Drivers are listed most important first: inbound delay or model uncertainty (whichever has
-  the larger variance), then platform-change likelihood, unconfirmed platform, stale realtime,
-  and the official rule (not allowed / onward may wait).
+- Drivers are listed most important first: `boards-after-whistle` or `official-only` when they
+  apply, then inbound delay or model uncertainty (whichever has the larger variance), then
+  platform-change likelihood, unconfirmed platform, stale realtime, and the official rule (not
+  allowed / onward may wait).
 
 ## Why wasn't my connection found? (`explainTransfer`)
 
@@ -204,42 +263,62 @@ The last three come from two extra searches with the same pass-2 rules:
   - every diagnosis;
   - every change-rule type;
   - overnight trips and trips across service dates;
-  - cancellations, delays and platform changes;
-  - live risk and the bet formula.
-- **Property tests** (`engine.property.test.ts`, fast-check) build 1000 random networks per run,
-  with trips anchored to each other's arrivals so tight connections are common. They check that:
-  - every emitted transfer has needed ≤ available;
-  - baseline transfers satisfy the official rules, and tight ones the personal model;
+  - cancellations, delays, skipped stops and platform changes;
+  - live risk, the bet formula and the whistle option (`whistle.test.ts`).
+- **Regression tests for the independent review** (`review.test.ts`), one group per finding.
+  Each case fails on the engine before the fixes.
+- **A brute-force reference** (`engine.property.test.ts`) answers the same question by plain
+  recursion over stop events:
+  - "from every departure in the window, what is the earliest arrival with 1, 2, … trains,
+    changing only where the official rules allow?";
+  - no RAPTOR, no labels, no patterns.
+
+  fast-check builds 1000 random networks per run, with trips anchored to each other's arrivals
+  (so tight connections are common). They include trip-specific official rules, realtime
+  overlays (delays, skipped stops, cancellations, platform changes), calibration, trips after
+  midnight and on the next service date, and both whistle settings. The tests check that:
+  - pass 1 finds **exactly** the reference's best journeys (departure, arrival, trains);
+  - pass 2 is never worse than pass 1 (earliest arrival, and every in-window pass-1 journey is
+    matched or beaten);
+  - every emitted transfer has needed ≤ available, and a personal estimate never needs less than
+    getting off + gates + door lead (when respected) + reserve, whatever the calibration;
   - rides and transfers alternate, times move forward, and boarding and alighting are allowed
     where they happen;
-  - pass 2 is never worse than pass 1;
   - the fast path of each transfer model equals its full estimate.
 - **Coverage:** 100% of `engine/src/transfer/**` (the gate), ≥ 90% of the engine overall.
 - **`make verify`** runs the golden and negative cases on the frozen fixture timetables.
 - **`make bench`** times ten typical one-hour, four-transfer queries on the fixture snapshot. The
-  target is under 300 ms per query in Node (on the development machine: median ≈ 190 ms, max
-  ≈ 290 ms).
+  target is under 300 ms per query in Node. With the review fixes and the whistle off by
+  default, on the development machine: median ≈ 185 ms, slowest (Delft → Leeuwarden) ≈ 265 ms.
 
 ## Choices that are the owner's to revisit
 
 These are implementation decisions where the specification left room. Each is easy to change.
 
 1. **Pass 2 = personal *or* official.** This keeps pass 2 never worse than pass 1. A change that
-   only the official rules allow is shown with the official time as "needed".
+   only the official rules allow is shown with the official time as "needed", but with risk
+   `unknown` (`official-only`), so the bet is never overstated.
 2. **Pass 1 ignores the slack band**, so the baseline list does not fill up with "same, but one
    train later for comfort".
 3. **Generic type 0/1 rules** (naming no trip) carry no time and are skipped. Several rules at
    one level: the most conservative wins.
 4. **Live risk still needs a delay model** (step 1 of the risk model is applied literally).
-   Realtime older than 180 s is flagged `realtime-stale`; its age is measured against the
-   query's departure time, because the engine has no clock.
+   Realtime counts as known only when it covers the inbound arrival at the transfer stop and is
+   at most 60 s old (M9). Its age is measured against the query's departure time, because the
+   engine has no clock.
 5. **Calibration time bucket** = the risk model's bucket (weekday-peak / weekday-offpeak /
    weekend) of the inbound arrival. σ shrinks with the logged outcomes *in that bucket*. A
    pair's own `sigmaS` from calibration is not used (the specification does not mention it).
+   Calibration rescales only the movement; the 10 s ticket gates (M7) are not calibrated, so a
+   negative β can shrink the walk but never the gates.
 6. **Fallbacks** exclude the missed onward train *and* the train you got off.
    `fallbackFrom(...)` (no inbound train known) uses the mode defaults, and the relaxed profile
    only to pick the walking path shown.
 7. **A train that continues under another trip id** (stay seated) is treated as a transfer: the
    snapshot has no block ids yet.
-8. **Quadrature:** the specified 5-point rule is used. An exact closed form exists
-   (G(u) = uΦ(u) + φ(u)), should more precision ever matter.
+8. **Trip-specific rules and dominance.** An arrival with a favourable official rule is kept
+   alongside earlier arrivals. On big stations with many designated connections this keeps more
+   labels; `make bench` checks that queries stay under 300 ms.
+9. **Platform-code collisions.** Within one station, a realtime platform code that matches more
+   than one platform of the same mode is not resolved: the planned platform is kept and shown as
+   "not confirmed".

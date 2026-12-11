@@ -13,6 +13,8 @@ export const ESCALATOR_ENTRY_S = 3;
 export const LIFT_COST_S = 90;
 /** Door-to-access-point walking on the platforms when there is no station artefact, m. */
 export const HEURISTIC_ON_PLATFORM_M = 20;
+/** Rail ↔ metro: check out and check in at the ticket gates, s (decision M7). */
+export const GATE_S = 10;
 
 /** Uncertainty (1 sd) of t_needed by geometry source, before shrinking with logged outcomes. */
 export const SIGMA_BY_GEOMETRY_S: Readonly<Record<GeometrySource, number>> = {
@@ -33,3 +35,4 @@ export const BEST_DOOR_ASSUMPTION =
   'assumes you are at the best door (train position unknown in v1)';
 export const HEURISTIC_ASSUMPTION = 'estimated geometry: no station map for this platform pair';
 export const LIFT_ASSUMPTION = 'uses a lift: no path with stairs or escalators exists';
+export const GATES_ASSUMPTION = `includes ${GATE_S} s to check out and in at the ticket gates (train ↔ metro)`;

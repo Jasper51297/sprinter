@@ -18,17 +18,16 @@ export type RuleOutcome =
   | { readonly kind: 'none' };
 
 const NONE: RuleOutcome = { kind: 'none' };
-/** Inner key for rules without an inbound trip. */
-const ANY_TRIP = -1;
 
 function specificity(rule: ChangeRule): number {
   return Number(rule.fromTripIdx !== null) + Number(rule.toTripIdx !== null);
 }
 
-/** Fold the rules of one specificity level that match `outTrip` into `best`. */
+/** Fold the rules of one specificity level that match `toIdx` and `outTrip` into `best`. */
 function fold(
   rules: readonly ChangeRule[] | undefined,
   level: number,
+  toIdx: number,
   outTrip: number,
   best: RuleOutcome,
 ): RuleOutcome {
@@ -37,7 +36,11 @@ function fold(
     if (result.kind === 'forbidden') {
       break;
     }
-    if (specificity(rule) !== level || (rule.toTripIdx !== null && rule.toTripIdx !== outTrip)) {
+    if (
+      rule.toPlatformIdx !== toIdx ||
+      specificity(rule) !== level ||
+      (rule.toTripIdx !== null && rule.toTripIdx !== outTrip)
+    ) {
       continue;
     }
     if (rule.transferType === 3) {
@@ -53,23 +56,28 @@ function fold(
 }
 
 export class ChangeRuleIndex {
-  /** platform pair → inbound trip (or ANY_TRIP) → rules. */
-  private readonly byPair = new Map<number, Map<number, ChangeRule[]>>();
+  /** Rules naming the inbound trip, by (inbound trip, from platform): most lookups miss here. */
+  private readonly byInbound = new Map<number, ChangeRule[]>();
+  /** Rules for any inbound trip, by platform pair (none in the NS data). */
+  private readonly byPairAny = new Map<number, ChangeRule[]>();
+  /** 1 for trips that some rule names as the inbound trip (skips the map for the others). */
+  private readonly named: Uint8Array;
   private readonly platformCount: number;
 
   constructor(snapshot: TimetableSnapshot) {
     this.platformCount = snapshot.platforms.length;
+    this.named = new Uint8Array(snapshot.trips.length);
     for (const rule of snapshot.changeRules) {
-      const key = rule.fromPlatformIdx * this.platformCount + rule.toPlatformIdx;
-      let inner = this.byPair.get(key);
-      if (inner === undefined) {
-        inner = new Map();
-        this.byPair.set(key, inner);
+      const [map, key] =
+        rule.fromTripIdx === null
+          ? [this.byPairAny, rule.fromPlatformIdx * this.platformCount + rule.toPlatformIdx]
+          : [this.byInbound, rule.fromTripIdx * this.platformCount + rule.fromPlatformIdx];
+      if (rule.fromTripIdx !== null) {
+        this.named[rule.fromTripIdx] = 1;
       }
-      const tripKey = rule.fromTripIdx ?? ANY_TRIP;
-      const list = inner.get(tripKey);
+      const list = map.get(key);
       if (list === undefined) {
-        inner.set(tripKey, [rule]);
+        map.set(key, [rule]);
       } else {
         list.push(rule);
       }
@@ -78,14 +86,25 @@ export class ChangeRuleIndex {
 
   /** The rule that decides this change. Trip index -1 means "unknown trip" (matches no trip rule). */
   lookup(fromIdx: number, toIdx: number, inTrip: number, outTrip: number): RuleOutcome {
-    const inner = this.byPair.get(fromIdx * this.platformCount + toIdx);
-    if (inner === undefined) {
+    const named =
+      this.named[inTrip] === 1
+        ? this.byInbound.get(inTrip * this.platformCount + fromIdx)
+        : undefined;
+    const anyFrom =
+      this.byPairAny.size === 0
+        ? undefined
+        : this.byPairAny.get(fromIdx * this.platformCount + toIdx);
+    if (named === undefined && anyFrom === undefined) {
       return NONE;
     }
-    const named = inTrip === ANY_TRIP ? undefined : inner.get(inTrip);
-    const anyFrom = inner.get(ANY_TRIP);
     for (let level = 2; level >= 0; level--) {
-      const outcome = fold(anyFrom, level, outTrip, fold(named, level, outTrip, NONE));
+      const outcome = fold(
+        anyFrom,
+        level,
+        toIdx,
+        outTrip,
+        fold(named, level, toIdx, outTrip, NONE),
+      );
       if (outcome.kind !== 'none') {
         return outcome;
       }

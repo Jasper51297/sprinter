@@ -5,7 +5,7 @@
  */
 import type { DelayEntry, DelayModel } from '@sprinter/contracts';
 import type { TimeBucket } from '../time/amsterdam.ts';
-import { GAUSS_LEGENDRE_5, normalCdf } from './normal.ts';
+import { normalCdf } from './normal.ts';
 
 /** An entry is used only with at least this many samples (the global entry is the last resort). */
 export const MIN_SAMPLES = 30;
@@ -30,8 +30,12 @@ const keyOf = (
   bucket: string | null,
 ) => `${level}|${series ?? ''}|${station ?? ''}|${bucket ?? ''}`;
 
+/** Delays are recorded in whole minutes. */
+const MINUTE_S = 60;
+
 export class DelayIndex {
   private readonly entries = new Map<string, DelayEntry>();
+  private readonly cache = new WeakMap<DelayEntry, readonly (readonly [number, number])[]>();
 
   readonly model: DelayModel;
 
@@ -80,46 +84,55 @@ export class DelayIndex {
     return null;
   }
 
-  /** Bins as [lower edge, upper edge, weight]; weight = share of samples. */
-  private bins(entry: DelayEntry): [number, number, number][] {
-    const edges = this.model.bin_edges_s;
-    return entry.arrival_delay_counts.map((count, b) => [
-      edges[b] as number,
-      edges[b + 1] as number,
-      count / entry.n,
-    ]);
+  /**
+   * The histogram as whole-minute values: [delay value, probability]. The archive records whole
+   * minutes (early arrivals as 0), so every sample sits on a minute. A bin 60 s wide is a point
+   * mass at its lower edge; a wider bin spreads its share evenly over the whole minutes it
+   * contains (lower, lower + 60, …, upper − 60). Cached per entry.
+   */
+  private values(entry: DelayEntry): readonly (readonly [number, number])[] {
+    let cached = this.cache.get(entry);
+    if (cached === undefined) {
+      const edges = this.model.bin_edges_s;
+      const list: [number, number][] = [];
+      entry.arrival_delay_counts.forEach((count, b) => {
+        const lo = edges[b] as number;
+        const hi = edges[b + 1] as number;
+        const minutes: number[] = [];
+        for (let v = lo; v < hi; v += MINUTE_S) {
+          minutes.push(v);
+        }
+        if (count > 0) {
+          for (const v of minutes) {
+            list.push([v, count / entry.n / minutes.length]);
+          }
+        }
+      });
+      cached = list;
+      this.cache.set(entry, cached);
+    }
+    return cached;
   }
 
   /**
-   * P(D + E ≤ slack): D is the inbound delay, uniform within each histogram bin; E is normal
-   * with mean 0 and standard deviation `sigmaS`. 5-point Gauss–Legendre quadrature per bin.
+   * P(D + E ≤ slack): D is the inbound delay in whole minutes (see `values`); E is normal with
+   * mean 0 and standard deviation `sigmaS` (model error plus the ±30 s rounding of minutes).
    */
   pMake(entry: DelayEntry, slackS: number, sigmaS: number): number {
     let p = 0;
-    for (const [lo, hi, weight] of this.bins(entry)) {
-      if (weight === 0) {
-        continue;
-      }
-      const mid = (lo + hi) / 2;
-      const half = (hi - lo) / 2;
-      let inner = 0;
-      for (const [node, w] of GAUSS_LEGENDRE_5) {
-        inner += (w / 2) * normalCdf((slackS - (mid + half * node)) / sigmaS);
-      }
-      p += weight * inner;
+    for (const [delay, weight] of this.values(entry)) {
+      p += weight * normalCdf((slackS - delay) / sigmaS);
     }
     return Math.min(1, Math.max(0, p));
   }
 
-  /** Variance of D (a mixture of uniform bins), to tell whether delay or model error dominates. */
+  /** Variance of D, to tell whether delay or model error dominates. */
   delayVariance(entry: DelayEntry): number {
     let mean = 0;
     let second = 0;
-    for (const [lo, hi, weight] of this.bins(entry)) {
-      const mid = (lo + hi) / 2;
-      const half = (hi - lo) / 2;
-      mean += weight * mid;
-      second += weight * (mid * mid + (half * half) / 3);
+    for (const [delay, weight] of this.values(entry)) {
+      mean += weight * delay;
+      second += weight * delay * delay;
     }
     return second - mean * mean;
   }

@@ -2,8 +2,9 @@
  * Mobility profiles as edited in the app (decisions M1, M2).
  *
  * The four profiles start from the engine's defaults and every value is editable, within sane
- * limits. The operator's door-close lead is NOT a profile value and cannot be edited: NS forbids
- * boarding after the whistle, so the engine never plans it (CLAUDE.md rule 7).
+ * limits. The operator's door-close lead itself (NS: 20 s, the whistle) is not editable, but
+ * whether your personal plans respect it is a switch per profile, off by default (decision M11).
+ * Plans that only work by boarding after the whistle always carry a warning (CLAUDE.md rule 7).
  */
 import type { MobilityProfile, ProfileId } from '@sprinter/engine';
 import { DEFAULT_PROFILES, PROFILE_ORDER } from '@sprinter/engine';
@@ -130,6 +131,8 @@ export function sanitizeProfiles(stored: unknown): ProfileSet {
     const floor = s['confidenceFloor'];
     result[id] = {
       ...d,
+      // Profiles stored before decision M11 have no value: off.
+      respectDoorCloseLead: s['respectDoorCloseLead'] === true,
       flatPaceMps: num('flatPaceMps'),
       stairUpMps: num('stairUpMps'),
       stairDownMps: num('stairDownMps'),

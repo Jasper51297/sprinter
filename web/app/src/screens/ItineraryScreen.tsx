@@ -3,12 +3,14 @@ import type { Itinerary } from '@sprinter/engine';
 import { expectedText, missText } from '../components/Options.tsx';
 import type { SearchLookup } from '../engine/api.ts';
 import {
+  boardsAfterWhistle,
   decisiveTransfer,
   ESTIMATE_LABEL,
   platformLabel,
   riskText,
   stationName,
   tripLabel,
+  WHISTLE_WARNING,
 } from '../domain/present.ts';
 import { formatClock, formatDuration } from '../domain/time.ts';
 import { href, type Group } from '../routes.ts';
@@ -95,6 +97,9 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
                 available · slack {Math.round(leg.slackS)} s
               </span>
               {leg.tight && <span>{riskText(leg.risk)}</span>}
+              {boardsAfterWhistle(leg) && (
+                <span className="whistle-warning">{WHISTLE_WARNING}</span>
+              )}
               <span className="leg-links">
                 <a
                   className="button subtle"

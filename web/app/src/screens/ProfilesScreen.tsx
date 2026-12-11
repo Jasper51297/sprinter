@@ -1,6 +1,7 @@
 /**
- * Screen 6a: the four mobility profiles. Every personal value is editable; the operator's
- * door-close lead is shown but cannot be edited (decision M2, CLAUDE.md rule 7).
+ * Screen 6a: the four mobility profiles. Every personal value is editable. The operator's
+ * door-close lead itself is not, but whether your plans respect it is a switch per profile, off
+ * by default (decision M11, CLAUDE.md rule 7).
  */
 import type { MobilityProfile, ProfileId } from '@sprinter/engine';
 import { useState, type FormEvent } from 'react';
@@ -18,6 +19,7 @@ import { useApp } from '../state.tsx';
 type Draft = Record<NumericProfileKey | 'escalatorSpeed' | 'floorPercent', string> & {
   escalatorMode: MobilityProfile['escalator']['mode'];
   floorOn: boolean;
+  respectWhistle: boolean;
 };
 
 function toDraft(p: MobilityProfile): Draft {
@@ -31,6 +33,7 @@ function toDraft(p: MobilityProfile): Draft {
     escalatorSpeed: String(p.escalator.addedSpeedMps),
     floorOn: p.confidenceFloor !== null,
     floorPercent: String(Math.round((p.confidenceFloor ?? 0.7) * 100)),
+    respectWhistle: p.respectDoorCloseLead === true,
   };
 }
 
@@ -49,6 +52,7 @@ function fromDraft(base: MobilityProfile, d: Draft): MobilityProfile {
       addedSpeedMps: d.escalatorMode === 'stand' ? 0 : num(d.escalatorSpeed),
     },
     confidenceFloor: d.floorOn ? num(d.floorPercent) / 100 : null,
+    respectDoorCloseLead: d.respectWhistle,
   };
 }
 
@@ -72,6 +76,7 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
     }
   };
   const leads = Object.entries(app.status.doorCloseLeadS);
+  const whistleS = app.status.doorCloseLeadS['rail'] ?? 20;
   return (
     <form className="profile-form" onSubmit={(e) => void save(e)} noValidate>
       {PROFILE_FIELDS.map((f) => (
@@ -140,20 +145,20 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
           />
         </label>
       )}
-      <div className="field readonly" role="group" aria-labelledby="door-lead-label">
-        <span id="door-lead-label">Doors close before departure (operator rule, not editable)</span>
-        <ul>
-          {leads.map(([mode, s]) => (
-            <li key={mode}>
-              {MODE_LABEL[mode as keyof typeof MODE_LABEL]}: {s} s
-            </li>
-          ))}
-        </ul>
-        <span className="sub">
-          NS does not allow boarding after the whistle, so Sprinter never plans it. Your reserve
-          comes on top.
-        </span>
-      </div>
+      <label className="field checkbox">
+        <input
+          type="checkbox"
+          checked={draft.respectWhistle}
+          onChange={(e) => set({ respectWhistle: e.target.checked })}
+        />
+        <span>Respect the NS whistle (no boarding in the last {whistleS} s before departure)</span>
+      </label>
+      <p className="sub" id="whistle-help">
+        Off: Sprinter may suggest a change that only works by boarding after the whistle, always
+        with a warning. Official options and fallbacks always respect it.
+        {leads.length > 0 &&
+          ` Doors close: ${leads.map(([mode, s]) => `${MODE_LABEL[mode as keyof typeof MODE_LABEL]} ${s} s`).join(', ')}.`}
+      </p>
       {errors.length > 0 && (
         <ul className="error" role="alert">
           {errors.map((er) => (

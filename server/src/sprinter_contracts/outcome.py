@@ -26,7 +26,9 @@ class PredictedTransfer(Contract):
     needed_s: Annotated[float, Field(ge=0)]
     available_s: float
     breakdown: dict[str, float] = Field(
-        description="alight, on_platform, horizontal, vertical, door_lead, reserve, calibration."
+        description=(
+            "alight, on_platform, horizontal, vertical, gates, door_lead, reserve, calibration."
+        )
     )
 
 

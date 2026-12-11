@@ -11,7 +11,7 @@
  *   aggressive option a bet: saving if made, cost if missed, expected saving (risk-model.md).
  * See docs/engine.md for a prose walk-through.
  */
-import type { RealtimeOverlay } from '@sprinter/contracts';
+import type { Mode, RealtimeOverlay } from '@sprinter/contracts';
 import type {
   Bet,
   CalibrationState,
@@ -27,6 +27,8 @@ import type {
   PlatformState,
   Query,
   RideLeg,
+  Risk,
+  RiskDriver,
   RiskInput,
   RiskModel,
   SearchDiagnostics,
@@ -50,7 +52,13 @@ import {
 } from './search/raptor.ts';
 import { buildTimetable, type Timetable } from './search/timetable.ts';
 import { formatLocalTime } from './time/amsterdam.ts';
-import { neededSecondsOf } from './transfer/index.ts';
+import {
+  doorLeadS,
+  neededSecondsOf,
+  officialChangeBoundS,
+  validateProfile,
+  type PersonalTransferModel,
+} from './transfer/index.ts';
 
 /** False only for the stub. The verification harness reads this. */
 export const ENGINE_IMPLEMENTED = true;
@@ -95,7 +103,10 @@ export class SprinterEngine implements Engine {
   private readonly snapshot: TimetableSnapshot;
   private readonly models: TransferModels;
   private readonly risk: RiskModel;
-  private readonly calibration: CalibrationState | undefined;
+  /** Complexes where calibration makes change times depend on the time-of-day bucket. */
+  private readonly bucketComplexes: Uint8Array | undefined;
+  /** Upper bound on official change times (see officialChangeBoundS). */
+  private readonly ruleHorizonS: number;
 
   constructor(
     snapshot: TimetableSnapshot,
@@ -106,11 +117,20 @@ export class SprinterEngine implements Engine {
     this.snapshot = snapshot;
     this.models = models;
     this.risk = risk;
-    this.calibration = calibration;
     snapshot.trips.forEach((t, i) => this.tripIndex.set(t.id, i));
     snapshot.complexes.forEach((c, i) => this.complexIndex.set(c.id, i));
+    const calibrated = Object.keys(calibration?.pairs ?? {});
+    this.bucketComplexes =
+      calibrated.length === 0 ? undefined : new Uint8Array(snapshot.complexes.length);
+    for (const key of calibrated) {
+      const c = this.complexIndex.get(key.split('|')[0] as string);
+      if (c !== undefined) {
+        (this.bucketComplexes as Uint8Array)[c] = 1;
+      }
+    }
     snapshot.platforms.forEach((p, i) => this.platformIndex.set(p.id, i));
     this.conservativeSeconds = neededSecondsOf(models.conservative);
+    this.ruleHorizonS = officialChangeBoundS(snapshot, models.conservative);
     this.personalSeconds = neededSecondsOf(models.aggressive);
   }
 
@@ -213,6 +233,14 @@ export class SprinterEngine implements Engine {
   // Planning
   // -------------------------------------------------------------------------------------------
 
+  /** Search options that depend on the engine's inputs, not on the query. */
+  private bucketOption(): { bucketComplexes?: Uint8Array; ruleHorizonS: number } {
+    return {
+      ruleHorizonS: this.ruleHorizonS,
+      ...(this.bucketComplexes === undefined ? {} : { bucketComplexes: this.bucketComplexes }),
+    };
+  }
+
   private timetable(overlay?: RealtimeOverlay): Timetable {
     if (overlay === undefined) {
       this.base ??= buildTimetable(this.snapshot, this.tripIndex);
@@ -301,7 +329,12 @@ export class SprinterEngine implements Engine {
     return sorted.length > 0 ? sorted : [departAfter];
   }
 
-  /** One McRAPTOR range search from `from` to `to`; returns the destination labels found. */
+  /**
+   * One McRAPTOR range search from `from`; returns the destination labels found. The runs for
+   * the window board origin trains only inside it, so a journey leaving after the window never
+   * hides one leaving inside it. With `afterWindow`, one more, separate run from just after the
+   * window finds the best journeys leaving later (references for "time saved", never shown).
+   */
   private range(
     tt: Timetable,
     from: number,
@@ -312,6 +345,8 @@ export class SprinterEngine implements Engine {
       maxTrips: number;
       to?: number;
       targetEvent?: number;
+      windowEnd: number;
+      afterWindow?: boolean;
     },
     stats: SearchStats,
   ): Label[] {
@@ -321,7 +356,7 @@ export class SprinterEngine implements Engine {
     }
     // One seed is enough: boarding from the origin needs no transfer, at any of its platforms.
     const seedPlatform = tt.complexPlats[start] as number;
-    const raptor = new McRaptor({
+    const searchOptions = {
       tt,
       needed: options.needed,
       useBand: options.useBand,
@@ -329,14 +364,22 @@ export class SprinterEngine implements Engine {
       targetComplex: options.to ?? -1,
       ...(options.targetEvent === undefined ? {} : { targetEvent: options.targetEvent }),
       skipComplexes: [from],
-    });
+      ...this.bucketOption(),
+    };
+    const seed = (time: number) => [
+      { platform: seedPlatform, time, inboundTrip: -1, viaTransfer: false },
+    ];
+    const raptor = new McRaptor({ ...searchOptions, lastOriginDeparture: options.windowEnd });
     const labels: Label[] = [];
     for (const time of departures) {
-      labels.push(
-        ...raptor.runFrom([{ platform: seedPlatform, time, inboundTrip: -1, viaTransfer: false }]),
-      );
+      labels.push(...raptor.runFrom(seed(time)));
     }
     addStats(stats, raptor.stats);
+    if (options.afterWindow === true) {
+      const after = new McRaptor(searchOptions);
+      labels.push(...after.runFrom(seed(options.windowEnd + 1)));
+      addStats(stats, after.stats);
+    }
     return labels;
   }
 
@@ -345,11 +388,13 @@ export class SprinterEngine implements Engine {
    * returns `plan(...).result`; tests use the raw passes to check pass-level invariants.
    */
   plan(query: Query, overlay?: RealtimeOverlay): Plan {
+    validateProfile(query.profile);
     const tt = this.timetable(overlay);
     const from = this.complexOf(query.from);
     const to = this.complexOf(query.to);
     const stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
     const maxTrips = Math.max(1, query.maxTransfers + 1);
+    const windowEnd = query.departAfter + query.windowS;
     const departures =
       from === to ? [] : this.originDepartures(tt, from, query.departAfter, query.windowS);
     const search = (kind: 'conservative' | 'combined') =>
@@ -362,12 +407,13 @@ export class SprinterEngine implements Engine {
           useBand: kind === 'combined',
           maxTrips,
           to,
+          windowEnd,
+          afterWindow: true,
         },
         stats,
       ).map((l) => journeyOf(l, tt));
-    const pass1 = pareto(search('conservative'), false);
-    const pass2 = pareto(search('combined'), true);
-    const windowEnd = query.departAfter + query.windowS;
+    const pass1 = pareto(search('conservative'), false, windowEnd);
+    const pass2 = pareto(search('combined'), true, windowEnd);
     const inWindow = (j: Journey) => j.dep >= query.departAfter && j.dep <= windowEnd;
     const build = this.builder(tt, query, to, pass1, stats);
 
@@ -383,7 +429,7 @@ export class SprinterEngine implements Engine {
           (j) =>
             inWindow(j) &&
             this.hasTightTransfer(tt, j, query.profile) &&
-            !pass1.some((b) => dominates(b, j, false)),
+            !pass1.some((b) => dominates(b, j, false, windowEnd)),
         )
         .map((j) => build.itinerary(j, 'aggressive')),
       query.profile.confidenceFloor,
@@ -455,6 +501,7 @@ export class SprinterEngine implements Engine {
       targetComplex: target,
       skipComplexes: [tt.platformComplex[platform] as number],
       excludeTrips: exclude,
+      ...this.bucketOption(),
     });
     const labels = raptor.runFrom([{ platform, time, inboundTrip, viaTransfer: true }]);
     addStats(stats, raptor.stats);
@@ -569,11 +616,26 @@ export class SprinterEngine implements Engine {
       const personal = this.models.aggressive.estimate(ctx);
       const conservative = this.models.conservative.estimate(ctx);
       const tight = conservative === null || available < conservative.seconds;
+      // Allowed by an official rule, but your personal model says it does not fit.
+      const officialOnly = personal === null || personal.seconds > available;
       const needed = chooseNeeded(
         pass === 'baseline' ? [conservative] : [personal, conservative],
         available,
       );
       const slackS = available - needed.seconds;
+      const from = platformState(inRide.alightEvent);
+      const to = platformState(outRide.boardEvent);
+      // Live only when realtime covers this arrival; the risk model checks its age.
+      const live =
+        tt.arrivalKnown[inRide.alightEvent] === 1
+          ? {
+              live: {
+                inboundDelayS:
+                  ctx.at - (this.snapshot.events.arrival[inRide.alightEvent] as number),
+                ageS: liveAgeS,
+              },
+            }
+          : {};
       const riskInput: RiskInput = {
         slackS,
         needed,
@@ -583,32 +645,60 @@ export class SprinterEngine implements Engine {
         at: this.snapshot.events.arrival[inRide.alightEvent] as number,
         fromPlatformIdx: ctx.fromPlatformIdx,
         toPlatformIdx: ctx.toPlatformIdx,
-        ...(tt.tripRealtime[inRide.trip] === 1
-          ? {
-              live: {
-                inboundDelayS:
-                  ctx.at - (this.snapshot.events.arrival[inRide.alightEvent] as number),
-                ageS: liveAgeS,
-              },
-            }
-          : {}),
+        ...live,
+        ...(tt.overlay === null ? {} : { platformConfirmed: from.confirmed && to.confirmed }),
       };
+      const assessed = this.risk.assess(riskInput);
+      // Decision M11: with the door-close lead off in the profile, say so when this change only
+      // works by boarding after the whistle. pMake is kept (it stays ranked by EV).
+      const whistleS = doorLeadS(this.snapshot.modes, tt.tripMode[outRide.trip] as Mode);
+      const afterWhistle: RiskDriver[] =
+        pass === 'aggressive' &&
+        needed === personal &&
+        query.profile.respectDoorCloseLead !== true &&
+        slackS < whistleS
+          ? [
+              {
+                kind: 'boards-after-whistle',
+                detail: `boarding ${Math.ceil(whistleS - slackS)} s into the last ${whistleS} s before departure: the operator does not allow it and the doors may already be closing`,
+              },
+            ]
+          : [];
+      const withWhistle: Risk = { ...assessed, drivers: [...afterWhistle, ...assessed.drivers] };
+      const risk: Risk = officialOnly
+        ? {
+            pMake: null,
+            band: 'unknown',
+            drivers: [
+              {
+                kind: 'official-only',
+                detail:
+                  personal === null
+                    ? 'allowed by an NS-designated connection; your model has no walking path'
+                    : `allowed by an NS-designated connection, but your profile needs ${Math.round(personal.seconds)} s for the ${available} s available`,
+              },
+              ...withWhistle.drivers,
+            ],
+          }
+        : withWhistle;
       return {
         kind: 'transfer',
         complexIdx: ctx.complexIdx,
         inboundTripIdx: inRide.trip,
         onwardTripIdx: outRide.trip,
-        from: platformState(inRide.alightEvent),
-        to: platformState(outRide.boardEvent),
+        from,
+        to,
         availableS: available,
         needed,
         conservativeNeededS: conservative === null ? null : conservative.seconds,
         slackS,
-        requiredPaceMps: this.requiredPace(personal, available, query.profile),
+        requiredPaceMps: this.requiredPace(ctx, personal, available),
         tight,
-        risk: this.risk.assess(riskInput),
+        risk,
+        // Every transfer the bet depends on gets its fallback: the tight ones, and those only
+        // an official rule allows.
         fallback:
-          pass === 'aggressive' && tight
+          pass === 'aggressive' && (tight || officialOnly)
             ? fallbackFor(inRide, outRide, planArrival, reference)
             : null,
       };
@@ -646,20 +736,23 @@ export class SprinterEngine implements Engine {
 
   /** Flat pace that would use up exactly the available time, all else as modelled. */
   private requiredPace(
+    ctx: TransferContext,
     personal: TransferEstimate | null,
     available: number,
-    profile: MobilityProfile,
   ): number | null {
+    const model = this.models.aggressive as Partial<PersonalTransferModel>;
+    if (model.requiredPaceMps !== undefined) {
+      return model.requiredPaceMps.call(this.models.aggressive, ctx, available);
+    }
+    // Any other model: from its breakdown, reading `calibration` as a plain additive term.
     if (personal === null) {
       return null;
     }
-    const alpha =
-      (this.calibration?.personal[profile.id] as { alpha: number } | undefined)?.alpha ?? 1;
     const b = personal.breakdown;
-    const beta = b.calibration - (alpha - 1) * (b.onPlatform + b.horizontal + b.vertical);
-    const flatM = (b.onPlatform + b.horizontal) * profile.flatPaceMps;
-    const budget = available - b.alight - b.doorLead - b.reserve - beta - alpha * b.vertical;
-    return flatM > 0 && budget > 0 ? (alpha * flatM) / budget : null;
+    const flatM = (b.onPlatform + b.horizontal) * ctx.profile.flatPaceMps;
+    const budget =
+      available - b.alight - b.gates - b.doorLead - b.reserve - b.calibration - b.vertical;
+    return flatM > 0 && budget > 0 ? flatM / budget : null;
   }
 
   // -------------------------------------------------------------------------------------------
@@ -743,7 +836,7 @@ export class SprinterEngine implements Engine {
       tt,
       plan.from,
       plan.departures,
-      { needed, useBand: true, maxTrips: DIAGNOSIS_MAX_TRIPS, targetEvent: alight },
+      { needed, useBand: true, maxTrips: DIAGNOSIS_MAX_TRIPS, targetEvent: alight, windowEnd },
       stats,
     ).filter((l) => l.dep >= query.departAfter && l.dep <= windowEnd);
     const window = `${formatLocalTime(query.departAfter)}–${formatLocalTime(windowEnd)}`;
@@ -761,6 +854,7 @@ export class SprinterEngine implements Engine {
       targetComplex: plan.to,
       skipComplexes: [cx],
       firstRoundTrips: new Set([outTrip]),
+      ...this.bucketOption(),
     });
     const suffixes = suffixSearch.runFrom([
       { platform: ctx.fromPlatformIdx, time: ctx.at, inboundTrip: inTrip, viaTransfer: true },
@@ -804,8 +898,8 @@ export class SprinterEngine implements Engine {
       return { kind: 'dominated-by', itinerary: shown };
     }
     const raw =
-      plan.pass2.find((j) => dominates(j, through, true)) ??
-      plan.pass2.find((j) => dominates(j, through, false));
+      plan.pass2.find((j) => dominates(j, through, true, windowEnd)) ??
+      plan.pass2.find((j) => dominates(j, through, false, windowEnd));
     if (raw !== undefined) {
       const pass: Pass = this.hasTightTransfer(tt, raw, query.profile) ? 'aggressive' : 'baseline';
       return { kind: 'dominated-by', itinerary: plan.build.itinerary(raw, pass) };
@@ -841,6 +935,14 @@ function chooseNeeded(
   return best;
 }
 
+/**
+ * Transfers the bet depends on: the tight ones, and those only an official rule allows while
+ * your model says they do not fit (their risk is unknown, so the bet becomes unknown too).
+ */
+function inBet(l: TransferLeg): boolean {
+  return l.tight || l.risk.drivers.some((d) => d.kind === 'official-only');
+}
+
 /** The bet of docs/risk-model.md for an aggressive itinerary (exported for tests). */
 export function betOf(
   arrival: number,
@@ -850,7 +952,7 @@ export function betOf(
   if (reference === null) {
     return null;
   }
-  const tight = legs.filter((l) => l.tight);
+  const tight = legs.filter(inBet);
   const ps = tight.map((l) => l.risk.pMake);
   const fs = tight.map((l) => l.fallback?.arrival ?? null);
   const pMake = ps.every((p): p is number => p !== null) ? product(ps) : null;
@@ -881,7 +983,7 @@ export function betOf(
 
 /** Chance of making every tight transfer, or null when any of them is unknown. */
 function chanceOf(it: Itinerary): number | null {
-  const ps = it.legs.flatMap((l) => (l.kind === 'transfer' && l.tight ? [l.risk.pMake] : []));
+  const ps = it.legs.flatMap((l) => (l.kind === 'transfer' && inBet(l) ? [l.risk.pMake] : []));
   return ps.every((p): p is number => p !== null) ? product(ps) : null;
 }
 

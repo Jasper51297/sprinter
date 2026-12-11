@@ -54,6 +54,7 @@ new entry; don't rewrite history.
 | M8 | **Model gaps are closed by calibration from your logs**, not by hand-tuning. Your golden cases' `observed` outcomes (e.g. Rotterdam 6→14: ~10 s spare where the model says ~41 s) are the first calibration data. Where you sit in the train is modelled from v1.5. (2026-12-11) |
 | M9 | **Live mode GO** when slack ≥ 30 s; TIGHT from 0–30 s; NO-GO below 0; STALE when data is older than 60 s (never GO). (2026-12-11) |
 | M10 | **Default profile for new searches: Running.** (2026-12-11) |
+| M11 | **The whistle rule is optional, per profile, and off by default** (supersedes the last sentence of M2). With it off, the personal model drops the operator door-close lead, so a plan may count on boarding up to the published departure. With it on, the lead applies and calibration can never shorten it. Pass 1 (the official-style baseline) and every fallback keep the lead, so the downside of a bet stays reliable. Honesty: a transfer that is only feasible by boarding after the whistle carries the risk driver *boards after the whistle* (NS does not allow it; the doors may already be closing). (2026-12-11) |
 
 ### Risk
 

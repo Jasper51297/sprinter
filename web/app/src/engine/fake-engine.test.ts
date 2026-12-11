@@ -15,6 +15,8 @@ const query = (profile: MobilityProfile, extra: Partial<Query> = {}): Query => (
   maxTransfers: 3,
   ...extra,
 });
+/** The demo numbers below were designed with the whistle respected (M11: off by default). */
+const withWhistle = (p: MobilityProfile): MobilityProfile => ({ ...p, respectDoorCloseLead: true });
 const tight = (it: Itinerary): TransferLeg =>
   it.legs.find((l): l is TransferLeg => l.kind === 'transfer' && l.tight)!;
 
@@ -29,7 +31,7 @@ describe('FakeEngine (demo data)', () => {
   });
 
   it('returns baselines and four bets for a brisk traveller', async () => {
-    const { result, lookup } = await engine.search(query(DEFAULT_PROFILES.brisk));
+    const { result, lookup } = await engine.search(query(withWhistle(DEFAULT_PROFILES.brisk)));
     expect(result.baseline).toHaveLength(4);
     expect(result.baseline.every((b) => b.label === 'baseline' && b.bet === null)).toBe(true);
     expect(result.aggressive).toHaveLength(4);
@@ -71,15 +73,33 @@ describe('FakeEngine (demo data)', () => {
   });
 
   it('keeps the time breakdown consistent and never below the door-close lead', async () => {
-    const { result } = await engine.search(query(DEFAULT_PROFILES.sprint));
+    const { result } = await engine.search(query(withWhistle(DEFAULT_PROFILES.sprint)));
     for (const it of result.aggressive) {
       const t = tight(it);
       const b = t.needed.breakdown;
-      const sum = b.alight + b.onPlatform + b.horizontal + b.vertical + b.doorLead + b.reserve;
+      const sum =
+        b.alight + b.onPlatform + b.horizontal + b.vertical + b.gates + b.doorLead + b.reserve;
       expect(t.needed.seconds).toBeCloseTo(sum, 5);
       expect(b.doorLead).toBe(20);
       expect(t.slackS).toBeCloseTo(t.availableS - t.needed.seconds, 5);
       expect(t.availableS).toBeLessThan(t.conservativeNeededS!);
+    }
+  });
+
+  it('leaves the whistle out by default and warns when a bet needs boarding after it', async () => {
+    const { result } = await engine.search(query(DEFAULT_PROFILES.brisk));
+    for (const it of result.aggressive) {
+      expect(tight(it).needed.breakdown.doorLead).toBe(0);
+    }
+    // A slow getter-off (82 s) leaves the first bet only 15 s: under the 20 s lead.
+    const slow = { ...DEFAULT_PROFILES.brisk, alightS: 82 };
+    const first = tight((await engine.search(query(slow))).result.aggressive[0]!);
+    expect(first.slackS).toBeLessThan(20);
+    expect(first.risk.drivers[0]?.kind).toBe('boards-after-whistle');
+    expect(first.risk.pMake).not.toBeNull();
+    // Respecting the whistle: no warning anywhere.
+    for (const it of (await engine.search(query(withWhistle(slow)))).result.aggressive) {
+      expect(tight(it).risk.drivers.map((d) => d.kind)).not.toContain('boards-after-whistle');
     }
   });
 

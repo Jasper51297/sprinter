@@ -328,7 +328,7 @@ export interface OutcomeRecord {
 export interface PredictedTransfer {
   available_s: number;
   /**
-   * alight, on_platform, horizontal, vertical, door_lead, reserve, calibration.
+   * alight, on_platform, horizontal, vertical, gates, door_lead, reserve, calibration.
    */
   breakdown: {
     [k: string]: number | undefined;

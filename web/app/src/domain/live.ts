@@ -4,18 +4,23 @@
  * Rules, in order (each is a deliberate choice; see docs/app.md):
  * 1. STALE when there is no live data, a train is missing from it, or it is older than 60 s.
  *    STALE is never GO, whatever the numbers say.
- * 2. NO-GO when either train is cancelled at the station, or boarding has already closed.
+ * 2. NO-GO when either train is cancelled at the station, or boarding has already closed (at the
+ *    whistle when the profile respects it, else at the departure).
+ * 6. When the profile does not respect the whistle (decision M11) and the slack is shorter than
+ *    the operator's door-close lead, or the whistle has already gone, the whistle warning is
+ *    shown (`afterWhistle`).
  * 3. If the onward platform changed, the walking estimate is redone for the new platform. Until
  *    that estimate exists (or if none can be made), the best possible answer is TIGHT.
  * 4. Otherwise: slack < 0 → NO-GO; slack < 30 s → TIGHT; else GO.
  * 5. A side without live data (e.g. metro, which has no train number) caps the answer at TIGHT.
  *
- * "Slack" = (onward departure − inbound arrival) − the time you need. The time you need already
- * includes the operator's door-close lead, so GO means you board before the whistle with time
- * to spare by Sprinter's estimate. It is never a promise.
+ * "Slack" = (onward departure − inbound arrival) − the time you need. The time you need includes
+ * the operator's door-close lead when the profile respects it: GO then means you board before
+ * the whistle with time to spare by Sprinter's estimate. It is never a promise.
  */
 import type { LiveRequest, LiveResponse, LiveStop, LiveTrainState } from '@sprinter/contracts';
 import type { Epoch, Seconds } from '@sprinter/engine';
+import { WHISTLE_WARNING } from './present.ts';
 
 export const LIVE_POLL_INTERVAL_MS = 15_000;
 /** Live data older than this is STALE (never GO). */
@@ -42,6 +47,8 @@ export interface LiveTarget {
   /** Sprinter's estimate of the time you need (planned platforms). */
   readonly neededS: Seconds;
   readonly doorLeadS: Seconds;
+  /** The profile's whistle setting (decision M11); `neededS` includes the lead only when true. */
+  readonly respectDoorCloseLead: boolean;
 }
 
 export type Verdict = 'GO' | 'TIGHT' | 'NO-GO' | 'STALE';
@@ -59,6 +66,8 @@ export interface LiveAssessment {
   readonly onwardDelayS: Seconds | null;
   readonly neededS: Seconds | null;
   readonly slackS: Seconds | null;
+  /** You would board after the whistle (only when the profile does not respect it). */
+  readonly afterWhistle: boolean;
   readonly platform: {
     readonly code: string | null;
     readonly changed: boolean;
@@ -116,6 +125,7 @@ export function assessLive(input: {
   const onwardDeparture =
     outStop?.actual_departure ?? outStop?.planned_departure ?? t.onward.plannedDeparture;
   const boardingClosesAt = onwardDeparture - t.doorLeadS;
+  const lastBoarding = t.respectDoorCloseLead ? boardingClosesAt : onwardDeparture;
   const used = [inState, outState].filter((s): s is LiveTrainState => s !== undefined);
   const ageS = used.length === 0 ? null : now - Math.min(...used.map((s) => s.fetched_at));
   const fresh = ageS !== null && ageS <= STALE_AFTER_S;
@@ -129,6 +139,9 @@ export function assessLive(input: {
   const neededS = changed ? (input.reestimatedNeededS ?? null) : t.neededS;
   const availableS = onwardDeparture - inboundArrival;
   const slackS = neededS === null ? null : availableS - neededS;
+  const afterWhistle =
+    !t.respectDoorCloseLead &&
+    ((slackS !== null && slackS < t.doorLeadS) || now >= boardingClosesAt);
 
   const base = {
     ageS,
@@ -139,12 +152,13 @@ export function assessLive(input: {
     onwardDelayS: delay(outStop?.actual_departure ?? null, outStop?.planned_departure ?? null),
     neededS,
     slackS,
+    afterWhistle,
     platform: { code, changed, confirmed: fresh && liveCode !== null },
   };
   const verdict = (v: Verdict, ...reasons: string[]): LiveAssessment => ({
     ...base,
     verdict: v,
-    reasons,
+    reasons: afterWhistle && v !== 'NO-GO' ? [...reasons, WHISTLE_WARNING] : reasons,
   });
 
   // 1. Is the data good enough to say anything?
@@ -178,8 +192,13 @@ export function assessLive(input: {
   if (inStop?.cancelled === true) {
     return verdict('NO-GO', `${t.inbound.label} does not call at ${t.stationName}.`);
   }
-  if (now >= boardingClosesAt) {
-    return verdict('NO-GO', 'Boarding has closed for the onward train.');
+  if (now >= lastBoarding) {
+    return verdict(
+      'NO-GO',
+      t.respectDoorCloseLead
+        ? 'Boarding has closed for the onward train.'
+        : 'The onward train is leaving now.',
+    );
   }
 
   // 3. Platform change without a fresh estimate: never GO.

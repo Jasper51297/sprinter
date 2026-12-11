@@ -18,17 +18,52 @@ import type {
 } from '../contracts.ts';
 import { createConservativeModel } from './conservative.ts';
 import { PathCatalog } from './paths.ts';
-import { createPersonalModel, type FastTransferModel } from './personal.ts';
+import {
+  createPersonalModel,
+  type FastTransferModel,
+  type PersonalTransferModel,
+} from './personal.ts';
 import { ChangeRuleIndex } from './rules.ts';
+import { validateCalibration, validateModes } from './validate.ts';
 
-export type { FastTransferModel } from './personal.ts';
+export type { FastTransferModel, PersonalTransferModel } from './personal.ts';
+export {
+  TransferInputError,
+  validateCalibration,
+  validateModes,
+  validateProfile,
+} from './validate.ts';
+export { doorLeadS, gatesS, tripMode } from './modes.ts';
 export { ChangeRuleIndex, type RuleOutcome } from './rules.ts';
 export { pairOutcomes } from './calibration.ts';
 export * from './constants.ts';
 
 export interface SprinterTransferModels extends TransferModels {
   readonly conservative: FastTransferModel;
-  readonly aggressive: FastTransferModel;
+  readonly aggressive: PersonalTransferModel;
+}
+
+/** Conservative models made here: their times are bounded by `officialChangeBoundS`. */
+const OWN_CONSERVATIVE = new WeakSet<TransferModel>();
+
+/**
+ * The largest time the conservative model below can require for a change that no rule forbids
+ * (ModeConfig times, NS standard change times, type 2 minimums), or Infinity when it cannot be
+ * bounded: a rule that forbids changes without naming the inbound trip, or a model not made by
+ * `createTransferModels`. The search uses it to tell when a designated connection can matter.
+ */
+export function officialChangeBoundS(snapshot: TimetableSnapshot, model: TransferModel): number {
+  if (!OWN_CONSERVATIVE.has(model)) {
+    return Infinity;
+  }
+  if (snapshot.changeRules.some((r) => r.fromTripIdx === null && r.transferType === 3)) {
+    return Infinity;
+  }
+  let bound = snapshot.modes.cross_mode_change_s;
+  for (const m of snapshot.modes.modes) bound = Math.max(bound, m.conservative_change_s);
+  for (const c of snapshot.complexes) bound = Math.max(bound, c.standardChangeS ?? 0);
+  for (const r of snapshot.changeRules) bound = Math.max(bound, r.minTransferTimeS ?? 0);
+  return bound;
 }
 
 export function createTransferModels(
@@ -36,8 +71,12 @@ export function createTransferModels(
   stations: ReadonlyMap<string, StationArtefact> = new Map(),
   calibration?: CalibrationState,
 ): SprinterTransferModels {
+  validateModes(snapshot.modes);
+  if (calibration !== undefined) {
+    validateCalibration(calibration);
+  }
   const catalog = new PathCatalog(snapshot, stations);
-  return {
+  const models = {
     conservative: createConservativeModel(
       snapshot,
       catalog,
@@ -46,6 +85,8 @@ export function createTransferModels(
     ),
     aggressive: createPersonalModel(snapshot, catalog, calibration),
   };
+  OWN_CONSERVATIVE.add(models.conservative);
+  return models;
 }
 
 /** The cheap "seconds needed" of any transfer model (falls back to `estimate`). */

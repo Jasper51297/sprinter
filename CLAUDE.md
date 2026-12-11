@@ -31,7 +31,7 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
    - The phone authenticates with a device token whose *hash* is in `.env`.
 5. **Never widen the transfer model to make a failing golden case pass.** Fix the model or fix the case, and say which and why.
 6. **The engine is pure:** no I/O, no `Date`, no `Math.random` (eslint enforces this; the engine tsconfig has no Node/DOM types). Time and randomness are arguments.
-7. **Never plan boarding after the whistle.** The NS door-close lead (20 s before the published departure) is an operator rule, not a profile parameter.
+7. **Boarding after the whistle is a profile choice, off by default (decision M11).** The NS door-close lead (20 s before the published departure) applies to the personal model only when the profile's `respectDoorCloseLead` is on. Pass 1 and fallbacks always keep it. A transfer that needs boarding after the whistle always shows the *boards after the whistle* risk driver.
 8. **Honesty.**
    - Aggressive options always carry their fallback and risk.
    - When risk can't be estimated, it is `unknown` (`pMake = null`), never a silent guess.
