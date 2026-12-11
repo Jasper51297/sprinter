@@ -48,6 +48,24 @@ Last research pass: **2026-12-11** (NS API re-verified live the same day).
   - Stop time update: **`scheduled_track`, `actual_track`**, `station_id`, `stop_headsign`.
   - Trip descriptor: `realtime_trip_id`, `trip_short_name`, `commercial_mode_id`.
 - **trainUpdates** holds rail only (IFF trips, IFF station codes, tracks like `5b` and `1-2`). **tripUpdates** holds everything else, including GVB metro 50–54 and RET metro. [primary, observed]
+- **Observed structure** (one fetch of each feed, 2026-12-11 ~19:20) [feed 2026-12-11]:
+  - Both send `ETag` and `Last-Modified`; the payloads were 2.1 MB (trainUpdates, 3,180 trips)
+    and 2.7 MB (tripUpdates, 5,966 trips).
+  - trainUpdates: **`stop_sequence` is never set**. Stops carry `stop_id` (a GTFS platform
+    stop), the OVapi `station_id` (IFF code) and `scheduled_track` / `actual_track`
+    (`actual_track` only when it differs: 493 of 55,742 stops). Passing points appear as
+    `SKIPPED` stops without times (about 16,000). Trip ids are the GTFS `trip_id`;
+    `realtime_trip_id` (`IFF:IC:3567`) and `trip_short_name` are always set. Added trains use
+    trip ids like `2026-12-11:IFF:ST:37028`.
+  - tripUpdates: `stop_sequence` and `stop_id` are set; no tracks. **GVB metro trips carry no
+    OVapi `realtime_trip_id`**, so they can only be matched on the GTFS `trip_id`.
+  - Matching against the same day's GTFS (fixture `tt2026_20261211`): 3,052 of 3,180 train
+    trips match on `realtime_trip_id` + `start_date` (the rest are added trains); 45 such keys
+    belong to two GTFS trips on one date. Every rail stop that matches a scheduled stop does so
+    on `stop_id` or `station_id`.
+- **Bindings:** `server/src/sprinter_data/realtime/proto/` holds both .proto files verbatim
+  (GTFS-RT from github.com/google/transit, Apache-2.0; the OVapi extension, CC BY 3.0) and the
+  generated Python code (`make proto`).
 - **Etiquette:** identify yourself in the User-Agent, use If-Modified-Since / If-None-Match, accept gzip. No numeric limit is stated, but the research agent was answered **HTTP 429 after ~20 requests in ~4 minutes**. Poll ≤1 per feed per minute and honour Retry-After. [primary + observed]
 
 ## 3. NS IFF via NDOV Loket / GOVI

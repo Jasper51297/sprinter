@@ -82,3 +82,7 @@ verify-record: ## Record NS trips v3 answers for 50 seeded station pairs into da
 
 delay-model: ## Download the 3 latest complete Rijden de Treinen months (CC BY 4.0) and fit data/models/delay-model.json
 	cd server && uv run python -m sprinter_data.delays.fit --download --months 3
+
+.PHONY: proto
+proto: ## Regenerate the committed GTFS-Realtime + OVapi protobuf bindings (dev only)
+	cd server && uv run python -m sprinter_data.realtime.proto.generate
