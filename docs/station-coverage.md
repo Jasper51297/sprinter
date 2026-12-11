@@ -90,6 +90,34 @@ tagging (`indoor=*`, `level=*`) heavily: Utrecht has 465 walkways with a `level`
 None of the routed paths uses a level crossing: every platform pair at these stations has a
 tunnel or a bridge.
 
+## Per station
+
+- **Utrecht Centraal:** all 16 GTFS platforms (1–5, 7–9, 11, 12, 14, 15, 18–21) are areas with
+  `ref` and `level=0`, one per face (18 and 19 share an edge; 18 has no stairs of its own). The
+  concourse above the tracks (`level=1`, indoor) is reached by stairs, most with `step_count`,
+  and `conveying=forward` escalators; 7–10 access points per platform. No best path relies on
+  an estimate.
+- **Amsterdam Centraal:** the train platforms sit on the viaduct (`level=1 layer=1`) as one area
+  per section (2a/2b … 15a/15b); GTFS whole-platform stops (2, 4, 5, 7, 8, 10, 15) map to both
+  sections. Platforms connect through the passenger tunnels (Middentunnel, Oosttunnel …) at
+  street level and down to the metro halls. Many stairs have `level=a;b` but no `step_count`,
+  so 480 of 702 best paths include an estimated or level-derived rise.
+- **Amsterdam Zuid:** 4 train areas (`layer=1`) and two metro islands on the same viaduct;
+  everything connects through the Brittenpassage below. Only 3 of 36 stairs have `step_count`;
+  the long stairs (22–25 m in plan) hit the 8 m estimate cap.
+- **Rotterdam Centraal:** 13 train areas, one per face (2 is a multipolygon, `level=1`); the
+  passenger tunnel is `layer=-1` footways and pedestrian areas; a footbridge over the tracks
+  (`bridge=yes layer=1`, 17–18 steps); stairs to the tunnel have `step_count=30`. The metro
+  island is `level=-2`; its escalators carry no `incline`/`oneway`.
+- **Den Haag Centraal:** terminus. 12 train areas (`level=0`), each reached at its head, so one
+  access point per platform; RandstadRail E on the viaduct (`level=2`, linear platform). Platform
+  12: lift only (pitfall 5).
+- **Amersfoort Centraal:** 8 train areas (`level=0`), sections 4a/4b and 5a/5b, a tunnel with
+  `step_count` stairs (27/29 steps); 5b has no stairs of its own (island with 4b/5a).
+- **Schiedam Centrum:** 4 train areas and 3 metro areas (refs 1, 2, 20: the metro's own
+  numbering, never matched against train codes) on one viaduct level; train 1 ↔ metro is a
+  short walk along the deck, other pairs use the tunnel below (2 escalators, rise unmapped).
+
 ## How PathFeatures are derived
 
 - **Access points** are the nodes where something leaves the platform (stairs, escalator, lift,
