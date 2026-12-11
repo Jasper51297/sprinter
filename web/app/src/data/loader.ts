@@ -9,18 +9,20 @@
  * cached (docs/snapshot-format.md). Cached files are keyed by their hash, so a half-finished
  * update can never mix files from two snapshots.
  *
- * The URLs below are this app's proposal for where the server publishes the data; see
- * docs/app.md ("Data the app expects").
+ * The URLs are the server's API routes (server/src/sprinter_api/app.py). Every /api request
+ * carries the device token (see engine/select-engine.ts). Snapshot files are addressed by
+ * snapshot id, so files of two different snapshots can never be mixed in the cache.
  */
 import type { DelayModel, SnapshotManifest, StationArtefact } from '@sprinter/contracts';
 
 export const DATA_CACHE_NAME = 'sprinter-data-v1';
 
 export const DATA_URLS = {
-  snapshotManifest: '/data/snapshot/manifest.json',
-  snapshotFile: (file: string, sha256: string): string => `/data/snapshot/${file}?v=${sha256}`,
-  stations: '/data/stations.json',
-  delayModel: '/data/delay-model.json',
+  snapshotManifest: '/api/snapshot/manifest',
+  snapshotFile: (snapshotId: string, file: string): string =>
+    `/api/snapshot/${encodeURIComponent(snapshotId)}/${file}`,
+  stations: '/api/stations',
+  delayModel: '/api/delay-model',
 } as const;
 
 /** The subset of the Cache Storage API used here (a real `Cache` satisfies it). */
@@ -43,12 +45,16 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const SAFE_FILE = /^[a-z0-9_-]{1,64}\.arrow$/;
+const SAFE_SNAPSHOT_ID = /^[A-Za-z0-9._-]{1,96}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 /** Checks the parts of the manifest this loader relies on; decodeSnapshot checks the rest. */
 export function checkManifest(value: unknown): SnapshotManifest {
   if (!isObj(value) || value['format_version'] !== 1 || !Array.isArray(value['files'])) {
     throw new DataIntegrityError('snapshot manifest: not a format-1 manifest');
+  }
+  if (typeof value['snapshot_id'] !== 'string' || !SAFE_SNAPSHOT_ID.test(value['snapshot_id'])) {
+    throw new DataIntegrityError('snapshot manifest: missing or unsafe snapshot_id');
   }
   for (const f of value['files'] as unknown[]) {
     if (
@@ -103,7 +109,7 @@ export async function loadSnapshotFiles(
   }
   const files: Record<string, Uint8Array> = {};
   for (const entry of manifest.files) {
-    const url = DATA_URLS.snapshotFile(entry.file, entry.sha256);
+    const url = DATA_URLS.snapshotFile(manifest.snapshot_id, entry.file);
     const cached = await cache.match(url);
     let bytes = cached === undefined ? null : new Uint8Array(await cached.arrayBuffer());
     if (bytes === null || (await sha256Hex(bytes)) !== entry.sha256) {

@@ -20,7 +20,7 @@ const manifestText = readFileSync(new URL('manifest.json', SAMPLE), 'utf8');
 const manifest = checkManifest(JSON.parse(manifestText));
 const fileBytes = new Map(
   manifest.files.map((f) => [
-    DATA_URLS.snapshotFile(f.file, f.sha256),
+    DATA_URLS.snapshotFile(manifest.snapshot_id, f.file),
     new Uint8Array(readFileSync(new URL(f.file, SAMPLE))),
   ]),
 );
@@ -81,7 +81,7 @@ describe('loadSnapshotFiles', () => {
   it('rejects a file whose bytes do not match the manifest', async () => {
     const first = manifest.files[0]!;
     const tampered = new Map([
-      [DATA_URLS.snapshotFile(first.file, first.sha256), new Uint8Array([1, 2, 3])],
+      [DATA_URLS.snapshotFile(manifest.snapshot_id, first.file), new Uint8Array([1, 2, 3])],
     ]);
     const cache = memoryCache();
     await expect(loadSnapshotFiles(server(tampered), cache)).rejects.toThrow(DataIntegrityError);

@@ -189,10 +189,26 @@ def test_snapshot_manifest_and_files(client: TestClient, tmp_path: Path) -> None
     assert client.get("/api/snapshot/manifest", headers=AUTH).status_code == 503
 
 
+def _artefact(complex_id: str) -> str:
+    return json.dumps(
+        {
+            "format_version": 1,
+            "complex_id": complex_id,
+            "name": "Utrecht Centraal",
+            "coverage": "heuristic",
+            "builder_version": "test",
+            "on_platform_default_m": 20,
+            "platforms": [],
+            "pairs": [],
+        }
+    )
+
+
 def test_station_artefacts(client: TestClient, tmp_path: Path) -> None:
     stations = tmp_path / "stations"
     stations.mkdir()
-    (stations / "stoparea:ut.json").write_text('{"complex_id": "stoparea:ut"}', encoding="utf-8")
+    # Files use the stations builder's naming: ':' in the complex id becomes '_'.
+    (stations / "stoparea_ut.json").write_text(_artefact("stoparea:ut"), encoding="utf-8")
     r = client.get("/api/stations/stoparea:ut", headers=AUTH)
     assert r.status_code == 200
     assert r.json()["complex_id"] == "stoparea:ut"
@@ -290,3 +306,23 @@ def test_journey_normalisation_edge_cases() -> None:
     )
     assert bad_time.stops[0].planned_arrival is None
     assert journey_to_state(None, train_number="1", service_date="20261214", fetched_at=0, uic={})
+
+
+def test_station_bundle_lists_validated_artefacts_with_etag(
+    client: TestClient, tmp_path: Path
+) -> None:
+    stations = tmp_path / "stations"
+    stations.mkdir()
+    assert client.get("/api/stations", headers=AUTH).json() == []
+    (stations / "stoparea_ut.json").write_text(_artefact("stoparea:ut"), encoding="utf-8")
+    (stations / "stoparea_rtd.json").write_text(_artefact("stoparea:rtd"), encoding="utf-8")
+    r = client.get("/api/stations", headers=AUTH)
+    assert r.status_code == 200
+    assert [a["complex_id"] for a in r.json()] == ["stoparea:rtd", "stoparea:ut"]
+    etag = r.headers["etag"]
+    again = client.get("/api/stations", headers={**AUTH, "If-None-Match": etag})
+    assert again.status_code == 304
+    (stations / "stoparea_ut.json").write_text(_artefact("stoparea:ut2"), encoding="utf-8")
+    changed = client.get("/api/stations", headers={**AUTH, "If-None-Match": etag})
+    assert changed.status_code == 200 and changed.headers["etag"] != etag
+    assert client.get("/api/stations").status_code == 401  # token required like every /api route

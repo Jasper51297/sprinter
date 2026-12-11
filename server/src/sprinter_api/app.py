@@ -38,6 +38,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from sprinter_contracts.realtime import LiveRequest, LiveResponse
 from sprinter_contracts.snapshot import SnapshotManifest
+from sprinter_contracts.station import StationArtefact
 from sprinter_data.logsetup import configure_logging
 from sprinter_data.ns.client import NsApiError, NsClient
 from sprinter_data.settings import DataPaths, Settings, load_settings
@@ -94,6 +95,34 @@ class _Digests:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         self._cache[path] = (st.st_mtime_ns, st.st_size, digest)
         return digest
+
+
+def station_file(stations_dir: Path, complex_id: str) -> Path:
+    """Artefact file name: the complex id with ':' replaced by '_' (as the builder writes it)."""
+    return stations_dir / f"{complex_id.replace(':', '_')}.json"
+
+
+class _StationBundle:
+    """All station artefacts as one validated JSON list, rebuilt only when a file changes."""
+
+    def __init__(self, digests: _Digests) -> None:
+        self._digests = digests
+        self._key: tuple[tuple[str, str], ...] | None = None
+        self._body = b"[]"
+        self._etag = hashlib.sha256(b"[]").hexdigest()
+
+    def get(self, stations_dir: Path) -> tuple[bytes, str]:
+        files = sorted(stations_dir.glob("*.json")) if stations_dir.is_dir() else []
+        key = tuple((f.name, self._digests.etag(f)) for f in files)
+        if key != self._key:
+            artefacts = [
+                StationArtefact.model_validate_json(f.read_bytes()).model_dump(mode="json")
+                for f in files
+            ]
+            self._body = json.dumps(artefacts, separators=(",", ":")).encode()
+            self._etag = hashlib.sha256(self._body).hexdigest()
+            self._key = key
+        return self._body, self._etag
 
 
 def _not_modified(request: Request, etag: str) -> bool:
@@ -154,6 +183,7 @@ def create_app(
     token_hash = settings.sprinter_device_token_sha256
     auth = DeviceAuth(token_hash.get_secret_value() if token_hash else None)
     digests = _Digests()
+    bundle = _StationBundle(digests)
     state: dict[str, Any] = {}
 
     @asynccontextmanager
@@ -286,11 +316,20 @@ def create_app(
             cache_control="private, max-age=31536000, immutable",
         )
 
+    @api.get("/stations")
+    def stations(request: Request) -> Response:
+        """Every station artefact as one JSON list (what the app caches for offline use)."""
+        body, etag = bundle.get(paths.stations)
+        headers = {"ETag": f'"{etag}"', "Cache-Control": "no-cache"}
+        if _not_modified(request, etag):
+            return Response(status_code=304, headers=headers)
+        return Response(content=body, media_type="application/json", headers=headers)
+
     @api.get("/stations/{complex_id}")
     def station(request: Request, complex_id: str) -> Response:
         if not _COMPLEX_ID.match(complex_id) or ".." in complex_id:
             raise HTTPException(404, "unknown station")
-        path = paths.stations / f"{complex_id}.json"
+        path = station_file(paths.stations, complex_id)
         if path.parent.resolve() != paths.stations.resolve() or not path.is_file():
             raise HTTPException(404, "unknown station")
         return _file(request, path, digests.etag(path), media_type="application/json")

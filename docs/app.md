@@ -168,15 +168,26 @@ mention.
   SHA-256 in its manifest before it is used or cached.
 - Live data is never cached.
 
-**Data the app expects** (a proposal for the server and data streams; not yet a contract):
+**Data the app uses.** These are the server's API routes (`server/src/sprinter_api/app.py`). Every
+request carries the device token from Settings as a bearer token.
 
 | URL | Content |
 |---|---|
-| `/data/snapshot/manifest.json` | `SnapshotManifest` |
-| `/data/snapshot/<file>.arrow` | the files the manifest lists (fetched with `?v=<sha256>`) |
-| `/data/stations.json` | a list of `StationArtefact` |
-| `/data/delay-model.json` | `DelayModel` |
-| `POST /api/live` | `LiveRequest` → `LiveResponse`, bearer device token |
+| `GET /api/snapshot/manifest` | `SnapshotManifest` |
+| `GET /api/snapshot/<snapshot_id>/<file>.arrow` | the files the manifest lists; SHA-256 checked before use |
+| `GET /api/stations` | a list of `StationArtefact` (all station maps) |
+| `GET /api/delay-model` | `DelayModel` (503 until the first fit) |
+| `POST /api/live` | `LiveRequest` → `LiveResponse` |
+
+**Which engine runs** (`web/app/src/engine/select-engine.ts`):
+- **The real engine.** Used once a timetable has been downloaded: from the network, or from the
+  offline cache when there is no connection.
+- **The demo engine.** Used only before any timetable was ever downloaded (no device token yet, or
+  never online), with the "Demo data" banner on every screen.
+- **A corrupt download.** Shown as an error, never replaced by demo data.
+
+The engine is created when the app starts, so after entering the device token for the first
+time, reload the app once.
 
 ## Security and privacy
 
