@@ -7,6 +7,7 @@ import type {
   Mode,
   Risk,
   RiskBand,
+  RiskDriver,
   SafetyFlag,
   Seconds,
   SlackBand,
@@ -17,6 +18,20 @@ import type { SearchLookup } from '../engine/api.ts';
 
 /** Shown on every aggressive option (CLAUDE.md rule 8). */
 export const ESTIMATE_LABEL = 'Sprinter estimate — not NS information';
+
+/** Decision M11: shown wherever a plan only works by boarding after the whistle. */
+export const WHISTLE_WARNING =
+  "You'd board after the whistle: NS doesn't allow this and the doors may already be closing.";
+
+/** A risk driver in plain words (the whistle warning always in the same wording). */
+export function driverText(d: RiskDriver): string {
+  return d.kind === 'boards-after-whistle' ? WHISTLE_WARNING : d.detail;
+}
+
+/** True when this transfer only works by boarding after the whistle. */
+export function boardsAfterWhistle(t: TransferLeg): boolean {
+  return t.risk.drivers.some((d) => d.kind === 'boards-after-whistle');
+}
 
 export const SLACK_BAND_LABEL: Readonly<Record<SlackBand, string>> = {
   0: '2 min or more',
@@ -72,11 +87,15 @@ export function breakdownRows(
     { key: 'onPlatform', label: 'Along the platforms (best door)', seconds: b.onPlatform },
     { key: 'horizontal', label: 'Walking/running', seconds: b.horizontal },
     { key: 'vertical', label: 'Stairs, escalators, lifts', seconds: b.vertical },
+    { key: 'gates', label: 'Ticket gates (train ↔ metro)', seconds: b.gates },
     {
       key: 'doorLead',
       label: 'Doors close before departure',
       seconds: b.doorLead,
-      note: 'operator rule, never reduced',
+      note:
+        b.doorLead === 0
+          ? 'not counted: this profile does not respect the whistle'
+          : 'operator rule, never reduced',
     },
     { key: 'reserve', label: 'Your reserve', seconds: b.reserve },
     { key: 'calibration', label: 'Learned correction', seconds: b.calibration },

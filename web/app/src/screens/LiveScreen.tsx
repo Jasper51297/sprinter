@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
 import type { DataStatus, SearchLookup } from '../engine/api.ts';
 import { assessLive, liveRequestFor, type LiveTarget, type Verdict } from '../domain/live.ts';
-import { ESTIMATE_LABEL, platformLabel, tripLabel } from '../domain/present.ts';
+import { ESTIMATE_LABEL, platformLabel, tripLabel, WHISTLE_WARNING } from '../domain/present.ts';
 import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/time.ts';
 import { POLL_ERROR_TEXT, startLivePolling, type LivePollState } from '../live/poller.ts';
 import { useWakeLock } from '../live/wake-lock.ts';
@@ -28,6 +28,7 @@ export function buildLiveTarget(
   leg: TransferLeg,
   lookup: SearchLookup,
   status: DataStatus,
+  respectDoorCloseLead = false,
 ): LiveTarget | null {
   const rides = it.legs.filter((l): l is RideLeg => l.kind === 'ride');
   const inboundRide = rides.find((r) => r.tripIdx === leg.inboundTripIdx);
@@ -56,6 +57,7 @@ export function buildLiveTarget(
     neededS: leg.needed.seconds,
     // Operator rule from the snapshot's ModeConfig; 20 s is the documented default for every mode.
     doorLeadS: status.doorCloseLeadS[outTrip.mode] ?? 20,
+    respectDoorCloseLead,
   };
 }
 
@@ -108,8 +110,14 @@ export function LiveScreen(props: {
     () =>
       it === null || leg === null || lookup === null
         ? null
-        : buildLiveTarget(it, leg, lookup, app.status),
-    [it, leg, lookup, app.status],
+        : buildLiveTarget(
+            it,
+            leg,
+            lookup,
+            app.status,
+            app.search?.query.profile.respectDoorCloseLead === true,
+          ),
+    [it, leg, lookup, app.status, app.search],
   );
   const poll = useLivePoll(target, app.token);
   const now = useTicker(app.now);
@@ -185,6 +193,11 @@ export function LiveScreen(props: {
         {a.verdict}
       </p>
       <p className="live-reason">{a.reasons[0]}</p>
+      {a.afterWhistle && (
+        <p className="live-whistle whistle-warning" role="alert" data-testid="whistle">
+          {WHISTLE_WARNING}
+        </p>
+      )}
 
       <div className="live-grid">
         <div>

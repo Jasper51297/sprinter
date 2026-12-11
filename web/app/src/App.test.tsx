@@ -36,7 +36,8 @@ describe('search → results → transfer → outcome', () => {
     }
     expect(within(cards[0]!).getByText('Saves 9 min if you make it')).toBeInTheDocument();
     expect(within(cards[0]!).getByText(/^Free bet/)).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('91 % chance (high)')).toBeInTheDocument();
+    // Brisk without the whistle (M11 default): 96 %, not 91 %.
+    expect(within(cards[0]!).getByText('96 % chance (high)')).toBeInTheDocument();
     expect(within(cards[2]!).getByText('+22 min vs official option')).toBeInTheDocument();
     expect(within(cards[2]!).queryByText(/^Free bet/)).toBeNull();
     expect(within(cards[3]!).getByText('Chance unknown')).toBeInTheDocument();
@@ -68,6 +69,7 @@ describe('search → results → transfer → outcome', () => {
       'Along the platforms (best door)',
       'Walking/running',
       'Stairs, escalators, lifts',
+      'Ticket gates (train ↔ metro)',
       'Doors close before departure',
       'Your reserve',
       'Learned correction',
@@ -76,10 +78,12 @@ describe('search → results → transfer → outcome', () => {
         within(table).getByRole('rowheader', { name: new RegExp(row.replace(/[()]/g, '.')) }),
       ).toBeInTheDocument();
     }
-    expect(within(table).getByRole('row', { name: /Total you need 103 s/ })).toBeInTheDocument();
+    // Brisk without the whistle (M11 default): 103 s − 20 s.
+    expect(within(table).getByRole('row', { name: /Total you need 83 s/ })).toBeInTheDocument();
+    expect(screen.getByText(/does not respect the whistle/)).toBeInTheDocument();
     expect(screen.getByText(/Escalator up to platform 5a/)).toBeInTheDocument();
     expect(screen.getByText(/Assumes you are at the best door/)).toBeInTheDocument();
-    expect(screen.getByText('1.3 m/s (4.7 km/h)')).toBeInTheDocument();
+    expect(screen.getByText('1.0 m/s (3.6 km/h)')).toBeInTheDocument();
   });
 
   it('logs an outcome in two taps, adds seconds, and shows it in history', async () => {

@@ -89,7 +89,7 @@ export function describeDiagnosis(d: TransferDiagnosis): string {
       return (
         `judged infeasible: needs ${Math.round(d.needed.seconds)} s, has ${d.availableS} s ` +
         `(alight ${b.alight}, platform ${b.onPlatform}, horizontal ${b.horizontal}, ` +
-        `vertical ${b.vertical}, door lead ${b.doorLead}, reserve ${b.reserve}, ` +
+        `vertical ${b.vertical}, gates ${b.gates}, door lead ${b.doorLead}, reserve ${b.reserve}, ` +
         `calibration ${b.calibration})`
       );
     }

@@ -99,7 +99,8 @@ describe('live mode', () => {
     await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
 
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent(/^GO$/));
-    expect(screen.getByText("65 s to spare by Sprinter's estimate.")).toBeInTheDocument();
+    // The whistle is not counted by default (M11): 65 s + 20 s.
+    expect(screen.getByText("85 s to spare by Sprinter's estimate.")).toBeInTheDocument();
     expect(screen.getByTestId('platform')).toHaveTextContent('19');
     expect(screen.getByTestId('countdown')).toHaveTextContent('3:40');
     const init = fetchMock.mock.calls[0]![1]!;

@@ -72,6 +72,8 @@ const ESCALATOR_BELT_MPS = 0.5;
 const ESCALATOR_ENTRY_S = 3;
 const LIFT_COST_S = 90;
 const ON_PLATFORM_M = 20;
+/** Rail ↔ metro ticket gates (decision M7). */
+const GATE_S = 10;
 
 const DEMO_ASSUMPTION = 'Demo data: invented platforms, walking paths and delays (FakeEngine).';
 const BEST_DOOR = 'Assumes you are at the best door: train position is not known yet.';
@@ -350,12 +352,16 @@ function doorLeadFor(snapshot: TimetableSnapshot, mode: Mode): Seconds {
   return snapshot.modes.modes.find((m) => m.mode === mode)?.door_close_lead_s ?? 20;
 }
 
-/** Your personal t_needed for a path (pass 2). */
+/**
+ * Your personal t_needed for a path (pass 2). The operator's door-close lead counts only when the
+ * profile respects the whistle (decision M11); `gatesS` is 10 between train and metro (M7).
+ */
 export function personalEstimate(
   profile: MobilityProfile,
   path: PathFeatures,
   doorLeadS: Seconds,
   extraAssumptions: readonly string[] = [],
+  gatesS: Seconds = 0,
 ): TransferEstimate {
   const escalatorSpeed = profile.escalator.mode === 'stand' ? 0 : profile.escalator.addedSpeedMps;
   const escalators = path.escalators.reduce(
@@ -372,7 +378,8 @@ export function personalEstimate(
         escalators +
         path.lifts * LIFT_COST_S,
     ),
-    doorLead: doorLeadS,
+    gates: gatesS,
+    doorLead: profile.respectDoorCloseLead === true ? doorLeadS : 0,
     reserve: profile.personalReserveS,
     calibration: 0,
   };
@@ -404,6 +411,7 @@ function conservativeEstimate(path: PathFeatures): TransferEstimate {
       onPlatform: 0,
       horizontal: 0,
       vertical: 0,
+      gates: 0,
       doorLead: 0,
       reserve: DEMO_STANDARD_CHANGE_S,
       calibration: 0,
@@ -496,12 +504,16 @@ function transfer(
 ): TransferLeg {
   const path = pathBetween(net, inbound.to.plannedIdx, onward.from.plannedIdx);
   const doorLead = doorLeadFor(net.snapshot, onward.mode);
-  const personal = personalEstimate(profile, path, doorLead);
+  const modes = new Set([inbound.mode, onward.mode]);
+  const gates = modes.has('rail') && modes.has('metro') ? GATE_S : 0;
+  const personal = personalEstimate(profile, path, doorLead, [], gates);
   const needed = kind === 'aggressive' ? personal : conservativeEstimate(path);
   const availableS = onward.departure - inbound.arrival;
   const slackS = round1(availableS - needed.seconds);
   const b = personal.breakdown;
-  const budget = availableS - (b.alight + b.vertical + b.doorLead + b.reserve + b.calibration);
+  const budget =
+    availableS - (b.alight + b.vertical + b.gates + b.doorLead + b.reserve + b.calibration);
+  const risk = demoRisk(availableS - personal.seconds, personal);
   return {
     kind: 'transfer',
     complexIdx: net.snapshot.platforms[inbound.to.plannedIdx]?.complexIdx ?? -1,
@@ -515,7 +527,20 @@ function transfer(
     slackS,
     requiredPaceMps: budget > 0 ? round1((ON_PLATFORM_M + path.horizontal_m) / budget) : null,
     tight: availableS < DEMO_STANDARD_CHANGE_S,
-    risk: demoRisk(availableS - personal.seconds, personal),
+    // Decision M11: boarding after the whistle is offered only with this warning.
+    risk:
+      kind === 'aggressive' && profile.respectDoorCloseLead !== true && slackS < doorLead
+        ? {
+            ...risk,
+            drivers: [
+              {
+                kind: 'boards-after-whistle',
+                detail: `Boarding in the last ${doorLead} s before departure.`,
+              },
+              ...risk.drivers,
+            ],
+          }
+        : risk,
     fallback,
   };
 }

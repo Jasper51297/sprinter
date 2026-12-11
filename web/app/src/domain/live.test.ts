@@ -1,6 +1,7 @@
 import type { LiveResponse, LiveTrainState } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { assessLive, liveRequestFor, parseLiveResponse, type LiveTarget } from './live.ts';
+import { WHISTLE_WARNING } from './present.ts';
 
 const ARR = 1_800_000_000;
 const DEP = ARR + 120;
@@ -12,7 +13,10 @@ const target: LiveTarget = {
   onward: { label: 'IC 3511', trainNumber: '3511', plannedDeparture: DEP, plannedPlatform: '19' },
   neededS: 55,
   doorLeadS: 20,
+  respectDoorCloseLead: true,
 };
+/** Decision M11: the profile does not respect the whistle (the app's default). */
+const noWhistle: LiveTarget = { ...target, neededS: 35, respectDoorCloseLead: false };
 
 function train(
   number: string,
@@ -114,6 +118,37 @@ describe('assessLive', () => {
     ).toBe('NO-GO');
     const late = DEP - 10;
     expect(assessLive({ target, response: response(late), now: late }).verdict).toBe('NO-GO');
+  });
+
+  it('without the whistle: boarding until departure, with the warning when it applies', () => {
+    // 120 s available, 35 s needed (no door-close lead): 85 s spare, GO, no warning.
+    const roomy = assessLive({ target: noWhistle, response: response(NOW), now: NOW });
+    expect(roomy).toMatchObject({ verdict: 'GO', afterWhistle: false });
+    // Inbound 75 s late: 45 s available, 10 s spare, which is less than the 20 s lead.
+    const tight = assessLive({
+      target: noWhistle,
+      response: response(NOW, { inDelay: 75 }),
+      now: NOW,
+    });
+    expect(tight.verdict).toBe('TIGHT');
+    expect(tight.afterWhistle).toBe(true);
+    expect(tight.reasons).toContain(WHISTLE_WARNING);
+    // After the whistle but before departure: still possible, with the warning.
+    const afterWhistle = DEP - 10;
+    const late = assessLive({
+      target: noWhistle,
+      response: response(afterWhistle),
+      now: afterWhistle,
+    });
+    expect(late.verdict).not.toBe('NO-GO');
+    expect(late.afterWhistle).toBe(true);
+    expect(assessLive({ target: noWhistle, response: response(DEP), now: DEP }).reasons[0]).toBe(
+      'The onward train is leaving now.',
+    );
+    // Respecting the whistle never shows the warning.
+    expect(
+      assessLive({ target, response: response(afterWhistle), now: afterWhistle }).afterWhistle,
+    ).toBe(false);
   });
 
   it('is STALE (never GO) when the data is older than 60 s, even with lots of slack', () => {

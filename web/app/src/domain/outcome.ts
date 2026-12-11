@@ -77,6 +77,7 @@ export function buildOutcomeRecord(args: {
       on_platform: b.onPlatform,
       horizontal: b.horizontal,
       vertical: b.vertical,
+      gates: b.gates,
       door_lead: b.doorLead,
       reserve: b.reserve,
       calibration: b.calibration,

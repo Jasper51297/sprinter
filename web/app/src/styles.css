@@ -480,6 +480,11 @@ legend {
   color: var(--warn);
 }
 
+.whistle-warning {
+  color: var(--warn);
+  font-weight: 600;
+}
+
 .flag-line {
   color: var(--warn);
   font-weight: 700;
