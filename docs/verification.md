@@ -20,7 +20,15 @@
 | ERROR | the case could not be validated or resolved; the message says what to change | same |
 
 The exit code is 1 on any FAIL or ERROR, and on PENDING unless `--allow-pending` is given.
-`make check` and CI pass `--allow-pending` until the engine lands (decision D12).
+Since the real engine landed, `make check` and CI run it strictly (decision D14).
+
+**Claude Code `Stop` hook** (`.claude/hooks/verify-on-stop.sh`, set in `.claude/settings.json`):
+when a Claude turn ends with uncommitted changes under `web/engine`, `web/verify`,
+`web/contracts`, `data/{golden,negative,fixtures,stations,baseline-recordings,models}`,
+`config/modes.yaml` or the Python case/snapshot/contract code, it runs `make verify` (about 7 s).
+On failure the summary goes back to Claude, which keeps working instead of stopping. It blocks
+once per turn at most, so an unfixable failure is reported, not looped on. Turns that touch none
+of those paths skip it. Review or disable it with `/hooks`.
 
 ## Writing cases
 
@@ -60,7 +68,3 @@ The comparison is reported, not enforced, until IFF is loaded (decision D13).
   available, and pass 2 is never worse than pass 1.
 - Performance: `make bench` times typical queries on the fixture snapshot (target < 300 ms).
 
-## Planned
-
-- Phase 4: remove `CHECK_VERIFY_FLAGS` (PENDING no longer occurs with the real engine).
-- `Stop` hook running `make verify`.

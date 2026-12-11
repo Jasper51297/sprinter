@@ -202,6 +202,16 @@ def test_schema_errors_name_the_field(repo: Path) -> None:
     assert "query.depart_aftr: Extra inputs are not permitted" in msg
 
 
+def test_malformed_yaml_is_one_case_error_not_a_crash(repo: Path) -> None:
+    _write(repo, "golden", "g1", GOLDEN.format(id="g1", platform=14))
+    _write(repo, "golden", "g2", "id: g2\nfrom: [Utrecht Centraal\n")
+    result = _run(repo)
+    assert [c.id for c in result.cases] == ["g1"]
+    (err,) = result.errors
+    assert err.source_file == "golden/g2.yaml"
+    assert err.message.startswith("YAML syntax at line 3:")
+
+
 def test_duplicate_ids_and_file_names(repo: Path) -> None:
     _write(repo, "golden", "g1", GOLDEN.format(id="g1", platform=14))
     _write(repo, "golden", "g2", GOLDEN.format(id="g1", platform=14))

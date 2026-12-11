@@ -17,6 +17,7 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
+import yaml
 from pydantic import ValidationError
 
 from sprinter_contracts.cases import (
@@ -239,6 +240,12 @@ def resolve_all(
                 continue
             except (ResolveError, ValueError) as exc:
                 errors.append(CaseError(source_file=rel, message=str(exc)))
+                continue
+            except yaml.YAMLError as exc:
+                mark = getattr(exc, "problem_mark", None)
+                where = f" at line {mark.line + 1}" if mark is not None else ""
+                problem = getattr(exc, "problem", None) or "unreadable YAML"
+                errors.append(CaseError(source_file=rel, message=f"YAML syntax{where}: {problem}"))
                 continue
             if case.id in seen:
                 errors.append(
