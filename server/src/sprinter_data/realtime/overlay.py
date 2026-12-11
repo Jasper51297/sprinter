@@ -29,6 +29,11 @@ from .decode import DecodedFeed, RtStop, RtTrip
 
 MIN_DELAY_S = -3600
 MAX_DELAY_S = 86400
+# The overlay only carries trips that matter for a search or live view right now: trips with an
+# actual change, running from a little before `as_of` until a few hours after. Without this the
+# overlay listed every on-time train (~3,100 trips, 3.4 MB of JSON per minute).
+HORIZON_PAST_S = 30 * 60
+HORIZON_FUTURE_S = 3 * 3600
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,8 @@ class SnapshotIndex:
         events = tables["stop_events"]
         self._ev_seq: list[int] = events.column("seq").to_pylist()
         self._ev_platform: list[int] = events.column("platform_idx").to_pylist()
+        self._ev_arrival: list[int] = events.column("arrival").to_pylist()
+        self._ev_departure: list[int] = events.column("departure").to_pylist()
 
     def resolve(self, trip: RtTrip) -> list[int]:
         if trip.start_date is None:
@@ -95,6 +102,11 @@ class SnapshotIndex:
             if found is not None:
                 return [found]
         return []
+
+    def runs_between(self, trip_idx: int, start: int, end: int) -> bool:
+        """True if the trip is running (first departure .. last arrival) within [start, end]."""
+        first, count = self._first[trip_idx], self._count[trip_idx]
+        return self._ev_departure[first] <= end and self._ev_arrival[first + count - 1] >= start
 
     def events(self, trip_idx: int) -> list[_Event]:
         first, count = self._first[trip_idx], self._count[trip_idx]
@@ -161,6 +173,15 @@ def _stop_update(event: _Event, stop: RtStop) -> StopUpdate | None:
     return update if informative else None
 
 
+def _changed(update: StopUpdate) -> bool:
+    return (
+        bool(update.arrival_delay_s)
+        or bool(update.departure_delay_s)
+        or update.actual_platform_code is not None
+        or update.skipped
+    )
+
+
 def trip_updates(index: SnapshotIndex, feed: DecodedFeed) -> dict[str, TripUpdate]:
     """Snapshot trip id -> update, for every feed trip that maps onto the snapshot."""
     out: dict[str, TripUpdate] = {}
@@ -171,8 +192,8 @@ def trip_updates(index: SnapshotIndex, feed: DecodedFeed) -> dict[str, TripUpdat
                 update = _stop_update(event, stop)
                 if update is not None:
                     stops[update.seq] = update
-            if not stops and not trip.cancelled:
-                continue
+            if not trip.cancelled and not any(_changed(u) for u in stops.values()):
+                continue  # on time everywhere: the schedule already says this
             trip_id = index.trip_ids[trip_idx]
             out[trip_id] = TripUpdate(
                 trip_id=trip_id,
@@ -192,9 +213,18 @@ class FeedSnapshot:
 
 
 def build_overlay(
-    index: SnapshotIndex, feeds: Sequence[FeedSnapshot], *, as_of: int
+    index: SnapshotIndex,
+    feeds: Sequence[FeedSnapshot],
+    *,
+    as_of: int,
+    horizon_past_s: int = HORIZON_PAST_S,
+    horizon_future_s: int = HORIZON_FUTURE_S,
 ) -> RealtimeOverlay:
-    """Merge the latest state of every feed. Later feeds in ``feeds`` win per trip."""
+    """Merge the latest state of every feed. Later feeds in ``feeds`` win per trip.
+
+    Only trips with a change that run between ``as_of - horizon_past_s`` and
+    ``as_of + horizon_future_s`` are kept; anything else is as scheduled for the engine.
+    """
     merged: dict[str, TripUpdate] = {}
     sources: list[FeedSource] = []
     for snap in feeds:
@@ -204,9 +234,12 @@ def build_overlay(
                 name=snap.name, feed_timestamp=snap.feed.timestamp, fetched_at=snap.fetched_at
             )
         )
+    start, end = as_of - horizon_past_s, as_of + horizon_future_s
+    row = {trip_id: i for i, trip_id in enumerate(index.trip_ids)}
+    keep = [k for k in sorted(merged) if index.runs_between(row[k], start, end)]
     return RealtimeOverlay(
         as_of=as_of,
         snapshot_id=index.snapshot_id,
         sources=sources,
-        trips=[merged[k] for k in sorted(merged)],
+        trips=[merged[k] for k in keep],
     )

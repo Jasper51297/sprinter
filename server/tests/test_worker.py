@@ -164,7 +164,8 @@ def test_worker_realtime_tick_publishes_overlay(tmp_path: Path) -> None:
     asyncio.run(go())
     overlay = json.loads(worker.paths.overlay.read_text(encoding="utf-8"))
     assert overlay["snapshot_id"] == "contract-sample-v1"
-    assert len(overlay["trips"]) == 3
+    # The cancelled 14:34 train ran ~9 h before the test clock: outside the overlay horizon.
+    assert len(overlay["trips"]) == 2
 
 
 def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

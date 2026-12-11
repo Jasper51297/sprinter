@@ -173,7 +173,8 @@ def test_overlay_maps_trips_stops_and_platforms(index: SnapshotIndex) -> None:
         FeedSnapshot("tripUpdates", decode_feed(trip_feed()), 1_797_029_010),
         FeedSnapshot("trainUpdates", decode_feed(train_feed()), 1_797_029_020),
     ]
-    overlay = build_overlay(index, feeds, as_of=1_797_029_030)
+    # A full-day horizon: this test is about mapping, not about which trips are in range.
+    overlay = build_overlay(index, feeds, as_of=1_797_029_030, horizon_past_s=86_400)
     assert overlay.snapshot_id == "contract-sample-v1"
     assert [s.name for s in overlay.sources] == ["tripUpdates", "trainUpdates"]
     trips = {t.trip_id: t for t in overlay.trips}
@@ -231,7 +232,9 @@ def test_resolve_prefers_exact_gtfs_trip_and_handles_missing_ids(index: Snapshot
 
 class Clock:
     def __init__(self) -> None:
-        self.t = 1000.0
+        # 2026-12-11 23:43 local: the contract sample's evening, so the overlay horizon
+        # (30 min back, 3 h ahead) covers its late trains but not the 14:34 one.
+        self.t = 1_797_029_000.0
 
     def __call__(self) -> float:
         return self.t
@@ -387,7 +390,8 @@ def test_service_publishes_overlay_and_archives(tmp_path: Path, index: SnapshotI
     assert results[0] is None
     assert results[1] is None
     assert results[2] is not None
-    assert len(results[2].trips) == 3
+    # The cancelled 14:34 train ran ~9 h before the test clock: outside the overlay horizon.
+    assert len(results[2].trips) == 2
     assert results[3] is None
     assert results[4] is not None
     assert results[4].trips == []
@@ -395,3 +399,21 @@ def test_service_publishes_overlay_and_archives(tmp_path: Path, index: SnapshotI
     published = RealtimeOverlay.model_validate(json.loads(overlay_path.read_text(encoding="utf-8")))
     assert published == results[4]
     assert list((tmp_path / "archive").glob("date=*/*.parquet"))
+
+
+def test_overlay_drops_on_time_trips_and_trips_outside_the_horizon() -> None:
+    """Only trips with an actual change, running near `as_of`, go to the phone."""
+    from sprinter_contracts.realtime import StopUpdate
+    from sprinter_data.realtime import overlay as ov
+
+    assert not ov._changed(StopUpdate(seq=1, arrival_delay_s=0, departure_delay_s=0))
+    assert ov._changed(StopUpdate(seq=1, departure_delay_s=60))
+    assert ov._changed(StopUpdate(seq=1, actual_platform_code="7"))
+    assert ov._changed(StopUpdate(seq=1, skipped=True))
+    _, tables = read_snapshot(SAMPLE)
+    index = SnapshotIndex("contract-sample-v1", tables)
+    ic3570 = index.trip_ids.index("T_IC3570@20261211")
+    # T_IC3570 runs 14:34-15:00 local (13:34-14:00 UTC) on 2026-12-11.
+    noon_utc = 1_796_990_400  # 2026-12-11T11:00:00Z
+    assert index.runs_between(ic3570, noon_utc, noon_utc + 3 * 3600)
+    assert not index.runs_between(ic3570, noon_utc + 4 * 3600, noon_utc + 7 * 3600)
