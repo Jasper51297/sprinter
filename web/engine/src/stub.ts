@@ -1,14 +1,12 @@
 /**
- * Placeholder engine until the real McRAPTOR engine lands (Phase 3).
+ * Placeholder engine (the real one is engine.ts since Phase 3). Kept for tests that need an
+ * engine which knows nothing.
  *
  * It answers every question with "not implemented" instead of a plausible-looking empty result,
  * so the verification harness can report PENDING honestly: a negative case does not "pass"
  * merely because a stub offered nothing.
  */
 import type { EngineFactory, RiskModel, TransferModels } from './contracts.ts';
-
-/** False until a real engine replaces the stub. The harness reads this. */
-export const ENGINE_IMPLEMENTED = false;
 
 export const createStubEngine: EngineFactory = () => ({
   search: () => ({ baseline: [], aggressive: [], diagnostics: { runs: 0, rounds: 0, labels: 0 } }),

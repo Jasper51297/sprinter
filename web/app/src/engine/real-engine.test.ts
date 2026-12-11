@@ -58,7 +58,10 @@ describe('createRealAppEngine (plug-in point for the real engine)', () => {
       profile: DEFAULT_PROFILES.brisk,
       maxTransfers: 2,
     });
-    expect(view.result.baseline).toEqual([]);
+    // The real engine finds the one direct train; with no transfer there is nothing to bet on.
+    expect(view.result.baseline).toHaveLength(1);
+    expect(view.result.baseline[0]).toMatchObject({ transfers: 0, kind: 'baseline' });
+    expect(view.result.aggressive).toEqual([]);
 
     await app.reestimate({
       complexIdx: 0,

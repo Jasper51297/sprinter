@@ -15,6 +15,9 @@ CHECK_VERIFY_FLAGS ?= --allow-pending
 .PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
 .PHONY: osm-download stations station osm-survey
 
+# ---- Phase 3 (engine stream) --------------------------------------------------------------------
+.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench
+
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
@@ -119,3 +122,7 @@ app: ## Build the PWA into web/app/dist
 
 e2e: ## Browser tests of the PWA: offline search, live mode (installs Playwright's Chromium once)
 	cd web/app && npx playwright install chromium && npx playwright test
+
+# ---- Phase 3 (engine stream) --------------------------------------------------------------------
+bench: ## Engine speed on the fixture snapshot (build it first with `make cases`)
+	cd web && SPRINTER_BENCH_SAMPLES=5 npx vitest run verify/src/engine.bench.test.ts --reporter=verbose

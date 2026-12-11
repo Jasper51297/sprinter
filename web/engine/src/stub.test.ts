@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { network } from './testing/dsl.ts';
 import { DEFAULT_PROFILES } from './profiles.ts';
-import { createStubEngine, ENGINE_IMPLEMENTED, stubRiskModel, stubTransferModels } from './stub.ts';
+import { createStubEngine, stubRiskModel, stubTransferModels } from './stub.ts';
 
 describe('stub engine', () => {
   const { snapshot } = network()
@@ -23,7 +23,6 @@ describe('stub engine', () => {
   };
 
   it('says it is not implemented rather than pretending', () => {
-    expect(ENGINE_IMPLEMENTED).toBe(false);
     expect(
       engine.explainTransfer(query, { complexId: 'x', arriveTripId: 'y', departTripId: 'z' }),
     ).toEqual({ kind: 'not-implemented' });

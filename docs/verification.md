@@ -37,10 +37,18 @@ station pairs on fixture `tt2027_20261214`, recorded on 2026-12-11 by `make veri
 replayed offline. How they were drawn and normalised: `data/baseline-recordings/README.md`. The
 NS API cannot plan past dates, so a new fixture needs a fresh recording before its dates pass.
 
+## Engine checks (Phase 3)
+
+- The real engine replaced the stub; how it works is in `docs/engine.md`.
+- `make verify` uses station artefacts from `data/stations/*.json` and the delay model from
+  `data/models/delay-model.json` when they exist. Without them it uses heuristic geometry and
+  reports risk as unknown, and says so in its last line.
+- Coverage gate on `engine/src/transfer/**` (100%) and the engine overall (90%).
+- Property tests (fast-check, random networks): no emitted transfer needs more time than is
+  available, and pass 2 is never worse than pass 1.
+- Performance: `make bench` times typical queries on the fixture snapshot (target < 300 ms).
+
 ## Planned
 
-- Phase 3/4: the real engine replaces the stub.
-- Coverage gate on `engine/src/transfer/**` (already configured).
-- Property tests: no impossible transfer is ever emitted.
-- Performance budget.
+- Phase 4: remove `CHECK_VERIFY_FLAGS` (PENDING no longer occurs with the real engine).
 - `Stop` hook running `make verify`.
