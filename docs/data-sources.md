@@ -98,5 +98,8 @@ The NS portal now hides API listings, quotas and OpenAPI definitions behind a lo
 ## 7. OpenStreetMap
 
 - The only open source of indoor station geometry (GTFS-NL has no pathways).
-- **Coverage not yet surveyed:** the public Overpass API was overloaded on 2026-12-11. The station builder will use a Geofabrik Netherlands extract clipped with osmium; its first task is a coverage survey.
-- **Licence:** ODbL. Show "© OpenStreetMap contributors". Derived station artefacts are a derivative database and are share-alike if ever published.
+- **Source:** Geofabrik Netherlands extract. The URL moved to `https://download.geofabrik.de/europe/netherlands/netherlands-latest.osm.pbf` (the old `europe/netherlands-latest.osm.pbf` answers 301), which redirects to a dated file (`netherlands-261210.osm.pbf`). Geofabrik publishes an `.md5` next to it. [primary, 2026-12-11]
+- **Downloaded once** by `make osm-download` into `data/raw/osm/` (gitignored): 1,416,234,585 bytes, sha256 `1510405c0027603a575815ab1142927a373e71d1b9e490d542e7dbbe2a104970`, replication timestamp `2026-12-10T21:21:06Z` (from the PBF header). The provenance is recorded next to the file and copied into every station artefact (`source_sha256`, `osm_timestamp`). [feed 2026-12-11]
+- **Clipped locally** with pyosmium (400 m around each target complex, ~3 min for seven stations); the public Overpass API is not used (it was overloaded on 2026-12-11).
+- **Coverage:** surveyed in `docs/station-coverage.md`. All seven Phase 3 targets (ut, asd, asdz, rtd, gvc, amf, sdm) have every GTFS platform mapped and every platform pair routed; known gaps are listed there (e.g. Den Haag platform 12 is reachable only by lift in OSM). [feed 2026-12-11]
+- **Licence:** ODbL 1.0. Show "© OpenStreetMap contributors" with a link to <https://www.openstreetmap.org/copyright>. The station artefacts in `data/stations/` are a derivative database: each carries this attribution in its `notes`, and they are share-alike if ever published.
