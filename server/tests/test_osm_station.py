@@ -332,6 +332,21 @@ def test_overlong_paths_are_rejected(tmp_path: Path) -> None:
     assert r.rejected_paths and "> 800 m" in r.rejected_paths[0]
 
 
+def test_paths_with_too_many_lift_rides_are_rejected(tmp_path: Path) -> None:
+    o = OsmXml()
+    a = o.rect(-10, 0, 10, 5, {**PLATFORM, "ref": "1"})[1]
+    b = o.rect(-10, 70, 10, 75, {**PLATFORM, "ref": "2"})[1]
+    prev, level = a[3], 0
+    for i in range(6):  # six lifts in a row, alternating level 0 / 1
+        lift = o.node(0, 10 + 10 * i, {"highway": "elevator"})
+        o.way([prev, lift], {"highway": "footway", "level": str(level)})
+        prev, level = lift, 1 - level
+    o.way([prev, b[0]], {"highway": "footway", "level": str(level)})
+    r = _build(tmp_path, o, target(platform("A", "1", 0, 2), platform("B", "2", 0, 72)))
+    assert r.artefact.pairs == []
+    assert any("lift rides > 5" in x for x in r.rejected_paths)
+
+
 def test_multipolygon_platform(tmp_path: Path) -> None:
     o = OsmXml()
     n = [o.node(-50, 0), o.node(50, 0), o.node(50, 6), o.node(-50, 6)]

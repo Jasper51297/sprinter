@@ -57,6 +57,7 @@ from .targets import (
 BUILDER_VERSION = "osm-1"
 ON_PLATFORM_DEFAULT_M = 20.0  # docs/transfer-model.md HEURISTIC_ON_PLATFORM_M; nothing measured
 MAX_PATH_M = 800.0
+MAX_LIFTS = 5  # PathFeatures.lifts upper bound
 SAME_PLATFORM_MIN_M = 10.0  # as the engine's heuristic for the same physical platform
 RAIL_MATCH_M = 300.0
 METRO_MATCH_M = 150.0
@@ -226,6 +227,9 @@ def _sane(g: PedestrianGraph, p: FoundPath) -> str | None:
     length = p.planar_length_m
     if length > MAX_PATH_M:
         return f"{length:.0f} m > {MAX_PATH_M:.0f} m"
+    lifts = sum(1 for e in p.edges if e.kind == SegmentKind.LIFT)
+    if lifts > MAX_LIFTS:
+        return f"{lifts} lift rides > {MAX_LIFTS}"
     straight = math.dist(g.xy[p.start], g.xy[p.end])
     if length + 1.0 < straight:
         return f"{length:.0f} m shorter than the straight line {straight:.0f} m"
