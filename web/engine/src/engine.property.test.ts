@@ -15,20 +15,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { RealtimeOverlay } from '@sprinter/contracts';
-import type {
-  CalibrationState,
-  Mode,
-  ProfileId,
-  Query,
-  TimetableSnapshot,
-  TransferContext,
-} from './contracts.ts';
+import type { CalibrationState, Mode, ProfileId, Query, TransferContext } from './contracts.ts';
 import { SprinterEngine } from './engine.ts';
 import { DEFAULT_PROFILES } from './profiles.ts';
-import { applyOverlay, plannedEvents, type EffectiveEvents } from './realtime/overlay.ts';
+import { applyOverlay, plannedEvents } from './realtime/overlay.ts';
 import { createRiskModel } from './risk/index.ts';
 import { dominates } from './search/journey.ts';
 import { network, type BuiltNetwork, type DslStop } from './testing/dsl.ts';
+import { paretoFront, referenceFront } from './testing/reference.ts';
 import { BEST_DOOR_ASSUMPTION, createTransferModels, doorLeadS } from './transfer/index.ts';
 
 const STATIONS = 5;
@@ -325,88 +319,6 @@ function build(c: Case): Built | null {
   };
 }
 
-type Front = readonly (readonly [dep: number, arr: number, rides: number])[];
-
-/**
- * The reference: every official-rule journey, by plain recursion over stop events. A journey
- * boards at the origin inside the window, rides, and changes only where the conservative model
- * allows (needed ≤ departure − arrival, boarding and alighting permitted, never to the same
- * trip); it never gets off at the origin again, and ends when it gets off at the destination.
- * Returns the Pareto front over (leave later, arrive earlier, fewer rides).
- */
-function referenceFront(
-  snap: TimetableSnapshot,
-  ev: EffectiveEvents,
-  needed: (from: number, to: number, inTrip: number, outTrip: number, at: number) => number | null,
-  origin: number,
-  destination: number,
-  windowStart: number,
-  windowEnd: number,
-  maxRides: number,
-): Front {
-  const tripOf = snap.events.tripIdx;
-  const complexOf = (e: number) =>
-    (snap.platforms[ev.platformIdx[e]!] as { complexIdx: number }).complexIdx;
-  const lastOf = (e: number) => {
-    const t = snap.trips[tripOf[e]!]!;
-    return t.firstEvent + t.eventCount - 1;
-  };
-  const boardable: number[][] = snap.complexes.map(() => []);
-  for (let e = 0; e < snap.events.length; e++) {
-    if (ev.pickup[e] === 0 && e < lastOf(e)) boardable[complexOf(e)]!.push(e);
-  }
-  const memo = new Map<number, number>();
-  /** Earliest arrival riding from boarding event b, with `rides` rides including this one. */
-  const ride = (b: number, rides: number): number => {
-    let best = Infinity;
-    for (let a = b + 1; a <= lastOf(b); a++) {
-      if (ev.dropOff[a] !== 0) continue;
-      const c = complexOf(a);
-      if (c === destination) best = Math.min(best, ev.arrival[a]!);
-      else if (c !== origin && rides > 1) best = Math.min(best, change(a, rides - 1));
-    }
-    return best;
-  };
-  /** Earliest arrival after getting off at event a, with at most `rides` more rides. */
-  const change = (a: number, rides: number): number => {
-    const key = a * (maxRides + 1) + rides;
-    const cached = memo.get(key);
-    if (cached !== undefined) return cached;
-    let best = Infinity;
-    for (const b of boardable[complexOf(a)]!) {
-      if (tripOf[b] === tripOf[a]) continue;
-      const n = needed(
-        ev.platformIdx[a]!,
-        ev.platformIdx[b]!,
-        tripOf[a]!,
-        tripOf[b]!,
-        ev.arrival[a]!,
-      );
-      if (n === null || !(ev.departure[b]! - ev.arrival[a]! >= n)) continue;
-      best = Math.min(best, ride(b, rides));
-    }
-    memo.set(key, best);
-    return best;
-  };
-  const points: [number, number, number][] = [];
-  for (const b of boardable[origin]!) {
-    const dep = ev.departure[b]!;
-    if (dep < windowStart || dep > windowEnd) continue;
-    for (let r = 1; r <= maxRides; r++) {
-      const arr = ride(b, r);
-      if (arr < Infinity) points.push([dep, arr, r]);
-    }
-  }
-  return paretoFront(points);
-}
-
-function paretoFront(points: Front): Front {
-  const unique = [...new Map(points.map((p) => [p.join(','), p])).values()];
-  return unique
-    .filter((p) => !unique.some((q) => q !== p && q[0] >= p[0] && q[1] <= p[1] && q[2] <= p[2]))
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-}
-
 describe('engine properties (random networks)', () => {
   it('pass 1 = exhaustive reference; pass 2 never worse; every transfer fits', () => {
     fc.assert(
@@ -421,7 +333,6 @@ describe('engine properties (random networks)', () => {
           snap,
           models,
           createRiskModel(snap, undefined, calibration),
-          calibration,
         );
         const profile = {
           ...DEFAULT_PROFILES[c.profile],
@@ -478,7 +389,36 @@ describe('engine properties (random networks)', () => {
         );
         expect(pass1).toEqual(reference);
 
-        // 2. Pass 2 is never worse than pass 1.
+        // 2. Pass 2 finds every earliest arrival the reference finds under pass 2's rule
+        //    (personal or official), and is never worse than pass 1.
+        const personalOrOfficial = (
+          from: number,
+          to: number,
+          inTrip: number,
+          outTrip: number,
+          at: number,
+        ) => {
+          const c = official(from, to, inTrip, outTrip, at);
+          const p = models.aggressive.neededSeconds(ctx);
+          return p === null ? c : c === null ? p : Math.min(p, c);
+        };
+        const reference2 = referenceFront(
+          snap,
+          ev,
+          personalOrOfficial,
+          complexIdx(query.from),
+          complexIdx(query.to),
+          query.departAfter,
+          windowEnd,
+          Math.max(1, query.maxTransfers + 1),
+        );
+        for (const [dep, arr, rides] of reference2) {
+          expect(
+            plan.pass2.some(
+              (j) => j.dep <= windowEnd && j.dep >= dep && j.arr <= arr && j.transfers + 1 <= rides,
+            ),
+          ).toBe(true);
+        }
         for (const j1 of plan.pass1.filter((j) => j.dep <= windowEnd)) {
           expect(plan.pass2.some((j2) => dominates(j2, j1, false, windowEnd))).toBe(true);
         }

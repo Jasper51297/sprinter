@@ -117,8 +117,9 @@ describe('decision M11: the whistle is a profile option', () => {
 
   it('leaves pass 1 and every fallback unchanged whichever way the profile is set', () => {
     for (const base of Object.values(DEFAULT_PROFILES)) {
-      const offPlan = engineFor(cross).plan(query(cross, base, { windowS: 3600 }));
-      const onPlan = engineFor(cross).plan(query(cross, on(base), { windowS: 3600 }));
+      // With a delay model, so the risk is a real number that could differ (review round 2).
+      const offPlan = engineFor(cross, PUNCTUAL).plan(query(cross, base, { windowS: 3600 }));
+      const onPlan = engineFor(cross, PUNCTUAL).plan(query(cross, on(base), { windowS: 3600 }));
       expect(onPlan.pass1).toEqual(offPlan.pass1);
       const shape = (it: Itinerary) => ({
         departure: it.departure,
@@ -127,6 +128,8 @@ describe('decision M11: the whistle is a profile option', () => {
           l.conservativeNeededS,
           l.needed.seconds,
           l.availableS,
+          l.risk,
+          l.requiredPaceMps,
         ]),
       });
       expect(onPlan.result.baseline.map(shape)).toEqual(offPlan.result.baseline.map(shape));

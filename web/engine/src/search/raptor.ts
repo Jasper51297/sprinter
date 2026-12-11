@@ -10,8 +10,9 @@
  * - Criteria: arrival (earlier is better), rounds (fewer), worst slack band (lower). A label is
  *   dropped when another *comparable* one in the same or an earlier round is at least as good
  *   on both. Two labels are comparable only when the trip they arrived on cannot matter:
- *   - same inbound mode (default change times and ticket gates depend on it), and the same
- *     time-of-day bucket where calibration makes the change time depend on it;
+ *   - same inbound mode (default change times and ticket gates depend on it). The time of
+ *     day needs no class: the transfer models are FIFO-consistent (arriving earlier never
+ *     makes you ready later, see transfer/personal.ts);
  *   - a label whose trip has an official rule that can make a change easier (designated
  *     connection, type 0/1/2) is never dropped for another trip's label, and a label whose trip
  *     has a rule that can make it harder (type 2/3) never drops another trip's label;
@@ -26,7 +27,6 @@
  *   a journey already at the destination cannot lead anywhere better and is dropped.
  */
 import type { SlackBand } from '../contracts.ts';
-import { timeBucket } from '../time/amsterdam.ts';
 import { RULE_FAV, RULE_UNFAV, type Timetable } from './timetable.ts';
 
 /** 0: slack ≥ 120 s, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s. */
@@ -59,7 +59,7 @@ export interface Label {
   readonly viaTransfer: boolean;
   /** Departure of the first ride (for seeds: the seed time). */
   readonly dep: number;
-  /** Comparability class: inbound mode, and the time bucket where calibration needs it. */
+  /** Comparability class: the inbound trip's mode. */
   readonly cls: number;
   /** RULE_FAV / RULE_UNFAV of the inbound trip at this platform. */
   readonly ruleFlags: number;
@@ -91,14 +91,17 @@ export interface SearchOptions {
   readonly firstRoundTrips?: ReadonlySet<number>;
   /** Origin trains leaving after this are not boarded (the end of the query window). */
   readonly lastOriginDeparture?: number;
-  /** Complexes (1) where calibration makes the change time depend on the time-of-day bucket. */
-  readonly bucketComplexes?: Uint8Array;
   /**
    * An upper bound on `needed` for any change no rule forbids (the largest official change
    * time). An arrival this much earlier on another train can make every change a designated
    * connection allows, so the later train's privilege no longer matters. Infinity = unknown.
    */
   readonly ruleHorizonS?: number;
+  /**
+   * Diagnosis: trips that must stay reachable even when an earlier trip of the same pattern is
+   * catchable (the expected inbound train of `explainTransfer`).
+   */
+  readonly keepTrips?: ReadonlySet<number>;
 }
 
 export interface SearchStats {
@@ -115,8 +118,6 @@ interface RouteEntry {
   boardEvent: number;
   dep: number;
 }
-
-const BUCKET_INDEX = { 'weekday-peak': 0, 'weekday-offpeak': 1, weekend: 2 } as const;
 
 /**
  * A label (cls, trip, flags, arrival) at a platform may replace another one there (arrival and
@@ -190,11 +191,6 @@ export class McRaptor {
     this.lastOriginDeparture = o.lastOriginDeparture ?? Infinity;
     this.horizon = o.ruleHorizonS ?? Infinity;
     this.restricted = o.excludeTrips !== undefined || o.firstRoundTrips !== undefined;
-  }
-
-  /** Every destination label of every run so far, per round (the current Pareto bags). */
-  targetLabels(): readonly Label[] {
-    return this.targets.flat();
   }
 
   /** One run from these seeds. Returns the destination labels added in this run. */
@@ -421,6 +417,14 @@ export class McRaptor {
     if (!transfer) {
       return;
     }
+    // Diagnosis: also board a trip that must stay reachable, if it is later on this pattern.
+    if (this.o.keepTrips !== undefined) {
+      for (let next = tp + 1; next < end; next++) {
+        if (this.o.keepTrips.has(tt.patTrips[next] as number)) {
+          this.tryBoard(label, next, pos, q, k);
+        }
+      }
+    }
     // 2. Later trips with a favourable official rule further along (e.g. a designated
     //    connection the earlier trip does not have), while they can still beat the destination.
     //    Trips far enough behind the boarded one at every later stop (the rule horizon) can't
@@ -480,6 +484,9 @@ export class McRaptor {
     const tt = this.o.tt;
     if (earlier === later) {
       return true;
+    }
+    if (this.o.keepTrips?.has(later) === true) {
+      return false;
     }
     if ((tt.unfavUntil[earlier] as number) > pos) {
       return false;
@@ -550,9 +557,9 @@ export class McRaptor {
       this.found.push(label);
       return;
     }
-    const bucketed = this.o.bucketComplexes?.[cq] === 1;
-    const cls =
-      (tt.tripModeIdx[e.trip] as number) * 4 + (bucketed ? BUCKET_INDEX[timeBucket(arr)] + 1 : 0);
+    // Labels of different inbound modes are not compared (default change times and gates
+    // depend on the mode). Time of day needs no class: the transfer models are FIFO-consistent.
+    const cls = tt.tripModeIdx[e.trip] as number;
     const ruleFlags = tt.eventRuleFlags[ev] as number;
     for (let j = 0; j <= k; j++) {
       const bag = (this.bags[j] as (Label[] | undefined)[])[q];

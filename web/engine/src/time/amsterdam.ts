@@ -104,3 +104,27 @@ export function timeBucket(epoch: Epoch): TimeBucket {
     ? 'weekday-peak'
     : 'weekday-offpeak';
 }
+
+/** Seconds of the local day at which a weekday's bucket may change (then midnight). */
+const WEEKDAY_MARKS: readonly number[] = [
+  6 * 3600 + 30 * 60,
+  9 * 3600,
+  16 * 3600,
+  18 * 3600 + 30 * 60,
+  DAY_S,
+];
+
+/**
+ * The next moment after `epoch` at which `timeBucket` may change: a weekday's peak edges, or
+ * the next local midnight. Between `epoch` and this moment the bucket is constant. (A mark where
+ * the bucket happens not to change, e.g. Tuesday midnight, is harmless for callers that only
+ * use marks to look ahead.)
+ */
+export function nextBucketMark(epoch: Epoch): Epoch {
+  const t = amsterdamLocal(epoch);
+  const weekend = t.weekday === 0 || t.weekday === 6;
+  const mark = (weekend ? [DAY_S] : WEEKDAY_MARKS).find((m) => m > t.secondOfDay) as number;
+  const guess = epoch + (mark - t.secondOfDay);
+  // Across a DST switch the local clock jumps: correct by the change in offset.
+  return guess - (amsterdamOffsetS(guess) - amsterdamOffsetS(epoch));
+}

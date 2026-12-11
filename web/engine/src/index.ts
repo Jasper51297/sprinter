@@ -6,7 +6,7 @@
  *
  *   const models = createTransferModels(snapshot, stationArtefacts, calibration);
  *   const risk = createRiskModel(snapshot, delayModel, calibration);
- *   const engine = createEngine(snapshot, models, risk, calibration);
+ *   const engine = createEngine(snapshot, models, risk); // calibration lives in the models
  *   engine.search(query, overlay);
  */
 export type * from './contracts.ts';
