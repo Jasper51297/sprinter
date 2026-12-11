@@ -168,10 +168,25 @@ export class McRaptor {
   /** Some trips may not be boarded (excluded, or only some in round 1). */
   private readonly restricted: boolean;
   private readonly o: SearchOptions;
+  // Hot option values, copied once: the options object comes in several shapes (optional
+  // fields), and reading these from fields keeps the inner loops monomorphic.
+  private readonly tt: Timetable;
+  private readonly needed: NeededFn;
+  private readonly useBand: boolean;
+  private readonly keepTrips: ReadonlySet<number> | undefined;
+  /** The target stop event, or -1 when the target is a complex. */
+  private readonly targetEvent: number;
+  private readonly targetComplex: number;
 
   constructor(o: SearchOptions) {
     this.o = o;
     const tt = o.tt;
+    this.tt = tt;
+    this.needed = o.needed;
+    this.useBand = o.useBand;
+    this.keepTrips = o.keepTrips;
+    this.targetEvent = o.targetEvent ?? -1;
+    this.targetComplex = o.targetComplex;
     const platforms = tt.snapshot.platforms.length;
     this.bags = Array.from(
       { length: o.maxTrips + 1 },
@@ -222,7 +237,7 @@ export class McRaptor {
       };
       (bags0[s.platform] ??= []).push(label);
       this.seedPlatforms.push(s.platform);
-      this.mark(this.o.tt.platformComplex[s.platform] as number, label);
+      this.mark(this.tt.platformComplex[s.platform] as number, label);
     }
     this.swapMarks();
     for (let k = 1; k <= this.o.maxTrips && this.markedPrevList.length > 0; k++) {
@@ -264,7 +279,7 @@ export class McRaptor {
   }
 
   private round(k: number): void {
-    const tt = this.o.tt;
+    const tt = this.tt;
     for (const c of this.markedPrevList) {
       for (
         let i = tt.complexPlatStart[c] as number;
@@ -296,7 +311,7 @@ export class McRaptor {
   }
 
   private scanPattern(pat: number, start: number, k: number): void {
-    const tt = this.o.tt;
+    const tt = this.tt;
     const s0 = tt.patStopStart[pat] as number;
     const n = (tt.patStopStart[pat + 1] as number) - s0;
     const routeBag = this.routeBag;
@@ -342,7 +357,7 @@ export class McRaptor {
 
   /** Try boarding trip at pattern index tp from `label`; returns the resulting band or -1. */
   private tryBoard(label: Label, tp: number, pos: number, q: number, k: number): number {
-    const tt = this.o.tt;
+    const tt = this.tt;
     const trip = tt.patTrips[tp] as number;
     if (trip === label.trip) {
       return -1;
@@ -366,20 +381,20 @@ export class McRaptor {
       return -2;
     }
     if (label.trip >= 0 || label.viaTransfer) {
-      const needed = this.o.needed(label.platform, q, label.trip, trip, label.arr);
+      const needed = this.needed(label.platform, q, label.trip, trip, label.arr);
       const slack = needed === null ? NaN : (tt.departure[ev] as number) - label.arr - needed;
       // `!(slack >= 0)` also refuses NaN: never accept a transfer the model cannot justify.
       if (!(slack >= 0)) {
         return -1;
       }
-      band = this.o.useBand ? Math.max(band, slackBand(slack)) : band;
+      band = this.useBand ? Math.max(band, slackBand(slack)) : band;
     }
     this.addRoute(tp, trip, band, label, ev, pos);
     return band;
   }
 
   private board(label: Label, pat: number, pos: number, q: number, k: number): void {
-    const tt = this.o.tt;
+    const tt = this.tt;
     const end = tt.patTripStart[pat + 1] as number;
     let lo = tt.patTripStart[pat] as number;
     let hi = end;
@@ -418,9 +433,9 @@ export class McRaptor {
       return;
     }
     // Diagnosis: also board a trip that must stay reachable, if it is later on this pattern.
-    if (this.o.keepTrips !== undefined) {
+    if (this.keepTrips !== undefined) {
       for (let next = tp + 1; next < end; next++) {
-        if (this.o.keepTrips.has(tt.patTrips[next] as number)) {
+        if (this.keepTrips.has(tt.patTrips[next] as number)) {
           this.tryBoard(label, next, pos, q, k);
         }
       }
@@ -462,7 +477,7 @@ export class McRaptor {
     last: number,
     favOnly: boolean,
   ): boolean {
-    const tt = this.o.tt;
+    const tt = this.tt;
     if (this.horizon === Infinity) {
       return false;
     }
@@ -481,11 +496,11 @@ export class McRaptor {
 
   /** An entry on `earlier` may replace one on `later` from `pos` on (rules can't matter). */
   private covers(earlier: number, later: number, pos: number): boolean {
-    const tt = this.o.tt;
+    const tt = this.tt;
     if (earlier === later) {
       return true;
     }
-    if (this.o.keepTrips?.has(later) === true) {
+    if (this.keepTrips?.has(later) === true) {
       return false;
     }
     if ((tt.unfavUntil[earlier] as number) > pos) {
@@ -503,7 +518,7 @@ export class McRaptor {
     boardEvent: number,
     pos: number,
   ): void {
-    const tt = this.o.tt;
+    const tt = this.tt;
     const origin = parent.round === 0 && !parent.viaTransfer && parent.trip < 0;
     const dep = origin ? (tt.departure[boardEvent] as number) : parent.dep;
     // An entry on an earlier (or the same) trip replaces one on a later trip from here on,
@@ -541,10 +556,9 @@ export class McRaptor {
     if (this.skip[cq] === 1) {
       return;
     }
-    const tt = this.o.tt;
+    const tt = this.tt;
     const arr = tt.arrival[ev] as number;
-    const atTarget =
-      this.o.targetEvent === undefined ? cq === this.o.targetComplex : ev === this.o.targetEvent;
+    const atTarget = this.targetEvent < 0 ? cq === this.targetComplex : ev === this.targetEvent;
     if (this.dominatedAtTarget(arr, e.band, k)) {
       return;
     }
