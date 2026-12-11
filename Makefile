@@ -67,3 +67,11 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 	  --out-dir ../$(FIXTURES)/tt2026_20261211 --dates 20261211,20261212 --route-types 1,2 --workdir ../data/raw
 	cd server && uv run python -m sprinter_data.gtfs.subset --source ../$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip \
 	  --out-dir ../$(FIXTURES)/tt2027_20261214 --dates 20261214,20261215 --route-types 1,2 --workdir ../data/raw
+
+.PHONY: app e2e
+
+app: ## Build the PWA into web/app/dist
+	cd web && npm run build
+
+e2e: ## Browser tests of the PWA: offline search, live mode (installs Playwright's Chromium once)
+	cd web/app && npx playwright install chromium && npx playwright test
