@@ -47,6 +47,11 @@ new entry; don't rewrite history.
 | M5 | **Safety: warn only.** Profile pace applies everywhere, and flagged segments (crowded or narrow platform, pedestrian level crossing) are shown prominently. The walking graph contains only mapped, legal pedestrian ways, so routes never cross tracks. |
 | M6 | **Vehicle position:** an optional field in the contracts now. v1 assumes "best door" and says so in every breakdown. v1.5 uses NS composition data, without NS coach images (NS forbids its logo). |
 
+| M7 | **Ticket gates:** NS ↔ metro transfers get a fixed **+10 s** for checking out and in at the gates. It is a separate term in the breakdown and listed as an assumption. Calibration refines it. (2026-12-11) |
+| M8 | **Model gaps are closed by calibration from your logs**, not by hand-tuning. Your golden cases' `observed` outcomes (e.g. Rotterdam 6→14: ~10 s spare where the model says ~41 s) are the first calibration data. Where you sit in the train is modelled from v1.5. (2026-12-11) |
+| M9 | **Live mode GO** when slack ≥ 30 s; TIGHT from 0–30 s; NO-GO below 0; STALE when data is older than 60 s (never GO). (2026-12-11) |
+| M10 | **Default profile for new searches: Running.** (2026-12-11) |
+
 ### Risk
 
 | # | Decision |

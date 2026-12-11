@@ -6,7 +6,7 @@ This is the contract between the **stations** stream (which produces `PathFeatur
 ## Personal model (pass 2): t_needed
 
 ```
-t_needed = alight + onPlatform + path + doorLead + reserve + calibration
+t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
 ```
 
 | Term | Value |
@@ -14,6 +14,7 @@ t_needed = alight + onPlatform + path + doorLead + reserve + calibration
 | `alight` | `profile.alightS` |
 | `onPlatform` | `artefact.on_platform_default_m / profile.flatPaceMps`. This is the v1 "best door" assumption: it covers door → access point on A plus access point → door on B. With no artefact: 20 m. v1.5 replaces it with `VehiclePosition`. |
 | `path` | the minimum over the candidate paths P of `pathTime(P)` (below) |
+| `gates` | `GATE_S` (10 s) when the transfer is between rail and metro: check-out plus check-in at the ticket gates (decision M7). 0 otherwise. |
 | `doorLead` | `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s). No profile can reduce it. |
 | `reserve` | `profile.personalReserveS` |
 | `calibration` | `(α − 1) × (onPlatform + path) + β(pair, bucket)`. Zero without calibration. |
@@ -35,6 +36,7 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 | `ESCALATOR_ENTRY_S` | 3 | stepping on/off, short queue |
 | `LIFT_COST_S` | 90 | wait + travel; deliberately pessimistic |
 | `HEURISTIC_ON_PLATFORM_M` | 20 | when no artefact |
+| `GATE_S` | 10 | rail ↔ metro check-out + check-in (M7) |
 
 **Uncertainty (`sigmaS`).** By geometry: `osm` 10 s, `osm+manual` 8 s, `heuristic` 30 s. It
 shrinks with logged outcomes for the pair: `σ / sqrt(1 + n/5)`.
