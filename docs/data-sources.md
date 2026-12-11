@@ -9,7 +9,7 @@ Every fact below is tagged with how it was established:
 
 Re-check anything [secondary] or [unverified] before building on it, and update this file when you do.
 
-Last research pass: **2026-12-11**.
+Last research pass: **2026-12-11** (NS API re-verified live the same day).
 
 ## 1. GTFS-NL static timetable (OVapi)
 
@@ -63,22 +63,59 @@ Last research pass: **2026-12-11**.
 
 ## 4. NS Reisinformatie API
 
-The NS portal now hides API listings, quotas and OpenAPI definitions behind a login, so most of what follows is [secondary]. Re-verify against the portal with the key.
+The NS portal hides API listings, quotas and OpenAPI definitions behind a login. Facts marked
+[primary: live API 2026-12-11] were confirmed with our key by `make ns-check` and `make
+verify-record` (about 60 calls in total). Everything else is still [secondary].
 
-- **Base URL:** `https://gateway.apiportal.ns.nl/reisinformatie-api`, auth header `Ocp-Apim-Subscription-Key`. [secondary]
-- **Endpoints** [secondary]:
-  - `/api/v2/departures`, `/api/v2/arrivals`
-  - `/api/v3/trips` (free key: station-to-station only, `API_KEY_NOT_ALLOWED_TO_PLAN_DOOR_TO_DOOR`)
-  - `/api/v2/journey?train={number}`
-  - `/api/v3/disruptions`, `/api/v2/stations`
-- **Track fields:** `plannedTrack` / `actualTrack` on departures, journey stops and trip-leg origin/destination. Trip-leg stops use `plannedArrivalTrack`, `actualDepartureTrack`, …. There is no "track changed" flag; compare the two. [secondary]
-- **Trips** exposes `crowdForecast`, `changePossible`, `transferMessages`, `punctuality`, `shorterStock`. There is no minimum-change-time field. Train-only via `disabledTransportModalities=BUS,TRAM,METRO,FERRY`, which is undocumented. [secondary]
-- **Rate limit:** unverified. Design for ~300 requests per 5 minutes per key plus a possible daily cap (~5,000). [secondary]
+- **Base URL:** `https://gateway.apiportal.ns.nl/reisinformatie-api`, auth header
+  `Ocp-Apim-Subscription-Key`. [primary: live API 2026-12-11]
+- **Endpoints** that answered HTTP 200 with the free key [primary: live API 2026-12-11]:
+  - `/api/v2/departures?station=UT`
+  - `/api/v2/journey?train={number}` (optional `dateTime`; without it NS returns today's train)
+  - `/api/v3/trips?fromStation=UT&toStation=ASD&dateTime=...` (station codes in upper case)
+  - `/api/v2/stations`: 785 stations (397 with `land` = `NL`), with `code`, `UICCode`,
+    `EVACode`, `namen.{lang,middel,kort}`, `sporen[].spoorNummer`, `stationType`.
+  - Not yet called: `/api/v2/arrivals`, `/api/v3/disruptions`. The free key's door-to-door
+    restriction (`API_KEY_NOT_ALLOWED_TO_PLAN_DOOR_TO_DOOR`) is still [secondary].
+- **Timestamps** look like `2026-12-14T08:09:00+0100`: ISO 8601 with an offset *without* a
+  colon. Departures add `plannedTimeZoneOffset` / `actualTimeZoneOffset` (minutes).
+  [primary: live API 2026-12-11]
+- **Station identity differs per endpoint** [primary: live API 2026-12-11]:
+  - trips v3 leg `origin` / `destination` carry `stationCode` (and `uicCode`, `uicCdCode`);
+  - departures `routeStations[]` and journey `stops[].stop` carry **only `uicCode`** and a name,
+    no station code. Mapping them to IFF codes needs `/api/v2/stations` (`UICCode` -> `code`).
+- **Track fields** [primary: live API 2026-12-11]:
+  - departures: `plannedTrack` / `actualTrack`;
+  - journey: per stop, inside `arrivals[]` and `departures[]` (`plannedTrack`, `actualTrack`,
+    `plannedTime`, `actualTime`, `delayInSeconds`, `cancelled`), not on the stop itself. Stop
+    `status` is `ORIGIN`, `STOP`, `PASSING` or `DESTINATION`; `PASSING` stops have no calls;
+  - trip-leg `origin` / `destination`: `plannedTrack` / `actualTrack`; trip-leg `stops[]`:
+    `plannedArrivalTrack`, `actualArrivalTrack`, `plannedDepartureTrack`, `actualDepartureTrack`.
+  - There is no "track changed" flag; compare planned and actual.
+- **Trips v3** [primary: live API 2026-12-11]:
+  - Each answer holds 5-7 itineraries, starting slightly *before* the requested time.
+  - Per trip: `status` (`NORMAL` seen), `transfers`, `plannedDurationInMinutes`, `optimal`,
+    `realtime`, `crowdForecast`, `punctuality`, fares, `legs[]`.
+  - Per leg: `travelType` (`PUBLIC_TRANSIT`, `WALK`), `product.{number,type,categoryCode,
+    operatorCode}` (`type` = `TRAIN`), `cancelled`, `changePossible`, `crowdForecast`,
+    `punctuality`, `shorterStock`, `stops[]`, `journeyDetailRef`.
+  - `transferMessages` did not appear in the answers we saw [unverified]. There is no
+    minimum-change-time field.
+  - `disabledTransportModalities=BUS,TRAM,METRO,FERRY` is accepted (HTTP 200), but its effect is
+    unconfirmed: a Schiedam Centrum -> Rotterdam Blaak query returned train-only itineraries with
+    and without it. Station-to-station planning appears to be train-only anyway. The baseline
+    normaliser drops any itinerary with a non-train public-transport leg regardless.
+  - Train numbers match GTFS-NL: all 711 train numbers in the 50 baseline recordings exist in
+    fixture `tt2027_20261214` on the same service dates.
+- **Rate limit:** responses carry **no rate-limit headers** (only gateway headers: CloudFront
+  `x-amz-*`, `x-azure-ref`, `correlation-id`). About 60 calls at >= 1.5 s spacing drew no 429.
+  The quota itself is still unknown; keep designing for ~300 requests per 5 minutes plus a
+  possible daily cap (~5,000). [primary: live API 2026-12-11 for the headers; quota secondary]
 - **Terms** (<https://apiportal.ns.nl/voorwaarden>) [primary]:
   - Respect server capacity; NS may cut off access.
   - **No NS logo.**
   - Don't manipulate data so that incorrect information spreads. We clearly label our estimates as ours.
-- **Composition:** Virtual Train API `/virtual-train-api/api/v1/trein/{number}/{station}`, with fields `materieeldelen`, `lengteInMeters`, `perronVoorzieningen` (PERRONLETTER sectors), reportedly on the free tier. [secondary] v1.5.
+- **Composition:** Virtual Train API `/virtual-train-api/api/v1/trein/{number}/{station}`, with fields `materieeldelen`, `lengteInMeters`, `perronVoorzieningen` (PERRONLETTER sectors), reportedly on the free tier. [secondary] v1.5. Journey stops already expose `plannedStock` / `actualStock` (`trainType`, `numberOfParts`, `trainParts[]`) and `platformFeatures`. [primary: live API 2026-12-11]
 
 ## 5. Door closing (NS)
 

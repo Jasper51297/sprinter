@@ -15,6 +15,10 @@ dependencies = [
     "pyarrow>=19.0",
     # IANA timezone database, so Europe/Amsterdam works in slim containers too.
     "tzdata>=2025.1",
+    # HTTP client for upstreams (NS Reisinformatie API, OVapi GTFS-RT, Rijden de Treinen archive).
+    "httpx>=0.28",
+    # Typed settings from the server's .env (secrets never live in code).
+    "pydantic-settings>=2.7",
 ]
 
 [dependency-groups]
@@ -25,6 +29,8 @@ dev = [
     "ruff>=0.9",
     "mypy>=1.14",
     "types-pyyaml>=6.0",
+    # Mocks httpx transports in tests, so no test ever calls a real upstream.
+    "respx>=0.22",
 ]
 
 [build-system]
