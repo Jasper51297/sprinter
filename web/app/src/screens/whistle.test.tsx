@@ -10,6 +10,7 @@ import { boardsAfterWhistle, driverText, WHISTLE_WARNING } from '../domain/prese
 import { rankAggressive } from '../domain/ranking.ts';
 import { createFakeEngine } from '../engine/fake-engine.ts';
 import { freshStore, renderApp, T0 } from '../test/helpers.tsx';
+import { buildLiveTarget } from './LiveScreen.tsx';
 
 /** Brisk, but 82 s to get off: the best bet then has 15 s spare, less than the 20 s lead. */
 const SLOW: MobilityProfile = { ...DEFAULT_PROFILES.brisk, alightS: 82 };
@@ -75,5 +76,26 @@ describe('the whistle warning (M11)', () => {
     await renderApp({ store, engine, hash: '#/results' });
     await screen.findByRole('region', { name: 'Sprinter bets' });
     expect(screen.queryByText(WHISTLE_WARNING)).toBeNull();
+  });
+
+  it("live mode judges with your own estimate, not NS's official time (review round 2)", async () => {
+    const engine = createFakeEngine(T0);
+    const view = await engine.search({
+      from: 'stoparea:sdm',
+      to: 'stoparea:asd',
+      departAfter: T0,
+      windowS: 3600,
+      profile: DEFAULT_PROFILES.brisk,
+      maxTransfers: 3,
+    });
+    const official = view.result.baseline.find((it) => it.legs.some((l) => l.kind === 'transfer'))!;
+    const index = official.legs.findIndex((l) => l.kind === 'transfer');
+    const leg = official.legs[index]!;
+    if (leg.kind !== 'transfer') throw new Error('expected a transfer');
+    expect(leg.personalNeeded).toBeDefined();
+    expect(leg.needed.seconds).not.toBe(leg.personalNeeded!.seconds);
+    const target = buildLiveTarget(official, leg, view.lookup, await engine.status(), false)!;
+    expect(target.neededS).toBe(leg.personalNeeded!.seconds);
+    expect(target.respectDoorCloseLead).toBe(false);
   });
 });

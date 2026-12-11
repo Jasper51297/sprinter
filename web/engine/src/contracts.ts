@@ -387,6 +387,12 @@ export interface TransferLeg {
   readonly risk: Risk;
   /** Present for tight transfers. */
   readonly fallback: Fallback | null;
+  /**
+   * Your personal estimate with the profile as set (the door-close lead counted only when you
+   * respect it); null when your model has no path. Live mode judges with this. Added in Phase 3
+   * (review round 2, optional).
+   */
+  readonly personalNeeded?: TransferEstimate | null;
 }
 
 export type Leg = RideLeg | TransferLeg;

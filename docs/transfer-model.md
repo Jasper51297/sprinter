@@ -18,12 +18,35 @@ t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
 | `gates` | `GATE_S` (10 s) when the transfer is between rail and metro: check-out plus check-in at the ticket gates (decision M7). 0 otherwise. |
 | `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
 | `reserve` | `profile.personalReserveS` |
-| `calibration` | `max(0, α × (onPlatform + path) + β(pair, bucket)) − (onPlatform + path)`. Zero without calibration. It rescales only the movement and never makes it negative, so it can never eat into `alight`, `gates`, `doorLead` or `reserve`. |
+| `calibration` | `wait + max(0, α × (onPlatform + path) + β(pair, bucket at the start of the walk)) − (onPlatform + path)`. Zero without calibration. It rescales only the movement and never makes it negative, so it can never eat into `alight`, `gates`, `doorLead` or `reserve`. `wait` is explained below; it is 0 unless the pair's calibration depends on the time of day. |
+
+**Calibration that depends on the time of day (first-catchable-train rule).** β is kept per time
+bucket (weekday 06:30–09:00 and 16:00–18:30 are peak; the rest of the weekday is off-peak;
+weekends are one bucket). If β were simply read at the arrival time, arriving a little earlier
+(in the peak, slow walk) could make you ready *later* than arriving a little later (off-peak,
+quick walk). The search relies on "arrive earlier, never ready later": it only tries the first
+train of a line you can catch. So the model computes the moment you are ready as
+
+```
+ready(arrival) = fixed terms + min over start ≥ arrival of (start + walk(start))
+```
+
+The walk time is constant between bucket marks, so only "start now" and the coming marks need
+checking, and only while a mark is earlier than the best ready time so far. Pairs with no
+time-dependent entry skip this entirely. When waiting is quicker, the wait is part of the
+`calibration` term (so the breakdown still adds up), and the estimate carries the assumption
+"includes N s waiting until HH:MM: your logged walk here is quicker from then (counted in the
+correction)". `requiredPaceMps` subtracts the wait from the budget before converting to a pace.
+
+**Calibration comes from one place.** The transfer models (and the risk model, for σ) read the
+calibration state; the search has no time-bucket logic of its own. `createEngine` still accepts
+a calibration argument for compatibility, but the engine itself ignores it.
 
 **Input checks.** The engine refuses (with an error, never a plan) a profile with a non-positive
 or non-finite speed, a negative or non-finite time, or a confidence floor outside 0–1; a mode
 config without an enabled mode or with a negative time; and calibration with α ≤ 0 or a
-non-finite β.
+non-finite β. A profile that passed the checks is frozen (`Object.freeze`), so it cannot be
+changed afterwards to skip them; to change a profile, make a new object.
 
 ```
 pathTime(P) = P.horizontal_m / flatPaceMps

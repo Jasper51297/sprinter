@@ -30,7 +30,13 @@ import {
   LIFT_ASSUMPTION,
   SIGMA_BY_GEOMETRY_S,
 } from './constants.ts';
-import { NO_CALIBRATION, pairCalibration, type PairCalibration } from './calibration.ts';
+import { formatLocalTime, nextBucketMark } from '../time/amsterdam.ts';
+import {
+  calibratedPairs,
+  NO_CALIBRATION,
+  pairCalibration,
+  type PairCalibration,
+} from './calibration.ts';
 import { doorLeadS, gatesS, tripModesOf } from './modes.ts';
 import type { PathCatalog, SelectedPath } from './paths.ts';
 
@@ -86,15 +92,68 @@ export function createPersonalModel(
   /** Movement after calibration: rescaled, never below zero. */
   const calibratedOf = (movement: number, cal: PairCalibration): number =>
     Math.max(0, cal.alpha * movement + cal.betaS);
+  /** Pairs whose walk depends on the time of day (a calibration entry in some bucket). */
+  const timed =
+    calibration === undefined ? new Set<number>() : calibratedPairs(snapshot, calibration);
+  const platformCount = snapshot.platforms.length;
+  const alphas = new Map<string, PairCalibration>();
+  const alphaOnly = (ctx: TransferContext): PairCalibration => {
+    let cal = alphas.get(ctx.profile.id);
+    if (cal === undefined) {
+      const personal = calibration?.personal[ctx.profile.id] as { alpha: number } | undefined;
+      cal = { alpha: personal === undefined ? 1 : personal.alpha, betaS: 0, n: 0 };
+      alphas.set(ctx.profile.id, cal);
+    }
+    return cal;
+  };
+  // Only called for timed pairs, which exist only when calibration does.
+  const calibrationAt = (ctx: TransferContext, at: number): PairCalibration =>
+    pairCalibration(
+      snapshot,
+      calibration as CalibrationState,
+      ctx.profile.id,
+      ctx.fromPlatformIdx,
+      ctx.toPlatformIdx,
+      at,
+    );
+
+  /**
+   * When to start walking. Normally at once. Where calibration makes the walk depend on the
+   * time-of-day bucket, waiting for a later bucket can make you ready sooner (a quicker
+   * off-peak walk): ready = min over start ≥ arrival of (start + walk(start)). The walk time is
+   * constant between bucket marks, so only "now" and the coming marks need checking, and only
+   * while a mark is earlier than the best ready time so far. This makes "arrive earlier" never
+   * mean "ready later" (the search relies on it).
+   */
+  const bestStart = (ctx: TransferContext, movement: number) => {
+    if (!timed.has(ctx.fromPlatformIdx * platformCount + ctx.toPlatformIdx)) {
+      // No entry for this pair: only the profile's α applies, the same at every time.
+      const cal = alphaOnly(ctx);
+      return { waitS: 0, calibrated: calibratedOf(movement, cal), cal };
+    }
+    const cal = calibrationAt(ctx, ctx.at);
+    let best = { waitS: 0, calibrated: calibratedOf(movement, cal), cal };
+    for (
+      let t = nextBucketMark(ctx.at);
+      t - ctx.at < best.waitS + best.calibrated;
+      t = nextBucketMark(t)
+    ) {
+      const c = calibrationAt(ctx, t);
+      const walk = calibratedOf(movement, c);
+      if (t - ctx.at + walk < best.waitS + best.calibrated) {
+        best = { waitS: t - ctx.at, calibrated: walk, cal: c };
+      }
+    }
+    return best;
+  };
 
   const parts = (ctx: TransferContext) => {
     const selected = catalog.select(ctx.fromPlatformIdx, ctx.toPlatformIdx, ctx.profile);
     if (selected === null) {
       return null;
     }
-    const cal = calibrationFor(snapshot, calibration, ctx);
     const movement = selected.onPlatformS + selected.horizontalS + selected.verticalS;
-    const calibrated = calibratedOf(movement, cal);
+    const start = bestStart(ctx, movement);
     const outMode = modeOf(ctx.onwardTripIdx, ctx.toPlatformIdx);
     const doorLead = doorLeadOf(ctx, outMode);
     const gates = gatesOf(ctx, outMode);
@@ -102,12 +161,14 @@ export function createPersonalModel(
     const fixed = ctx.profile.alightS + gates + doorLead + ctx.profile.personalReserveS;
     return {
       selected,
-      cal,
+      cal: start.cal,
+      waitS: start.waitS,
       doorLead,
       gates,
       fixed,
-      calibrationS: calibrated - movement,
-      seconds: fixed + calibrated,
+      // The calibration term includes any wait for a quicker walk.
+      calibrationS: start.waitS + start.calibrated - movement,
+      seconds: fixed + start.waitS + start.calibrated,
     };
   };
 
@@ -119,15 +180,16 @@ export function createPersonalModel(
     }
     const movement = selected.onPlatformS + selected.horizontalS + selected.verticalS;
     const outMode = modeOf(ctx.onwardTripIdx, ctx.toPlatformIdx);
-    return (
+    const fixed =
       ctx.profile.alightS +
       gatesOf(ctx, outMode) +
       doorLeadOf(ctx, outMode) +
-      ctx.profile.personalReserveS +
-      (calibration === undefined
-        ? movement
-        : calibratedOf(movement, calibrationFor(snapshot, calibration, ctx)))
-    );
+      ctx.profile.personalReserveS;
+    if (calibration === undefined) {
+      return fixed + movement;
+    }
+    const start = bestStart(ctx, movement);
+    return fixed + start.waitS + start.calibrated;
   };
 
   return {
@@ -138,9 +200,9 @@ export function createPersonalModel(
       if (p === null) {
         return null;
       }
-      // Solve fixed + α × (flatMetres / v + vertical) + β = available for v.
+      // Solve fixed + wait + α × (flatMetres / v + vertical) + β = available for v.
       const flatM = p.selected.pair.onPlatformM + p.selected.path.horizontal_m;
-      const budget = availableS - p.fixed;
+      const budget = availableS - p.fixed - p.waitS;
       const denominator = budget - p.cal.betaS - p.cal.alpha * p.selected.verticalS;
       return flatM > 0 && budget >= 0 && denominator > 0
         ? (p.cal.alpha * flatM) / denominator
@@ -164,6 +226,12 @@ export function createPersonalModel(
       }
       if (cal.alpha !== 1 || cal.n > 0) {
         assumptions.push('corrected with your logged outcomes (calibration)');
+      }
+      if (p.waitS > 0) {
+        assumptions.push(
+          `includes ${Math.round(p.waitS)} s waiting until ${formatLocalTime(ctx.at + p.waitS)}: ` +
+            'your logged walk here is quicker from then (counted in the correction)',
+        );
       }
       return {
         seconds: p.seconds,

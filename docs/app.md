@@ -49,7 +49,8 @@ Two clearly separate lists:
   - any safety warning on the way;
   - when a change only works by boarding after the whistle (your profile does not respect it,
     decision M11): "You'd board after the whistle: NS doesn't allow this and the doors may
-    already be closing.";
+    already be closing.". This only appears on changes Sprinter offers because of your own
+    estimate; a change that meets NS's change time never carries it;
   - the label **"Sprinter estimate — not NS information"**.
 
 Bets are ranked by expected saving. Bets whose chance is unknown come after all bets with a
@@ -109,6 +110,8 @@ Wake Lock API.
 3. If the onward platform changed, the walk is re-estimated for the new platform. Until that new
    estimate exists, or if none can be made, the best possible answer is TIGHT.
 4. Otherwise: negative slack is **NO-GO**; slack under 30 seconds is **TIGHT**; more is **GO**.
+   The slack is measured against **your own estimate** for the change (your profile, your
+   whistle setting), also on an official option where the itinerary shows NS's change time.
 5. If one side has no live data at all (a metro has no train number), the answer is at most TIGHT.
 6. **Whistle warning** (decision M11): when your profile does not respect the whistle and the
    slack is shorter than the operator's door-close lead, or the whistle has already gone, the
@@ -140,7 +143,8 @@ optional confidence floor. Values outside sensible limits are refused with an ex
 cannot be edited, but each profile has a switch **"Respect the NS whistle (no boarding in the
 last 20 s before departure)"**, off by default (decision M11). Off, Sprinter may suggest a
 change that only works by boarding after the whistle, always with the warning above. Official
-options and fallbacks always respect the whistle. Profiles stored before this switch existed
+options and fallbacks always respect the whistle, and their chance is the same whichever way the
+switch is set. Profiles stored before this switch existed
 count as off. Edited profiles are stored on the phone.
 
 **Settings**:

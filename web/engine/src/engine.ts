@@ -14,7 +14,6 @@
 import type { Mode, RealtimeOverlay } from '@sprinter/contracts';
 import type {
   Bet,
-  CalibrationState,
   Engine,
   EngineFactory,
   Epoch,
@@ -103,31 +102,19 @@ export class SprinterEngine implements Engine {
   private readonly snapshot: TimetableSnapshot;
   private readonly models: TransferModels;
   private readonly risk: RiskModel;
-  /** Complexes where calibration makes change times depend on the time-of-day bucket. */
-  private readonly bucketComplexes: Uint8Array | undefined;
   /** Upper bound on official change times (see officialChangeBoundS). */
   private readonly ruleHorizonS: number;
 
-  constructor(
-    snapshot: TimetableSnapshot,
-    models: TransferModels,
-    risk: RiskModel,
-    calibration?: CalibrationState,
-  ) {
+  /**
+   * Calibration is not an argument here: it reaches the engine only through the transfer models
+   * (and the risk model), so there is one source for it.
+   */
+  constructor(snapshot: TimetableSnapshot, models: TransferModels, risk: RiskModel) {
     this.snapshot = snapshot;
     this.models = models;
     this.risk = risk;
     snapshot.trips.forEach((t, i) => this.tripIndex.set(t.id, i));
     snapshot.complexes.forEach((c, i) => this.complexIndex.set(c.id, i));
-    const calibrated = Object.keys(calibration?.pairs ?? {});
-    this.bucketComplexes =
-      calibrated.length === 0 ? undefined : new Uint8Array(snapshot.complexes.length);
-    for (const key of calibrated) {
-      const c = this.complexIndex.get(key.split('|')[0] as string);
-      if (c !== undefined) {
-        (this.bucketComplexes as Uint8Array)[c] = 1;
-      }
-    }
     snapshot.platforms.forEach((p, i) => this.platformIndex.set(p.id, i));
     this.conservativeSeconds = neededSecondsOf(models.conservative);
     this.ruleHorizonS = officialChangeBoundS(snapshot, models.conservative);
@@ -233,12 +220,24 @@ export class SprinterEngine implements Engine {
   // Planning
   // -------------------------------------------------------------------------------------------
 
+  private readonly whistleCopies = new WeakMap<MobilityProfile, MobilityProfile>();
+
+  /** The profile with the door-close lead respected (one copy per profile, so caches stay warm). */
+  private withWhistle(profile: MobilityProfile): MobilityProfile {
+    if (profile.respectDoorCloseLead === true) {
+      return profile;
+    }
+    let copy = this.whistleCopies.get(profile);
+    if (copy === undefined) {
+      copy = { ...profile, respectDoorCloseLead: true };
+      this.whistleCopies.set(profile, copy);
+    }
+    return copy;
+  }
+
   /** Search options that depend on the engine's inputs, not on the query. */
-  private bucketOption(): { bucketComplexes?: Uint8Array; ruleHorizonS: number } {
-    return {
-      ruleHorizonS: this.ruleHorizonS,
-      ...(this.bucketComplexes === undefined ? {} : { bucketComplexes: this.bucketComplexes }),
-    };
+  private searchExtras(): { ruleHorizonS: number } {
+    return { ruleHorizonS: this.ruleHorizonS };
   }
 
   private timetable(overlay?: RealtimeOverlay): Timetable {
@@ -347,6 +346,7 @@ export class SprinterEngine implements Engine {
       targetEvent?: number;
       windowEnd: number;
       afterWindow?: boolean;
+      keepTrips?: ReadonlySet<number>;
     },
     stats: SearchStats,
   ): Label[] {
@@ -364,7 +364,8 @@ export class SprinterEngine implements Engine {
       targetComplex: options.to ?? -1,
       ...(options.targetEvent === undefined ? {} : { targetEvent: options.targetEvent }),
       skipComplexes: [from],
-      ...this.bucketOption(),
+      ...(options.keepTrips === undefined ? {} : { keepTrips: options.keepTrips }),
+      ...this.searchExtras(),
     };
     const seed = (time: number) => [
       { platform: seedPlatform, time, inboundTrip: -1, viaTransfer: false },
@@ -501,7 +502,7 @@ export class SprinterEngine implements Engine {
       targetComplex: target,
       skipComplexes: [tt.platformComplex[platform] as number],
       excludeTrips: exclude,
-      ...this.bucketOption(),
+      ...this.searchExtras(),
     });
     const labels = raptor.runFrom([{ platform, time, inboundTrip, viaTransfer: true }]);
     addStats(stats, raptor.stats);
@@ -604,6 +605,11 @@ export class SprinterEngine implements Engine {
       };
     };
 
+    // Pass 1 (baseline) and fallbacks always keep the door-close lead (CLAUDE.md rule 7): their
+    // personal annotations (official-only, risk, pace) use the profile with the whistle on, so
+    // they read the same whatever the profile's switch says.
+    const whistleOn = this.withWhistle(query.profile);
+
     const transferLeg = (
       inRide: Ride,
       outRide: Ride,
@@ -613,11 +619,14 @@ export class SprinterEngine implements Engine {
     ): TransferLeg => {
       const ctx = this.context(tt, inRide, outRide, query.profile);
       const available = (tt.departure[outRide.boardEvent] as number) - ctx.at;
+      // Your estimate with the profile as set (shown in live mode and on bets).
       const personal = this.models.aggressive.estimate(ctx);
+      const judgeCtx = pass === 'baseline' ? { ...ctx, profile: whistleOn } : ctx;
+      const judged = pass === 'baseline' ? this.models.aggressive.estimate(judgeCtx) : personal;
       const conservative = this.models.conservative.estimate(ctx);
       const tight = conservative === null || available < conservative.seconds;
       // Allowed by an official rule, but your personal model says it does not fit.
-      const officialOnly = personal === null || personal.seconds > available;
+      const officialOnly = judged === null || judged.seconds > available;
       const needed = chooseNeeded(
         pass === 'baseline' ? [conservative] : [personal, conservative],
         available,
@@ -650,11 +659,13 @@ export class SprinterEngine implements Engine {
       };
       const assessed = this.risk.assess(riskInput);
       // Decision M11: with the door-close lead off in the profile, say so when this change only
-      // works by boarding after the whistle. pMake is kept (it stays ranked by EV).
+      // works by boarding after the whistle. Only for changes your estimate made possible (tight
+      // ones): a change that meets NS's time is boarded before the whistle by definition.
+      // pMake is kept (it stays ranked by EV).
       const whistleS = doorLeadS(this.snapshot.modes, tt.tripMode[outRide.trip] as Mode);
       const afterWhistle: RiskDriver[] =
         pass === 'aggressive' &&
-        needed === personal &&
+        tight &&
         query.profile.respectDoorCloseLead !== true &&
         slackS < whistleS
           ? [
@@ -664,23 +675,17 @@ export class SprinterEngine implements Engine {
               },
             ]
           : [];
-      const withWhistle: Risk = { ...assessed, drivers: [...afterWhistle, ...assessed.drivers] };
+      const withDriver: Risk = { ...assessed, drivers: [...afterWhistle, ...assessed.drivers] };
       const risk: Risk = officialOnly
         ? {
             pMake: null,
             band: 'unknown',
             drivers: [
-              {
-                kind: 'official-only',
-                detail:
-                  personal === null
-                    ? 'allowed by an NS-designated connection; your model has no walking path'
-                    : `allowed by an NS-designated connection, but your profile needs ${Math.round(personal.seconds)} s for the ${available} s available`,
-              },
-              ...withWhistle.drivers,
+              { kind: 'official-only', detail: officialOnlyText(conservative, judged, available) },
+              ...withDriver.drivers,
             ],
           }
-        : withWhistle;
+        : withDriver;
       return {
         kind: 'transfer',
         complexIdx: ctx.complexIdx,
@@ -692,7 +697,7 @@ export class SprinterEngine implements Engine {
         needed,
         conservativeNeededS: conservative === null ? null : conservative.seconds,
         slackS,
-        requiredPaceMps: this.requiredPace(ctx, personal, available),
+        requiredPaceMps: this.requiredPace(judgeCtx, judged, available),
         tight,
         risk,
         // Every transfer the bet depends on gets its fallback: the tight ones, and those only
@@ -701,6 +706,7 @@ export class SprinterEngine implements Engine {
           pass === 'aggressive' && (tight || officialOnly)
             ? fallbackFor(inRide, outRide, planArrival, reference)
             : null,
+        personalNeeded: personal,
       };
     };
 
@@ -836,7 +842,15 @@ export class SprinterEngine implements Engine {
       tt,
       plan.from,
       plan.departures,
-      { needed, useBand: true, maxTrips: DIAGNOSIS_MAX_TRIPS, targetEvent: alight, windowEnd },
+      {
+        needed,
+        useBand: true,
+        maxTrips: DIAGNOSIS_MAX_TRIPS,
+        targetEvent: alight,
+        windowEnd,
+        // Waiting for the expected train is allowed even if an earlier one of its line fits.
+        keepTrips: new Set([inTrip]),
+      },
       stats,
     ).filter((l) => l.dep >= query.departAfter && l.dep <= windowEnd);
     const window = `${formatLocalTime(query.departAfter)}–${formatLocalTime(windowEnd)}`;
@@ -854,7 +868,7 @@ export class SprinterEngine implements Engine {
       targetComplex: plan.to,
       skipComplexes: [cx],
       firstRoundTrips: new Set([outTrip]),
-      ...this.bucketOption(),
+      ...this.searchExtras(),
     });
     const suffixes = suffixSearch.runFrom([
       { platform: ctx.fromPlatformIdx, time: ctx.at, inboundTrip: inTrip, viaTransfer: true },
@@ -910,6 +924,25 @@ export class SprinterEngine implements Engine {
       detail: `a journey through this transfer exists (leaving ${formatLocalTime(through.dep)}) but was not returned`,
     };
   }
+}
+
+/**
+ * Why a change only the official rules allow is shown with unknown risk: an NS-designated
+ * connection, or NS's change time, allows it, but your profile needs more time.
+ */
+function officialOnlyText(
+  official: TransferEstimate | null,
+  personal: TransferEstimate | null,
+  available: number,
+): string {
+  const why = official?.assumptions[0] ?? '';
+  const basis =
+    why.includes('designated') || why.includes('timed connection')
+      ? 'allowed by an NS-designated connection'
+      : `meets NS's change time (${Math.round(official?.seconds ?? 0)} s)`;
+  return personal === null
+    ? `${basis}; your model has no walking path`
+    : `${basis}, but your profile needs ${Math.round(personal.seconds)} s for the ${available} s available`;
 }
 
 function addStats(into: SearchStats, from: SearchStats): void {
@@ -1014,5 +1047,10 @@ export function rank(items: readonly Itinerary[], floor: number | null): Itinera
     });
 }
 
-export const createEngine: EngineFactory = (snapshot, transferModels, risk, calibration) =>
-  new SprinterEngine(snapshot, transferModels, risk, calibration);
+/**
+ * The engine factory. Its `calibration` argument (part of the frozen EngineFactory contract) is
+ * ignored: pass calibration to `createTransferModels` and `createRiskModel` instead, the only
+ * place it is read.
+ */
+export const createEngine: EngineFactory = (snapshot, transferModels, risk) =>
+  new SprinterEngine(snapshot, transferModels, risk);

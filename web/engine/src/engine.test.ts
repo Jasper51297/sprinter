@@ -30,7 +30,6 @@ function engineFor(net: BuiltNetwork, o: Options = {}): SprinterEngine {
     snapshot,
     createTransferModels(snapshot, o.stations ?? net.stations, o.calibration),
     createRiskModel(snapshot, o.delayModel, o.calibration),
-    o.calibration,
   );
 }
 

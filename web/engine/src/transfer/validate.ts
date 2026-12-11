@@ -17,7 +17,12 @@ const isPositive = (v: unknown): boolean => isNonNegative(v) && (v as number) > 
 
 const checked = new WeakSet<MobilityProfile>();
 
-/** Throws TransferInputError unless every speed is positive and every time non-negative. */
+/**
+ * Throws TransferInputError unless every speed is positive and every time non-negative. A
+ * profile that passes is frozen (with its escalator settings): it can't be changed afterwards
+ * to slip past these checks, and the per-profile caches of the transfer models stay valid.
+ * Change a profile by making a new object (`{ ...profile, alightS: 10 }`).
+ */
 export function validateProfile(profile: MobilityProfile): void {
   if (checked.has(profile)) {
     return;
@@ -42,6 +47,8 @@ export function validateProfile(profile: MobilityProfile): void {
   if (problems.length > 0) {
     throw new TransferInputError(`invalid profile '${profile.id}': ${problems.join('; ')}`);
   }
+  Object.freeze(profile.escalator);
+  Object.freeze(profile);
   checked.add(profile);
 }
 

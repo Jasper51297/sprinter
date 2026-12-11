@@ -9,7 +9,7 @@ import type {
 } from '../contracts.ts';
 import { DEFAULT_PROFILES } from '../profiles.ts';
 import { network, TEST_MODE_CONFIG } from '../testing/dsl.ts';
-import { pairCalibration, pairOutcomes } from './calibration.ts';
+import { calibratedPairs, pairCalibration, pairOutcomes } from './calibration.ts';
 import {
   ESCALATOR_BELT_MPS,
   ESCALATOR_ENTRY_S,
@@ -335,6 +335,19 @@ describe('calibration look-ups', () => {
       betaS: 0,
       n: 0,
     });
+  });
+
+  it('knows which pairs have a time-dependent entry, ignoring unknown platforms', () => {
+    const withUnknown: CalibrationState = {
+      ...calibration,
+      pairs: {
+        ...calibration.pairs,
+        'stoparea:rtd|rtd-99|rtd-6|weekend': { betaS: 1, sigmaS: 1, n: 1 },
+      },
+    };
+    expect([...calibratedPairs(snapshot, withUnknown)]).toEqual([
+      six * snapshot.platforms.length + fourteen,
+    ]);
   });
 
   it('counts logged outcomes over all buckets', () => {

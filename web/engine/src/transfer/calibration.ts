@@ -54,3 +54,24 @@ export function pairOutcomes(
   const prefix = pairKeyPrefix(snapshot, fromIdx, toIdx);
   return BUCKETS.reduce((sum, bucket) => sum + (calibration.pairs[prefix + bucket]?.n ?? 0), 0);
 }
+
+/**
+ * Platform pairs (`from × platformCount + to`) with a calibration entry in some time bucket:
+ * only for these does the walking time depend on the time of day.
+ */
+export function calibratedPairs(
+  snapshot: TimetableSnapshot,
+  calibration: CalibrationState,
+): ReadonlySet<number> {
+  const byId = new Map(snapshot.platforms.map((p, i) => [p.id, i]));
+  const pairs = new Set<number>();
+  for (const key of Object.keys(calibration.pairs)) {
+    const [, fromId, toId] = key.split('|');
+    const from = byId.get(fromId as string);
+    const to = byId.get(toId as string);
+    if (from !== undefined && to !== undefined) {
+      pairs.add(from * snapshot.platforms.length + to);
+    }
+  }
+  return pairs;
+}

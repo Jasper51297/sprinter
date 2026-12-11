@@ -17,7 +17,6 @@ function engineFor(net: BuiltNetwork, delayModel?: DelayModel, calibration?: Cal
     snap,
     createTransferModels(snap, net.stations, calibration),
     createRiskModel(snap, delayModel, calibration),
-    calibration,
   );
 }
 
@@ -227,6 +226,42 @@ describe('finding 3: an earlier arrival does not hide a trip-specific official r
       q(net, 'o', 'd', '07:50', { windowS: 0, profile: DEFAULT_PROFILES.relaxed }),
     );
     expect(r.baseline.map(trains)).toEqual([['1', '3', '4']]);
+  });
+
+  it('tries every later train of the line whose designated connection could still matter', () => {
+    // SPR 3 and SPR 5 both have a designated connection to IC 4; either gets you there.
+    const net = network()
+      .station('o', 'O', ['1'])
+      .station('p', 'P', ['1', '2'])
+      .station('s', 'S', ['1', '2'])
+      .station('d', 'D', ['1'])
+      .trip('IC 1', [
+        ['o', '1', '07:50'],
+        ['p', '1', '08:00'],
+      ])
+      .trip('SPR 2', [
+        ['p', '2', '08:05'],
+        ['s', '1', '08:28'],
+      ])
+      .trip('SPR 3', [
+        ['p', '2', '08:06'],
+        ['s', '1', '08:29'],
+      ])
+      .trip('SPR 5', [
+        ['p', '2', '08:06:30'],
+        ['s', '1', '08:29:30'],
+      ])
+      .trip('IC 4', [
+        ['s', '2', '08:30'],
+        ['d', '1', '08:50'],
+      ])
+      .rule('s', '1', '2', 0, { fromTrip: 'SPR 3', toTrip: 'IC 4' })
+      .rule('s', '1', '2', 0, { fromTrip: 'SPR 5', toTrip: 'IC 4' })
+      .build();
+    const r = engineFor(net).search(
+      q(net, 'o', 'd', '07:50', { windowS: 0, profile: DEFAULT_PROFILES.relaxed }),
+    );
+    expect(r.baseline.map((it) => it.arrival)).toEqual([net.time('08:50')]);
   });
 
   it('does not let a train whose change is forbidden hide a later one that may change', () => {
@@ -444,7 +479,9 @@ describe('finding 6: a change only the official rules allow has unknown risk', (
     expect(leg.risk).toMatchObject({ pMake: null, band: 'unknown' });
     expect(leg.risk.drivers[0]).toMatchObject({
       kind: 'official-only',
-      detail: expect.stringContaining('needs 205 s for the 120 s available'),
+      detail: expect.stringContaining(
+        'allowed by an NS-designated connection, but your profile needs 225 s for the 120 s available',
+      ),
     });
   });
 });
