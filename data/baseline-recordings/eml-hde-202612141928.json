@@ -1,0 +1,51 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "eml",
+  "itineraries": [
+    {
+      "arrival": 1797274320,
+      "departure": 1797273240,
+      "train_numbers": [
+        "5667"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797276120,
+      "departure": 1797275040,
+      "train_numbers": [
+        "5669"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797277920,
+      "departure": 1797276840,
+      "train_numbers": [
+        "5671"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797279720,
+      "departure": 1797278640,
+      "train_numbers": [
+        "5673"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797281520,
+      "departure": 1797280440,
+      "train_numbers": [
+        "5675"
+      ],
+      "transfers": 0
+    }
+  ],
+  "query_time": 1797272880,
+  "recorded_at": 1797016451,
+  "source": "ns-trips-v3",
+  "to_station": "hde"
+}

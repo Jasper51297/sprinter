@@ -1,0 +1,61 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "rhn",
+  "itineraries": [
+    {
+      "arrival": 1797328560,
+      "departure": 1797322080,
+      "train_numbers": [
+        "7326",
+        "2528",
+        "5225"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797330360,
+      "departure": 1797323880,
+      "train_numbers": [
+        "7328",
+        "2530",
+        "5227"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797332160,
+      "departure": 1797325680,
+      "train_numbers": [
+        "7330",
+        "2532",
+        "5229"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797333960,
+      "departure": 1797327480,
+      "train_numbers": [
+        "7332",
+        "2534",
+        "5231"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797335760,
+      "departure": 1797329280,
+      "train_numbers": [
+        "7334",
+        "2536",
+        "5233"
+      ],
+      "transfers": 2
+    }
+  ],
+  "query_time": 1797322320,
+  "recorded_at": 1797016479,
+  "source": "ns-trips-v3",
+  "to_station": "rlb"
+}

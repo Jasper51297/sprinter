@@ -1,0 +1,62 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "hdg",
+  "itineraries": [
+    {
+      "arrival": 1797273420,
+      "departure": 1797265800,
+      "train_numbers": [
+        "37455",
+        "666",
+        "142"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797275220,
+      "departure": 1797267600,
+      "train_numbers": [
+        "37457",
+        "28568",
+        "1970"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797276900,
+      "departure": 1797269400,
+      "train_numbers": [
+        "37459",
+        "670",
+        "1972"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797278700,
+      "departure": 1797271200,
+      "train_numbers": [
+        "37461",
+        "28572",
+        "572",
+        "1974"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797279240,
+      "departure": 1797271200,
+      "train_numbers": [
+        "37461",
+        "28572",
+        "5474"
+      ],
+      "transfers": 2
+    }
+  ],
+  "query_time": 1797265860,
+  "recorded_at": 1797016436,
+  "source": "ns-trips-v3",
+  "to_station": "hvs"
+}

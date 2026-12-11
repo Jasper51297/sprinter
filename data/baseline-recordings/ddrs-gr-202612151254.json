@@ -1,0 +1,51 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "ddrs",
+  "itineraries": [
+    {
+      "arrival": 1797336420,
+      "departure": 1797335040,
+      "train_numbers": [
+        "34133"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797337200,
+      "departure": 1797335940,
+      "train_numbers": [
+        "34233"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797338220,
+      "departure": 1797336840,
+      "train_numbers": [
+        "34135"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797339000,
+      "departure": 1797337740,
+      "train_numbers": [
+        "34235"
+      ],
+      "transfers": 0
+    },
+    {
+      "arrival": 1797340020,
+      "departure": 1797338640,
+      "train_numbers": [
+        "34137"
+      ],
+      "transfers": 0
+    }
+  ],
+  "query_time": 1797335640,
+  "recorded_at": 1797016462,
+  "source": "ns-trips-v3",
+  "to_station": "gr"
+}

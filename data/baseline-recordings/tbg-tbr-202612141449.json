@@ -1,0 +1,56 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "tbg",
+  "itineraries": [
+    {
+      "arrival": 1797265440,
+      "departure": 1797255900,
+      "train_numbers": [
+        "30942",
+        "6659"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797267240,
+      "departure": 1797257700,
+      "train_numbers": [
+        "30944",
+        "6661"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797269040,
+      "departure": 1797259500,
+      "train_numbers": [
+        "30946",
+        "6663"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797270840,
+      "departure": 1797261300,
+      "train_numbers": [
+        "30948",
+        "6665"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797272640,
+      "departure": 1797263100,
+      "train_numbers": [
+        "30950",
+        "6667"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797256140,
+  "recorded_at": 1797016425,
+  "source": "ns-trips-v3",
+  "to_station": "tbr"
+}

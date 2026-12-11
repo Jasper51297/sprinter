@@ -1,0 +1,64 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "stz",
+  "itineraries": [
+    {
+      "arrival": 1797357000,
+      "departure": 1797348240,
+      "train_numbers": [
+        "5557",
+        "5457",
+        "559",
+        "37666"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797358800,
+      "departure": 1797348900,
+      "train_numbers": [
+        "5554",
+        "28561",
+        "37668"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797358800,
+      "departure": 1797350040,
+      "train_numbers": [
+        "5559",
+        "5459",
+        "28561",
+        "37668"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797360600,
+      "departure": 1797350700,
+      "train_numbers": [
+        "5556",
+        "563",
+        "37670"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797360600,
+      "departure": 1797351840,
+      "train_numbers": [
+        "5561",
+        "5461",
+        "563",
+        "37670"
+      ],
+      "transfers": 3
+    }
+  ],
+  "query_time": 1797348180,
+  "recorded_at": 1797016455,
+  "source": "ns-trips-v3",
+  "to_station": "gerp"
+}

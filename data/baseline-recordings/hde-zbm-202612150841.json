@@ -1,0 +1,68 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "hde",
+  "itineraries": [
+    {
+      "arrival": 1797327660,
+      "departure": 1797320160,
+      "train_numbers": [
+        "5626",
+        "3131",
+        "7934"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797328080,
+      "departure": 1797320160,
+      "train_numbers": [
+        "5626",
+        "7933"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797329460,
+      "departure": 1797321960,
+      "train_numbers": [
+        "5628",
+        "3133",
+        "7936"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797329880,
+      "departure": 1797321960,
+      "train_numbers": [
+        "5628",
+        "7935"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797331260,
+      "departure": 1797323760,
+      "train_numbers": [
+        "5630",
+        "3135",
+        "7938"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797331680,
+      "departure": 1797323760,
+      "train_numbers": [
+        "5630",
+        "7937"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797320460,
+  "recorded_at": 1797016460,
+  "source": "ns-trips-v3",
+  "to_station": "zbm"
+}

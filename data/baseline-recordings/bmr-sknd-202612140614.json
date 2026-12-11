@@ -1,0 +1,66 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "bmr",
+  "itineraries": [
+    {
+      "arrival": 1797239340,
+      "departure": 1797227100,
+      "train_numbers": [
+        "31914",
+        "3612",
+        "28523",
+        "37023"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797241140,
+      "departure": 1797228900,
+      "train_numbers": [
+        "31916",
+        "3614",
+        "625",
+        "37125"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797242940,
+      "departure": 1797230700,
+      "train_numbers": [
+        "31918",
+        "3616",
+        "28527",
+        "37027"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797244740,
+      "departure": 1797232500,
+      "train_numbers": [
+        "31920",
+        "3618",
+        "629",
+        "37129"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797246540,
+      "departure": 1797234300,
+      "train_numbers": [
+        "31922",
+        "3620",
+        "28531",
+        "37031"
+      ],
+      "transfers": 3
+    }
+  ],
+  "query_time": 1797225240,
+  "recorded_at": 1797016483,
+  "source": "ns-trips-v3",
+  "to_station": "sknd"
+}

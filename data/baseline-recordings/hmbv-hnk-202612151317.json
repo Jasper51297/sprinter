@@ -1,0 +1,66 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "hmbv",
+  "itineraries": [
+    {
+      "arrival": 1797346920,
+      "departure": 1797337260,
+      "train_numbers": [
+        "6546",
+        "2948"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797348720,
+      "departure": 1797339060,
+      "train_numbers": [
+        "6548",
+        "2950"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797350520,
+      "departure": 1797340860,
+      "train_numbers": [
+        "6550",
+        "2952"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797352320,
+      "departure": 1797342660,
+      "train_numbers": [
+        "6552",
+        "2954"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797353040,
+      "departure": 1797344460,
+      "train_numbers": [
+        "6554",
+        "2754",
+        "3754"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797354120,
+      "departure": 1797344460,
+      "train_numbers": [
+        "6554",
+        "2956"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797337020,
+  "recorded_at": 1797016468,
+  "source": "ns-trips-v3",
+  "to_station": "hnk"
+}

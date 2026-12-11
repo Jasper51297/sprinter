@@ -1,0 +1,83 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "ssh",
+  "itineraries": [
+    {
+      "arrival": 1797323460,
+      "departure": 1797318300,
+      "train_numbers": [
+        "4327",
+        "1829",
+        "35429"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797323460,
+      "departure": 1797318300,
+      "train_numbers": [
+        "4327",
+        "3227",
+        "1529",
+        "35429"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797324300,
+      "departure": 1797318300,
+      "train_numbers": [
+        "4327",
+        "5427",
+        "35331"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797325260,
+      "departure": 1797319380,
+      "train_numbers": [
+        "4318",
+        "1531",
+        "35431"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797325260,
+      "departure": 1797320100,
+      "train_numbers": [
+        "4329",
+        "1831",
+        "35431"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797325260,
+      "departure": 1797320100,
+      "train_numbers": [
+        "4329",
+        "3229",
+        "1531",
+        "35431"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797326100,
+      "departure": 1797320100,
+      "train_numbers": [
+        "4329",
+        "5429",
+        "35333"
+      ],
+      "transfers": 2
+    }
+  ],
+  "query_time": 1797318300,
+  "recorded_at": 1797016467,
+  "source": "ns-trips-v3",
+  "to_station": "hvl"
+}

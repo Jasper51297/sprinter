@@ -1,0 +1,74 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "tb",
+  "itineraries": [
+    {
+      "arrival": 1797344940,
+      "departure": 1797332640,
+      "train_numbers": [
+        "3634",
+        "645",
+        "37456"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797344940,
+      "departure": 1797333240,
+      "train_numbers": [
+        "6638",
+        "3142",
+        "645",
+        "37456"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797346740,
+      "departure": 1797334440,
+      "train_numbers": [
+        "3636",
+        "28547",
+        "37458"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797346740,
+      "departure": 1797335040,
+      "train_numbers": [
+        "6640",
+        "3144",
+        "28547",
+        "37458"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797348540,
+      "departure": 1797336240,
+      "train_numbers": [
+        "3638",
+        "649",
+        "37460"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797348540,
+      "departure": 1797336840,
+      "train_numbers": [
+        "6642",
+        "3146",
+        "649",
+        "37460"
+      ],
+      "transfers": 3
+    }
+  ],
+  "query_time": 1797333180,
+  "recorded_at": 1797016465,
+  "source": "ns-trips-v3",
+  "to_station": "hdg"
+}

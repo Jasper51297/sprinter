@@ -1,0 +1,56 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "ut",
+  "itineraries": [
+    {
+      "arrival": 1797354780,
+      "departure": 1797351000,
+      "train_numbers": [
+        "7961",
+        "34150"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797356580,
+      "departure": 1797352800,
+      "train_numbers": [
+        "7963",
+        "34152"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797358380,
+      "departure": 1797354600,
+      "train_numbers": [
+        "7965",
+        "34154"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797360180,
+      "departure": 1797356400,
+      "train_numbers": [
+        "7967",
+        "34156"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797361980,
+      "departure": 1797357660,
+      "train_numbers": [
+        "7869",
+        "34158"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797350160,
+  "recorded_at": 1797016453,
+  "source": "ns-trips-v3",
+  "to_station": "bhdv"
+}

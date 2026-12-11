@@ -1,0 +1,56 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "uto",
+  "itineraries": [
+    {
+      "arrival": 1797331200,
+      "departure": 1797330060,
+      "train_numbers": [
+        "5532",
+        "6936"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797331800,
+      "departure": 1797330660,
+      "train_numbers": [
+        "4535",
+        "7836"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797333000,
+      "departure": 1797331860,
+      "train_numbers": [
+        "5534",
+        "6938"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797333600,
+      "departure": 1797332460,
+      "train_numbers": [
+        "4537",
+        "7838"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797334800,
+      "departure": 1797333660,
+      "train_numbers": [
+        "5536",
+        "6940"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797330000,
+  "recorded_at": 1797016489,
+  "source": "ns-trips-v3",
+  "to_station": "utt"
+}

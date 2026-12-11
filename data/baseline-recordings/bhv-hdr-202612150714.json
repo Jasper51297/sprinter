@@ -1,0 +1,56 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "bhv",
+  "itineraries": [
+    {
+      "arrival": 1797323160,
+      "departure": 1797315180,
+      "train_numbers": [
+        "5516",
+        "2818"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797324960,
+      "departure": 1797316980,
+      "train_numbers": [
+        "5518",
+        "2820"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797326760,
+      "departure": 1797318780,
+      "train_numbers": [
+        "5520",
+        "2822"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797328560,
+      "departure": 1797320580,
+      "train_numbers": [
+        "5522",
+        "2824"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797330360,
+      "departure": 1797322380,
+      "train_numbers": [
+        "5524",
+        "2826"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797315240,
+  "recorded_at": 1797016419,
+  "source": "ns-trips-v3",
+  "to_station": "hdr"
+}

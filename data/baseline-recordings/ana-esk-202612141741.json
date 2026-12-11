@@ -1,0 +1,61 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "ana",
+  "itineraries": [
+    {
+      "arrival": 1797279720,
+      "departure": 1797266760,
+      "train_numbers": [
+        "2869",
+        "1969",
+        "35769"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797281520,
+      "departure": 1797268560,
+      "train_numbers": [
+        "2871",
+        "1573",
+        "35771"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797283320,
+      "departure": 1797270360,
+      "train_numbers": [
+        "2873",
+        "1575",
+        "35773"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797285120,
+      "departure": 1797272160,
+      "train_numbers": [
+        "2875",
+        "1577",
+        "35775"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797286920,
+      "departure": 1797273960,
+      "train_numbers": [
+        "2877",
+        "1579",
+        "35777"
+      ],
+      "transfers": 2
+    }
+  ],
+  "query_time": 1797266460,
+  "recorded_at": 1797016420,
+  "source": "ns-trips-v3",
+  "to_station": "esk"
+}

@@ -1,0 +1,56 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "rsw",
+  "itineraries": [
+    {
+      "arrival": 1797235620,
+      "departure": 1797231240,
+      "train_numbers": [
+        "5116",
+        "527"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797236400,
+      "departure": 1797231720,
+      "train_numbers": [
+        "5216",
+        "1529"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797237060,
+      "departure": 1797231960,
+      "train_numbers": [
+        "5117",
+        "28529"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797237420,
+      "departure": 1797233040,
+      "train_numbers": [
+        "5118",
+        "629"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797238200,
+      "departure": 1797233520,
+      "train_numbers": [
+        "5218",
+        "1531"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797231360,
+  "recorded_at": 1797016423,
+  "source": "ns-trips-v3",
+  "to_station": "amf"
+}
