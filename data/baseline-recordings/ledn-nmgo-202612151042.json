@@ -1,0 +1,67 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "ledn",
+  "itineraries": [
+    {
+      "arrival": 1797335460,
+      "departure": 1797328020,
+      "train_numbers": [
+        "3039",
+        "6645"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797336240,
+      "departure": 1797328620,
+      "train_numbers": [
+        "3139",
+        "2839",
+        "6742"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797336540,
+      "departure": 1797328620,
+      "train_numbers": [
+        "3139",
+        "6638"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797337260,
+      "departure": 1797329820,
+      "train_numbers": [
+        "3041",
+        "6647"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797338040,
+      "departure": 1797330420,
+      "train_numbers": [
+        "3141",
+        "2841",
+        "6744"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797338340,
+      "departure": 1797330420,
+      "train_numbers": [
+        "3141",
+        "6640"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797327720,
+  "recorded_at": 1797016477,
+  "source": "ns-trips-v3",
+  "to_station": "nmgo"
+}

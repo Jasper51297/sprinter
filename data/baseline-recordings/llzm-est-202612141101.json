@@ -1,0 +1,71 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "llzm",
+  "itineraries": [
+    {
+      "arrival": 1797248160,
+      "departure": 1797242400,
+      "train_numbers": [
+        "7841",
+        "1539",
+        "3039",
+        "6645"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797248640,
+      "departure": 1797242400,
+      "train_numbers": [
+        "7841",
+        "2839",
+        "31130"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797250560,
+      "departure": 1797242400,
+      "train_numbers": [
+        "7841",
+        "31141"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797249960,
+      "departure": 1797244200,
+      "train_numbers": [
+        "7843",
+        "1541",
+        "3041",
+        "6647"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797250440,
+      "departure": 1797244200,
+      "train_numbers": [
+        "7843",
+        "2841",
+        "31132"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797252360,
+      "departure": 1797244200,
+      "train_numbers": [
+        "7843",
+        "31143"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797242460,
+  "recorded_at": 1797016459,
+  "source": "ns-trips-v3",
+  "to_station": "est"
+}

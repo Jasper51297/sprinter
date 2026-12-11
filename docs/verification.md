@@ -32,9 +32,10 @@ The exit code is 1 on any FAIL or ERROR, and on PENDING unless `--allow-pending`
 
 ## Baseline comparison (definition of done #3)
 
-`data/baseline-recordings/` will hold NS planner answers for 50 train-only station pairs,
-recorded by `make verify-record` once the NS client exists (Phase 3) and replayed offline.
-Until then the harness reports the baseline as skipped.
+`data/baseline-recordings/` holds NS planner answers (trips v3) for 50 seeded-random train-only
+station pairs on fixture `tt2027_20261214`, recorded on 2026-12-11 by `make verify-record` and
+replayed offline. How they were drawn and normalised: `data/baseline-recordings/README.md`. The
+NS API cannot plan past dates, so a new fixture needs a fresh recording before its dates pass.
 
 ## Planned
 

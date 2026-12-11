@@ -1,0 +1,66 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "hglg",
+  "itineraries": [
+    {
+      "arrival": 1797348600,
+      "departure": 1797335280,
+      "train_numbers": [
+        "31236",
+        "3643",
+        "2949",
+        "18948"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797350400,
+      "departure": 1797337080,
+      "train_numbers": [
+        "31238",
+        "3645",
+        "2951",
+        "18950"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797352200,
+      "departure": 1797338880,
+      "train_numbers": [
+        "31240",
+        "3647",
+        "2953",
+        "18952"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797354000,
+      "departure": 1797340680,
+      "train_numbers": [
+        "31242",
+        "3649",
+        "2955",
+        "18954"
+      ],
+      "transfers": 3
+    },
+    {
+      "arrival": 1797355800,
+      "departure": 1797342480,
+      "train_numbers": [
+        "31244",
+        "3651",
+        "2957",
+        "18956"
+      ],
+      "transfers": 3
+    }
+  ],
+  "query_time": 1797334200,
+  "recorded_at": 1797016491,
+  "source": "ns-trips-v3",
+  "to_station": "vk"
+}

@@ -1,0 +1,56 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "vdl",
+  "itineraries": [
+    {
+      "arrival": 1797338280,
+      "departure": 1797336300,
+      "train_numbers": [
+        "32036",
+        "32544"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797340080,
+      "departure": 1797338100,
+      "train_numbers": [
+        "32038",
+        "32546"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797341880,
+      "departure": 1797339900,
+      "train_numbers": [
+        "32040",
+        "32548"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797343680,
+      "departure": 1797341700,
+      "train_numbers": [
+        "32042",
+        "32550"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797345480,
+      "departure": 1797343500,
+      "train_numbers": [
+        "32044",
+        "32552"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797335340,
+  "recorded_at": 1797016450,
+  "source": "ns-trips-v3",
+  "to_station": "gln"
+}

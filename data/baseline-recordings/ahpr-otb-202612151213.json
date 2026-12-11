@@ -1,0 +1,56 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "ahpr",
+  "itineraries": [
+    {
+      "arrival": 1797336480,
+      "departure": 1797334200,
+      "train_numbers": [
+        "6742",
+        "7244"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797338280,
+      "departure": 1797336000,
+      "train_numbers": [
+        "6744",
+        "7246"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797340080,
+      "departure": 1797337800,
+      "train_numbers": [
+        "6746",
+        "7248"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797341940,
+      "departure": 1797339600,
+      "train_numbers": [
+        "6748",
+        "7250"
+      ],
+      "transfers": 1
+    },
+    {
+      "arrival": 1797343680,
+      "departure": 1797341400,
+      "train_numbers": [
+        "6750",
+        "7252"
+      ],
+      "transfers": 1
+    }
+  ],
+  "query_time": 1797333180,
+  "recorded_at": 1797016448,
+  "source": "ns-trips-v3",
+  "to_station": "otb"
+}

@@ -1,0 +1,31 @@
+{
+  "fixture": "tt2027_20261214",
+  "format_version": 1,
+  "from_station": "mas",
+  "itineraries": [
+    {
+      "arrival": 1797367560,
+      "departure": 1797360360,
+      "train_numbers": [
+        "7471",
+        "3973",
+        "32479"
+      ],
+      "transfers": 2
+    },
+    {
+      "arrival": 1797369360,
+      "departure": 1797361380,
+      "train_numbers": [
+        "7373",
+        "3975",
+        "32481"
+      ],
+      "transfers": 2
+    }
+  ],
+  "query_time": 1797359820,
+  "recorded_at": 1797016464,
+  "source": "ns-trips-v3",
+  "to_station": "srn"
+}

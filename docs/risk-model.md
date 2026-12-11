@@ -26,6 +26,13 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
   one. Emitted on `station_bucket` and `station` entries.
 - **Output:** `data/models/delay-model.json` (`DelayModel` contract), with `source` naming the
   archive and its licence.
+- **Build:** `make delay-model` downloads the three latest published months
+  (`https://opendata.rijdendetreinen.nl/public/services/services-YYYY-MM.csv.gz`, into
+  `data/raw/rdt/`, gitignored) and fits them (`server/src/sprinter_data/delays/`).
+- **Observed in the data (Sep-Nov 2026 fit):** the archive records early arrivals as delay 0,
+  so the two negative bins are always empty; delays are whole minutes, so each sample sits on
+  a bin's lower edge. About 4.8 M arrivals; 6,651 series_station_bucket, 1,638 station_bucket
+  and 566 station entries pass `n >= 30`.
 
 ## Evaluation (engine)
 

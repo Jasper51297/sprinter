@@ -1,0 +1,226 @@
+"""Worker: scheduling arithmetic, nightly snapshot job, housekeeping, refit, realtime wiring."""
+
+from __future__ import annotations
+
+import asyncio
+import gzip
+import json
+import os
+import shutil
+from datetime import date, datetime
+from datetime import time as dtime
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import httpx
+import polars as pl
+import pytest
+from pydantic import SecretStr
+
+from feeds import NETWORK, write_feed
+from sprinter_data.realtime.poller import FeedPoller
+from sprinter_data.settings import DataPaths, Settings
+from sprinter_worker import jobs
+from sprinter_worker import main as worker_main
+
+AMS = ZoneInfo("Europe/Amsterdam")
+REPO = Path(__file__).resolve().parents[2]
+SAMPLE = REPO / "data/fixtures/snapshots/contract-sample"
+
+
+def test_seconds_until() -> None:
+    at = dtime(4, 30)
+    assert worker_main.seconds_until(at, datetime(2026, 12, 11, 3, 0, tzinfo=AMS)) == 5400
+    assert worker_main.seconds_until(at, datetime(2026, 12, 11, 4, 30, tzinfo=AMS)) == 86400
+    monthly = worker_main.seconds_until(
+        dtime(5, 30), datetime(2026, 12, 11, 6, 0, tzinfo=AMS), day_of_month=5
+    )
+    target = datetime(2027, 1, 5, 5, 30, tzinfo=AMS)
+    assert monthly == (target - datetime(2026, 12, 11, 6, 0, tzinfo=AMS)).total_seconds()
+
+
+def test_download_feed_is_conditional(tmp_path: Path) -> None:
+    paths = DataPaths(tmp_path)
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.headers.get("If-Modified-Since") == "Fri, 11 Dec 2026 03:00:00 GMT":
+            return httpx.Response(304)
+        return httpx.Response(
+            200,
+            content=b"zipbytes",
+            headers={"Last-Modified": "Fri, 11 Dec 2026 03:00:00 GMT", "ETag": '"v1"'},
+        )
+
+    transport = httpx.MockTransport(handler)
+    first = jobs.download_feed(paths, "ops@example.org", transport=transport)
+    assert first.read_bytes() == b"zipbytes"
+    second = jobs.download_feed(paths, "ops@example.org", transport=transport)
+    assert second == first
+    assert seen[1].headers["If-None-Match"] == '"v1"'
+    assert "ops@example.org" in seen[0].headers["User-Agent"]
+    with pytest.raises(httpx.HTTPStatusError):
+        jobs.download_feed(
+            DataPaths(tmp_path / "b"),
+            "c",
+            transport=httpx.MockTransport(lambda _: httpx.Response(500)),
+        )
+
+
+def test_build_daily_snapshot_and_prune(tmp_path: Path) -> None:
+    paths = DataPaths(tmp_path)
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    paths.snapshots.mkdir(parents=True)
+    for old in ("nl-old-1", "nl-old-2"):
+        (paths.snapshots / old).mkdir()
+    os.utime(paths.snapshots / "nl-old-1", (1, 1))
+    snapshot_id = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    assert snapshot_id.startswith("nl-20261214-")
+    current = jobs.current_snapshot_dir(paths)
+    assert current is not None and current.name == snapshot_id
+    manifest = json.loads((current / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["service_dates"] == ["20261214", "20261215"]
+    remaining = sorted(p.name for p in paths.snapshots.iterdir() if p.is_dir())
+    assert remaining == sorted([snapshot_id, "nl-old-2"])
+    # Re-running the same day reuses the built snapshot.
+    assert jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14)) == snapshot_id
+
+
+def test_current_snapshot_dir_handles_garbage(tmp_path: Path) -> None:
+    paths = DataPaths(tmp_path)
+    assert jobs.current_snapshot_dir(paths) is None
+    paths.snapshots.mkdir(parents=True)
+    paths.current_snapshot.write_text("not json", encoding="utf-8")
+    assert jobs.current_snapshot_dir(paths) is None
+
+
+def test_archive_housekeeping_compacts_past_days(tmp_path: Path) -> None:
+    paths = DataPaths(tmp_path)
+    day = paths.archive / "date=2026-12-10"
+    day.mkdir(parents=True)
+    frame = pl.DataFrame(
+        {"fetched_at": [1], "feed": ["f"], "realtime_trip_id": ["r"], "stop_index": [0]}
+    )
+    frame.write_parquet(day / "a.parquet")
+    frame.write_parquet(day / "b.parquet")
+    jobs.archive_housekeeping(paths, date(2026, 12, 11))
+    assert [p.name for p in day.iterdir()] == ["part-0.parquet"]
+
+
+def test_refit_delay_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = DataPaths(tmp_path)
+    paths.rdt.mkdir(parents=True)
+    header = (
+        "Service:Train number,Stop:Station code,Stop:Arrival time,Stop:Arrival delay,"
+        "Stop:Arrival cancelled,Stop:Platform change"
+    )
+    csv = f"{header}\n3567,UT,2026-11-02T08:00:00+01:00,1,false,false\n"
+    (paths.rdt / "services-2026-11.csv.gz").write_bytes(gzip.compress(csv.encode()))
+    monkeypatch.setattr(jobs, "ensure_recent_months", lambda *a, **k: ["2026-11"])
+    jobs.refit_delay_model(paths, date(2026, 12, 11), months=1)
+    model = json.loads(paths.delay_model.read_text(encoding="utf-8"))
+    assert model["months"] == ["2026-11"]
+
+
+# ---- Worker wiring ------------------------------------------------------------------------------
+
+
+def make_worker(tmp_path: Path, handler: Any) -> worker_main.Worker:
+    settings = Settings(
+        _env_file=None,
+        sprinter_data_dir=tmp_path,
+        ovapi_user_agent_contact="ops@example.org",
+        ns_api_key=SecretStr("unused"),
+    )
+    poller = FeedPoller("ops@example.org", transport=httpx.MockTransport(handler))
+    return worker_main.Worker(settings, poller=poller)
+
+
+def install_sample_snapshot(paths: DataPaths) -> None:
+    paths.snapshots.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(SAMPLE, paths.snapshots / "contract-sample-v1")
+    jobs.write_current_pointer(paths, "contract-sample-v1")
+
+
+def test_worker_realtime_tick_publishes_overlay(tmp_path: Path) -> None:
+    from test_realtime import train_feed, trip_feed
+
+    bodies = {"trainUpdates.pb": train_feed(), "tripUpdates.pb": trip_feed()}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=bodies[request.url.path.rsplit("/", 1)[-1]])
+
+    worker = make_worker(tmp_path, handler)
+    install_sample_snapshot(worker.paths)
+
+    async def go() -> None:
+        await worker.realtime_tick()
+        worker.refresh_index()  # unchanged pointer: no reload
+        worker.realtime.close()
+        await worker.poller.aclose()
+
+    asyncio.run(go())
+    overlay = json.loads(worker.paths.overlay.read_text(encoding="utf-8"))
+    assert overlay["snapshot_id"] == "contract-sample-v1"
+    assert len(overlay["trips"]) == 3
+
+
+def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    calls: list[str] = []
+
+    def nightly() -> None:
+        calls.append("nightly")
+        raise RuntimeError("feed down")
+
+    monkeypatch.setattr(worker, "nightly", nightly)
+
+    def monthly() -> None:
+        calls.append("monthly")
+        raise RuntimeError("archive down")
+
+    monkeypatch.setattr(worker, "monthly", monthly)
+    monkeypatch.setattr(worker_main, "POLL_EVERY_S", 0.01)
+
+    async def tick() -> None:
+        calls.append("tick")
+        if calls.count("tick") >= 2:
+            worker.stop.set()
+        raise RuntimeError("cycle failed")  # must not kill the loop
+
+    monkeypatch.setattr(worker, "realtime_tick", tick)
+    asyncio.run(asyncio.wait_for(worker.run(), timeout=5))
+    assert calls[:2] == ["nightly", "monthly"]
+    assert calls.count("tick") >= 2
+
+
+def test_worker_daily_loop_runs_job(tmp_path: Path) -> None:
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    ran: list[int] = []
+
+    def job() -> None:
+        ran.append(1)
+        if len(ran) == 2:
+            worker.stop.set()
+        raise RuntimeError("job failed")  # logged, loop continues
+
+    asyncio.run(asyncio.wait_for(worker._daily("t", job, lambda: 0.0), timeout=5))
+    assert len(ran) == 2
+
+
+def test_worker_nightly_and_monthly_call_jobs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    calls: list[str] = []
+    monkeypatch.setattr(
+        jobs, "download_feed", lambda paths, contact: calls.append("dl") or Path("f")
+    )
+    monkeypatch.setattr(jobs, "build_daily_snapshot", lambda *a: calls.append("build") or "id")
+    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a: calls.append("housekeeping"))
+    monkeypatch.setattr(jobs, "refit_delay_model", lambda *a: calls.append("refit"))
+    worker.nightly()
+    worker.monthly()
+    assert calls == ["dl", "build", "housekeeping", "refit"]

@@ -67,3 +67,29 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 	  --out-dir ../$(FIXTURES)/tt2026_20261211 --dates 20261211,20261212 --route-types 1,2 --workdir ../data/raw
 	cd server && uv run python -m sprinter_data.gtfs.subset --source ../$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip \
 	  --out-dir ../$(FIXTURES)/tt2027_20261214 --dates 20261214,20261215 --route-types 1,2 --workdir ../data/raw
+
+# ---- Phase 3 (data stream) -------------------------------------------------------------------
+# Targets that talk to upstream APIs read secrets from the server's .env. Point a worktree at the
+# real file with SPRINTER_ENV_FILE=/path/to/.env (default: .env in the repo root).
+
+.PHONY: ns-check verify-record delay-model
+
+ns-check: ## Call NS departures/journey/trips once each; print statuses, rate-limit headers, field names
+	cd server && uv run python -m sprinter_data.ns.check
+
+verify-record: ## Record NS trips v3 answers for 50 seeded station pairs into data/baseline-recordings (needs the NS key)
+	cd server && uv run python -m sprinter_data.ns.baseline
+
+delay-model: ## Download the 3 latest complete Rijden de Treinen months (CC BY 4.0) and fit data/models/delay-model.json
+	cd server && uv run python -m sprinter_data.delays.fit --download --months 3
+
+.PHONY: proto
+proto: ## Regenerate the committed GTFS-Realtime + OVapi protobuf bindings (dev only)
+	cd server && uv run python -m sprinter_data.realtime.proto.generate
+
+.PHONY: serve-api serve-worker
+serve-api: ## Run the API locally on 127.0.0.1:8000 (reads SPRINTER_ENV_FILE / .env)
+	cd server && uv run uvicorn --factory sprinter_api.app:create_app --host 127.0.0.1 --port 8000 --no-access-log
+
+serve-worker: ## Run the realtime poller + nightly jobs locally (reads SPRINTER_ENV_FILE / .env)
+	cd server && uv run python -m sprinter_worker.main

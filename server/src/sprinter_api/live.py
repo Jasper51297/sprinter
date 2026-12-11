@@ -1,0 +1,135 @@
+"""Live state of single trains from the NS journey endpoint, cached for 15 seconds.
+
+NS journey stops carry only a UIC code, so station codes come from ``/api/v2/stations``
+(fetched once and cached for a day). A stop whose UIC code is unknown gets ``uic:<code>``.
+Passing points are left out.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+from datetime import datetime
+from datetime import time as dtime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sprinter_contracts.realtime import LiveStop, LiveTrainState
+from sprinter_data.ns.client import NsClient, ns_epoch
+
+AMS = ZoneInfo("Europe/Amsterdam")
+LIVE_TTL_S = 15.0
+STATIONS_TTL_S = 24 * 3600.0
+
+
+def _epoch(value: Any) -> int | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return ns_epoch(value)
+    except ValueError:
+        return None
+
+
+def _str(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _first(calls: Any) -> dict[str, Any]:
+    if isinstance(calls, list) and calls and isinstance(calls[0], dict):
+        return calls[0]
+    return {}
+
+
+def station_map(stations_body: Any) -> dict[str, str]:
+    """UIC code -> lowercase station code, from an ``/api/v2/stations`` answer."""
+    payload = stations_body.get("payload", []) if isinstance(stations_body, dict) else []
+    out: dict[str, str] = {}
+    for s in payload:
+        if isinstance(s, dict) and s.get("UICCode") and s.get("code"):
+            out[str(s["UICCode"])] = str(s["code"]).lower()
+    return out
+
+
+def journey_to_state(
+    body: Any, *, train_number: str, service_date: str, fetched_at: int, uic: dict[str, str]
+) -> LiveTrainState:
+    payload = body.get("payload", {}) if isinstance(body, dict) else {}
+    stops: list[LiveStop] = []
+    for stop in payload.get("stops", []) if isinstance(payload, dict) else []:
+        if not isinstance(stop, dict) or stop.get("status") == "PASSING":
+            continue
+        arrival, departure = _first(stop.get("arrivals")), _first(stop.get("departures"))
+        if not arrival and not departure:
+            continue
+        info = stop.get("stop")
+        code = str(info.get("uicCode") or "") if isinstance(info, dict) else ""
+        stops.append(
+            LiveStop(
+                station_code=uic.get(code) or f"uic:{code or 'unknown'}",
+                planned_arrival=_epoch(arrival.get("plannedTime")),
+                actual_arrival=_epoch(arrival.get("actualTime")),
+                planned_departure=_epoch(departure.get("plannedTime")),
+                actual_departure=_epoch(departure.get("actualTime")),
+                planned_platform=_str(departure.get("plannedTrack"))
+                or _str(arrival.get("plannedTrack")),
+                actual_platform=_str(departure.get("actualTrack"))
+                or _str(arrival.get("actualTrack")),
+                cancelled=bool(departure.get("cancelled") or arrival.get("cancelled")),
+            )
+        )
+    return LiveTrainState(
+        train_number=train_number,
+        service_date=service_date,
+        fetched_at=fetched_at,
+        source="ns",
+        stops=stops,
+    )
+
+
+class LiveService:
+    def __init__(
+        self,
+        ns: NsClient,
+        *,
+        ttl_s: float = LIVE_TTL_S,
+        monotonic: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._ns = ns
+        self._ttl_s = ttl_s
+        self._monotonic = monotonic
+        self._wall_clock = wall_clock
+        self._cache: dict[tuple[str, str], tuple[float, LiveTrainState]] = {}
+        self._uic: tuple[float, dict[str, str]] | None = None
+        self._lock = asyncio.Lock()
+
+    async def _stations(self) -> dict[str, str]:
+        now = self._monotonic()
+        if self._uic is None or now - self._uic[0] > STATIONS_TTL_S:
+            response = await self._ns.get("/api/v2/stations", {})
+            self._uic = (now, station_map(response.json))
+        return self._uic[1]
+
+    async def train(self, service_date: str, train_number: str) -> LiveTrainState:
+        key = (service_date, train_number)
+        async with self._lock:  # one NS call per key even under concurrent requests
+            now = self._monotonic()
+            hit = self._cache.get(key)
+            if hit is not None and now - hit[0] < self._ttl_s:
+                return hit[1]
+            uic = await self._stations()
+            day = datetime.strptime(service_date, "%Y%m%d").replace(tzinfo=AMS).date()
+            when = datetime.combine(day, dtime(12, 0), tzinfo=AMS)
+            response = await self._ns.journey(train_number, date_time=when)
+            state = journey_to_state(
+                response.json,
+                train_number=train_number,
+                service_date=service_date,
+                fetched_at=int(self._wall_clock()),
+                uic=uic,
+            )
+            self._cache = {k: v for k, v in self._cache.items() if now - v[0] < self._ttl_s}
+            self._cache[key] = (now, state)
+            return state
