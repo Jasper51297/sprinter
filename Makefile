@@ -79,3 +79,6 @@ ns-check: ## Call NS departures/journey/trips once each; print statuses, rate-li
 
 verify-record: ## Record NS trips v3 answers for 50 seeded station pairs into data/baseline-recordings (needs the NS key)
 	cd server && uv run python -m sprinter_data.ns.baseline
+
+delay-model: ## Download the 3 latest complete Rijden de Treinen months (CC BY 4.0) and fit data/models/delay-model.json
+	cd server && uv run python -m sprinter_data.delays.fit --download --months 3
