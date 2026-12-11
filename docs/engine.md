@@ -323,8 +323,9 @@ The last three come from two extra searches with the same pass-2 rules:
 - **Coverage:** 100% of `engine/src/transfer/**` (the gate), ≥ 90% of the engine overall.
 - **`make verify`** runs the golden and negative cases on the frozen fixture timetables.
 - **`make bench`** times ten typical one-hour, four-transfer queries on the fixture snapshot. The
-  target is under 300 ms per query in Node. With the review fixes and the whistle off by
-  default, on the development machine: median ≈ 185 ms, slowest (Delft → Leeuwarden) ≈ 265 ms.
+  target is under 300 ms per query in Node. After review round 2, with the whistle off by
+  default, on the development machine (three runs): median 178–187 ms, slowest (Delft →
+  Leeuwarden) 259–274 ms. Timings on that machine vary by about ±20 ms between runs.
 
 ## Choices that are the owner's to revisit
 
