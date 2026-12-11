@@ -60,10 +60,13 @@ export class PathCatalog {
   private readonly artefactPairs = new Map<string, ReadonlyMap<string, PlatformPair>>();
   private readonly selections = new WeakMap<MobilityProfile, Map<number, SelectedPath | null>>();
 
-  constructor(
-    private readonly snapshot: TimetableSnapshot,
-    private readonly stations: ReadonlyMap<string, StationArtefact>,
-  ) {}
+  private readonly snapshot: TimetableSnapshot;
+  private readonly stations: ReadonlyMap<string, StationArtefact>;
+
+  constructor(snapshot: TimetableSnapshot, stations: ReadonlyMap<string, StationArtefact>) {
+    this.snapshot = snapshot;
+    this.stations = stations;
+  }
 
   /** Geometry of a platform pair, or null when the platforms are not in one complex. */
   pair(fromIdx: number, toIdx: number): PairGeometry | null {

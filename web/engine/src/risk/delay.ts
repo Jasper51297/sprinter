@@ -33,7 +33,10 @@ const keyOf = (
 export class DelayIndex {
   private readonly entries = new Map<string, DelayEntry>();
 
-  constructor(readonly model: DelayModel) {
+  readonly model: DelayModel;
+
+  constructor(model: DelayModel) {
+    this.model = model;
     for (const e of model.entries) {
       this.entries.set(keyOf(e.level, e.series, e.station, e.bucket), e);
     }
