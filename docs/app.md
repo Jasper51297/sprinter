@@ -26,7 +26,7 @@ From and to are typed into two station fields. Typing part of a name ("rotterdam
 station code ("ut") shows up to eight matching stations; tap one. The list comes from the
 timetable snapshot's stations (complexes), so it works offline. "Leave now" is the default; "Leave
 at…" lets you pick a date and time, always in Amsterdam time. Under that is the profile chip row
-(Relaxed, Brisk, Running, Sprint); the chosen profile is remembered. The Search button sits at the
+(Relaxed, Brisk, Running, Sprint). A fresh install starts on Running (decision M10); the chosen profile is remembered. The Search button sits at the
 bottom of the screen, within reach of your thumb.
 
 A search covers departures in the next hour with at most three changes (`SEARCH_WINDOW_S` and

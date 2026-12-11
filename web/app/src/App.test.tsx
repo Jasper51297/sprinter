@@ -18,7 +18,9 @@ describe('search → results → transfer → outcome', () => {
     const user = userEvent.setup();
     await renderApp();
     expect(await screen.findByText('Demo data')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Brisk' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Running' })).toBeChecked(); // default (M10)
+    // The numbers below are the demo engine's answers for the Brisk profile.
+    await user.click(screen.getByRole('radio', { name: 'Brisk' }));
     await search(user, 'schied', 'asd');
 
     const official = await screen.findByRole('region', { name: 'Official-style options' });
@@ -45,6 +47,8 @@ describe('search → results → transfer → outcome', () => {
   it('opens the transfer detail with safety flags, the breakdown and assumptions', async () => {
     const user = userEvent.setup();
     await renderApp();
+    // The breakdown numbers below are for the Brisk profile.
+    await user.click(await screen.findByRole('radio', { name: 'Brisk' }));
     await search(user, 'schied', 'asd');
     const bets = await screen.findByRole('region', { name: 'Sprinter bets' });
     await user.click(within(bets).getAllByRole('link')[1]!);

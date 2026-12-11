@@ -154,5 +154,5 @@ export function isProfileId(v: unknown): v is ProfileId {
   return typeof v === 'string' && (PROFILE_ORDER as readonly string[]).includes(v);
 }
 
-/** Default profile for a fresh install. */
-export const DEFAULT_PROFILE_ID: ProfileId = 'brisk';
+/** Default profile for a fresh install: Running (decision M10, 2026-12-11). */
+export const DEFAULT_PROFILE_ID: ProfileId = 'running';

@@ -30,10 +30,10 @@ describe('profiles screen', () => {
     const pace = screen.getByRole('spinbutton', { name: /Pace on the flat/ });
     await user.clear(pace);
     await user.type(pace, '2.1');
-    await user.click(screen.getByRole('button', { name: 'Save Brisk' }));
-    expect(await screen.findByText('Brisk saved on this phone.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save Running' }));
+    expect(await screen.findByText('Running saved on this phone.')).toBeInTheDocument();
     const saved = (await store.get('profiles')) as Record<string, { flatPaceMps: number }>;
-    expect(saved['brisk']?.flatPaceMps).toBe(2.1);
+    expect(saved['running']?.flatPaceMps).toBe(2.1);
   });
 
   it('refuses out-of-range values', async () => {
@@ -42,7 +42,7 @@ describe('profiles screen', () => {
     const pace = await screen.findByRole('spinbutton', { name: /Pace on the flat/ });
     await user.clear(pace);
     await user.type(pace, '40');
-    await user.click(screen.getByRole('button', { name: 'Save Brisk' }));
+    await user.click(screen.getByRole('button', { name: 'Save Running' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Pace on the flat must be between');
   });
 
@@ -143,10 +143,10 @@ describe('profiles reset', () => {
     const pace = await screen.findByRole('spinbutton', { name: /Pace on the flat/ });
     await user.clear(pace);
     await user.type(pace, '2.5');
-    await user.click(screen.getByRole('button', { name: 'Save Brisk' }));
+    await user.click(screen.getByRole('button', { name: 'Save Running' }));
     await user.click(screen.getByRole('button', { name: 'Reset to defaults' }));
     await waitFor(() =>
-      expect(screen.getByRole('spinbutton', { name: /Pace on the flat/ })).toHaveValue(1.8),
+      expect(screen.getByRole('spinbutton', { name: /Pace on the flat/ })).toHaveValue(3.2),
     );
   });
 });
