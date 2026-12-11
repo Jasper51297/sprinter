@@ -1,0 +1,202 @@
+# The Sprinter app (PWA)
+
+The app lives in `web/app`. It is an installable web app (PWA): open it once in the phone's
+browser, choose "Add to Home Screen", and it then starts like a native app and keeps working
+without a network. This page describes what each screen does and the rules behind it.
+
+**Status (Phase 3):** the real routing engine is not connected yet. Every search is answered by
+a **FakeEngine** that invents a small, realistic network around the two stations you choose. A
+yellow "Demo data" banner is shown on every screen while that is the case. See "Engine" below
+for how the real engine plugs in.
+
+## Running it
+
+| Command | What it does |
+|---|---|
+| `make app` | Builds the app into `web/app/dist` (what the server will publish). |
+| `make e2e` | Builds it and runs the browser tests (offline search, live mode) in a mobile Chrome. The first run downloads Playwright's Chromium. |
+| `cd web && npm run dev -w @sprinter/app` | Development server with hot reload. `/api` and `/data` are forwarded to a local server on port 8000. |
+| `make check` | Also covers the app: lint, types and the unit/component tests. |
+
+## Screens
+
+### 1. Search
+
+From and to are typed into two station fields. Typing part of a name ("rotterdam c") or the
+station code ("ut") shows up to eight matching stations; tap one. The list comes from the
+timetable snapshot's stations (complexes), so it works offline. "Leave now" is the default; "Leave
+at…" lets you pick a date and time, always in Amsterdam time. Under that is the profile chip row
+(Relaxed, Brisk, Running, Sprint); the chosen profile is remembered. The Search button sits at the
+bottom of the screen, within reach of your thumb.
+
+A search covers departures in the next hour with at most three changes (`SEARCH_WINDOW_S` and
+`MAX_TRANSFERS` in `web/app/src/state.tsx`).
+
+### 2. Results
+
+Two clearly separate lists:
+
+- **Official-style options**: the connections an official planner would show, using NS change
+  times. One line each: departure → arrival, duration, number of changes, trains.
+- **Sprinter bets**: the tighter connections an official planner leaves out. Every bet card shows:
+  - the time saved if you make it;
+  - the slack in seconds and its band (under 30 s, 30–60 s, 1–2 min, 2 min or more);
+  - the chance of making it, or **"Chance unknown"** when Sprinter cannot estimate it honestly.
+    An unknown chance is never shown as a number;
+  - what missing it costs compared with the official option;
+  - the expected saving (chance-weighted gain minus loss), or "unknown";
+  - a green **Free bet** badge when missing it costs nothing compared with the official option;
+  - any safety warning on the way;
+  - the label **"Sprinter estimate — not NS information"**.
+
+Bets are ranked by expected saving. Bets whose chance is unknown come after all bets with a
+known chance, ranked among themselves by the time saved (decision M3). If your profile has a
+confidence floor, bets with a known chance below it are hidden and the screen says how many.
+
+Tapping an option opens it leg by leg: each train with times and platforms, and each change with
+its platforms, available time, slack and chance. Tight changes have "Transfer details" and
+"Live mode" buttons.
+
+### 3. Transfer detail
+
+One change, in full:
+
+- the platform pair (for example "platform 11a → platform 5a");
+- **safety warnings first**, in an amber box (crowded, narrow platform, level crossing). Sprinter
+  only warns; it never slows your pace down for them (decision M5);
+- available time, the time you need, the slack, the pace you would need on the flat (m/s and
+  km/h), the chance, and the official change time;
+- **where the time goes**: getting off, along the platforms (best-door assumption), walking or
+  running, stairs/escalators/lifts, the operator's door-close lead (marked "never reduced"), your
+  reserve and the learned correction, with the total and its uncertainty;
+- **the way**: each path segment with its length, climb or descent and any warning, and whether
+  the path comes from OpenStreetMap or is estimated;
+- what the chance depends on, what happens if you miss it, and every assumption.
+
+At the bottom: Live mode and Log outcome.
+
+### 4. Live mode
+
+A full-screen view meant to be read at arm's length while running:
+
+- a huge **GO**, **TIGHT**, **NO-GO** or **STALE**, on a green, yellow, dark red or grey
+  background (all colour pairs have a contrast of at least 7:1; a test checks this);
+- a countdown to the moment the doors close (the departure minus the operator's door-close lead);
+- the currently assigned platform, marked "live", "planned" or "CHANGED";
+- on NO-GO, a framed **Fallback**: the train to take instead and when you would arrive;
+- below: arrival and departure with their delays, the slack, how old the live data is, whether
+  the screen is being kept on, and the "not NS information" label.
+
+While open, the app asks `POST /api/live` for both trains every 15 seconds (same server, device
+token as bearer token, journey only in the request body) and keeps the screen on with the Screen
+Wake Lock API.
+
+**The verdict rules**, in order:
+
+1. **STALE** when there is no live data yet, when a train is missing from it, or when it is more
+   than 60 seconds old. STALE is never GO, whatever the numbers say.
+2. **NO-GO** when either train is cancelled at the station, or the doors have already closed.
+3. If the onward platform changed, the walk is re-estimated for the new platform. Until that new
+   estimate exists, or if none can be made, the best possible answer is TIGHT.
+4. Otherwise: negative slack is **NO-GO**; slack under 30 seconds is **TIGHT**; more is **GO**.
+5. If one side has no live data at all (a metro has no train number), the answer is at most TIGHT.
+
+The 30-second GO threshold and the 60-second staleness limit are constants in
+`web/app/src/domain/live.ts`.
+
+### 5. Logging outcomes and history
+
+After a transfer, "Log outcome" then one of **Room to spare / Just made it / Missed it**: two
+taps, and it is saved. Afterwards you can add how many seconds you had to spare (or missed it
+by), or undo. Each record follows the `OutcomeRecord` contract: the transfer, your profile, what
+Sprinter predicted (needed, available and the full breakdown) and the outcome.
+
+The History screen lists your records, newest first. **Export JSON** saves an `OutcomeExport`
+file; **Import JSON** reads one back (records you already have are skipped; files with unknown
+fields or impossible values are refused). Nothing is ever uploaded: records live in the phone's
+IndexedDB, and export/import happen only when you press the button. Learning from these records
+(calibration) is Phase 5.
+
+### 6. Profiles and settings
+
+**Profiles**: the four profiles with every personal value editable: pace on the flat, stairs up
+and down, getting off, your reserve, how you use escalators (and your speed on them), and an
+optional confidence floor. Values outside sensible limits are refused with an explanation.
+"Reset to defaults" restores decision M1. The operator's door-close lead (20 s for NS) is shown
+but **cannot be edited**: boarding after the whistle is not allowed, so Sprinter never plans it.
+Edited profiles are stored on the phone.
+
+**Settings**:
+
+- the **device token**, typed once and stored on the phone only. It is never shown again; you
+  can replace or remove it. It is not part of the app's code;
+- the age and source of the timetable, delay history and station maps;
+- the app version, and an "install the new version" button when one is ready. The app never
+  reloads itself, so an update can't interrupt live mode.
+
+Every screen except live mode ends with the attribution: GTFS-NL (CC0), Rijden de Treinen
+(CC BY 4.0) and © OpenStreetMap contributors (ODbL). There is no NS logo anywhere.
+
+The header of every screen shows how old the data is (or the demo banner).
+
+## Engine
+
+The engine runs in a Web Worker so the screen never freezes during a search. The UI talks to it
+through a small interface, `AppEngine` (`web/app/src/engine/api.ts`): stations, search, status,
+and re-estimating a walk after a platform change. Results are the engine's own contract types
+(`Itinerary`, `TransferLeg`, `Bet`, …) plus the names of the stations, platforms and trains they
+mention.
+
+- `fake-engine.ts`: the **FakeEngine** (demo only). It builds a small network with the engine's
+  test DSL: four official-style options and four bets at a hub station (Utrecht, Rotterdam or
+  Amsterdam): a cross-platform free bet, a tunnel change with stairs, an escalator and safety
+  warnings, a change with no station map (chance unknown), and a bet where missing costs 22
+  minutes. Walking times follow `docs/transfer-model.md` with your profile; delay risk is a
+  made-up spread.
+- `real-engine.ts`: the adapter for the real engine, already tested against the engine's stub.
+- `select-engine.ts`: the one place that decides which engine runs. Its header comment lists the
+  few lines that switch to the real engine once the engine package exports its transfer-model
+  and risk-model factories.
+
+## Offline and data
+
+- The app itself (pages, code, the worker, icons) is cached by a service worker, so it opens and
+  searches without a network.
+- The timetable snapshot, station maps and delay model are downloaded by the worker and kept in
+  the browser's Cache Storage (`web/app/src/data/loader.ts`). When the network is unreachable,
+  the cached copy is used and marked "offline copy". Every snapshot file is checked against the
+  SHA-256 in its manifest before it is used or cached.
+- Live data is never cached.
+
+**Data the app expects** (a proposal for the server and data streams; not yet a contract):
+
+| URL | Content |
+|---|---|
+| `/data/snapshot/manifest.json` | `SnapshotManifest` |
+| `/data/snapshot/<file>.arrow` | the files the manifest lists (fetched with `?v=<sha256>`) |
+| `/data/stations.json` | a list of `StationArtefact` |
+| `/data/delay-model.json` | `DelayModel` |
+| `POST /api/live` | `LiveRequest` → `LiveResponse`, bearer device token |
+
+## Security and privacy
+
+- No secrets in the code or the build; no `VITE_*` variables at all. The device token is typed
+  in at runtime and kept on the phone.
+- The built page carries a strict Content-Security-Policy: scripts, styles, workers and
+  connections only from the app's own origin, nothing inline. The server should send the same
+  policy as a header and add `frame-ancestors 'none'` (a page cannot set that itself).
+- No third-party servers, fonts or CDNs; no analytics; no location.
+- Everything shown is escaped by React; the code never inserts raw HTML (lint enforces this).
+- Live answers and imported files are validated before use.
+
+## Tests
+
+- **Unit and component tests** (`npm test` in `web/`, part of `make check`): ranking, the live
+  verdict rules, outcome records and import validation, profile limits, time zone handling
+  (including DST days), the FakeEngine's numbers, snapshot download with hash checks (against the
+  cross-language contract sample), the polling client, local storage, colour contrast, and the
+  screens themselves (search → results → transfer → log → history; live GO/NO-GO/STALE; profiles;
+  settings; import).
+- **Browser tests** (`make e2e`): after one load, the app searches with the network switched off;
+  live mode goes GO → NO-GO with the fallback → STALE against a simulated `/api/live`, with the
+  clock under test control. Both also check that the browser reports no CSP violations.
