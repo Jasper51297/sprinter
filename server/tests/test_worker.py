@@ -81,11 +81,41 @@ def test_build_daily_snapshot_and_prune(tmp_path: Path) -> None:
     current = jobs.current_snapshot_dir(paths)
     assert current is not None and current.name == snapshot_id
     manifest = json.loads((current / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["service_dates"] == ["20261214", "20261215"]
+    assert manifest["service_dates"] == [
+        "20261214",
+        "20261215",
+        "20261216",
+        "20261217",
+        "20261218",
+    ]  # five days by default
     remaining = sorted(p.name for p in paths.snapshots.iterdir() if p.is_dir())
     assert remaining == sorted([snapshot_id, "nl-old-2"])
     # Re-running the same day reuses the built snapshot.
     assert jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14)) == snapshot_id
+
+
+def test_snapshot_days_setting_builds_its_own_snapshot(tmp_path: Path) -> None:
+    paths = DataPaths(tmp_path)
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    five = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    two = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14), days=2)
+    assert "-5d-" in five and "-2d-" in two
+    current = jobs.current_snapshot_dir(paths)
+    assert current is not None and current.name == two
+    manifest = json.loads((current / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["service_dates"] == ["20261214", "20261215"]
+
+
+@pytest.mark.parametrize(("value", "ok"), [("1", True), ("14", True), ("0", False), ("15", False)])
+def test_snapshot_days_setting_is_bounded(
+    monkeypatch: pytest.MonkeyPatch, value: str, ok: bool
+) -> None:
+    monkeypatch.setenv("SPRINTER_SNAPSHOT_DAYS", value)
+    if ok:
+        assert Settings(_env_file=None).sprinter_snapshot_days == int(value)
+    else:
+        with pytest.raises(ValueError):
+            Settings(_env_file=None)
 
 
 def test_current_snapshot_dir_handles_garbage(tmp_path: Path) -> None:
@@ -135,7 +165,9 @@ def make_worker(tmp_path: Path, handler: Any) -> worker_main.Worker:
         ns_api_key=SecretStr("unused"),
     )
     poller = FeedPoller("ops@example.org", transport=httpx.MockTransport(handler))
-    return worker_main.Worker(settings, poller=poller)
+    # A fixed clock on the contract sample's evening (see test_realtime.Clock): the overlay
+    # keeps only trips running near 'now', so the wall clock would make this date-dependent.
+    return worker_main.Worker(settings, poller=poller, clock=lambda: 1_797_029_000.0)
 
 
 def install_sample_snapshot(paths: DataPaths) -> None:
@@ -219,9 +251,11 @@ def test_worker_nightly_and_monthly_call_jobs(
     monkeypatch.setattr(
         jobs, "download_feed", lambda paths, contact: calls.append("dl") or Path("f")
     )
-    monkeypatch.setattr(jobs, "build_daily_snapshot", lambda *a: calls.append("build") or "id")
+    monkeypatch.setattr(
+        jobs, "build_daily_snapshot", lambda *a, **k: calls.append(f"build {k}") or "id"
+    )
     monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a: calls.append("housekeeping"))
     monkeypatch.setattr(jobs, "refit_delay_model", lambda *a: calls.append("refit"))
     worker.nightly()
     worker.monthly()
-    assert calls == ["dl", "build", "housekeeping", "refit"]
+    assert calls == ["dl", "build {'days': 5}", "housekeeping", "refit"]

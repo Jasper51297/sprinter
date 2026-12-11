@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { ProfileChips } from '../components/ProfileChips.tsx';
 import { StationPicker } from '../components/StationPicker.tsx';
 import type { StationOption } from '../engine/api.ts';
+import { isCovered, timetableCoverage } from '../domain/coverage.ts';
 import { parseLocalDateTime, toLocalDateTimeValue } from '../domain/time.ts';
 import { navigate } from '../routes.ts';
 import { useApp } from '../state.tsx';
@@ -17,6 +18,8 @@ export function SearchScreen() {
   const [when, setWhen] = useState(() => toLocalDateTimeValue(app.now()));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const serviceDates = app.status.timetable.serviceDates;
+  const coverage = timetableCoverage(serviceDates);
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -31,6 +34,14 @@ export function SearchScreen() {
     const departAfter = leaveNow ? app.now() : parseLocalDateTime(when);
     if (departAfter === null) {
       setError('Enter a valid date and time.');
+      return;
+    }
+    if (coverage !== null && !isCovered(serviceDates, departAfter)) {
+      setError(
+        leaveNow
+          ? `The timetable on this phone covers ${coverage.label} only. Open Sprinter with a connection to download a new one.`
+          : `The timetable on this phone covers ${coverage.label}. Choose a departure on one of those days.`,
+      );
       return;
     }
     setError(null);
@@ -79,9 +90,16 @@ export function SearchScreen() {
           {!leaveNow && (
             <label className="datetime">
               Departure (Amsterdam time)
-              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+              <input
+                type="datetime-local"
+                value={when}
+                min={coverage?.min}
+                max={coverage?.max}
+                onChange={(e) => setWhen(e.target.value)}
+              />
             </label>
           )}
+          {coverage !== null && <p className="sub">Timetable on this phone: {coverage.label}.</p>}
         </fieldset>
         <ProfileChips
           profiles={app.profiles}

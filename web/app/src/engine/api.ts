@@ -130,6 +130,8 @@ export interface DataStatus {
   readonly timetable: DatasetStatus & {
     readonly validFrom: Epoch | null;
     readonly validTo: Epoch | null;
+    /** Service days covered ('YYYYMMDD', Amsterdam). Empty for demo data: no limit. */
+    readonly serviceDates: readonly string[];
   };
   readonly stations: DatasetStatus;
   readonly delays: DatasetStatus;

@@ -82,6 +82,7 @@ export function dataStatus(
       builtAt: snap.manifest.created_at,
       validFrom: snap.manifest.valid_from,
       validTo: snap.manifest.valid_to,
+      serviceDates: snap.manifest.service_dates,
     },
     stations: { source: stations?.source ?? 'missing', builtAt: null },
     delays: { source: delays?.source ?? 'missing', builtAt: delays?.value.built_at ?? null },

@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import time
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from datetime import time as dtime
@@ -47,12 +48,18 @@ def seconds_until(at: dtime, now: datetime, *, day_of_month: int | None = None) 
 
 
 class Worker:
-    def __init__(self, settings: Settings, *, poller: FeedPoller | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        poller: FeedPoller | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         self.settings = settings
         self.paths: DataPaths = settings.paths
         self.poller = poller or FeedPoller(settings.require_ovapi_contact())
         self.realtime = RealtimeService(
-            self.poller, RealtimeArchive(self.paths.archive), self.paths.overlay
+            self.poller, RealtimeArchive(self.paths.archive), self.paths.overlay, clock=clock
         )
         self._index_dir: Path | None = None
         self.stop = asyncio.Event()
@@ -73,7 +80,9 @@ class Worker:
     def nightly(self) -> None:
         today = datetime.now(AMS).date()
         feed = jobs.download_feed(self.paths, self.settings.require_ovapi_contact())
-        jobs.build_daily_snapshot(self.paths, feed, today)
+        jobs.build_daily_snapshot(
+            self.paths, feed, today, days=self.settings.sprinter_snapshot_days
+        )
         jobs.archive_housekeeping(self.paths, today)
         self.realtime.archive.forget_before((today - timedelta(days=1)).strftime("%Y%m%d"))
 
