@@ -1,7 +1,9 @@
-# Transfer model (v1)
+# Transfer model
 
-This is the contract between the **stations** stream (which produces `PathFeatures`) and the
-**engine** stream (which turns them into seconds). It also defines the conservative pass-1 model.
+This is the contract between the station builder (`server/src/sprinter_data/osm`, which produces
+`PathFeatures` in the station artefacts) and the routing engine (`transfer/` in both
+`server/src/sprinter_engine` and `web/engine/src`, which turns them into seconds). It also
+defines the conservative pass-1 model.
 
 ## Personal model (pass 2): t_needed
 
@@ -13,7 +15,7 @@ t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
 | Term | Value |
 |---|---|
 | `alight` | `profile.alightS` |
-| `onPlatform` | `artefact.on_platform_default_m / profile.flatPaceMps`. This is the v1 "best door" assumption: it covers door → access point on A plus access point → door on B. With no artefact: 20 m. v1.5 replaces it with `VehiclePosition`. |
+| `onPlatform` | `artefact.on_platform_default_m / profile.flatPaceMps`. This is the "best door" assumption (the train's position on the platform is not modelled): it covers door → access point on A plus access point → door on B. With no artefact for the station: 20 m. |
 | `path` | the minimum over the candidate paths P of `pathTime(P)` (below) |
 | `gates` | `GATE_S` (10 s) when the transfer is between rail and metro: check-out plus check-in at the ticket gates (decision M7). 0 otherwise. |
 | `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
@@ -38,15 +40,17 @@ time-dependent entry skip this entirely. When waiting is quicker, the wait is pa
 "includes N s waiting until HH:MM: your logged walk here is quicker from then (counted in the
 correction)". `requiredPaceMps` subtracts the wait from the budget before converting to a pace.
 
-**Calibration comes from one place.** The transfer models (and the risk model, for σ) read the
-calibration state; the search has no time-bucket logic of its own. `createEngine` still accepts
-a calibration argument for compatibility, but the engine itself ignores it.
+**Calibration comes from one place.** The transfer models read the calibration state (the risk
+model reads it to count logged outcomes per platform pair); the search has no time-bucket logic
+of its own. The TypeScript `createEngine` accepts a fourth `calibration` argument, which its
+`EngineFactory` type allows, and ignores it; the Python `create_engine` takes none.
 
-**Input checks.** The engine refuses (with an error, never a plan) a profile with a non-positive
-or non-finite speed, a negative or non-finite time, or a confidence floor outside 0–1; a mode
-config without an enabled mode or with a negative time; and calibration with α ≤ 0 or a
-non-finite β. A profile that passed the checks is frozen (`Object.freeze`), so it cannot be
-changed afterwards to skip them; to change a profile, make a new object.
+**Input checks.** The engine refuses (with `TransferInputError`, never a plan) a profile with a
+non-positive or non-finite speed, a negative or non-finite time, or a confidence floor outside
+0–1; a mode config without an enabled mode or with a negative time; and calibration with α ≤ 0,
+a non-finite β or a negative count. In the TypeScript engine a profile that passed the checks is
+frozen (`Object.freeze`), so it cannot be changed afterwards to skip them; to change a profile,
+make a new object. Python profiles are frozen dataclasses.
 
 ```
 pathTime(P) = P.horizontal_m / flatPaceMps
@@ -56,8 +60,9 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 ```
 
 - `escalatorSpeed` is `profile.escalator.addedSpeedMps`, and 0 when the mode is `stand`.
-- Paths with lifts are only used when no path without lifts exists (`liftPolicy`). Such a
-  transfer gets a `lift-required` risk driver.
+- Paths with lifts are only used when no path without lifts exists (the profile field
+  `liftPolicy`, whose only value is `only-if-no-alternative`; decision M4). Such a transfer gets
+  the `lift-required` risk driver and unknown risk.
 
 | Constant | Value | Note |
 |---|---|---|
@@ -68,13 +73,17 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 | `GATE_S` | 10 | rail ↔ metro check-out + check-in (M7) |
 
 **Uncertainty (`sigmaS`).** By geometry: `osm` 10 s, `osm+manual` 8 s, `heuristic` 30 s. It
-shrinks with logged outcomes for the pair: `σ / sqrt(1 + n/5)`.
+shrinks with the logged outcomes `n` for the pair in the time bucket of the calibration entry
+used: `σ / sqrt(1 + n/5)`. The `sigmaS` of a calibration entry is not used.
 
-**Feasible:** the engine emits a transfer only if `t_needed ≤ available`.
+**Feasible:** the engine emits a transfer only if the time needed under a model that allows it
+(in pass 2 the personal or the conservative model, in pass 1 the conservative one) is
+`≤ available`.
 - `available = departure(onward at B) − arrival(inbound at A)`, using realtime times and
   platforms when an overlay is present.
 - Staying on the same trip is not a transfer.
-- Boarding where `pickup = 1` or alighting where `drop_off = 1` is impossible.
+- Boarding is possible only where `pickup = 0`, alighting only where `drop_off = 0` (GTFS types
+  1, 2 and 3 all count as impossible).
 
 ## PathFeatures semantics (what the station builder must produce)
 
@@ -117,8 +126,12 @@ baseline pass and for every fallback.
    - type 3 → **not allowed** (`estimate` returns null)
    - type 0 or 1 *with a trip* → allowed whenever `available ≥ 0` (an NS-designated connection)
    - type 2 → `min_transfer_time`
+   - a rule that carries no time (type 0 or 1 naming no trip, type 2 without a minimum) is
+     skipped; of several rules at one level, any type 3 forbids the change, otherwise the
+     largest time wins.
 2. Otherwise, **rail → rail**: the complex's `standard_change_s` (IFF) when known, else
-   ModeConfig `rail.conservative_change_s` (180 s).
+   ModeConfig `rail.conservative_change_s` (180 s). The snapshot builder writes
+   `standard_change_s = -1` (unknown) for every complex, so the ModeConfig time applies.
 3. **metro → metro**: ModeConfig `metro.conservative_change_s`. Across modes: `cross_mode_change_s`.
 
 The NS change time already includes boarding, so no separate door lead is added. The returned

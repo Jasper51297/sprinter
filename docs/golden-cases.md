@@ -5,7 +5,7 @@ The verification harness (`make verify`) checks the engine against cases you wri
 - **Golden cases** (`data/golden/`) are real tight connections you know exist. The engine must
   find every one.
 - **Negative cases** (`data/negative/`) are transfers that are genuinely impossible. The engine
-  must never offer them, under any profile.
+  must never offer them, under any of the case's profiles (by default all four).
 
 Write each case as one YAML file, named `<id>.yaml`. Commented examples:
 [`docs/examples/golden-case.yaml`](examples/golden-case.yaml) and
@@ -60,8 +60,9 @@ reason: About 350 m with stairs down and up. Not possible even at a sprint.
 - **Trains:** give the train number (`train: 3567`), the time, or both. The time is the
   arrival time for `arrive` and the departure time for `depart`. If you only know the time,
   give the platform too, so the right train is picked at a busy station.
-- **Platforms:** as on the boards: `5a`, `11b`, `1`. They are checked against the timetable.
-  A mismatch is reported, because it usually means the wrong train was matched.
+- **Platforms:** as on the boards: `5a`, `11b`, `1`. They are checked against the timetable; a
+  code without a letter also matches its sections (`14` matches `14a` and `14b`). A mismatch is
+  reported, because it usually means the wrong train was matched.
 - **Times:** local Dutch clock time, `8:05` or `08:05`. After midnight, keep counting the way
   the timetable does: `24:15` means 00:15 the next morning, still on the same `date`.
 
@@ -82,8 +83,8 @@ against `tt2026_20261211`, and add a separate case against `tt2027_20261214` if 
   use the station code (`ht`).
 - **Typos in field names are errors, not ignored.** `platfrom: 5a` fails with a message naming
   the field.
-- **Unquoted times are fine.** The case loader reads `8:05` as a time. Standard YAML 1.1 would
-  read it as the number 485; we use a stricter loader so you don't have to think about it.
+- **Unquoted times are fine.** The case loader (`sprinter_contracts.yamlio`) reads `8:05` as a
+  time, not as the YAML 1.1 sexagesimal number 485.
 
 ## Editor support
 
@@ -101,10 +102,13 @@ squiggles for mistakes while you type.
 
 1. Python validates the file and looks every train, platform and station up in the fixture.
    Anything it can't resolve unambiguously is reported with the file name. It is not skipped.
-2. The TypeScript harness runs the engine on the resolved case.
-3. For a golden case that is not found, the harness says why: the trip is missing, it is
-   outside the search window, too many transfers, the transfer was judged infeasible (with the
-   time breakdown), or a better itinerary dominated it.
+2. The Python harness (`make verify`) runs the Python engine on the resolved case;
+   `make verify-ts` runs the TypeScript engine on it. A golden case is searched from its query
+   with a one-hour window and up to four transfers.
+3. For a golden case that is not found, the harness says why: the trip is missing, there is no
+   legal path, it is outside the search window, too many transfers, the transfer was judged
+   infeasible (with the time breakdown), a better itinerary dominated it, or the bet saves no
+   time against an official itinerary.
 
 **Never edit the transfer model just to make a failing golden case pass.** Either the model is
 wrong (fix it and say why) or the case is wrong (fix the case and say why).

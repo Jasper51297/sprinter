@@ -1,8 +1,11 @@
-# Timetable snapshot format (v1)
+# Timetable snapshot format
 
-The snapshot is the timetable the phone searches offline. Python builds it from GTFS
-(`server/src/sprinter_data/snapshot/build.py`) and writes it (`arrow_io.py`); the TypeScript engine reads it
-(`web/engine/src/snapshot/decode.ts`).
+The snapshot is the timetable both routing engines search. Python builds it from GTFS
+(`server/src/sprinter_data/snapshot/build.py`) and writes and reads it
+(`server/src/sprinter_data/snapshot/arrow_io.py`); the Python engine converts the tables it reads
+(`server/src/sprinter_engine/snapshot.py`). The TypeScript engine decodes the files itself
+(`web/engine/src/snapshot/decode.ts`); the app downloads them from the API
+(`/api/snapshot/...`) and searches them on the phone, also offline.
 
 **Source of truth:** `SNAPSHOT_TABLES` in `server/src/sprinter_contracts/snapshot.py`. The
 TypeScript reader checks every column against a generated copy of it
@@ -13,7 +16,8 @@ ever disagrees with the code, the code wins.
 
 ```
 <snapshot>/
-  manifest.json        SnapshotManifest: id, validity, source feed + sha256, ModeConfig, file list
+  manifest.json        SnapshotManifest: format_version 1, id, validity, source feed + sha256,
+                       ModeConfig, file list
   complexes.arrow      station complexes (incl. NS standard change time when known)
   platforms.arrow      platform stops; '5', '5a', '5b' are separate rows; metro code = null
   routes.arrow         routes of enabled modes
@@ -22,8 +26,8 @@ ever disagrees with the code, the code wins.
   change_rules.arrow   official change rules (GTFS transfers.txt <- NS IFF changes.dat)
 ```
 
-The Arrow IPC files are uncompressed (the JS reader does not support IPC compression). The HTTP
-server compresses them in transit.
+The Arrow IPC files are uncompressed (the JS reader does not support IPC compression). The API
+server gzips responses in transit.
 
 ## Conventions
 
@@ -46,11 +50,13 @@ GTFS stop area (`parent_station`), then:
 - a **metro-only stop area joins the nearest rail station within 250 m**;
 - **stop areas with the same normalised name within 250 m merge**.
 
-The merged complex keeps the id, name and NS code of the rail stop area. Rationale and the
-measured distances: decision D11 in `docs/decisions.md`. The builder reports every merge.
-`standard_change_s` is `-1` until the IFF station table is wired in.
+The merged complex takes the id, name, coordinates and NS code of one member: the stop area with
+an NS code, else a rail stop area, else the one with the smallest id (decision D11). The build
+report lists every merge (`BuildReport.merged_stop_areas`); the command line prints their
+number. The builder writes `standard_change_s = -1` for every complex: NS station change times
+are not loaded.
 
-## Guarantees checked on write (and on read in Python)
+## Guarantees checked on write (and, except the sort order, on read in Python)
 
 - Exactly the contract's columns, types and nullability.
 - Each table sorted by its `sort_key`.
@@ -74,4 +80,5 @@ Arrow files and must reproduce them exactly: that is the cross-language contract
 
 1. Change `SNAPSHOT_TABLES` (and bump the format version if old snapshots become unreadable).
 2. Run `make codegen` (schemas, TS constants, contract sample).
-3. Update `decode.ts` and its tests; `make check`.
+3. Update both readers, `web/engine/src/snapshot/decode.ts` and
+   `server/src/sprinter_engine/snapshot.py`, and their tests; `make check`.

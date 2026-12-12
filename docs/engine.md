@@ -1,8 +1,19 @@
-# The routing engine (v1)
+# The routing engine
 
-This explains, in plain prose, what `web/engine` does and why. It is written for reading
-alongside `docs/transfer-model.md`, `docs/risk-model.md` and `docs/decisions.md`; you should not
-need to read the TypeScript to follow it. File names are given so you can find each part.
+The routing engine exists in two forms that give identical results for the same inputs:
+
+- the **Python engine**, `server/src/sprinter_engine`, which `make verify`, `make bench` and
+  `make engine-parity` run;
+- the **TypeScript engine**, `web/engine/src`, which the app runs on the phone, which
+  `make verify-ts` and `make bench-ts` run, and which is the parity reference.
+
+`make engine-parity` (part of `make check` and CI) compares the two. While `web/engine` exists,
+routing behaviour changes in both engines or in neither. The API server calls neither engine.
+
+This document describes what both engines do, in plain prose, for reading alongside
+`docs/transfer-model.md`, `docs/risk-model.md` and `docs/decisions.md`. A module name without an
+extension, such as `search/raptor`, means `search/raptor.py` in the Python engine and
+`search/raptor.ts` in the TypeScript engine; a name with an extension exists in that engine only.
 
 ## What goes in and what comes out
 
@@ -14,8 +25,8 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Timetable snapshot | Arrow files built by Python (`docs/snapshot-format.md`) |
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
 | Delay model (optional) | `data/models/delay-model.json` |
-| Calibration (optional) | Your phone, from logged outcomes |
-| Realtime overlay (optional) | The server, per search |
+| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests and `make engine-parity` pass one; the app, `make verify` and `make bench` create the engine without it. |
+| Realtime overlay (optional) | Per search. The app passes the overlay it fetched from the server (`/api/overlay`). |
 | Query | From, to, "depart after", window (e.g. one hour), mobility profile, max transfers |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
@@ -25,13 +36,36 @@ option is a bet: chance of making it, time saved if you do, and where you end up
 Without station artefacts every platform pair uses the heuristic geometry; without a delay model
 every risk is `unknown`. Neither is an error.
 
-Building it: `createTransferModels(snapshot, stations, calibration)`,
-`createRiskModel(snapshot, delayModel, calibration)`, then
-`createEngine(snapshot, transferModels, risk)` (`web/engine/src/index.ts`). Calibration is read
-only by the transfer and risk models; `createEngine` ignores a fourth argument, which the
-`EngineFactory` contract still allows.
+Building it in TypeScript (`web/engine/src/index.ts`):
 
-## The timetable as the search sees it (`search/timetable.ts`, `realtime/overlay.ts`)
+```ts
+const models = createTransferModels(snapshot, stations, calibration);
+const risk = createRiskModel(snapshot, delayModel, calibration);
+const engine = createEngine(snapshot, models, risk);
+const result = engine.search(query, overlay);
+```
+
+Building it in Python:
+
+```python
+from sprinter_data.verify.load import load_delay_model, load_snapshot, load_station_artefacts
+from sprinter_engine import create_risk_model, create_transfer_models
+from sprinter_engine.engine import create_engine
+
+snapshot = load_snapshot(path)                       # read_snapshot + snapshot_from_tables
+models = create_transfer_models(snapshot, stations, calibration)   # stations, calibration optional
+risk = create_risk_model(snapshot, delay_model, calibration)       # delay model optional
+engine = create_engine(snapshot, models, risk)
+result = engine.search(query, overlay)               # overlay optional
+```
+
+Calibration reaches the engine only through the transfer and risk models. The TypeScript
+`createEngine` ignores a fourth `calibration` argument, which its `EngineFactory` type allows; the
+Python `create_engine` takes none. The Python `create_engine` accepts only the transfer models
+made by `create_transfer_models`, because the compiled search reads their tables
+(`NeededTables`), not their methods.
+
+## The timetable as the search sees it (`search/timetable`, `realtime/overlay`)
 
 The snapshot is a table of *stop events*: one row per stop of one trip on one date, with UTC
 times. The search needs two more views of it.
@@ -41,11 +75,12 @@ times. The search needs two more views of it.
   - a cancelled trip can be neither boarded nor left;
   - a skipped stop likewise;
   - delays propagate the GTFS-realtime way: a stop without its own update inherits the last known
-    delay of an earlier stop; stops before the first update keep their planned times;
+    delay of an earlier stop; stops before the first update keep their planned times. No stop
+    departs before it arrives or arrives before the previous one departed;
   - an `actual_platform_code` moves that stop to the platform with that code *in the same
     station*: the planned platform when its own code matches, else the only platform of the same
     mode with that code. An unknown or ambiguous code keeps the planned platform, marked
-    "not confirmed" (never a silent pick);
+    "not confirmed";
   - each stop also records whether realtime *covers* its arrival: a delay given at that stop or
     at an earlier stop of the trip.
 - **Patterns.** Trips that call at exactly the same platforms in the same order, with the same
@@ -59,7 +94,8 @@ times. The search needs two more views of it.
     time order. Each trip also records its earliest and latest departure. Both serve the time
     range below.
 
-Everything is stored in flat number arrays, because the same code must run fast on a phone.
+Everything is stored in flat arrays: typed arrays in TypeScript, numpy arrays in Python
+(`TTArrays`, read by the compiled search).
 
 ## Transfer times (`transfer/`)
 
@@ -79,35 +115,40 @@ Everything is stored in flat number arrays, because the same code must run fast 
     earlier never makes you ready later, which the search relies on (it only tries the first
     train of a line you can catch). A wait shows up in the calibration term, with an assumption
     saying how long and until when.
-  - **Input checks.** A profile with a zero, negative or missing speed, a negative reserve or
-    getting-off time, a mode configuration without an enabled mode, or calibration with α ≤ 0
-    is refused with an error (`TransferInputError`), never turned into a plan. A transfer time
-    that is not a number is never accepted by the search.
+  - **Input checks.** A profile with a zero, negative or non-finite speed, a negative or
+    non-finite time, or a confidence floor outside 0–1; a mode configuration without an enabled
+    mode or with a negative time; and calibration with α ≤ 0, a non-finite β or a negative count
+    are refused with an error
+    (`TransferInputError`), never turned into a plan. A transfer time that is not a number is
+    never accepted by the search.
 - **The whistle is a profile option (decision M11).** `respectDoorCloseLead` is off in all four
-  default profiles (and in profiles stored before the option existed).
+  default profiles; a profile without the field counts as off.
   - Off: your personal plans do not count the 20 s door-close lead. A transfer with less slack
     than that lead only works by boarding after the whistle, and always carries the risk driver
-    `boards-after-whistle` ("You'd board after the whistle…"). Its chance is kept, so it stays
-    ranked by expected saving.
+    `boards-after-whistle` ("boarding N s into the last 20 s before departure…"). Its chance is
+    kept, so it stays ranked by expected saving.
   - On: the lead is counted, and nothing reduces it.
   - Either way, pass 1 (the official-style baseline) and every fallback respect the whistle:
     they use the conservative model, which does not depend on this option. Their *risk* does not
-    depend on it either: for baseline and fallback legs the engine judges the change with your
-    profile as if the switch were on (the slack, the `official-only` check, the pace).
+    depend on it either: for baseline legs the engine makes the `official-only` check and
+    computes the required pace with your profile as if the switch were on.
   - The driver appears only on transfers that your personal estimate made possible (tight
     transfers in aggressive options). A change that meets NS's time is not a "board after the
     whistle" change, whatever its slack against your own estimate.
 - **Conservative model (pass 1 and all fallbacks):** the official change rules for that platform
   pair, most specific first (trip + trip, then trip + any or any + trip, then the pair). Type 3
   means "not allowed". Type 0 or 1 naming a trip means "allowed as long as the onward train has
-  not left". Type 2 gives a minimum. Without a rule: NS standard change time, or the ModeConfig
-  defaults (rail 180 s, metro 120 s, between modes 300 s).
+  not left". Type 2 gives a minimum. A rule that carries no time (type 0 or 1 naming no trip,
+  type 2 without a minimum) is skipped. Of several rules at one level, any type 3 forbids the
+  change; otherwise the largest time wins. Without a rule: the NS standard change time of the
+  station, or the ModeConfig defaults (rail 180 s, metro 120 s, between modes 300 s).
 
-In the fixture timetable every official rule names both trips: 13,140 designated connections
-(type 0) and 1,396 forbidden ones (type 3). No station has an NS standard change time yet, so
-most rail changes default to 180 s.
+In both fixture timetables every official change rule names both trips: `tt2027_20261214` has
+type 0 (designated connection) and type 3 (forbidden) rules, `tt2026_20261211` also type 1
+rules. The snapshot builder writes no NS standard change time (`standard_change_s = -1` for every
+complex), so a rail change without a rule takes the 180 s ModeConfig default.
 
-## The search: McRAPTOR over platforms (`search/raptor.ts`)
+## The search: McRAPTOR over platforms (`search/raptor`)
 
 RAPTOR works in **rounds**. Round 1 finds everything you can reach with one train, round 2 with
 two (one transfer), and so on, up to "max transfers + 1" trains. Each round looks only at the
@@ -137,17 +178,16 @@ arriving later on another. Not always:
   have a favourable rule further along, as long as they can still beat the destination's best.
 
   This protection is needed only briefly. An arrival at least the largest official change time
-  earlier (about 5 minutes: ModeConfig, NS station times, type 2 minimums) can make every change
-  a designated connection allows, with at least as much slack. So a privileged arrival is only
-  kept next to arrivals less than that much earlier. The engine assumes this bound only for its
-  own conservative model, and only when no rule forbids changes without naming the inbound
-  train.
+  earlier (the largest of the ModeConfig change times, the NS station times and the type 2
+  minimums; 300 s with the fixture snapshots) can make every change a designated connection
+  allows, with at least as much slack. So a privileged arrival is only kept next to arrivals
+  less than that much earlier. The engine assumes this bound only for the conservative model of
+  `createTransferModels`, and only when no rule forbids changes without naming the inbound
+  train; otherwise the protection has no time limit.
 - **Mode.** Default change times and the ticket gates depend on the mode you arrive by, so
   labels of different modes are not compared.
 - **Time of day.** Nothing to do in the search: the transfer model itself guarantees that an
-  earlier arrival is never ready later (see Calibration above). An earlier version kept labels of
-  different time buckets apart instead; that still missed journeys where an earlier train of the
-  same line hid a later one (review round 2), so it was removed.
+  earlier arrival is never ready later (see Time of day above).
 - **The window.** A journey leaving after the query window never makes one leaving inside it
   disappear (see below).
 
@@ -156,7 +196,8 @@ search considers boarding a train at platform *q*, it looks at the labels on *ev
 that station (including *q* itself) and asks the transfer model how long the change takes:
 
 - needed ≤ departure − arrival, or the train cannot be boarded from that label;
-- boarding where `pickup = 1`, or getting off where `drop_off = 1`, never happens;
+- the search boards only where `pickup = 0` and gets off only where `drop_off = 0` (GTFS types 1,
+  2 and 3 all count as "not possible");
 - staying on the same trip is never a transfer;
 - transfers happen only between platforms of one station complex.
 
@@ -164,24 +205,23 @@ With the band criterion, the search also keeps a *later* train on the same line 
 more comfortable change: "the 08:05 with 15 s spare, or the 08:20 with 3 minutes spare".
 
 **One run per departure (range query).** For a one-hour window, the search runs once for every
-departure from the origin in that hour, starting with the latest. Labels are kept between runs
-(this is called rRAPTOR). A journey that leaves later and arrives no later makes an earlier one
-pointless, so the earlier runs only add what is genuinely new.
+distinct departure time from the origin in that window, starting with the latest. Labels are kept
+between runs (this is called rRAPTOR). A journey that leaves later and arrives no later makes an
+earlier one pointless, so the earlier runs only add what is genuinely new.
 
-One consequence matters for reading the results. Within a single run, the search can board a
-train that leaves the origin *after* the window ends, because inside one run the departure time
-is not a criterion. Such journeys are used as references for "time saved" (they are real
-journeys) but are never shown, and they never hide a journey leaving inside the window: SPR 1
-leaving at 08:50 and arriving 10:00 is shown even though IC 2, leaving at 09:10 (outside an
-08:00–09:00 window), arrives at the same time. Every journey that leaves inside the window has
-its own run, so for those the comparison by departure time is exact.
+These runs board trains at the origin only inside the window. One more, separate run from just
+after the window finds the best journeys leaving later. They are used as references for "time
+saved" (they are real journeys) but are never shown, and they never hide a journey leaving
+inside the window: SPR 1 leaving at 08:50 and arriving 10:00 is shown even though IC 2, leaving
+at 09:10 (outside an 08:00–09:00 window), arrives at the same time.
 
 **Destination pruning.** Once something has reached the destination at 08:42, any label that
 arrives somewhere at 08:42 or later, with no fewer trains and no better band, cannot lead
 anywhere better and is dropped.
 
-**Time range: more days in the snapshot cost a search nothing.** A snapshot holds several days
-(5 by default), but a search only looks at the trains of its own time range:
+**Time range: more days in the snapshot cost a search nothing.** A snapshot holds one or more
+service dates (the worker builds 5 by default, `SPRINTER_SNAPSHOT_DAYS`; the fixture snapshots
+hold 2), but a search only looks at the trains of its own time range:
 - **Start:** a run never boards a train that leaves before the run starts. Per run, the search
   binary-searches each pattern for its first trip that still leaves at or after that moment
   somewhere. A train of the previous service date that runs past midnight is just a trip with
@@ -192,25 +232,21 @@ anywhere better and is dropped.
   scanned, and a platform's patterns are not even looked at past the first one that starts
   after the horizon.
 
-Why 24 hours cannot hide a useful journey: no shown journey needs a train more than a day
-later. Within the horizon every in-window journey a 1- or 2-day snapshot would find is still
-found, including the overnight ones (the last train tonight, the first one tomorrow morning).
-The 24 h limit only matters for a query whose only way on is more than a day away; such a
-query now gets no journey instead of one that waits more than a day.
+Within the horizon a search finds the same journeys whatever the number of days in the snapshot,
+including overnight ones (the last train tonight, the first one tomorrow morning). A query whose
+only way on leaves more than 24 hours after the window gets no journey.
 
-## Two passes and the diff (`engine.ts`, decisions D8 and D9)
+## Two passes and the diff (`engine`, decisions D8 and D9)
 
 1. **Pass 1 (baseline)** uses the conservative model and ignores the slack band, like an official
    planner: any change the rules allow is fine. Its journeys that leave inside the window are
-   the `baseline` list.
+   the `baseline` list. Ignoring the band keeps "same, but one train later for comfort" out of
+   that list.
 2. **Pass 2 (personal)** allows a change when *either* your personal model *or* the official
-   rules allow it, and uses the slack band as a criterion.
-
-   Why "either"? Your profile can be slower than the official time. The relaxed profile needs
-   about 205 s for a heuristic rail-to-rail change (225 s when it respects the whistle), where
-   NS allows 180 s. With the personal model alone, pass 2 could miss connections pass 1 finds.
-   With "either", pass 2 is never worse than pass 1, and the test suite checks that on random
-   networks.
+   rules allow it, and uses the slack band as a criterion. With "either", pass 2 is never worse
+   than pass 1; the property tests check that on random networks. Your profile can be slower than
+   the official time: the relaxed profile needs about 205 s for a heuristic rail-to-rail change
+   (225 s when it respects the whistle), where the conservative model allows 180 s.
 
    A change that *only* the official rules allow (your model says it does not fit, e.g. a
    designated 2-minute connection for the relaxed profile) is not silently trusted: its risk is
@@ -226,11 +262,12 @@ query now gets no journey instead of one that waits more than a day.
    - it saves time (decision M12): an option whose time saved (step 4) is 0 s or less is not
      shown, because an official option leaving no earlier arrives as early. An option without a
      reference (time saved `null`) is shown.
-4. **Time saved** is measured against the earliest arrival among baseline journeys that leave no
+4. **Time saved** is measured against the earliest arrival among pass-1 journeys that leave no
    earlier than this option. If there is none, the saving and the bet are `null`.
-5. **Fallbacks (D9).** For every tight (or official-only) transfer the engine asks: if I miss it, standing on the
-   platform where I got off at my arrival time, what is the best *conservative* way on? The
-   missed train and the train I got off are excluded. The fallback is cached per transfer.
+5. **Fallbacks (D9).** For every tight (or official-only) transfer of an aggressive option the
+   engine asks: if I miss it, standing on the platform where I got off at my arrival time, what
+   is the best *conservative* way on? The missed train and the train I got off are excluded.
+   The fallback is cached per transfer.
 6. **The bet** (formula in `docs/risk-model.md`) covers all tight and official-only transfers in
    order:
    - the expected arrival is "miss the first, take its fallback" + "make the first, miss the
@@ -247,13 +284,13 @@ query now gets no journey instead of one that waits more than a day.
 
 Every transfer in every itinerary carries:
 - the time **needed** and its breakdown. For baseline transfers that is the official time. For
-  aggressive itineraries it is whichever model allowed the change (the personal one for tight
-  transfers);
+  aggressive itineraries it is the smaller of the personal and the official time among those
+  that fit the available time (the personal one for tight transfers);
 - the official time (`conservativeNeededS`), **slack**, risk, and the **pace you would need** to
   use up exactly the available time;
 - `personalNeeded`: your own personal estimate (with your whistle setting), or `null` when your
-  model has no path. Live mode uses it, so the countdown follows your own pace even on a
-  baseline change.
+  model has no path. The app's live mode uses it, so the countdown follows your own pace even on
+  a baseline change.
 
 ## Risk (`risk/`)
 
@@ -263,42 +300,47 @@ Every transfer in every itinerary carries:
   - no delay model is loaded;
   - the inbound train is a metro;
   - the geometry is heuristic and nothing is logged for that platform pair;
-  - the only path needs a lift (decision M4).
+  - the only path needs a lift (decision M4);
+  - the delay model has no usable entry, not even a global one.
 - Otherwise the chance is P(inbound delay + model error ≤ slack):
-  - the delay comes from the most specific histogram with at least 30 samples;
+  - the delay comes from the most specific histogram with at least 30 samples (the global
+    histogram is used with any number of samples);
   - the histogram is read as **whole minutes**, as the archive records them: a 60 s bin is a
     point mass at its lower edge ("on time" = 0), a wider bin an even spread over the whole
     minutes it contains. The chance is an exact sum over those minutes (no integration);
   - the model error is normal, with variance σ² + 300 s² (the ±30 s rounding of minute times,
     the one place where rounding enters).
 - **Live mode:** only when the realtime update covers the inbound arrival at this stop (a delay
-  given there or earlier on the trip) and is at most 60 s old (decision M9). The available time
+  given there or earlier on the trip) and is at most 60 s old (decision M9). The age is measured
+  against the query's "depart after" time, because the engine has no clock. The available time
   already uses realtime times, so the delay is inside the slack, and the chance is
   Φ(slack / √(σ² + 30²)). Older data falls back to history and is flagged `realtime-stale`; a
-  platform code that could not be resolved keeps `platform-not-confirmed`.
+  platform code that could not be resolved keeps `platform-not-confirmed`. Live risk also needs
+  a delay model: without one, risk is unknown.
 - Bands: ≥ 0.9 high, ≥ 0.7 medium, else low.
-- Drivers are listed most important first: `boards-after-whistle` or `official-only` when they
-  apply, then inbound delay or model uncertainty (whichever has the larger variance), then
-  platform-change likelihood, unconfirmed platform, stale realtime, and the official rule (not
-  allowed / onward may wait).
+- Drivers are listed most important first: `official-only` or `boards-after-whistle` when they
+  apply; then, for unknown risk, the reasons it is unknown, or else inbound delay and model
+  uncertainty (the one with the larger variance first); then platform-change likelihood,
+  unconfirmed platform, stale realtime, and the official rule (not allowed / onward may wait).
 
-## Why wasn't my connection found? (`explainTransfer`)
+## Why wasn't my connection found? (`explainTransfer`, Python `explain_transfer`)
 
-`make verify` asks the engine to explain each golden case. The answers, in the order they are
-checked:
+`make verify` asks the engine to explain each golden case. The possible answers:
 
 | Diagnosis | Meaning |
 |---|---|
 | `found` | The transfer is in the baseline or aggressive results. |
 | `trip-not-in-snapshot` | A train id is not in this timetable. |
 | `no-path` | Unknown station; a train does not call there; a train does not let passengers off or on there; it is cancelled (realtime); or no legal walking path exists. |
-| `infeasible` | Needed > available, with the full time breakdown of your personal model. |
+| `infeasible` | Needed > available, with the full time breakdown of your personal model (of the conservative model when yours has no path). |
 | `outside-window` | The inbound train cannot be reached from the origin leaving inside the window, or the destination cannot be reached after the onward train. |
 | `max-transfers` | A journey through this transfer needs more transfers than allowed (says how many). |
 | `dominated-by` | A journey through it exists within the limits, but another option is at least as good (leaves no earlier, arrives no later, no more transfers). The better itinerary is returned. |
 | `saves-no-time` | The journey through it is a bet, but an official journey leaving no earlier arrives no later, so the bet is not shown (decision M12). That official itinerary is returned. |
 
-The last four come from two extra searches with the same pass-2 rules:
+The engine first checks that both trains and all three stations exist, then whether the transfer
+is in the results, then the other diagnoses from top to bottom. The last four come from two extra
+searches with the same pass-2 rules:
 - **from the origin to "on the inbound train when it reaches the station"**, which gives the
   fewest trains needed and the latest departure. The inbound train is always tried there, even
   when an earlier train of the same line is catchable, and no other train's arrival can hide it.
@@ -307,27 +349,43 @@ The last four come from two extra searches with the same pass-2 rules:
 - **from "just got off the inbound train" onwards**, boarding only the expected onward train
   first.
 
+## Further behaviour
+
+- **Calibration time bucket** = the risk model's bucket (weekday-peak / weekday-offpeak /
+  weekend). β is taken at the moment you start walking (arrival, or a later bucket mark if that
+  makes you ready sooner); σ shrinks with the logged outcomes of the pair in that bucket. A
+  pair's own `sigmaS` in the calibration is not used. The 10 s ticket gates (M7) are not
+  calibrated, so a negative β can shrink the walk but never the gates.
+- **Fallbacks without a known inbound train.** `fallbackFrom` (Python `fallback_from`) searches
+  the best conservative continuation from a platform and time, excluding the given trips, with up
+  to four transfers. Rules that name an inbound trip do not apply; rules for any inbound trip and
+  the mode defaults do. The relaxed profile is used only to pick the walking path shown.
+- **Staying seated.** The snapshot has no block ids, so a train that continues under another
+  trip id is treated as a transfer.
+- **Validated profiles.** The TypeScript engine freezes a profile (and its escalator settings)
+  once it has passed the checks, so a later change cannot skip them; changing a profile means
+  making a new object. Python profiles are frozen dataclasses, and validated ones are remembered
+  by value.
+
 ## How correctness is checked
 
-- **Unit tests** with the fixture DSL (`web/engine/src/testing/dsl.ts`) cover:
-  - every diagnosis;
-  - every change-rule type;
-  - overnight trips and trips across service dates;
-  - cancellations, delays, skipped stops and platform changes;
-  - live risk, the bet formula and the whistle option (`whistle.test.ts`).
-- **Regression tests for the independent reviews** (`review.test.ts` for round 1,
-  `review2.test.ts` for round 2), one group per finding. Each case fails on the engine before
-  the fixes (the reviewer's scripts, turned into tests).
-- **A brute-force reference** (`engine.property.test.ts`) answers the same question by plain
-  recursion over stop events:
+- **Unit and regression tests**, built with the network DSL (`testing/dsl`):
+  `web/engine/src/**/*.test.ts` and `server/tests/engine/`. They cover every diagnosis, every
+  change-rule type, overnight trips and trips across service dates, cancellations, delays,
+  skipped stops and platform changes, live risk, the bet formula and the whistle option
+  (`whistle.test.ts`, `test_whistle.py`). `review.test.ts` and `review2.test.ts` (`test_review.py`,
+  `test_review2.py`) hold one regression group per reported defect.
+- **A brute-force reference** (`testing/reference`) answers the same question by plain recursion
+  over stop events:
   - "from every departure in the window, what is the earliest arrival with 1, 2, … trains,
     changing only where the official rules allow?";
   - no RAPTOR, no labels, no patterns.
 
-  fast-check builds 1000 random networks per run, with trips anchored to each other's arrivals
-  (so tight connections are common). They include trip-specific official rules, realtime
-  overlays (delays, skipped stops, cancellations, platform changes), calibration, trips after
-  midnight and on the next service date, and both whistle settings. The tests check that:
+  Property tests (fast-check in `engine.property.test.ts`, hypothesis in `test_properties.py`)
+  build 1,000 random networks per run, with trips anchored to each other's arrivals (so tight
+  connections are common). They include trip-specific official rules, realtime overlays (delays,
+  skipped stops, cancellations, platform changes), calibration, trips after midnight and on the
+  next service date, and both whistle settings. The tests check that:
   - pass 1 finds **exactly** the reference's best journeys (departure, arrival, trains);
   - pass 2 finds every best journey of a second reference that changes wherever your personal
     model *or* the official rules allow (the exhaustive pass-2 reference);
@@ -337,15 +395,14 @@ The last four come from two extra searches with the same pass-2 rules:
     getting off + gates + door lead (when respected) + reserve, whatever the calibration;
   - rides and transfers alternate, times move forward, and boarding and alighting are allowed
     where they happen;
-  - the fast path of each transfer model equals its full estimate.
+  - the fast path of each transfer model equals its full estimate (300 networks).
 
-  `lines.property.test.ts` does the same on networks built from **lines** (several trains of
-  one line a few minutes apart, so "the first catchable train" matters), with calibration whose
-  β differs between peak and off-peak around 09:00. A second property there builds exactly the
-  shape of review round 2's finding 1 (two trains of one line around the peak boundary) and
-  fails on the engine before the fix. The reference search is shared in
-  `web/engine/src/testing/reference.ts`.
-- **More days, same work** (`days.test.ts`): one network replicated on 1 to 5 service dates.
+  `lines.property.test.ts` and `test_lines.py` do the same on 1,500 networks built from **lines**
+  (several trains of one line a few minutes apart, so "the first catchable train" matters), with
+  calibration whose β differs between peak and off-peak around 09:00. A second property there
+  (1,500 runs) builds two trains of one line around that peak boundary.
+- **More days, same work** (`days.test.ts`, `test_days.py`): one network replicated on 1 to 5
+  service dates.
   - A Monday query gives identical results with 1, 2, 3 or 5 days.
   - Its work counters (`diagnostics`: runs, rounds, labels and `boardings`, the trips the
     search tried to board) are identical with 2, 3 or 5 days. Tuesday lies inside the horizon,
@@ -353,21 +410,21 @@ The last four come from two extra searches with the same pass-2 rules:
   - A query on the last day of 5 gives the same results and work as a snapshot of that day
     alone.
   - Just after midnight, the previous service date's last train is used.
-  - The horizon edge: a train 24 h after the window is boarded, one a minute later is not.
-- **Coverage:** 100% of `engine/src/transfer/**` (the gate), ≥ 90% of the engine overall.
-- **`make verify`** runs the golden and negative cases on the frozen fixture timetables, through
-  the Python engine (`make verify-ts`: the same through `web/verify`).
-- **`make bench-ts`** times ten typical one-hour, four-transfer queries on the fixture snapshot
-  with the TypeScript engine in Node (target under 300 ms per query; on the development machine:
-  median 149–154 ms, slowest, Delft → Leeuwarden, 222–243 ms). `make bench` times the same
-  queries on the Python engine (see "The Python engine" below).
+  - The horizon edge: a train 24 h after the window is boarded, a later one is not.
+- **Coverage gates.** TypeScript (`npm run test:coverage`, part of `make test`): 100 % of
+  `web/engine/src/transfer/**`, ≥ 90 % of `web/engine/src/**`. Python (`make test-py`, see below).
+- **`make verify`** runs the golden and negative cases on the frozen fixture timetables through
+  the Python engine; `make verify-ts` does the same through the TypeScript engine (`web/verify`).
+- **Benchmarks.** `make bench` (Python) and `make bench-ts` (TypeScript, in Node) time the same ten
+  one-hour, four-transfer queries (Monday 14 December 2026 08:00, Running profile) on the fixture
+  snapshot `tt2027_20261214`, five runs each. `make bench` loads `data/stations` and the delay
+  model; `make bench-ts` uses neither (heuristic geometry, unknown risk). Both print the times.
+  Neither enforces the 300 ms per-query target that `web/verify/src/engine.bench.test.ts` names:
+  `make bench-ts` fails only when the slowest query's median reaches 3 s. On the development
+  machine `make bench-ts` measured a median of 149–154 ms per query and 222–243 ms for the
+  slowest (Delft → Leeuwarden).
 
 ## The Python engine (`server/src/sprinter_engine`)
-
-The Python engine computes the same results as `web/engine` for the same inputs: every
-itinerary, transfer breakdown, risk, bet, fallback and diagnosis, and every text in them. While
-`web/engine` exists this is a constraint on changes: routing behaviour changes in both engines
-or in neither, and `make engine-parity` (part of `make check` and CI) compares them.
 
 ### Where the code lives
 
@@ -385,26 +442,9 @@ or in neither, and `make engine-parity` (part of `make check` and CI) compares t
 | `search/raptor.py` | The compiled McRAPTOR search |
 | `search/journey.py` | Journeys from destination labels, Pareto filtering |
 | `engine.py` | Two passes, the diff, bets, fallbacks, ranking, `explain_transfer`, `fallback_from` |
-| `snapshot.py` | `TimetableSnapshot` from the tables `sprinter_data.snapshot.arrow_io.read_snapshot` returns; rejects unknown modes and trips that are not consecutive runs of stop events in trip order |
+| `snapshot.py` | `TimetableSnapshot` from the tables `sprinter_data.snapshot.arrow_io.read_snapshot` returns; rejects unknown modes and trips that are not consecutive runs of stop events in trip order (the timetable index requires that layout) |
 | `serialize.py` | Results as camelCase JSON; profiles, calibration and queries from it |
 | `testing/` | The network DSL and the exhaustive reference search used by the tests |
-
-Building it:
-
-```python
-from sprinter_data.verify.load import load_delay_model, load_snapshot, load_station_artefacts
-from sprinter_engine import create_risk_model, create_transfer_models
-from sprinter_engine.engine import create_engine
-
-snapshot = load_snapshot(path)                       # read_snapshot + snapshot_from_tables
-models = create_transfer_models(snapshot, stations, calibration)   # stations, calibration optional
-risk = create_risk_model(snapshot, delay_model, calibration)       # delay model optional
-engine = create_engine(snapshot, models, risk)
-result = engine.search(query, overlay)               # overlay optional
-```
-
-`create_engine` accepts only the transfer models made by `create_transfer_models`: the compiled
-search reads their tables (`NeededTables`), not their methods.
 
 ### Purity
 
@@ -412,14 +452,17 @@ search reads their tables (`NeededTables`), not their methods.
 in `sprinter_data` load the files.
 
 - Ruff's banned-api list applies to `src/sprinter_engine/**` only: `time`,
-  `datetime.now`/`utcnow`/`today`, `random`, `secrets`, `numpy.random`; `os`, `pathlib`, `io`,
-  `shutil`, `subprocess`, `socket`, `urllib`, `httpx`, `glob`, `fileinput`, `mmap`, `pickle`,
-  `tempfile`, `logging`, `sys.stdin`/`stdout`/`stderr`; and numpy's file functions (`load`,
-  `save`, `savez`, `savez_compressed`, `fromfile`, `memmap`, `loadtxt`, `savetxt`, `genfromtxt`,
-  `fromregex`, `numpy.lib.npyio`, `numpy.lib.format`).
+  `datetime.datetime.now`/`utcnow`/`today`, `datetime.date.today`, `random`, `secrets`,
+  `numpy.random`; `os`, `pathlib`, `io`, `shutil`, `subprocess`, `socket`, `urllib`, `httpx`,
+  `glob`, `fileinput`, `mmap`, `pickle`, `tempfile`, `logging`, `sys.stdin`/`stdout`/`stderr`;
+  and numpy's file functions (`load`, `save`, `savez`, `savez_compressed`, `fromfile`, `memmap`,
+  `loadtxt`, `savetxt`, `genfromtxt`, `fromregex`, `numpy.lib.npyio`, `numpy.lib.format`).
 - A test (`tests/engine/test_basics.py`) parses the source and rejects calls to `open`, `input`,
   `print`, `exec`, `eval`, `__import__` and `breakpoint`, the methods `tofile` and `dump`, and
   `datetime64`/`timedelta64` with `"now"` or `"today"`.
+
+The TypeScript engine's purity is enforced by its `tsconfig.json` (no Node or DOM types) and by
+eslint, which forbids `fetch`, `Date` and `Math.random` in `web/engine/src`.
 
 ### The compiled search
 
@@ -427,7 +470,7 @@ in `sprinter_data` load the files.
 bound to a local variable once; the sections inside it are: a run from a seed, a round, scanning
 a pattern, boarding, the change time of the pass's transfer model, adding a route entry,
 alighting, creating a label and marking a station. The visiting order of labels, route entries
-and patterns decides ties, and must stay as it is for the results to match.
+and patterns decides ties, and must stay as it is for the results to match `web/engine`.
 
 - Search state lives in preallocated arrays. When one fills up, the search stops with an
   overflow code and runs again with four times the room; the search is deterministic, so the
@@ -436,9 +479,9 @@ and patterns decides ties, and must stay as it is for the results to match.
   dataclasses, so equal profiles share the cache) for every pair within a complex. This cache,
   the path choices, the calibration tables and the validated profiles keep the 32 most recently
   used profiles (`sprinter_engine/lru.py`).
-- numba compiles the kernel in each process on first use and keeps nothing on disk: the first
-  search of a process takes about 4 s on the development machine (compiling plus the timetable
-  index), later ones the times below.
+- numba compiles the kernel in each process on first use and keeps nothing on disk, so the first
+  search of a process also builds the timetable index and compiles. `make bench` prints its
+  time separately; on the development machine it was about 4 s.
 
 ### Parity (`make engine-parity`)
 
@@ -446,9 +489,10 @@ and patterns decides ties, and must stay as it is for the results to match.
 engine on it (`web/verify/src/parity.ts`, `node`), answers the same corpus with the Python engine
 and compares the two JSON answers.
 
-- Datasets: the fixture snapshot with `data/stations` and the delay model; 24 random networks
-  generated in Python, written as Arrow snapshots plus station JSON and a synthetic delay model;
-  and, with `SPRINTER_PARITY_SNAPSHOT=dir`, one more snapshot (e.g. 5 days).
+- Datasets: the fixture snapshot `tt2027_20261214` with `data/stations` and the delay model; 24
+  random networks generated in Python, written as Arrow snapshots plus station JSON and a
+  synthetic delay model; and, with `SPRINTER_PARITY_SNAPSHOT=dir`, one more snapshot (e.g. 5
+  days).
 - Random networks (`sprinter_data/parity/networks.py`): trips anchored on each other's arrivals,
   mostly 20 s to 3 min later (tight changes); some trips repeated every 10 to 30 minutes, with
   the trips anchored on them; platform variants, metro, walks with stairs, escalators and lifts,
@@ -468,70 +512,30 @@ and compares the two JSON answers.
   - then, from the Python engine's answers: explanations of transfers the searches showed (with
     the same query, fewer transfers, a later start without window, or another profile) and of
     pass-2 journeys that an official journey matches on arrival (decision M12 hides such bets);
-  - Profiles: the four defaults with the whistle off and on, and two edited ones.
+  - profiles: the four defaults with the whistle off and on, and two edited ones.
 - Comparison (`sprinter_data/parity/compare.py`): exact for texts, booleans, nulls, keys, list
   lengths and order, and every number that is whole on either side (times, trips, platforms,
   counts, bands). Other numbers may differ by a relative 1e-12 (1e-12 absolute near zero),
   because V8 and CPython's libm give exp, sin, cos, asin and erfc results that differ by one or
   two ulp for some inputs; `pMake` may differ by 1e-9. A ulp difference that changes a discrete
   value is reported.
-- Size: 6,761 answers over 25 snapshots, about 25 s on the development machine: 1,902
-  searches (177 with a bet, 63 with two or more, 328 allowing no transfer), 1,980
-  explanations (697 `found`, 7 `saves-no-time`, every other kind but `trip-not-in-snapshot`),
-  879 fallbacks, 1,000 estimates and 1,000 risk assessments.
+- Output: the number of answers and snapshots compared, and the first 50 differences. The exit
+  code is 1 on any difference.
 - `make engine-parity-full` runs the same with 200 random networks (not in `make check`).
 
-### Tests and speed
+### Tests, coverage and speed
 
-- `server/tests/engine`: the unit and regression tests of the engine, and hypothesis property
-  tests (1,000 random networks: pass 1 equals the exhaustive reference, pass 2 covers its own
-  reference and is never worse, every transfer fits, fixed terms are never reduced; 1,500 +
-  1,500 line networks).
+- `server/tests/engine`: the unit and regression tests of the engine, and the hypothesis property
+  tests described above.
 - Coverage (`make test-py`, also in CI): coverage cannot see inside compiled code, so the example
   tests of the engine (all but `test_properties.py` and `test_lines.py`) run a second time with
-  `NUMBA_DISABLE_JIT=1`, which runs the kernel as plain Python, and add to the same data. The
-  gates are 85 % for `server/src`, 90 % for `sprinter_engine` and 100 % (branches included) for
+  `NUMBA_DISABLE_JIT=1`, which runs the kernel as plain Python, and add to the same data. Branch
+  coverage is on. The gates are 85 % for `server/src`, 90 % for `sprinter_engine` and 100 % for
   `sprinter_engine/transfer`.
-- `make bench` (Python), ten queries, median of five runs each, development machine:
+- `make bench` (Python), ten queries, median of five runs each, measured on the development
+  machine:
 
   | Snapshot | Median | Slowest (Delft → Leeuwarden) |
   |---|---|---|
   | Fixture (2 days) | 68 ms | 100 ms |
   | 5 days (`SPRINTER_BENCH_SNAPSHOT=dir`) | 72 ms | 101 ms |
-
-## Choices that are the owner's to revisit
-
-These are implementation decisions where the specification left room. Each is easy to change.
-
-1. **Pass 2 = personal *or* official.** This keeps pass 2 never worse than pass 1. A change that
-   only the official rules allow is shown with the official time as "needed", but with risk
-   `unknown` (`official-only`), so the bet is never overstated.
-2. **Pass 1 ignores the slack band**, so the baseline list does not fill up with "same, but one
-   train later for comfort".
-3. **Generic type 0/1 rules** (naming no trip) carry no time and are skipped. Several rules at
-   one level: the most conservative wins.
-4. **Live risk still needs a delay model** (step 1 of the risk model is applied literally).
-   Realtime counts as known only when it covers the inbound arrival at the transfer stop and is
-   at most 60 s old (M9). Its age is measured against the query's departure time, because the
-   engine has no clock.
-5. **Calibration time bucket** = the risk model's bucket (weekday-peak / weekday-offpeak /
-   weekend). β is taken at the moment you start walking (arrival, or a later bucket mark if that
-   makes you ready sooner); σ at the inbound arrival. σ shrinks with the logged outcomes *in
-   that bucket*. A
-   pair's own `sigmaS` from calibration is not used (the specification does not mention it).
-   Calibration rescales only the movement; the 10 s ticket gates (M7) are not calibrated, so a
-   negative β can shrink the walk but never the gates.
-6. **Fallbacks** exclude the missed onward train *and* the train you got off.
-   `fallbackFrom(...)` (no inbound train known) uses the mode defaults, and the relaxed profile
-   only to pick the walking path shown.
-7. **A train that continues under another trip id** (stay seated) is treated as a transfer: the
-   snapshot has no block ids yet.
-8. **Trip-specific rules and dominance.** An arrival with a favourable official rule is kept
-   alongside earlier arrivals. On big stations with many designated connections this keeps more
-   labels; `make bench` checks that queries stay under 300 ms.
-9. **Platform-code collisions.** Within one station, a realtime platform code that matches more
-   than one platform of the same mode is not resolved: the planned platform is kept and shown as
-   "not confirmed".
-10. **Validated profiles are frozen.** `validateProfile` checks a profile once per object and
-    then freezes it (and its escalator settings), so a later change cannot skip the checks.
-    Changing a profile means making a new object, which is how the app already works.
