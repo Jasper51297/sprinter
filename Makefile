@@ -15,7 +15,7 @@ CHECK_VERIFY_FLAGS ?=
 .PHONY: osm-download stations station osm-survey
 
 # ---- Phase 3 (engine stream) --------------------------------------------------------------------
-.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench
+.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench engine-parity
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -63,6 +63,11 @@ codegen-check: ## Fail if generated contract files are out of date
 
 check: lint typecheck codegen-check test ## Everything CI runs
 	$(MAKE) verify VERIFY_FLAGS=$(CHECK_VERIFY_FLAGS)
+	$(MAKE) engine-parity
+
+engine-parity: ## Python engine vs TypeScript engine on the same snapshots and queries (D15); SPRINTER_PARITY_SNAPSHOT=dir adds one
+	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
+	cd server && uv run python -m sprinter_data.parity
 
 fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
 	@test -f "$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip" || { echo "download the source feed first (see README)"; exit 1; }

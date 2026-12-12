@@ -1,0 +1,211 @@
+"""Risk: the chance of making a transfer (docs/risk-model.md, decisions R1–R4 and M4).
+
+Order of evaluation:
+1. No delay model, or a metro inbound trip → unknown (``no-delay-history``).
+2. Heuristic geometry and no logged outcome for the pair → unknown (``heuristic-geometry``).
+   A path that needs a lift → unknown (``lift-required``, decision M4).
+3. Otherwise p_make = P(D + E ≤ slack), D the inbound delay in whole minutes from the most
+   specific histogram, E ~ N(0, σ_model² + 300 s²). Live mode (realtime covering the inbound
+   arrival here, at most 60 s old): p_make = Φ(slack / √(σ_model² + 30²)).
+Unknown is ``p_make = None``, never a guess. Drivers are listed most important first.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Literal
+
+from sprinter_contracts.delay_model import DelayModel
+
+from ..jsmath import js_round, num_str
+from ..time_ams import time_bucket
+from ..transfer.calibration import pair_outcomes
+from ..transfer.rules import ChangeRuleIndex
+from ..types import CalibrationState, Risk, RiskDriver, RiskInput, TimetableSnapshot
+from .delay import MIN_SAMPLES, DelayIndex, DelayKey, series_of
+from .normal import erfc, normal_cdf
+
+__all__ = [
+    "LIVE_RESIDUAL_SIGMA_S",
+    "MIN_SAMPLES",
+    "PLATFORM_CHANGE_LIKELY",
+    "REALTIME_STALE_S",
+    "ROUNDING_VARIANCE_S2",
+    "DelayIndex",
+    "RiskModel",
+    "band_of",
+    "create_risk_model",
+    "erfc",
+    "normal_cdf",
+    "series_of",
+]
+
+ROUNDING_VARIANCE_S2 = 300
+"""Variance of the uniform ±30 s rounding of published minute times, s²."""
+LIVE_RESIDUAL_SIGMA_S = 30
+"""Residual σ of a realtime delay (live mode), s."""
+PLATFORM_CHANGE_LIKELY = 0.15
+"""``platform-change-likely`` from this share of arrivals on another platform."""
+REALTIME_STALE_S = 60
+"""Realtime older than this is not trusted as "known" and is flagged ``realtime-stale`` (M9)."""
+
+
+def band_of(p_make: float) -> Literal["high", "medium", "low"]:
+    return "high" if p_make >= 0.9 else "medium" if p_make >= 0.7 else "low"
+
+
+class RiskModel:
+    def __init__(
+        self,
+        snapshot: TimetableSnapshot,
+        delay_model: DelayModel | None = None,
+        calibration: CalibrationState | None = None,
+    ) -> None:
+        self.snapshot = snapshot
+        self.delays = None if delay_model is None else DelayIndex(delay_model)
+        self.rules = ChangeRuleIndex(snapshot)
+        self.calibration = calibration
+
+    def _context_drivers(self, inp: RiskInput, key: DelayKey) -> list[RiskDriver]:
+        """Drivers that describe the situation, whatever the probability."""
+        drivers: list[RiskDriver] = []
+        p_change = None if self.delays is None else self.delays.platform_change(key)
+        if p_change is not None and p_change >= PLATFORM_CHANGE_LIKELY:
+            drivers.append(
+                RiskDriver(
+                    "platform-change-likely",
+                    f"{num_str(js_round(p_change * 100))}% of arrivals here use another platform "
+                    "than planned",
+                )
+            )
+        if inp.live is None or inp.platform_confirmed is False:
+            drivers.append(
+                RiskDriver("platform-not-confirmed", "platforms not yet confirmed by realtime data")
+            )
+        if inp.live is not None and inp.live.age_s > REALTIME_STALE_S:
+            drivers.append(
+                RiskDriver(
+                    "realtime-stale", f"realtime data is {num_str(js_round(inp.live.age_s))} s old"
+                )
+            )
+        if inp.from_platform_idx is not None and inp.to_platform_idx is not None:
+            rule = self.rules.lookup(
+                inp.from_platform_idx,
+                inp.to_platform_idx,
+                inp.inbound_trip_idx,
+                inp.onward_trip_idx,
+            )
+            if rule.kind == "forbidden":
+                drivers.append(
+                    RiskDriver(
+                        "official-change-not-allowed",
+                        "NS rules do not allow this change (change rule type 3)",
+                    )
+                )
+            elif rule.kind == "seconds" and rule.rule is not None and rule.rule.transfer_type == 1:
+                drivers.append(
+                    RiskDriver(
+                        "onward-may-wait", "official timed connection: the onward train may wait"
+                    )
+                )
+        return drivers
+
+    def _logged_outcomes(self, inp: RiskInput) -> float:
+        if self.calibration is None or inp.from_platform_idx is None or inp.to_platform_idx is None:
+            return 0
+        return pair_outcomes(
+            self.snapshot, self.calibration, inp.from_platform_idx, inp.to_platform_idx
+        )
+
+    def assess(self, inp: RiskInput) -> Risk:
+        snapshot = self.snapshot
+        trip = (
+            snapshot.trips[inp.inbound_trip_idx]
+            if 0 <= inp.inbound_trip_idx < len(snapshot.trips)
+            else None
+        )
+        inbound_mode = None if trip is None else str(snapshot.routes[trip.route_idx].mode)
+        complex_ = (
+            snapshot.complexes[inp.complex_idx]
+            if 0 <= inp.complex_idx < len(snapshot.complexes)
+            else None
+        )
+        iff = None if complex_ is None else complex_.iff_code
+        key = DelayKey(
+            series=series_of(None if trip is None else trip.train_number),
+            station=None if iff is None else iff.lower(),
+            bucket=time_bucket(inp.at),
+        )
+        context = self._context_drivers(inp, key)
+
+        unknown: list[RiskDriver] = []
+        if self.delays is None:
+            unknown.append(RiskDriver("no-delay-history", "no delay model loaded"))
+        elif inbound_mode == "metro":
+            unknown.append(RiskDriver("no-delay-history", "no delay history for metro yet"))
+        if inp.needed.geometry == "heuristic" and self._logged_outcomes(inp) == 0:
+            unknown.append(
+                RiskDriver(
+                    "heuristic-geometry",
+                    "estimated station geometry and no logged outcomes for this platform pair",
+                )
+            )
+        if inp.needed.path.lifts > 0:
+            unknown.append(
+                RiskDriver(
+                    "lift-required", "the only path needs a lift; lift waits are not modelled"
+                )
+            )
+        entry = None if self.delays is None else self.delays.select(key)
+        if not unknown and entry is None:
+            unknown.append(
+                RiskDriver("no-delay-history", "no usable delay history for this train and station")
+            )
+        if unknown or self.delays is None or entry is None:
+            return Risk(p_make=None, band="unknown", drivers=(*unknown, *context))
+
+        model_driver = RiskDriver(
+            "model-uncertainty",
+            f"transfer time ± {num_str(js_round(inp.needed.sigma_s))} s "
+            f"({inp.needed.geometry} geometry)",
+        )
+        if inp.live is not None and inp.live.age_s <= REALTIME_STALE_S:
+            sigma = math.sqrt(inp.needed.sigma_s**2 + LIVE_RESIDUAL_SIGMA_S**2)
+            p_make = normal_cdf(inp.slack_s / sigma)
+            delay_drivers: tuple[RiskDriver, ...] = (
+                (
+                    RiskDriver(
+                        "inbound-delay",
+                        f"inbound running {num_str(js_round(inp.live.inbound_delay_s))} s late "
+                        "(realtime)",
+                    ),
+                )
+                if inp.live.inbound_delay_s > 0
+                else ()
+            )
+            return Risk(
+                p_make=p_make,
+                band=band_of(p_make),
+                drivers=(*delay_drivers, model_driver, *context),
+            )
+        variance_e = inp.needed.sigma_s**2 + ROUNDING_VARIANCE_S2
+        p_make = self.delays.p_make(entry, inp.slack_s, math.sqrt(variance_e))
+        delay_driver = RiskDriver(
+            "inbound-delay",
+            f"inbound arrival delay (history: {str(entry.level).replace('_', ' ')}, "
+            f"n = {num_str(entry.n)})",
+        )
+        primary = (
+            (delay_driver, model_driver)
+            if self.delays.delay_variance(entry) >= variance_e
+            else (model_driver, delay_driver)
+        )
+        return Risk(p_make=p_make, band=band_of(p_make), drivers=(*primary, *context))
+
+
+def create_risk_model(
+    snapshot: TimetableSnapshot,
+    delay_model: DelayModel | None = None,
+    calibration: CalibrationState | None = None,
+) -> RiskModel:
+    return RiskModel(snapshot, delay_model, calibration)

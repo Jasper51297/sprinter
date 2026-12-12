@@ -1,0 +1,90 @@
+"""The Python engine's answers to a parity corpus, in the TypeScript engine's JSON shape."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from sprinter_contracts.delay_model import DelayModel
+from sprinter_contracts.realtime import RealtimeOverlay
+from sprinter_contracts.station import StationArtefact
+from sprinter_engine.risk import create_risk_model
+from sprinter_engine.serialize import calibration_from_json, context_from_json, to_json
+from sprinter_engine.transfer import ConservativeModel, PersonalModel, create_transfer_models
+from sprinter_engine.types import LiveInput, RiskInput, TimetableSnapshot
+
+
+def answer_group(
+    snap: TimetableSnapshot,
+    stations: Mapping[str, StationArtefact],
+    delay_model: DelayModel | None,
+    group: Mapping[str, Any],
+) -> list[Any]:
+    calibration = calibration_from_json(group.get("calibration"))
+    models = create_transfer_models(snap, stations, calibration)
+    personal = models.aggressive
+    conservative = models.conservative
+    if not isinstance(personal, PersonalModel) or not isinstance(conservative, ConservativeModel):
+        raise TypeError("parity needs the engine's own transfer models")
+    risk = create_risk_model(snap, delay_model, calibration)
+    overlay = (
+        None if group.get("overlay") is None else RealtimeOverlay.model_validate(group["overlay"])
+    )
+    engine = (
+        _engine(snap, models, risk)
+        if any(i["kind"] in ("search", "explain", "fallbackFrom") for i in group["items"])
+        else None
+    )
+    out: list[Any] = []
+    for item in group["items"]:
+        kind = item["kind"]
+        if kind == "estimate":
+            ctx = context_from_json(item["ctx"])
+            out.append(
+                to_json(
+                    {
+                        "personal": personal.estimate(ctx),
+                        "personalSeconds": personal.needed_seconds(ctx),
+                        "conservative": conservative.estimate(ctx),
+                        "conservativeSeconds": conservative.needed_seconds(ctx),
+                        "pace": personal.required_pace_mps(ctx, item["availableS"]),
+                    }
+                )
+            )
+        elif kind == "risk":
+            ctx = context_from_json(item["ctx"])
+            needed = personal.estimate(ctx) or conservative.estimate(ctx)
+            if needed is None:
+                out.append(None)
+                continue
+            live = item.get("live")
+            out.append(
+                to_json(
+                    risk.assess(
+                        RiskInput(
+                            slack_s=item["slackS"],
+                            needed=needed,
+                            complex_idx=ctx.complex_idx,
+                            inbound_trip_idx=ctx.inbound_trip_idx,
+                            onward_trip_idx=ctx.onward_trip_idx,
+                            at=ctx.at,
+                            live=None
+                            if live is None
+                            else LiveInput(live["inboundDelayS"], live["ageS"]),
+                            from_platform_idx=ctx.from_platform_idx if item["withPair"] else None,
+                            to_platform_idx=ctx.to_platform_idx if item["withPair"] else None,
+                            platform_confirmed=item.get("platformConfirmed"),
+                        )
+                    )
+                )
+            )
+        else:
+            if engine is None:
+                raise ValueError(f"unknown corpus item kind {kind!r}")
+            out.append(engine(item, overlay))
+    return out
+
+
+def _engine(snap: TimetableSnapshot, models: Any, risk: Any) -> Any:
+    """Searches, explanations and fallbacks (added with the search port)."""
+    raise NotImplementedError("search parity needs the search port")

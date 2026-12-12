@@ -1,0 +1,425 @@
+"""Engine types: a 1:1 port of ``web/engine/src/contracts.ts``.
+
+Frozen slotted dataclasses with snake_case fields. ``serialize.to_json`` turns any of them into
+the camelCase JSON the TypeScript engine produces (parity harness, API).
+
+Conventions (as in TypeScript):
+- Times are ``Epoch`` (UTC seconds). Local time is for messages only.
+- Inside the engine, stations, platforms and trips are addressed by row index (``*_idx``) into
+  the snapshot; queries and results also carry string ids.
+- ``None`` means "explicitly unknown": the engine never invents a value.
+- Boundary types produced by Python builders (``PathFeatures``, ``StationArtefact``,
+  ``ModeConfig``, ``DelayModel``, ``RealtimeOverlay``) are the pydantic contracts themselves.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+import numpy as np
+import numpy.typing as npt
+
+from sprinter_contracts.modes import ModeConfig
+from sprinter_contracts.station import PathFeatures
+
+Epoch = int
+"""UTC seconds since 1970-01-01."""
+Seconds = float
+ServiceDate = str
+Mode = str
+ProfileId = str
+
+I32 = npt.NDArray[np.int32]
+U8 = npt.NDArray[np.uint8]
+F64 = npt.NDArray[np.float64]
+I64 = npt.NDArray[np.int64]
+
+# ---------------------------------------------------------------------------------------------
+# Timetable snapshot
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Complex:
+    id: str
+    name: str
+    lat: float
+    lon: float
+    iff_code: str | None
+    standard_change_s: int | None
+    """NS's official standard change time (IFF), or None when unknown."""
+
+
+@dataclass(frozen=True, slots=True)
+class Platform:
+    id: str
+    complex_idx: int
+    code: str | None
+    """'5a', '11b'; None for metro stops, which have no platform code in GTFS-NL."""
+    mode: Mode
+    lat: float
+    lon: float
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    id: str
+    agency_id: str | None
+    short_name: str | None
+    long_name: str | None
+    mode: Mode
+
+
+@dataclass(frozen=True, slots=True)
+class Trip:
+    """One run of a trip on one service date."""
+
+    id: str
+    """'<gtfs_trip_id>@<YYYYMMDD>'"""
+    gtfs_trip_id: str
+    route_idx: int
+    service_date: ServiceDate
+    train_number: str | None
+    realtime_trip_id: str | None
+    headsign: str | None
+    product: str | None
+    first_event: int
+    event_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class StopEvents:
+    """Stop events as parallel columns. Row i = one stop of one trip. Times are int64 epochs."""
+
+    trip_idx: I32
+    seq: I32
+    platform_idx: I32
+    arrival: I64
+    departure: I64
+    pickup: U8
+    """GTFS pickup_type: 0 = can board."""
+    drop_off: U8
+    """GTFS drop_off_type: 0 = can alight."""
+
+    @property
+    def length(self) -> int:
+        return len(self.trip_idx)
+
+
+@dataclass(frozen=True, slots=True)
+class ChangeRule:
+    """An official change rule from GTFS transfers.txt (NS IFF changes.dat)."""
+
+    from_platform_idx: int
+    to_platform_idx: int
+    from_trip_idx: int | None
+    """None = any trip."""
+    to_trip_idx: int | None
+    transfer_type: Literal[0, 1, 2, 3]
+    """0 allowed, 1 timed (onward may wait), 2 minimum time, 3 not possible."""
+    min_transfer_time_s: int | None
+
+
+@dataclass(frozen=True, slots=True, eq=False, weakref_slot=True)
+class TimetableSnapshot:
+    id: str
+    service_dates: tuple[ServiceDate, ...]
+    valid_from: Epoch
+    valid_to: Epoch
+    modes: ModeConfig
+    complexes: tuple[Complex, ...]
+    platforms: tuple[Platform, ...]
+    routes: tuple[Route, ...]
+    trips: tuple[Trip, ...]
+    events: StopEvents
+    change_rules: tuple[ChangeRule, ...]
+
+
+# ---------------------------------------------------------------------------------------------
+# Mobility profile
+# ---------------------------------------------------------------------------------------------
+
+EscalatorMode = Literal["stand", "walk", "run"]
+
+
+@dataclass(frozen=True, slots=True)
+class EscalatorUse:
+    mode: EscalatorMode
+    added_speed_mps: float
+    """Your speed on top of the belt."""
+
+
+@dataclass(frozen=True, slots=True)
+class MobilityProfile:
+    id: ProfileId
+    label: str
+    flat_pace_mps: float
+    """Horizontal pace on the flat, m/s."""
+    stair_up_mps: float
+    """Stairs: vertical metres per second going up / down."""
+    stair_down_mps: float
+    escalator: EscalatorUse
+    alight_s: float
+    """From the train stopping to you standing on the platform."""
+    personal_reserve_s: float
+    respect_door_close_lead: bool
+    """Plan with the operator's door-close lead (decision M11, off by default)."""
+    lift_policy: Literal["only-if-no-alternative"] = "only-if-no-alternative"
+    confidence_floor: float | None = None
+    """Hide aggressive options below this chance of making it (None = show everything)."""
+
+
+# ---------------------------------------------------------------------------------------------
+# Transfer model
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class TransferContext:
+    complex_idx: int
+    from_platform_idx: int
+    to_platform_idx: int
+    profile: MobilityProfile
+    at: Epoch
+    """Arrival time of the inbound train (for time-of-day corrections)."""
+    inbound_trip_idx: int
+    onward_trip_idx: int
+
+
+@dataclass(frozen=True, slots=True)
+class TransferBreakdown:
+    """Each term of t_needed, in seconds."""
+
+    alight: float
+    on_platform: float
+    horizontal: float
+    vertical: float
+    gates: float
+    door_lead: float
+    reserve: float
+    calibration: float
+
+
+@dataclass(frozen=True, slots=True)
+class TransferEstimate:
+    seconds: float
+    sigma_s: float
+    breakdown: TransferBreakdown
+    path: PathFeatures
+    geometry: str
+    assumptions: tuple[str, ...]
+    safety_flags: tuple[str, ...]
+
+
+# ---------------------------------------------------------------------------------------------
+# Risk
+# ---------------------------------------------------------------------------------------------
+
+RiskBand = Literal["high", "medium", "low", "unknown"]
+
+
+@dataclass(frozen=True, slots=True)
+class RiskDriver:
+    kind: str
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class Risk:
+    p_make: float | None
+    """Probability of making it, or None when it cannot be estimated honestly."""
+    band: RiskBand
+    drivers: tuple[RiskDriver, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class LiveInput:
+    inbound_delay_s: float
+    age_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class RiskInput:
+    slack_s: float
+    needed: TransferEstimate
+    complex_idx: int
+    inbound_trip_idx: int
+    onward_trip_idx: int
+    at: Epoch
+    live: LiveInput | None = None
+    from_platform_idx: int | None = None
+    to_platform_idx: int | None = None
+    platform_confirmed: bool | None = None
+    """False when realtime data exists but did not confirm the platforms; None = no statement."""
+
+
+# ---------------------------------------------------------------------------------------------
+# Calibration
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class PersonalCalibration:
+    alpha: float
+    n: float
+
+
+@dataclass(frozen=True, slots=True)
+class PairCalibrationEntry:
+    beta_s: float
+    sigma_s: float
+    n: float
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class CalibrationState:
+    personal: dict[ProfileId, PersonalCalibration] = field(default_factory=dict)
+    """Multiplier on movement time per profile (1 = model as-is)."""
+    pairs: dict[str, PairCalibrationEntry] = field(default_factory=dict)
+    """Additive correction per ``complexId|fromPlatformId|toPlatformId|timeBucket``."""
+    version: Literal[1] = 1
+
+
+# ---------------------------------------------------------------------------------------------
+# Queries and results
+# ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Query:
+    from_: str
+    """Complex id of the origin (``from`` in JSON)."""
+    to: str
+    depart_after: Epoch
+    window_s: int
+    profile: MobilityProfile
+    max_transfers: int
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformState:
+    planned_idx: int
+    actual_idx: int | None
+    confirmed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class RideLeg:
+    trip_idx: int
+    trip_id: str
+    train_number: str | None
+    mode: Mode
+    from_: PlatformState
+    to: PlatformState
+    departure: Epoch
+    arrival: Epoch
+    kind: Literal["ride"] = "ride"
+
+
+SlackBand = int
+"""0: slack ≥ 120 s, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s."""
+
+
+@dataclass(frozen=True, slots=True)
+class ItinerarySummary:
+    departure: Epoch
+    arrival: Epoch
+    transfers: int
+    train_numbers: tuple[str | None, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Fallback:
+    itinerary: ItinerarySummary | None
+    arrival: Epoch | None
+    cost_vs_plan_s: float | None
+    cost_vs_baseline_s: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class TransferLeg:
+    complex_idx: int
+    inbound_trip_idx: int
+    onward_trip_idx: int
+    from_: PlatformState
+    to: PlatformState
+    available_s: float
+    needed: TransferEstimate
+    conservative_needed_s: float | None
+    slack_s: float
+    required_pace_mps: float | None
+    tight: bool
+    risk: Risk
+    fallback: Fallback | None
+    personal_needed: TransferEstimate | None
+    kind: Literal["transfer"] = "transfer"
+
+
+Leg = RideLeg | TransferLeg
+
+
+@dataclass(frozen=True, slots=True)
+class Bet:
+    p_make: float | None
+    saving_if_made_s: float
+    cost_if_missed_vs_baseline_s: float | None
+    expected_saving_s: float | None
+    free_bet: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Itinerary:
+    kind: Literal["baseline", "aggressive"]
+    legs: tuple[Leg, ...]
+    departure: Epoch
+    arrival: Epoch
+    transfers: int
+    worst_slack_band: SlackBand
+    saving_s: float | None
+    bet: Bet | None
+    label: Literal["baseline", "sprinter-estimate"]
+
+
+@dataclass(frozen=True, slots=True)
+class SearchDiagnostics:
+    runs: int
+    rounds: int
+    labels: int
+    boardings: int
+
+
+@dataclass(frozen=True, slots=True)
+class SearchResult:
+    baseline: tuple[Itinerary, ...]
+    aggressive: tuple[Itinerary, ...]
+    diagnostics: SearchDiagnostics
+
+
+@dataclass(frozen=True, slots=True)
+class ExpectedTransfer:
+    complex_id: str
+    arrive_trip_id: str
+    depart_trip_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class TransferDiagnosis:
+    """Why an expected transfer was or wasn't found. Fields depend on ``kind`` (as in TS)."""
+
+    kind: Literal[
+        "found",
+        "trip-not-in-snapshot",
+        "outside-window",
+        "max-transfers",
+        "no-path",
+        "infeasible",
+        "dominated-by",
+    ]
+    itinerary: Itinerary | None = None
+    trip_id: str | None = None
+    detail: str | None = None
+    needed_transfers: int | None = None
+    """``needed`` of the max-transfers variant."""
+    available_s: float | None = None
+    needed: TransferEstimate | None = None

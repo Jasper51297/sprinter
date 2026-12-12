@@ -59,3 +59,4 @@ jobs:
       - run: cd server && uv sync --locked
       - run: cd web && npm ci
       - run: make verify
+      - run: make engine-parity

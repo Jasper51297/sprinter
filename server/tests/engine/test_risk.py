@@ -1,0 +1,330 @@
+"""Risk model tests: a port of web/engine/src/risk/risk.test.ts."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import replace
+from typing import Any
+
+import pytest
+
+from sprinter_contracts.delay_model import DelayEntry, DelayModel
+from sprinter_engine.risk import (
+    REALTIME_STALE_S,
+    DelayIndex,
+    band_of,
+    create_risk_model,
+    erfc,
+    normal_cdf,
+    series_of,
+)
+from sprinter_engine.risk.delay import DelayKey
+from sprinter_engine.testing import network
+from sprinter_engine.types import (
+    CalibrationState,
+    LiveInput,
+    PairCalibrationEntry,
+    RiskInput,
+    TransferBreakdown,
+    TransferEstimate,
+)
+
+from .helpers import path
+
+EDGES = [-300, -60, 0, 60, 120, 180, 240, 300, 420, 600, 900, 1800, 7200]
+
+
+def entry(level: str, counts: list[int], **keys: Any) -> DelayEntry:
+    full = counts + [0] * (12 - len(counts))
+    return DelayEntry.model_validate(
+        {
+            "level": level,
+            "series": keys.get("series"),
+            "station": keys.get("station"),
+            "bucket": keys.get("bucket"),
+            "n": sum(full),
+            "arrival_delay_counts": full,
+            "p_platform_change": keys.get("p_platform_change"),
+        }
+    )
+
+
+def model(entries: list[DelayEntry]) -> DelayModel:
+    return DelayModel(
+        built_at=0, source="test", months=["2026-09"], bin_edges_s=EDGES, entries=entries
+    )
+
+
+def estimate(**over: Any) -> TransferEstimate:
+    base = TransferEstimate(
+        seconds=100,
+        sigma_s=10,
+        breakdown=TransferBreakdown(8, 6, 40, 20, 0, 20, 3, 3),
+        path=path(horizontal_m=120, stairs_up_rise_m=6, stairs_down_rise_m=6),
+        geometry="osm",
+        assumptions=(),
+        safety_flags=(),
+    )
+    return replace(base, **over)
+
+
+PEAK = 1797231780  # 2026-12-14 (Monday) 08:03 Amsterdam: weekday-peak
+
+NET = (
+    network("20261214")
+    .station("sdm", "Schiedam Centrum", ["1"], iff_code="sdm")
+    .station("rtd", "Rotterdam Centraal", ["6", "14", None], iff_code="RTD")
+    .station("ut", "Utrecht Centraal", ["5"])
+    .trip("SPR 5015", [("sdm", "1", "07:59"), ("rtd", "6", "08:03")])
+    .trip("SPR 28527", [("rtd", "14", "08:05"), ("ut", "5", "08:45")])
+    .trip("MET 7", [("sdm", "1", "07:50"), ("rtd", None, "08:00")], mode="metro")
+    .trip("X", [("rtd", "6", "08:10"), ("ut", "5", "08:50")])
+    .rule("rtd", "6", "14", 3, from_trip="SPR 5015", to_trip="SPR 28527")
+    .rule("rtd", "6", "14", 1, from_trip="SPR 5015", to_trip="X")
+    .build()
+)
+SNAP = NET.snapshot
+
+
+def inp(**over: Any) -> RiskInput:
+    base = RiskInput(
+        slack_s=15,
+        needed=estimate(),
+        complex_idx=1,
+        inbound_trip_idx=NET.trip_idx("SPR 5015"),
+        onward_trip_idx=NET.trip_idx("SPR 28527"),
+        at=PEAK,
+    )
+    return replace(base, **over)
+
+
+def kinds(risk: Any) -> list[str]:
+    return [d.kind for d in risk.drivers]
+
+
+def test_normal_distribution_matches_known_values() -> None:
+    assert erfc(0) == pytest.approx(1, abs=1e-7)
+    assert normal_cdf(0) == pytest.approx(0.5, abs=1e-7)
+    assert normal_cdf(1.959964) == pytest.approx(0.975, abs=1e-6)
+    assert normal_cdf(-1.959964) == pytest.approx(0.025, abs=1e-6)
+    assert normal_cdf(8) == pytest.approx(1, abs=1e-9)
+    assert normal_cdf(-8) == pytest.approx(0, abs=1e-9)
+
+
+def test_derives_the_train_series() -> None:
+    assert series_of("3567") == "3500"
+    assert series_of("28527") == "28500"
+    assert series_of("99") == "0"
+    assert series_of(None) is None
+    assert series_of("IC12") is None
+
+
+def test_takes_the_most_specific_entry_with_at_least_30_samples() -> None:
+    idx = DelayIndex(
+        model(
+            [
+                entry(
+                    "series_station_bucket",
+                    [0, 0, 40],
+                    series="5000",
+                    station="rtd",
+                    bucket="weekday-peak",
+                ),
+                entry(
+                    "series_station_bucket",
+                    [0, 0, 10],
+                    series="28500",
+                    station="rtd",
+                    bucket="weekday-peak",
+                ),
+                entry("station_bucket", [0, 0, 0, 50], station="rtd", bucket="weekday-peak"),
+                entry("station", [0, 0, 0, 0, 60], station="ut"),
+                entry("global", [0, 0, 0, 0, 0, 70]),
+            ]
+        )
+    )
+
+    def at(series: str | None, station: str | None) -> str | None:
+        e = idx.select(DelayKey(series, station, "weekday-peak"))
+        return None if e is None else str(e.level)
+
+    assert at("5000", "rtd") == "series_station_bucket"
+    assert at("28500", "rtd") == "station_bucket"
+    assert at(None, "rtd") == "station_bucket"
+    assert at("5000", "ut") == "station"
+    assert at("5000", "asd") == "global"
+    assert at("5000", None) == "global"
+    weekend = idx.select(DelayKey(None, "ut", "weekend"))
+    assert weekend is not None and weekend.level == "station"
+
+
+def test_has_no_entry_without_a_usable_global_one() -> None:
+    key = DelayKey(None, None, "weekend")
+    assert DelayIndex(model([])).select(key) is None
+    assert DelayIndex(model([entry("global", [])])).select(key) is None
+    small = DelayIndex(model([entry("global", [5])])).select(key)
+    assert small is not None and small.n == 5
+
+
+def test_finds_the_platform_change_share() -> None:
+    idx = DelayIndex(
+        model(
+            [
+                entry(
+                    "station_bucket",
+                    [40],
+                    station="rtd",
+                    bucket="weekday-peak",
+                    p_platform_change=0.2,
+                ),
+                entry("station_bucket", [40], station="rtd", bucket="weekend"),
+                entry("station", [40], station="rtd", p_platform_change=0.05),
+            ]
+        )
+    )
+    assert idx.platform_change(DelayKey(None, "rtd", "weekday-peak")) == 0.2
+    assert idx.platform_change(DelayKey(None, "rtd", "weekend")) == 0.05
+    assert idx.platform_change(DelayKey(None, "ut", "weekend")) is None
+    assert idx.platform_change(DelayKey(None, None, "weekend")) is None
+
+
+def test_reads_the_histogram_as_whole_minutes_on_the_lower_edges() -> None:
+    zero = entry("global", [0, 0, 100])
+    idx = DelayIndex(model([zero]))
+    sigma = math.sqrt(10**2 + 300)
+    for slack in (-30, 0, 30, 60, 90):
+        assert idx.p_make(zero, slack, sigma) == pytest.approx(normal_cdf(slack / sigma), abs=1e-12)
+    wide = entry("global", [0, 0, 0, 0, 0, 0, 0, 10])
+    p = DelayIndex(model([wide])).p_make(wide, 400, sigma)
+    assert p == pytest.approx(
+        0.5 * normal_cdf((400 - 300) / sigma) + 0.5 * normal_cdf((400 - 360) / sigma), abs=1e-12
+    )
+    mixed = entry("global", [3, 10, 40, 25, 10, 5, 3, 2, 1, 1, 0, 1])
+    mixed_idx = DelayIndex(model([mixed]))
+    expected = 0.0
+    for b, count in enumerate(mixed.arrival_delay_counts):
+        minutes = list(range(EDGES[b], EDGES[b + 1], 60))
+        for v in minutes:
+            expected += (count / mixed.n / len(minutes)) * normal_cdf((45 - v) / sigma)
+    assert mixed_idx.p_make(mixed, 45, sigma) == pytest.approx(expected, abs=1e-12)
+    assert mixed_idx.p_make(mixed, 45, sigma) == pytest.approx(expected, abs=1e-12)
+    assert idx.delay_variance(zero) == 0
+    assert DelayIndex(model([wide])).delay_variance(wide) == pytest.approx(900, abs=1e-9)
+
+
+def test_risk_bands_use_0_9_and_0_7() -> None:
+    assert band_of(0.9) == "high"
+    assert band_of(0.8999) == "medium"
+    assert band_of(0.7) == "medium"
+    assert band_of(0.69) == "low"
+
+
+ON_TIME = model(
+    [
+        entry(
+            "station_bucket",
+            [5, 30, 60, 5],
+            station="rtd",
+            bucket="weekday-peak",
+            p_platform_change=0.3,
+        ),
+        entry("global", [5, 20, 50, 15, 10]),
+    ]
+)
+
+
+def test_unknown_without_a_delay_model() -> None:
+    risk = create_risk_model(SNAP).assess(inp())
+    assert (risk.p_make, risk.band) == (None, "unknown")
+    assert risk.drivers[0].kind == "no-delay-history"
+    assert "platform-not-confirmed" in kinds(risk)
+
+
+def test_unknown_for_a_metro_inbound_trip() -> None:
+    risk = create_risk_model(SNAP, ON_TIME).assess(inp(inbound_trip_idx=NET.trip_idx("MET 7")))
+    assert risk.p_make is None
+    assert risk.drivers[0].kind == "no-delay-history"
+    assert "metro" in risk.drivers[0].detail
+
+
+def test_unknown_with_heuristic_geometry_until_outcomes_are_logged() -> None:
+    heuristic = inp(
+        needed=estimate(geometry="heuristic", sigma_s=30),
+        from_platform_idx=NET.platform_idx("rtd", "6"),
+        to_platform_idx=NET.platform_idx("rtd", "14"),
+    )
+    risk = create_risk_model(SNAP, ON_TIME).assess(heuristic)
+    assert (risk.p_make, risk.band) == (None, "unknown")
+    assert risk.drivers[0].kind == "heuristic-geometry"
+    cal = CalibrationState(
+        pairs={"stoparea:rtd|rtd-6|rtd-14|weekend": PairCalibrationEntry(0, 10, 4)}
+    )
+    assert create_risk_model(SNAP, ON_TIME, cal).assess(heuristic).p_make is not None
+    no_pair = replace(heuristic, from_platform_idx=None, to_platform_idx=None)
+    assert create_risk_model(SNAP, ON_TIME, cal).assess(no_pair).p_make is None
+
+
+def test_unknown_when_the_only_path_needs_a_lift() -> None:
+    lift = estimate(path=path(horizontal_m=120, stairs_up_rise_m=6, stairs_down_rise_m=6, lifts=1))
+    risk = create_risk_model(SNAP, ON_TIME).assess(inp(needed=lift))
+    assert risk.p_make is None
+    assert risk.drivers[0].kind == "lift-required"
+
+
+def test_unknown_when_no_histogram_applies() -> None:
+    risk = create_risk_model(SNAP, model([])).assess(inp())
+    assert risk.p_make is None
+    assert risk.drivers[0].kind == "no-delay-history"
+    assert "usable" in risk.drivers[0].detail
+
+
+def test_estimates_p_make_from_the_histogram_and_lists_the_drivers() -> None:
+    rm = create_risk_model(SNAP, ON_TIME)
+    tight = rm.assess(inp(slack_s=15))
+    roomy = rm.assess(inp(slack_s=400))
+    assert tight.p_make is not None and roomy.p_make is not None
+    assert 0 < tight.p_make < roomy.p_make
+    assert roomy.band == "high"
+    assert rm.assess(inp(slack_s=-200)).band == "low"
+    assert kinds(tight)[:2] == ["inbound-delay", "model-uncertainty"]
+    assert "platform-change-likely" in kinds(tight)
+    assert "platform-not-confirmed" in kinds(tight)
+    narrow = create_risk_model(SNAP, model([entry("global", [0, 0, 100])]))
+    assert narrow.assess(inp(needed=estimate(sigma_s=60))).drivers[0].kind == "model-uncertainty"
+
+
+def test_uses_the_realtime_delay_in_live_mode_and_flags_stale_data() -> None:
+    rm = create_risk_model(SNAP, ON_TIME)
+    live = rm.assess(inp(slack_s=20, live=LiveInput(90, 30)))
+    assert live.p_make == pytest.approx(normal_cdf(20 / math.sqrt(100 + 900)), abs=1e-9)
+    assert live.drivers[0].kind == "inbound-delay"
+    assert "platform-not-confirmed" not in kinds(live)
+    on_time_live = rm.assess(inp(live=LiveInput(0, REALTIME_STALE_S)))
+    assert on_time_live.drivers[0].kind == "model-uncertainty"
+    assert on_time_live.p_make == pytest.approx(normal_cdf(15 / math.sqrt(100 + 900)), abs=1e-9)
+    stale = rm.assess(inp(live=LiveInput(0, REALTIME_STALE_S + 1)))
+    history = rm.assess(inp()).p_make
+    assert stale.p_make is not None and history is not None
+    assert stale.p_make == pytest.approx(history, abs=1e-12)
+    assert "realtime-stale" in kinds(stale)
+    unresolved = rm.assess(inp(live=LiveInput(0, 10), platform_confirmed=False))
+    assert "platform-not-confirmed" in kinds(unresolved)
+    assert REALTIME_STALE_S == 60
+
+
+def test_names_the_official_rule() -> None:
+    rm = create_risk_model(SNAP, ON_TIME)
+    pair = {
+        "from_platform_idx": NET.platform_idx("rtd", "6"),
+        "to_platform_idx": NET.platform_idx("rtd", "14"),
+    }
+    assert "official-change-not-allowed" in kinds(rm.assess(inp(**pair)))
+    assert "onward-may-wait" in kinds(rm.assess(inp(**pair, onward_trip_idx=NET.trip_idx("X"))))
+    plain = rm.assess(inp(**pair, inbound_trip_idx=NET.trip_idx("MET 7")))
+    assert "onward-may-wait" not in kinds(plain)
+
+
+def test_copes_with_a_station_without_ns_code_and_an_unknown_trip() -> None:
+    no_code = replace(SNAP, complexes=tuple(replace(c, iff_code=None) for c in SNAP.complexes))
+    assert create_risk_model(no_code, ON_TIME).assess(inp()).p_make is not None
+    assert create_risk_model(SNAP, ON_TIME).assess(inp(inbound_trip_idx=-1)).p_make is not None

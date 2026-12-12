@@ -1,0 +1,107 @@
+"""Transfer models: how long a change between two platforms of one complex takes.
+
+    models = create_transfer_models(snapshot, station_artefacts, calibration)
+    models.aggressive.estimate(ctx)    # pass 2: your personal, platform-pair-specific model
+    models.conservative.estimate(ctx)  # pass 1 and fallbacks: NS-style official change times
+
+``stations`` maps complex id → station artefact. A missing artefact or pair means heuristic
+geometry, never an error.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from sprinter_contracts.station import StationArtefact
+
+from ..types import CalibrationState, TimetableSnapshot, TransferContext
+from .calibration import pair_outcomes
+from .conservative import ConservativeModel
+from .constants import *  # noqa: F403
+from .modes import door_lead_s, gates_s, trip_mode
+from .paths import PathCatalog
+from .personal import FastTransferModel, PersonalModel, TransferModel
+from .rules import ChangeRuleIndex, RuleOutcome
+from .validate import (
+    TransferInputError,
+    validate_calibration,
+    validate_modes,
+    validate_profile,
+)
+
+__all__ = [
+    "ChangeRuleIndex",
+    "ConservativeModel",
+    "FastTransferModel",
+    "PersonalModel",
+    "RuleOutcome",
+    "TransferInputError",
+    "TransferModel",
+    "TransferModels",
+    "create_transfer_models",
+    "door_lead_s",
+    "gates_s",
+    "needed_seconds_of",
+    "official_change_bound_s",
+    "pair_outcomes",
+    "trip_mode",
+    "validate_calibration",
+    "validate_modes",
+    "validate_profile",
+]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class TransferModels:
+    conservative: TransferModel
+    """Pass 1: NS-style official change times. Also used for fallbacks."""
+    aggressive: TransferModel
+    """Pass 2: your personal, platform-pair-specific model."""
+
+
+def official_change_bound_s(snapshot: TimetableSnapshot, model: TransferModel) -> float:
+    """The largest time the conservative model can require for a change no rule forbids, or
+    infinity when it cannot be bounded (a rule forbidding changes without naming the inbound
+    trip, or a model not made by ``create_transfer_models``)."""
+    if not isinstance(model, ConservativeModel):
+        return math.inf
+    if any(r.from_trip_idx is None and r.transfer_type == 3 for r in snapshot.change_rules):
+        return math.inf
+    bound: float = snapshot.modes.cross_mode_change_s
+    for m in snapshot.modes.modes:
+        bound = max(bound, m.conservative_change_s)
+    for c in snapshot.complexes:
+        bound = max(bound, c.standard_change_s if c.standard_change_s is not None else 0)
+    for r in snapshot.change_rules:
+        bound = max(bound, r.min_transfer_time_s if r.min_transfer_time_s is not None else 0)
+    return bound
+
+
+def create_transfer_models(
+    snapshot: TimetableSnapshot,
+    stations: Mapping[str, StationArtefact] | None = None,
+    calibration: CalibrationState | None = None,
+) -> TransferModels:
+    validate_modes(snapshot.modes)
+    if calibration is not None:
+        validate_calibration(calibration)
+    catalog = PathCatalog(snapshot, stations or {})
+    return TransferModels(
+        conservative=ConservativeModel(snapshot, catalog, ChangeRuleIndex(snapshot), calibration),
+        aggressive=PersonalModel(snapshot, catalog, calibration),
+    )
+
+
+def needed_seconds_of(model: TransferModel) -> Callable[[TransferContext], float | None]:
+    """The cheap "seconds needed" of any transfer model (falls back to ``estimate``)."""
+    fast = getattr(model, "needed_seconds", None)
+    if fast is not None:
+        return fast  # type: ignore[no-any-return]
+
+    def slow(ctx: TransferContext) -> float | None:
+        e = model.estimate(ctx)
+        return None if e is None else e.seconds
+
+    return slow

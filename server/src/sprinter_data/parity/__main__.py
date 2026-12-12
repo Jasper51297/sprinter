@@ -1,0 +1,243 @@
+"""``make engine-parity``: run the TypeScript and the Python engine over the same corpus and
+report every difference.
+
+    python -m sprinter_data.parity [--networks N] [--items N] [--work DIR]
+
+Datasets: the fixture snapshot (built by ``make cases``), N random networks generated here and
+written as real snapshots, and optionally an extra snapshot from ``SPRINTER_PARITY_SNAPSHOT``
+(e.g. a 5-day real snapshot; not in CI). Exit code 1 on any difference.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from sprinter_contracts.delay_model import DelayModel
+from sprinter_contracts.station import StationArtefact
+from sprinter_engine.snapshot import snapshot_from_tables
+from sprinter_engine.types import TimetableSnapshot
+
+from ..snapshot.arrow_io import read_snapshot
+from . import corpus
+from .answer import answer_group
+from .compare import differences
+from .networks import random_network, write_network
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+WEB = REPO_ROOT / "web"
+BINS = [0, 60, 120, 300, 7200]
+
+
+@dataclass(frozen=True)
+class Dataset:
+    name: str
+    snapshot_dir: Path
+    stations_dir: Path | None
+    delay_model: Path | None
+
+
+def load_stations(directory: Path | None) -> dict[str, StationArtefact]:
+    stations: dict[str, StationArtefact] = {}
+    if directory is None or not directory.exists():
+        return stations
+    for file in sorted(directory.glob("*.json")):
+        artefact = StationArtefact.model_validate_json(file.read_text(encoding="utf-8"))
+        stations[artefact.complex_id] = artefact
+    return stations
+
+
+def synthetic_delay_model(snap: TimetableSnapshot, rnd: random.Random) -> dict[str, Any]:
+    """A small delay model for a random network: global, station and bucket entries."""
+
+    def counts(n: int) -> list[int]:
+        a = rnd.randint(0, n)
+        b = rnd.randint(0, n - a)
+        c = rnd.randint(0, n - a - b)
+        return [a, b, c, n - a - b - c]
+
+    entries: list[dict[str, Any]] = [
+        {"level": "global", "n": 400, "arrival_delay_counts": counts(400)}
+    ]
+    for c in snap.complexes:
+        code = (c.iff_code or "").lower()
+        if not code or rnd.random() < 0.3:
+            continue
+        n = rnd.choice([20, 35, 200])
+        entries.append(
+            {
+                "level": "station",
+                "station": code,
+                "n": n,
+                "arrival_delay_counts": counts(n),
+                "p_platform_change": rnd.choice([None, 0.05, 0.2]),
+            }
+        )
+        bucket = rnd.choice(["weekday-peak", "weekday-offpeak", "weekend"])
+        n2 = rnd.choice([10, 40])
+        entries.append(
+            {
+                "level": "station_bucket",
+                "station": code,
+                "bucket": bucket,
+                "n": n2,
+                "arrival_delay_counts": counts(n2),
+                "p_platform_change": rnd.choice([None, 0.3]),
+            }
+        )
+        entries.append(
+            {
+                "level": "series_station_bucket",
+                "series": rnd.choice(["100", "200", "300"]),
+                "station": code,
+                "bucket": bucket,
+                "n": 50,
+                "arrival_delay_counts": counts(50),
+            }
+        )
+    return {
+        "format_version": 1,
+        "built_at": 0,
+        "source": "parity",
+        "months": [],
+        "bin_edges_s": BINS,
+        "entries": entries,
+    }
+
+
+def build_corpus(
+    snap: TimetableSnapshot, seed: int, items: int, mapped: set[str]
+) -> dict[str, Any]:
+    rnd = random.Random(seed)  # noqa: S311 - test data, not security
+    groups: list[dict[str, Any]] = [
+        {"items": corpus.transfer_items(snap, rnd, items, mapped=mapped)}
+    ]
+    cal = corpus.calibration(snap, rnd, pairs=max(4, min(40, len(snap.platforms) // 4)))
+    groups.append(
+        {
+            "calibration": cal,
+            "items": corpus.transfer_items(snap, rnd, items, corpus.calibrated(snap, cal), mapped),
+        }
+    )
+    return {"groups": groups}
+
+
+def run_typescript(dataset: Dataset, corpus_file: Path, out_file: Path) -> dict[str, Any]:
+    args = [
+        "node",
+        "verify/src/parity.ts",
+        "--snapshot",
+        str(dataset.snapshot_dir),
+        "--corpus",
+        str(corpus_file),
+        "--out",
+        str(out_file),
+    ]
+    if dataset.stations_dir is not None:
+        args += ["--stations", str(dataset.stations_dir)]
+    if dataset.delay_model is not None:
+        args += ["--delay-model", str(dataset.delay_model)]
+    # Fixed argument list, no shell: the paths are ours.
+    subprocess.run(args, cwd=WEB, check=True)  # noqa: S603
+    result: dict[str, Any] = json.loads(out_file.read_text(encoding="utf-8"))
+    return result
+
+
+def check(dataset: Dataset, work: Path, seed: int, items: int) -> tuple[int, list[str]]:
+    manifest, tables = read_snapshot(dataset.snapshot_dir)
+    snap = snapshot_from_tables(manifest, tables)
+    stations = load_stations(dataset.stations_dir)
+    the_corpus = build_corpus(snap, seed, items, set(stations))
+    corpus_file = work / f"{dataset.name}.corpus.json"
+    out_file = work / f"{dataset.name}.ts.json"
+    corpus_file.write_text(json.dumps(the_corpus), encoding="utf-8")
+    ts = run_typescript(dataset, corpus_file, out_file)
+    delay = (
+        None
+        if dataset.delay_model is None or not dataset.delay_model.exists()
+        else DelayModel.model_validate_json(dataset.delay_model.read_text(encoding="utf-8"))
+    )
+    # Round-trip through JSON so both sides are compared in the same representation.
+    py = [
+        json.loads(json.dumps(answer_group(snap, stations, delay, g))) for g in the_corpus["groups"]
+    ]
+    diffs: list[str] = []
+    count = 0
+    for g, (ts_group, py_group) in enumerate(zip(ts["results"], py, strict=True)):
+        for i, (a, b) in enumerate(zip(ts_group, py_group, strict=True)):
+            count += 1
+            for d in differences(a, b):
+                kind = the_corpus["groups"][g]["items"][i]["kind"]
+                diffs.append(f"{dataset.name} group {g} item {i} ({kind}): {d}")
+    return count, diffs
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--networks", type=int, default=24)
+    parser.add_argument("--items", type=int, default=40, help="items per group")
+    parser.add_argument("--work", type=Path, default=REPO_ROOT / "data/runtime/parity")
+    parser.add_argument(
+        "--fixture", type=Path, default=REPO_ROOT / "data/runtime/snapshots/tt2027_20261214"
+    )
+    args = parser.parse_args(argv)
+    work: Path = args.work
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+
+    datasets = [
+        Dataset(
+            "fixture",
+            args.fixture,
+            REPO_ROOT / "data/stations",
+            REPO_ROOT / "data/models/delay-model.json",
+        )
+    ]
+    for seed in range(args.networks):
+        net = random_network(seed)
+        snapshot_dir, stations_dir = write_network(net, work, f"net{seed}")
+        delay_file = work / f"net{seed}" / "delay-model.json"
+        rnd = random.Random(10_000 + seed)  # noqa: S311 - test data, not security
+        delay_file.write_text(
+            json.dumps(synthetic_delay_model(net.snapshot, rnd)), encoding="utf-8"
+        )
+        datasets.append(Dataset(f"net{seed}", snapshot_dir, stations_dir, delay_file))
+    extra = os.environ.get("SPRINTER_PARITY_SNAPSHOT")
+    if extra:
+        datasets.append(
+            Dataset(
+                "extra",
+                Path(extra),
+                REPO_ROOT / "data/stations",
+                REPO_ROOT / "data/models/delay-model.json",
+            )
+        )
+
+    started = time.perf_counter()
+    total = 0
+    all_diffs: list[str] = []
+    for k, dataset in enumerate(datasets):
+        count, diffs = check(dataset, work, seed=k, items=args.items)
+        total += count
+        all_diffs.extend(diffs)
+    for d in all_diffs[:50]:
+        print(f"  DIFF {d}")
+    print(
+        f"engine parity: {total} answers over {len(datasets)} snapshots, "
+        f"{len(all_diffs)} differences ({time.perf_counter() - started:.0f} s)"
+    )
+    return 1 if all_diffs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
