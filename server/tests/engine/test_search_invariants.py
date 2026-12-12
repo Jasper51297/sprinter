@@ -254,7 +254,7 @@ def test_a_skipped_stop_on_an_earlier_train_does_not_hide_the_next_one() -> None
     ]
 
 
-def test_a_set_down_only_stop_in_the_plan_does_the_same() -> None:
+def test_a_pick_up_only_stop_in_the_plan_does_the_same() -> None:
     """At d, SPR 20 has drop-off type 1: passengers cannot alight there, so the journey to d
     uses the next train, SPR 30."""
     net = (
