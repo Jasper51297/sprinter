@@ -40,7 +40,9 @@ HEURISTIC_SAME_PLATFORM = HeuristicRule(min_m=10, factor=1, down_m=0, up_m=0)
 HEURISTIC_RAIL_RAIL = HeuristicRule(min_m=150, factor=1.5, down_m=6, up_m=6)
 HEURISTIC_OTHER = HeuristicRule(min_m=200, factor=1.5, down_m=8, up_m=8)
 
-BEST_DOOR_ASSUMPTION = "assumes you are at the best door (train position unknown in v1)"
+BEST_DOOR_ASSUMPTION = (
+    "assumes you are at the best door (the train's position along the platform is unknown)"
+)
 HEURISTIC_ASSUMPTION = "estimated geometry: no station map for this platform pair"
 LIFT_ASSUMPTION = "uses a lift: no path with stairs or escalators exists"
 GATES_ASSUMPTION = f"includes {GATE_S} s to check out and in at the ticket gates (train ↔ metro)"

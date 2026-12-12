@@ -32,7 +32,7 @@ export const HEURISTIC_OTHER = { minM: 200, factor: 1.5, downM: 8, upM: 8 } as c
 
 /** Shown on every personal estimate (decision M6: v1 has no vehicle position). */
 export const BEST_DOOR_ASSUMPTION =
-  'assumes you are at the best door (train position unknown in v1)';
+  "assumes you are at the best door (the train's position along the platform is unknown)";
 export const HEURISTIC_ASSUMPTION = 'estimated geometry: no station map for this platform pair';
 export const LIFT_ASSUMPTION = 'uses a lift: no path with stairs or escalators exists';
 export const GATES_ASSUMPTION = `includes ${GATE_S} s to check out and in at the ticket gates (train ↔ metro)`;
