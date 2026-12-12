@@ -180,6 +180,10 @@ def test_describes_infeasible_and_dominated_diagnoses() -> None:
     assert describe_diagnosis(TransferDiagnosis("dominated-by", itinerary=it)) == (
         f"dominated by an itinerary arriving {it.arrival} with {it.transfers} transfers"
     )
+    assert describe_diagnosis(TransferDiagnosis("saves-no-time", itinerary=it)) == (
+        f"saves no time: an official itinerary leaving {it.departure} arrives {it.arrival} with "
+        f"{it.transfers} transfers, so the bet is not shown"
+    )
 
 
 def replace_profile(q: Any) -> Any:

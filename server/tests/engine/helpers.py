@@ -103,3 +103,8 @@ def _pair(p: dict[str, Any]) -> Any:
     from sprinter_contracts.station import PlatformPair
 
     return PlatformPair.model_construct(**p)
+
+
+def close(actual: float | None, expected: float, digits: int) -> bool:
+    """Jest's ``toBeCloseTo(expected, digits)``: |actual − expected| < 10^−digits / 2."""
+    return actual is not None and abs(actual - expected) < 10.0**-digits / 2

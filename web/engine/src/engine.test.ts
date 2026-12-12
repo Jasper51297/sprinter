@@ -535,11 +535,18 @@ describe('explainTransfer', () => {
       plan.pass2.some((j) => j.dep === net2.time('07:59') && j.arr === net2.time('08:40')),
     ).toBe(true);
     // Decision M12: leaving at 08:05 instead arrives 2 minutes earlier, so this bet saves
-    // nothing (-120 s) and is not shown; the diagnosis names the journey through the transfer.
+    // nothing (-120 s) and is not shown; the diagnosis names that official itinerary.
     expect(plan.result.aggressive).toEqual([]);
-    expect(engine2.explainTransfer(q2, expected(net2, 'hub', 'IC 1', 'IC 2')).kind).toBe(
-      'dominated-by',
-    );
+    const d = engine2.explainTransfer(q2, expected(net2, 'hub', 'IC 1', 'IC 2'));
+    expect(d.kind).toBe('saves-no-time');
+    if (d.kind === 'saves-no-time') {
+      expect([trains(d.itinerary), d.itinerary.departure, d.itinerary.arrival]).toEqual([
+        ['7'],
+        net2.time('08:05'),
+        net2.time('08:38'),
+      ]);
+      expect(d.itinerary.kind).toBe('baseline');
+    }
   });
 
   it('hides a bet that saves no time against an official option (decision M12)', () => {
@@ -562,9 +569,30 @@ describe('explainTransfer', () => {
       same.time('08:40'),
     ]);
     expect(r.aggressive).toEqual([]);
+    const d = engineFor(same).explainTransfer(
+      query(same, 'a', 'b', '07:59'),
+      expected(same, 'hub', 'IC 1', 'IC 2'),
+    );
+    expect(d.kind).toBe('saves-no-time');
+    if (d.kind === 'saves-no-time') {
+      expect([trains(d.itinerary), d.itinerary.departure, d.itinerary.arrival]).toEqual([
+        ['1', '8', '9'],
+        same.time('07:59'),
+        same.time('08:40'),
+      ]);
+    }
     // Without that route the same change saves 15 minutes and is shown.
     const net0 = hub().build();
     expect(engineFor(net0).search(query(net0, 'a', 'b', '07:59')).aggressive).toHaveLength(1);
+  });
+
+  it('keeps a bet without an official reference (time saved unknown, decision M12)', () => {
+    // NS forbids IC 4 → IC 3, so no official journey leaves at 08:10 or later.
+    const net = hub().rule('hub', '5', '14', 3, { fromTrip: 'IC 4', toTrip: 'IC 3' }).build();
+    const r = engineFor(net).search(query(net, 'a', 'b', '07:59'));
+    const unreferenced = r.aggressive.find((it) => trains(it)[0] === '4');
+    expect(unreferenced).toBeDefined();
+    expect(unreferenced?.savingS).toBeNull();
   });
 
   it('says when the destination cannot be reached after the onward train', () => {

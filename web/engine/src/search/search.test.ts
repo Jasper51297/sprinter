@@ -71,6 +71,38 @@ describe('timetable patterns', () => {
     expect(cancelled.overlay).not.toBeNull();
   });
 
+  it('keeps trips with different boarding or alighting types in different patterns', () => {
+    // Same platforms; at b, SPR 1 has pickup type 2 and SPR 2 drop-off type 1.
+    const net = network()
+      .station('a', 'A', ['1'])
+      .station('b', 'B', ['1'])
+      .station('c', 'C', ['1'])
+      .trip('SPR 1', [
+        ['a', '1', '08:00'],
+        ['b', '1', '08:10'],
+        ['c', '1', '08:20'],
+      ])
+      .trip('SPR 2', [
+        ['a', '1', '08:30'],
+        ['b', '1', '08:40'],
+        ['c', '1', '08:50'],
+      ])
+      .build();
+    const e = net.snapshot.events;
+    const b1 = net.snapshot.trips[0]!.firstEvent + 1;
+    const b2 = net.snapshot.trips[1]!.firstEvent + 1;
+    const snapshot = {
+      ...net.snapshot,
+      events: {
+        ...e,
+        pickup: e.pickup.map((v, i) => (i === b1 ? 2 : v)),
+        dropOff: e.dropOff.map((v, i) => (i === b2 ? 1 : v)),
+      },
+    };
+    const tt = buildTimetable(snapshot, new Map(snapshot.trips.map((t, i) => [t.id, i])));
+    expect(tt.patternCount).toBe(2);
+  });
+
   it('handles a complex without platforms', () => {
     const net = network()
       .station('a', 'A', ['1'])

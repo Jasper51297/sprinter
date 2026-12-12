@@ -4,8 +4,8 @@
     python -m sprinter_data.verify.bench [--snapshot DIR] [--samples N]
 
 Defaults to the fixture snapshot; ``SPRINTER_BENCH_SNAPSHOT`` (or --snapshot) points it at
-another, e.g. a 5-day snapshot. Prints the first search (timetable index plus numba compile, or
-loading numba's cache) and the median of N timings per query.
+another, e.g. a 5-day snapshot. Prints the first search (timetable index plus numba compile) and
+the median of N timings per query.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - a timing t
     engine.search(query(*PAIRS[0]))
     first = time.perf_counter() - t0
     print(f"snapshot {args.snapshot.name}: loaded in {loaded * 1000:.0f} ms")
-    print(f"first query (timetable index + numba compile or cache): {first * 1000:.0f} ms")
+    print(f"first query (timetable index + numba compile): {first * 1000:.0f} ms")
     medians: list[float] = []
     for a, b in PAIRS:
         samples = []

@@ -84,7 +84,22 @@ class Plan:
     result: SearchResult
     pass1: tuple[Journey, ...]
     pass2: tuple[Journey, ...]
-    build: Callable[[Journey, Pass], Itinerary]
+    build: Builder
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Builder:
+    """Builds the itineraries of one plan."""
+
+    itinerary: Callable[[Journey, Pass], Itinerary]
+    reference: Callable[[float], Journey | None]
+    """The pass-1 journey leaving no earlier than a departure that arrives first."""
+
+
+def saves_time(build: Builder, j: Journey) -> bool:
+    """Decision M12: an aggressive journey is shown only when it arrives before its reference."""
+    reference = build.reference(j.dep)
+    return reference is None or reference.arr - j.arr > 0
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -163,7 +178,7 @@ class SprinterEngine:
             profile=profile,
             max_transfers=DEFAULT_MAX_TRIPS - 1,
         )
-        return self._builder(tt, query, target, (), stats)(best, "baseline")
+        return self._builder(tt, query, target, (), stats).itinerary(best, "baseline")
 
     def explain_transfer(
         self, query: Query, expected: ExpectedTransfer, overlay: RealtimeOverlay | None = None
@@ -336,19 +351,20 @@ class SprinterEngine:
 
         build = self._builder(tt, query, to, tuple(pass1), stats)
         baseline = sorted(
-            (build(j, "baseline") for j in pass1 if in_window(j)),
+            (build.itinerary(j, "baseline") for j in pass1 if in_window(j)),
             key=lambda it: (it.departure, it.arrival, it.transfers),
         )
-        candidates = [
-            build(j, "aggressive")
-            for j in pass2
-            if in_window(j)
-            and self._has_tight_transfer(tt, j, query.profile)
-            and not any(dominates(b, j, False, window_end) for b in pass1)
-        ]
-        # Decision M12: a bet that saves no time against an official option is not shown.
+        # Decision M12: a bet that saves no time against an official option is not shown (and
+        # its fallbacks are not searched).
         aggressive = rank(
-            [it for it in candidates if it.saving_s is None or it.saving_s > 0],
+            [
+                build.itinerary(j, "aggressive")
+                for j in pass2
+                if in_window(j)
+                and self._has_tight_transfer(tt, j, query.profile)
+                and not any(dominates(b, j, False, window_end) for b in pass1)
+                and saves_time(build, j)
+            ],
             query.profile.confidence_floor,
         )
         diagnostics = SearchDiagnostics(stats.runs, stats.rounds, stats.labels, stats.boardings)
@@ -441,7 +457,7 @@ class SprinterEngine:
         target: int,
         pass1: tuple[Journey, ...],
         stats: Stats,
-    ) -> Callable[[Journey, Pass], Itinerary]:
+    ) -> Builder:
         snapshot = self.snapshot
         events = snapshot.events
         fallbacks: dict[tuple[int, int], Journey | None] = {}
@@ -453,12 +469,16 @@ class SprinterEngine:
             else replace(query.profile, respect_door_close_lead=True)
         )
 
-        def baseline_ref(dep: float) -> float | None:
-            best: float | None = None
+        def reference(dep: float) -> Journey | None:
+            best: Journey | None = None
             for b in pass1:
-                if b.dep >= dep and (best is None or b.arr < best):
-                    best = b.arr
+                if b.dep >= dep and (best is None or b.arr < best.arr):
+                    best = b
             return best
+
+        def baseline_ref(dep: float) -> float | None:
+            best = reference(dep)
+            return None if best is None else best.arr
 
         def platform_state(ev: int) -> PlatformState:
             confirmed = tt.ev.trip_realtime[int(events.trip_idx[ev])] == 1
@@ -636,7 +656,7 @@ class SprinterEngine:
                 label="sprinter-estimate" if stage == "aggressive" else "baseline",
             )
 
-        return itinerary
+        return Builder(itinerary=itinerary, reference=reference)
 
     # -- diagnosis ----------------------------------------------------------------------------
 
@@ -782,7 +802,14 @@ class SprinterEngine:
             stage: Pass = (
                 "aggressive" if self._has_tight_transfer(tt, raw, query.profile) else "baseline"
             )
-            return TransferDiagnosis("dominated-by", itinerary=plan.build(raw, stage))
+            ref = plan.build.reference(raw.dep)
+            if stage == "aggressive" and ref is not None and not saves_time(plan.build, raw):
+                # Decision M12: the bet through this transfer is not shown because this official
+                # itinerary, leaving no earlier, arrives as early.
+                return TransferDiagnosis(
+                    "saves-no-time", itinerary=plan.build.itinerary(ref, "baseline")
+                )
+            return TransferDiagnosis("dominated-by", itinerary=plan.build.itinerary(raw, stage))
         return TransferDiagnosis(  # pragma: no cover - pass 2 always holds a journey this good
             "outside-window",
             detail=f"a journey through this transfer exists (leaving "

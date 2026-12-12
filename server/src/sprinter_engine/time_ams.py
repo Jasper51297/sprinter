@@ -87,7 +87,13 @@ def format_local_time(epoch: float) -> str:
     return f"{hh:02d}:{mm:02d}"
 
 
-_PEAKS = ((6 * 3600 + 30 * 60, 9 * 3600), (16 * 3600, 18 * 3600 + 30 * 60))
+PEAK_MORNING_START = 6 * 3600 + 30 * 60
+PEAK_MORNING_END = 9 * 3600
+PEAK_EVENING_START = 16 * 3600
+PEAK_EVENING_END = 18 * 3600 + 30 * 60
+"""Weekday peak periods, as seconds of the local day (end exclusive)."""
+
+_PEAKS = ((PEAK_MORNING_START, PEAK_MORNING_END), (PEAK_EVENING_START, PEAK_EVENING_END))
 
 
 def time_bucket(epoch: float) -> TimeBucket:
@@ -101,7 +107,13 @@ def time_bucket(epoch: float) -> TimeBucket:
     return "weekday-offpeak"
 
 
-_WEEKDAY_MARKS = (6 * 3600 + 30 * 60, 9 * 3600, 16 * 3600, 18 * 3600 + 30 * 60, DAY_S)
+_WEEKDAY_MARKS = (
+    PEAK_MORNING_START,
+    PEAK_MORNING_END,
+    PEAK_EVENING_START,
+    PEAK_EVENING_END,
+    DAY_S,
+)
 
 
 def next_bucket_mark(epoch: float) -> float:

@@ -98,8 +98,8 @@ def _flatten_by(keys: I32, values: I32, n: int) -> tuple[I32, I32]:
     return start, values[order].astype(np.int32)
 
 
-@njit(cache=True)
-def _next_fav(  # pragma: no cover - compiled; covered through the search tests without JIT
+@njit(cache=False)
+def _next_fav(
     pat_trip_start: I32,
     pat_trips: I32,
     pat_len: I32,
@@ -107,6 +107,9 @@ def _next_fav(  # pragma: no cover - compiled; covered through the search tests 
     fav_until: I32,
     n_events: int,
 ) -> I32:
+    """Per stop event (trip t at position pos): the index in pat_trips of the first trip at or
+    after t in its pattern that has a favourable-rule stop after pos; the pattern's end when
+    there is none."""
     next_fav = np.zeros(n_events, dtype=np.int32)
     for p in range(len(pat_len)):
         start = pat_trip_start[p]
@@ -155,7 +158,8 @@ def build_timetable(
         trip_max_dep = np.zeros(0, dtype=np.float64)
 
     # Group trips by mode + platform sequence + availability (insertion order: deterministic).
-    access = (ev.pickup + 2 * ev.drop_off).astype(np.uint8)
+    # Boarding and alighting types per stop (GTFS 0-3 each), one byte per stop.
+    access = (ev.pickup.astype(np.int64) + 4 * ev.drop_off.astype(np.int64)).astype(np.uint8)
     groups: dict[tuple[str, bytes, bytes], list[int]] = {}
     for t in range(n_trips):
         if ev.trip_cancelled[t] == 1:

@@ -207,3 +207,16 @@ def test_a_written_snapshot_reads_back_as_the_same_network(tmp_path: Path) -> No
     assert {p.name for p in stations_dir.glob("*.json")} == {
         f"{c.replace(':', '_')}.json" for c in net.stations
     }
+
+
+def test_the_compiled_search_uses_the_same_buckets_and_marks_as_time_ams() -> None:
+    """search/raptor.py computes time buckets and bucket marks on floats for the compiled search;
+    they must agree with time_ams, including on both DST switch days."""
+    from sprinter_engine.search.raptor import bucket_index, next_mark
+
+    buckets = ("weekday-peak", "weekday-offpeak", "weekend")
+    starts = [utc(2026, 12, 14), utc(2026, 3, 28), utc(2026, 10, 24), utc(2027, 3, 27)]
+    for start in starts:
+        for t in range(start, start + 3 * 86400, 7 * 60 + 13):
+            assert buckets[bucket_index(float(t))] == time_bucket(t)
+            assert next_mark(float(t)) == next_bucket_mark(t)

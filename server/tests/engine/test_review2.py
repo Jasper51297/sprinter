@@ -28,6 +28,8 @@ from sprinter_engine.types import (
     TransferLeg,
 )
 
+from .helpers import close
+
 SPRINT = DEFAULT_PROFILES["sprint"]
 RELAXED = DEFAULT_PROFILES["relaxed"]
 
@@ -180,7 +182,7 @@ def test_warns_about_the_whistle_only_on_tight_changes() -> None:
     assert second.slack_s < 20
     assert "boards-after-whistle" not in [d.kind for d in second.risk.drivers]
     assert second.personal_needed is not None
-    assert second.personal_needed.seconds == pytest.approx(8 + 20 / 3.2 + 489 / 3.2 + 3, abs=1e-9)
+    assert close(second.personal_needed.seconds, 8 + 20 / 3.2 + 489 / 3.2 + 3, 9)
 
 
 F5 = (

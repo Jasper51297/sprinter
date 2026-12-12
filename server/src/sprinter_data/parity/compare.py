@@ -1,10 +1,35 @@
-"""Compare the two engines' JSON answers: exactly, except the chance of making it (1e-9)."""
+"""Compare the two engines' JSON answers.
+
+- Discrete values are compared exactly: strings (all texts), booleans, null, list lengths and
+  order, object keys, and every number that is whole on either side (times in seconds, indices,
+  counts, bands).
+- Other numbers may differ by a relative 1e-12 (or 1e-12 absolute near zero): V8 and CPython use
+  different libm implementations, whose exp, sin, cos, asin and erfc differ by one or two ulp
+  for a few per cent of inputs. A ulp difference that changes any discrete value is still
+  reported, because that value is compared exactly.
+- ``pMake`` may differ by 1e-9.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 P_MAKE_TOLERANCE = 1e-9
+RELATIVE_TOLERANCE = 1e-12
+ABSOLUTE_TOLERANCE = 1e-12
+
+
+def _whole(x: int | float) -> bool:
+    return isinstance(x, int) or x.is_integer()
+
+
+def _numbers_differ(path: str, ts: int | float, py: int | float) -> bool:
+    if path.endswith(".pMake"):
+        return abs(ts - py) > P_MAKE_TOLERANCE
+    if _whole(ts) or _whole(py):
+        return ts != py
+    scale = max(abs(ts), abs(py))
+    return abs(ts - py) > max(RELATIVE_TOLERANCE * scale, ABSOLUTE_TOLERANCE)
 
 
 def differences(ts: Any, py: Any, path: str = "$") -> list[str]:
@@ -31,7 +56,5 @@ def differences(ts: Any, py: Any, path: str = "$") -> list[str]:
         and not isinstance(ts, bool)
         and not isinstance(py, bool)
     ):
-        if path.endswith(".pMake"):
-            return [] if abs(ts - py) <= P_MAKE_TOLERANCE else [f"{path}: {ts!r} vs {py!r}"]
-        return [] if ts == py else [f"{path}: {ts!r} vs {py!r}"]
+        return [f"{path}: {ts!r} vs {py!r}"] if _numbers_differ(path, ts, py) else []
     return [] if ts == py and type(ts) is type(py) else [f"{path}: {ts!r} vs {py!r}"]

@@ -61,7 +61,7 @@ def to_json(value: Any) -> Any:
 
 def _diagnosis(d: TransferDiagnosis) -> dict[str, Any]:
     out: dict[str, Any] = {"kind": d.kind}
-    if d.kind in ("found", "dominated-by"):
+    if d.kind in ("found", "dominated-by", "saves-no-time"):
         out["itinerary"] = to_json(d.itinerary)
     elif d.kind == "trip-not-in-snapshot":
         out["tripId"] = d.trip_id

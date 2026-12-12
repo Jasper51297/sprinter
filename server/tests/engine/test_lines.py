@@ -157,7 +157,7 @@ def _needed_fns(models: Any, snap: Any, profile: Any) -> tuple[Any, Any]:
     return official, personal_or_official
 
 
-@settings(max_examples=600, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@settings(max_examples=1500, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(cases)
 def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, Any]) -> None:
     b = network()
@@ -282,7 +282,7 @@ def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, 
                 assert leg.needed.seconds <= leg.available_s + 1e-9
 
 
-@settings(max_examples=600, deadline=None)
+@settings(max_examples=1500, deadline=None)
 @given(
     st.fixed_dictionaries(
         {

@@ -128,10 +128,10 @@ export function buildTimetable(
     const stops = Array.from(
       ev.platformIdx.subarray(trip.firstEvent, trip.firstEvent + trip.eventCount),
     );
-    // Availability per stop: 0 board+alight, 1 alight only, 2 board only, 3 neither.
+    // Boarding and alighting types per stop (GTFS 0-3 each), one character per stop.
     let access = '';
     for (let e = trip.firstEvent; e < trip.firstEvent + trip.eventCount; e++) {
-      access += String((ev.pickup[e] as number) + 2 * (ev.dropOff[e] as number));
+      access += String.fromCharCode(65 + (ev.pickup[e] as number) + 4 * (ev.dropOff[e] as number));
     }
     const key = `${tripMode[t] as string}|${stops.join(',')}|${access}`;
     const group = groups.get(key);

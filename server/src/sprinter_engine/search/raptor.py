@@ -24,6 +24,8 @@ State lives in preallocated arrays (``State``); when one fills up the search sto
 overflow code and ``search`` reruns it with four times the room (the search is deterministic, so
 the answer is the same). Labels are rows of the label arrays; a label's parent is a row index
 (-1 = none).
+
+numba compiles the functions on first use in each process and keeps nothing on disk.
 """
 
 from __future__ import annotations
@@ -35,7 +37,13 @@ from typing import NamedTuple
 import numpy as np
 from numba import njit
 
-from ..time_ams import DAY_S
+from ..time_ams import (
+    DAY_S,
+    PEAK_EVENING_END,
+    PEAK_EVENING_START,
+    PEAK_MORNING_END,
+    PEAK_MORNING_START,
+)
 from ..transfer.constants import GATE_S
 from ..types import F64, I32, I64, U8
 from .needed import NeedArrays
@@ -71,7 +79,7 @@ def slack_band(slack_s: float) -> int:
     return 0 if slack_s >= 120 else 1 if slack_s >= 60 else 2 if slack_s >= 30 else 3
 
 
-_slack_band = njit(cache=True)(slack_band)
+_slack_band = njit(cache=False)(slack_band)
 
 
 class Options(NamedTuple):
@@ -198,16 +206,13 @@ def new_state(tt: TTArrays, n_complexes: int, max_trips: int, room: int) -> Stat
 
 
 # ---------------------------------------------------------------------------------------------
-# Europe/Amsterdam for the compiled search (time_ams.py on floats). Every compiled function the
-# kernel calls lives in this file: numba's disk cache is refreshed only when the file of the
-# cached function changes, and the kernel embeds the code of what it calls.
+# Europe/Amsterdam for the compiled search: time_ams.py on floats, with the same peak periods
+# (tests/engine/test_basics.py checks that both give the same buckets and marks).
 # ---------------------------------------------------------------------------------------------
 
-# -- Europe/Amsterdam (time_ams.py, for floats) ------------------------------------------------
 
-
-@njit(cache=True)
-def _days_from_civil(year: float, month: float, day: float) -> float:  # pragma: no cover
+@njit(cache=False)
+def _days_from_civil(year: float, month: float, day: float) -> float:
     y = year - 1 if month <= 2 else year
     era = math.floor(y / 400)
     yoe = y - era * 400
@@ -216,8 +221,8 @@ def _days_from_civil(year: float, month: float, day: float) -> float:  # pragma:
     return era * 146097 + doe - 719468
 
 
-@njit(cache=True)
-def _year_of_days(days: float) -> float:  # pragma: no cover - compiled
+@njit(cache=False)
+def _year_of_days(days: float) -> float:
     z = days + 719468
     era = math.floor(z / 146097)
     doe = z - era * 146097
@@ -230,54 +235,54 @@ def _year_of_days(days: float) -> float:  # pragma: no cover - compiled
     return yoe + era * 400 + (1 if month <= 2 else 0)
 
 
-@njit(cache=True)
-def _last_sunday(year: float, month: float) -> float:  # pragma: no cover - compiled
+@njit(cache=False)
+def _last_sunday(year: float, month: float) -> float:
     last_day = (
         _days_from_civil(year + 1 if month == 12 else year, 1 if month == 12 else month + 1, 1) - 1
     )
     return last_day - (last_day + 4) % 7
 
 
-@njit(cache=True)
-def _offset(epoch: float) -> float:  # pragma: no cover - compiled
+@njit(cache=False)
+def _offset(epoch: float) -> float:
     year = _year_of_days(math.floor(epoch / DAY_S))
     start = _last_sunday(year, 3) * DAY_S + 3600
     end = _last_sunday(year, 10) * DAY_S + 3600
     return 7200.0 if start <= epoch < end else 3600.0
 
 
-@njit(cache=True)
-def _local(epoch: float) -> tuple[float, float]:  # pragma: no cover - compiled
+@njit(cache=False)
+def _local(epoch: float) -> tuple[float, float]:
     """(weekday, second of day) in Europe/Amsterdam."""
     local = epoch + _offset(epoch)
     days = math.floor(local / DAY_S)
     return (days + 4) % 7, local - days * DAY_S
 
 
-@njit(cache=True)
-def bucket_index(epoch: float) -> int:  # pragma: no cover - compiled
+@njit(cache=False)
+def bucket_index(epoch: float) -> int:
     """0 weekday-peak, 1 weekday-offpeak, 2 weekend (time_ams.time_bucket)."""
     weekday, s = _local(epoch)
     if weekday == 0 or weekday == 6:
         return 2
-    if (23400 <= s < 32400) or (57600 <= s < 66600):
+    if (PEAK_MORNING_START <= s < PEAK_MORNING_END) or (PEAK_EVENING_START <= s < PEAK_EVENING_END):
         return 0
     return 1
 
 
-@njit(cache=True)
-def next_mark(epoch: float) -> float:  # pragma: no cover - compiled
+@njit(cache=False)
+def next_mark(epoch: float) -> float:
     weekday, s = _local(epoch)
     if weekday == 0 or weekday == 6:
         mark = float(DAY_S)
-    elif s < 23400:
-        mark = 23400.0
-    elif s < 32400:
-        mark = 32400.0
-    elif s < 57600:
-        mark = 57600.0
-    elif s < 66600:
-        mark = 66600.0
+    elif s < PEAK_MORNING_START:
+        mark = float(PEAK_MORNING_START)
+    elif s < PEAK_MORNING_END:
+        mark = float(PEAK_MORNING_END)
+    elif s < PEAK_EVENING_START:
+        mark = float(PEAK_EVENING_START)
+    elif s < PEAK_EVENING_END:
+        mark = float(PEAK_EVENING_END)
     else:
         mark = float(DAY_S)
     guess = epoch + (mark - s)
@@ -296,8 +301,8 @@ def next_mark(epoch: float) -> float:  # pragma: no cover - compiled
 # ---------------------------------------------------------------------------------------------
 
 
-@njit(cache=True)
-def _comparable(  # pragma: no cover - compiled
+@njit(cache=False)
+def _comparable(
     a_cls: int, a_trip: int, a_flags: int, a_arr: float,
     b_cls: int, b_trip: int, b_flags: int, b_arr: float, horizon: float,
 ) -> bool:  # fmt: skip
@@ -309,8 +314,8 @@ def _comparable(  # pragma: no cover - compiled
     )
 
 
-@njit(cache=True)
-def _kernel(  # pragma: no cover - compiled (one function on purpose, see above)
+@njit(cache=False)
+def _kernel(
     tt: TTArrays, n: NeedArrays, o: Options, s: State,
     seed_platform: I32, seed_time: F64, seed_trip: I32, seed_via: U8,
 ) -> None:  # fmt: skip

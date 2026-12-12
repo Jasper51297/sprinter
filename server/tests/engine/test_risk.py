@@ -6,8 +6,6 @@ import math
 from dataclasses import replace
 from typing import Any
 
-import pytest
-
 from sprinter_contracts.delay_model import DelayEntry, DelayModel
 from sprinter_engine.risk import (
     REALTIME_STALE_S,
@@ -29,7 +27,7 @@ from sprinter_engine.types import (
     TransferEstimate,
 )
 
-from .helpers import path
+from .helpers import close, path
 
 EDGES = [-300, -60, 0, 60, 120, 180, 240, 300, 420, 600, 900, 1800, 7200]
 
@@ -103,12 +101,12 @@ def kinds(risk: Any) -> list[str]:
 
 
 def test_normal_distribution_matches_known_values() -> None:
-    assert erfc(0) == pytest.approx(1, abs=1e-7)
-    assert normal_cdf(0) == pytest.approx(0.5, abs=1e-7)
-    assert normal_cdf(1.959964) == pytest.approx(0.975, abs=1e-6)
-    assert normal_cdf(-1.959964) == pytest.approx(0.025, abs=1e-6)
-    assert normal_cdf(8) == pytest.approx(1, abs=1e-9)
-    assert normal_cdf(-8) == pytest.approx(0, abs=1e-9)
+    assert close(erfc(0), 1, 7)
+    assert close(normal_cdf(0), 0.5, 7)
+    assert close(normal_cdf(1.959964), 0.975, 6)
+    assert close(normal_cdf(-1.959964), 0.025, 6)
+    assert close(normal_cdf(8), 1, 9)
+    assert close(normal_cdf(-8), 0, 9)
 
 
 def test_derives_the_train_series() -> None:
@@ -193,11 +191,11 @@ def test_reads_the_histogram_as_whole_minutes_on_the_lower_edges() -> None:
     idx = DelayIndex(model([zero]))
     sigma = math.sqrt(10**2 + 300)
     for slack in (-30, 0, 30, 60, 90):
-        assert idx.p_make(zero, slack, sigma) == pytest.approx(normal_cdf(slack / sigma), abs=1e-12)
+        assert close(idx.p_make(zero, slack, sigma), normal_cdf(slack / sigma), 12)
     wide = entry("global", [0, 0, 0, 0, 0, 0, 0, 10])
     p = DelayIndex(model([wide])).p_make(wide, 400, sigma)
-    assert p == pytest.approx(
-        0.5 * normal_cdf((400 - 300) / sigma) + 0.5 * normal_cdf((400 - 360) / sigma), abs=1e-12
+    assert close(
+        p, 0.5 * normal_cdf((400 - 300) / sigma) + 0.5 * normal_cdf((400 - 360) / sigma), 12
     )
     mixed = entry("global", [3, 10, 40, 25, 10, 5, 3, 2, 1, 1, 0, 1])
     mixed_idx = DelayIndex(model([mixed]))
@@ -206,10 +204,10 @@ def test_reads_the_histogram_as_whole_minutes_on_the_lower_edges() -> None:
         minutes = list(range(EDGES[b], EDGES[b + 1], 60))
         for v in minutes:
             expected += (count / mixed.n / len(minutes)) * normal_cdf((45 - v) / sigma)
-    assert mixed_idx.p_make(mixed, 45, sigma) == pytest.approx(expected, abs=1e-12)
-    assert mixed_idx.p_make(mixed, 45, sigma) == pytest.approx(expected, abs=1e-12)
+    assert close(mixed_idx.p_make(mixed, 45, sigma), expected, 12)
+    assert close(mixed_idx.p_make(mixed, 45, sigma), expected, 12)
     assert idx.delay_variance(zero) == 0
-    assert DelayIndex(model([wide])).delay_variance(wide) == pytest.approx(900, abs=1e-9)
+    assert close(DelayIndex(model([wide])).delay_variance(wide), 900, 9)
 
 
 def test_risk_bands_use_0_9_and_0_7() -> None:
@@ -296,16 +294,16 @@ def test_estimates_p_make_from_the_histogram_and_lists_the_drivers() -> None:
 def test_uses_the_realtime_delay_in_live_mode_and_flags_stale_data() -> None:
     rm = create_risk_model(SNAP, ON_TIME)
     live = rm.assess(inp(slack_s=20, live=LiveInput(90, 30)))
-    assert live.p_make == pytest.approx(normal_cdf(20 / math.sqrt(100 + 900)), abs=1e-9)
+    assert close(live.p_make, normal_cdf(20 / math.sqrt(100 + 900)), 9)
     assert live.drivers[0].kind == "inbound-delay"
     assert "platform-not-confirmed" not in kinds(live)
     on_time_live = rm.assess(inp(live=LiveInput(0, REALTIME_STALE_S)))
     assert on_time_live.drivers[0].kind == "model-uncertainty"
-    assert on_time_live.p_make == pytest.approx(normal_cdf(15 / math.sqrt(100 + 900)), abs=1e-9)
+    assert close(on_time_live.p_make, normal_cdf(15 / math.sqrt(100 + 900)), 9)
     stale = rm.assess(inp(live=LiveInput(0, REALTIME_STALE_S + 1)))
     history = rm.assess(inp()).p_make
     assert stale.p_make is not None and history is not None
-    assert stale.p_make == pytest.approx(history, abs=1e-12)
+    assert close(stale.p_make, history, 12)
     assert "realtime-stale" in kinds(stale)
     unresolved = rm.assess(inp(live=LiveInput(0, 10), platform_confirmed=False))
     assert "platform-not-confirmed" in kinds(unresolved)

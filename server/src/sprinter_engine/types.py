@@ -406,7 +406,8 @@ class ExpectedTransfer:
 @dataclass(frozen=True, slots=True)
 class TransferDiagnosis:
     """Why an expected transfer was or wasn't found. Which fields are set depends on ``kind``:
-    ``itinerary`` (found, dominated-by), ``trip_id`` (trip-not-in-snapshot), ``detail``
+    ``itinerary`` (found, dominated-by, and saves-no-time: the official itinerary that leaves no
+    earlier and arrives as early, decision M12), ``trip_id`` (trip-not-in-snapshot), ``detail``
     (outside-window, no-path), ``needed_transfers`` (max-transfers), ``available_s`` and
     ``needed`` (infeasible)."""
 
@@ -418,6 +419,7 @@ class TransferDiagnosis:
         "no-path",
         "infeasible",
         "dominated-by",
+        "saves-no-time",
     ]
     itinerary: Itinerary | None = None
     trip_id: str | None = None

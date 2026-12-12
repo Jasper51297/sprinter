@@ -55,7 +55,7 @@ from sprinter_engine.types import (
     TransferEstimate,
 )
 
-from .helpers import RUNNING, RUNNING_WITH_WHISTLE, artefact, ctx_for, path, rotterdam
+from .helpers import RUNNING, RUNNING_WITH_WHISTLE, artefact, close, ctx_for, path, rotterdam
 
 
 def _sum(e: TransferEstimate) -> float:
@@ -77,8 +77,8 @@ def _sum(e: TransferEstimate) -> float:
 
 def test_measures_great_circle_distance() -> None:
     assert distance_m(52, 5, 52, 5) == 0
-    assert distance_m(52, 5, 53, 5) == pytest.approx(111195, abs=10)
-    assert distance_m(51.9248, 4.46864, 51.92544, 4.46833) == pytest.approx(74, abs=0.5)
+    assert close(distance_m(52, 5, 53, 5), 111195, -1)
+    assert close(distance_m(51.9248, 4.46864, 51.92544, 4.46833), 74, 0)
 
 
 def test_reads_the_base_number_of_a_platform_code() -> None:
@@ -128,16 +128,16 @@ def test_path_times_add_flat_stairs_escalators_and_lifts() -> None:
         lifts=1,
     )
     horizontal, vertical = path_times(p, RUNNING)
-    assert horizontal == pytest.approx(20)
-    assert vertical == pytest.approx(
-        10 + 10 + ESCALATOR_ENTRY_S + 15 / (ESCALATOR_BELT_MPS + 1.0) + LIFT_COST_S
+    assert close(horizontal, 20, 2)
+    assert close(
+        vertical, 10 + 10 + ESCALATOR_ENTRY_S + 15 / (ESCALATOR_BELT_MPS + 1.0) + LIFT_COST_S, 2
     )
 
 
 def test_standing_escalator_users_get_only_the_belt_speed() -> None:
     p = path(horizontal_m=0, escalators=[{"direction": "down", "length_m": 10, "rise_m": 4}])
     horizontal, vertical = path_times(p, DEFAULT_PROFILES["relaxed"])
-    assert vertical == pytest.approx(3 + 10 / 0.5)
+    assert close(vertical, 3 + 10 / 0.5, 2)
     assert horizontal == 0
 
 
@@ -397,8 +397,8 @@ def test_rotterdam_6_to_14_for_running_with_the_whistle() -> None:
     assert (b.alight, b.on_platform, b.horizontal) == (8, 20 / 3.2, 150 / 3.2)
     assert (b.vertical, b.gates, b.door_lead) == (6 / 0.6 + 6 / 0.55, 0, 20)
     assert (b.reserve, b.calibration) == (3, 0)
-    assert e.seconds == pytest.approx(105.034, abs=1e-3)
-    assert e.seconds == pytest.approx(_sum(e), abs=1e-9)
+    assert close(e.seconds, 105.034, 3)
+    assert close(e.seconds, _sum(e), 9)
     assert (e.sigma_s, e.geometry, e.safety_flags) == (30, "heuristic", ())
     assert HEURISTIC_ASSUMPTION in e.assumptions
     assert "best door" in e.assumptions[0]
@@ -421,9 +421,9 @@ def test_door_lead_out_by_default_and_in_when_the_profile_asks() -> None:
 
     assert RUNNING.respect_door_close_lead is False
     assert at(RUNNING).breakdown.door_lead == 0
-    assert at(RUNNING).seconds == pytest.approx(85.034, abs=1e-3)
+    assert close(at(RUNNING).seconds, 85.034, 3)
     assert at(RUNNING_WITH_WHISTLE).breakdown.door_lead == 20
-    assert at(RUNNING_WITH_WHISTLE).seconds - at(RUNNING).seconds == pytest.approx(20, abs=1e-9)
+    assert close(at(RUNNING_WITH_WHISTLE).seconds - at(RUNNING).seconds, 20, 9)
 
 
 def test_door_lead_comes_from_the_onward_trip_mode() -> None:
@@ -454,8 +454,8 @@ def test_applies_calibration_and_shrinks_sigma() -> None:
     e = models.aggressive.estimate(ctx_for(snapshot, six, fourteen, 0, 1))
     assert e is not None
     movement = 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55
-    assert e.breakdown.calibration == pytest.approx(0.2 * movement - 5, abs=1e-9)
-    assert e.sigma_s == pytest.approx(30 / math.sqrt(1 + 20 / 5), abs=1e-9)
+    assert close(e.breakdown.calibration, 0.2 * movement - 5, 9)
+    assert close(e.sigma_s, 30 / math.sqrt(1 + 20 / 5), 9)
     assert "corrected with your logged outcomes (calibration)" in e.assumptions
     other = models.aggressive.estimate(ctx_for(snapshot, fourteen, six, 1, 0))
     assert other is not None
@@ -606,14 +606,14 @@ def test_calibration_shrinks_only_the_movement_never_below_zero() -> None:
     models, ctx = _calibrated(1, -1000)
     e = models.aggressive.estimate(ctx)
     assert e is not None
-    assert e.breakdown.calibration == pytest.approx(-MOVEMENT, abs=1e-9)
-    assert e.seconds == pytest.approx(8 + 20 + 3, abs=1e-9)
-    assert models.aggressive.needed_seconds(ctx) == pytest.approx(31, abs=1e-9)
-    assert e.seconds == pytest.approx(_sum(e), abs=1e-9)
+    assert close(e.breakdown.calibration, -MOVEMENT, 9)
+    assert close(e.seconds, 8 + 20 + 3, 9)
+    assert close(models.aggressive.needed_seconds(ctx), 31, 9)
+    assert close(e.seconds, _sum(e), 9)
     scaled_models, scaled_ctx = _calibrated(1.2, -5)
     scaled = scaled_models.aggressive.estimate(scaled_ctx)
     assert scaled is not None
-    assert scaled.breakdown.calibration == pytest.approx(0.2 * MOVEMENT - 5, abs=1e-9)
+    assert close(scaled.breakdown.calibration, 0.2 * MOVEMENT - 5, 9)
 
 
 def test_adds_the_ticket_gates_between_train_and_metro_only() -> None:
@@ -625,7 +625,7 @@ def test_adds_the_ticket_gates_between_train_and_metro_only() -> None:
     )
     assert to_metro is not None and to_metro.breakdown.gates == GATE_S
     assert any("ticket gates" in a for a in to_metro.assumptions)
-    assert to_metro.seconds == pytest.approx(_sum(to_metro), abs=1e-9)
+    assert close(to_metro.seconds, _sum(to_metro), 9)
     from_metro = models.aggressive.estimate(
         ctx_for(snapshot, metro, six, net.trip_idx("MET 1"), net.trip_idx("SPR 28527"))
     )
@@ -648,7 +648,7 @@ def test_pace_that_uses_up_exactly_the_available_time() -> None:
     fixed = 8 + 20 + 3
     pace = models.aggressive.required_pace_mps(ctx, 120)  # type: ignore[attr-defined]
     assert pace is not None
-    assert fixed + 1.2 * (170 / pace + VERTICAL) - 5 == pytest.approx(120, abs=1e-9)
+    assert close(fixed + 1.2 * (170 / pace + VERTICAL) - 5, 120, 9)
     assert models.aggressive.required_pace_mps(ctx, 30) is None  # type: ignore[attr-defined]
     assert models.aggressive.required_pace_mps(ctx, fixed + 1) is None  # type: ignore[attr-defined]
     net, snapshot = rotterdam()
@@ -800,11 +800,11 @@ def test_waits_for_the_off_peak_walk_when_that_is_sooner_and_says_so() -> None:
     movement = 20 / 4.5 + 30 / 4.5
     e = models.aggressive.estimate(ctx)
     assert e is not None
-    assert e.seconds == pytest.approx(5 + 60 + movement, abs=1e-9)
-    assert e.breakdown.calibration == pytest.approx(60, abs=1e-9)
+    assert close(e.seconds, 5 + 60 + movement, 9)
+    assert close(e.breakdown.calibration, 60, 9)
     assert any("waiting until 09:00" in a for a in e.assumptions)
     needed = models.aggressive.needed_seconds  # type: ignore[attr-defined]
-    assert needed(ctx) == pytest.approx(e.seconds, abs=1e-9)
+    assert close(needed(ctx), e.seconds, 9)
     previous = -math.inf
     for at in range(net.time("08:57"), net.time("09:02") + 1, 15):
         ready = at + needed(replace(ctx, at=at))
@@ -823,7 +823,7 @@ def test_calibrated_sigma_for_the_official_time_and_the_unknown_trip_mode() -> N
     # No inbound trip known: the metro platform's mode makes it a cross-mode change.
     e = models.conservative.estimate(ctx_for(snapshot, metro, six, -1, net.trip_idx("SPR 28527")))
     assert e is not None and e.seconds == 300
-    assert e.sigma_s == pytest.approx(30 / math.sqrt(1 + 20 / 5), abs=1e-9)
+    assert close(e.sigma_s, 30 / math.sqrt(1 + 20 / 5), 9)
 
 
 def test_bounds_the_official_change_time_unless_a_generic_rule_forbids() -> None:

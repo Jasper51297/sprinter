@@ -6,8 +6,6 @@ import math
 from dataclasses import replace
 from typing import Any
 
-import pytest
-
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_engine.engine import SprinterEngine
@@ -18,6 +16,8 @@ from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, NetworkBuilder
 from sprinter_engine.transfer import create_transfer_models
 from sprinter_engine.types import ExpectedTransfer, Itinerary, PlatformState, Query, TransferLeg
+
+from .helpers import close
 
 
 def stop(seq: int, **over: Any) -> dict[str, Any]:
@@ -194,7 +194,7 @@ def test_moves_a_train_to_its_actual_platform_and_confirms_it() -> None:
     it = engine_for(net).search(q(net), overlay).aggressive
     assert len(it) == 1
     lg = leg(it[0])
-    assert lg.needed.seconds == pytest.approx(8 + 20 / 3.2 + 10 / 3.2 + 3, abs=1e-9)
+    assert close(lg.needed.seconds, 8 + 20 / 3.2 + 10 / 3.2 + 3, 9)
     assert lg.to == PlatformState(
         net.platform_idx("hub", "14"), net.platform_idx("hub", "5a"), True
     )
@@ -255,8 +255,6 @@ def test_assesses_live_risk_from_the_realtime_delay() -> None:
     first = engine.search(q(net), overlay)
     lg = leg(first.aggressive[0])
     assert lg.available_s == 110
-    assert lg.risk.p_make == pytest.approx(
-        normal_cdf(lg.slack_s / math.sqrt(10**2 + 30**2)), abs=1e-9
-    )
+    assert close(lg.risk.p_make, normal_cdf(lg.slack_s / math.sqrt(10**2 + 30**2)), 9)
     assert lg.risk.drivers[0].kind == "inbound-delay"
     assert engine.search(q(net), overlay) == first

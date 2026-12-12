@@ -83,6 +83,12 @@ def describe_diagnosis(d: TransferDiagnosis) -> str:
         )
     if d.itinerary is None:
         return d.kind
+    if d.kind == "saves-no-time":
+        return (
+            f"saves no time: an official itinerary leaving {num_str(d.itinerary.departure)} "
+            f"arrives {num_str(d.itinerary.arrival)} with {d.itinerary.transfers} transfers, "
+            "so the bet is not shown"
+        )
     return (
         f"dominated by an itinerary arriving {num_str(d.itinerary.arrival)} with "
         f"{d.itinerary.transfers} transfers"

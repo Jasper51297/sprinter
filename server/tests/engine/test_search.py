@@ -69,6 +69,26 @@ def test_splits_overtaking_trips_into_patterns_and_drops_cancelled_ones() -> Non
     assert cancelled.overlay is not None
 
 
+def test_keeps_trips_with_different_boarding_or_alighting_types_in_different_patterns() -> None:
+    """Same stops and platforms; at b, SPR 1 has pickup type 2 and SPR 2 drop-off type 1."""
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("b", "B", ["1"])
+        .station("c", "C", ["1"])
+        .trip("SPR 1", [("a", "1", "08:00"), ("b", "1", "08:10"), ("c", "1", "08:20")])
+        .trip("SPR 2", [("a", "1", "08:30"), ("b", "1", "08:40"), ("c", "1", "08:50")])
+        .build()
+    )
+    ev = net.snapshot.events
+    pickup, drop = ev.pickup.copy(), ev.drop_off.copy()
+    pickup[net.snapshot.trips[net.trip_idx("SPR 1")].first_event + 1] = 2
+    drop[net.snapshot.trips[net.trip_idx("SPR 2")].first_event + 1] = 1
+    snapshot = replace(net.snapshot, events=replace(ev, pickup=pickup, drop_off=drop))
+    tt = build_timetable(snapshot, {t.id: i for i, t in enumerate(snapshot.trips)})
+    assert tt.pattern_count == 2
+
+
 def test_handles_a_complex_without_platforms() -> None:
     net = (
         network()

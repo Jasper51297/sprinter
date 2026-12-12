@@ -90,6 +90,8 @@ export interface Plan {
 
 interface Builder {
   itinerary(j: Journey, pass: Pass): Itinerary;
+  /** The pass-1 journey leaving no earlier than `dep` that arrives first (the bet's reference). */
+  reference(dep: number): Journey | null;
 }
 
 function product(values: readonly number[]): number {
@@ -449,9 +451,10 @@ export class SprinterEngine implements Engine {
             this.hasTightTransfer(tt, j, query.profile) &&
             !pass1.some((b) => dominates(b, j, false, windowEnd)),
         )
-        .map((j) => build.itinerary(j, 'aggressive'))
-        // Decision M12: a bet that saves no time against an official option is not shown.
-        .filter((it) => it.savingS === null || it.savingS > 0),
+        // Decision M12: a bet that saves no time against an official option is not shown (and
+        // its fallbacks are not searched).
+        .filter((j) => savesTime(build, j))
+        .map((j) => build.itinerary(j, 'aggressive')),
       query.profile.confidenceFloor,
     );
     const diagnostics: SearchDiagnostics = { ...stats };
@@ -551,15 +554,16 @@ export class SprinterEngine implements Engine {
     const maxTrips = Math.max(1, query.maxTransfers + 1);
 
     /** Earliest baseline arrival among baselines leaving no earlier than `dep`. */
-    const baselineRef = (dep: number): number | null => {
-      let best: number | null = null;
+    const referenceJourney = (dep: number): Journey | null => {
+      let best: Journey | null = null;
       for (const b of pass1) {
-        if (b.dep >= dep && (best === null || b.arr < best)) {
-          best = b.arr;
+        if (b.dep >= dep && (best === null || b.arr < best.arr)) {
+          best = b;
         }
       }
       return best;
     };
+    const baselineRef = (dep: number): number | null => referenceJourney(dep)?.arr ?? null;
 
     const platformState = (ev: number): PlatformState => {
       const confirmed = tt.tripRealtime[this.snapshot.events.tripIdx[ev] as number] === 1;
@@ -731,6 +735,7 @@ export class SprinterEngine implements Engine {
     };
 
     return {
+      reference: referenceJourney,
       itinerary: (j: Journey, pass: Pass): Itinerary => {
         const reference = pass === 'aggressive' ? baselineRef(j.dep) : null;
         const legs: Leg[] = [];
@@ -938,6 +943,12 @@ export class SprinterEngine implements Engine {
       plan.pass2.find((j) => dominates(j, through, false, windowEnd));
     if (raw !== undefined) {
       const pass: Pass = this.hasTightTransfer(tt, raw, query.profile) ? 'aggressive' : 'baseline';
+      const reference = plan.build.reference(raw.dep);
+      if (pass === 'aggressive' && reference !== null && !savesTime(plan.build, raw)) {
+        // Decision M12: the bet through this transfer is not shown because this official
+        // itinerary, leaving no earlier, arrives as early.
+        return { kind: 'saves-no-time', itinerary: plan.build.itinerary(reference, 'baseline') };
+      }
       return { kind: 'dominated-by', itinerary: plan.build.itinerary(raw, pass) };
     }
     /* v8 ignore next 4 -- pass 2 always holds a journey at least as good (McRAPTOR is complete) */
@@ -946,6 +957,12 @@ export class SprinterEngine implements Engine {
       detail: `a journey through this transfer exists (leaving ${formatLocalTime(through.dep)}) but was not returned`,
     };
   }
+}
+
+/** Decision M12: an aggressive journey is shown only when it arrives before its reference. */
+function savesTime(build: Builder, j: Journey): boolean {
+  const reference = build.reference(j.dep);
+  return reference === null || reference.arr - j.arr > 0;
 }
 
 /**

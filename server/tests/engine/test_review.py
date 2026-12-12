@@ -28,6 +28,8 @@ from sprinter_engine.types import (
     TransferLeg,
 )
 
+from .helpers import close
+
 SPRINT = DEFAULT_PROFILES["sprint"]
 RELAXED = DEFAULT_PROFILES["relaxed"]
 
@@ -121,7 +123,7 @@ def test_a_strongly_negative_calibration_cannot_plan_boarding_after_the_whistle(
         with_whistle, ExpectedTransfer("stoparea:s", trip_id(F1, "SPR 1"), trip_id(F1, "SPR 2"))
     )
     assert d.kind == "infeasible" and d.needed is not None
-    assert d.needed.seconds == pytest.approx(5 + 20 + 0, abs=1e-9)
+    assert close(d.needed.seconds, 5 + 20 + 0, 9)
     assert d.needed.breakdown.door_lead == 20
 
 
@@ -285,9 +287,7 @@ def test_adds_10_s_for_the_gates_on_a_train_to_metro_transfer() -> None:
     )
     leg = transfers(engine_for(net).search(q(net, "a", "m", "07:59")).aggressive[0])[0]
     assert leg.needed.breakdown.gates == 10
-    assert leg.needed.seconds == pytest.approx(
-        8 + 220 / 3.2 + 8 / 0.6 + 8 / 0.55 + 10 + 3, abs=1e-9
-    )
+    assert close(leg.needed.seconds, 8 + 220 / 3.2 + 8 / 0.6 + 8 / 0.55 + 10 + 3, 9)
 
 
 # -- a change only the official rules allow has unknown risk -----------------------
@@ -400,7 +400,7 @@ def test_uses_history_when_the_update_only_covers_later_stops() -> None:
         F8.time("07:59"),
     )
     a, b = _tight_leg(later).risk.p_make, _tight_leg().risk.p_make
-    assert a is not None and b is not None and a == pytest.approx(b, abs=1e-12)
+    assert a is not None and b is not None and close(a, b, 12)
 
 
 def test_uses_the_realtime_delay_when_covered_and_history_when_stale() -> None:
@@ -422,7 +422,7 @@ def test_uses_the_realtime_delay_when_covered_and_history_when_stale() -> None:
     assert fresh.drivers[0].kind == "model-uncertainty"
     assert fresh.p_make is not None and abs(fresh.p_make - history) > 1e-6
     stale = _tight_leg(covering(F8.time("07:59") - 61)).risk
-    assert stale.p_make == pytest.approx(history, abs=1e-12)
+    assert close(stale.p_make, history, 12)
     assert "realtime-stale" in [d.kind for d in stale.drivers]
 
 

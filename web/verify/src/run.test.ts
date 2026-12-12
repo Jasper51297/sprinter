@@ -240,6 +240,7 @@ describe('helpers', () => {
       { kind: 'max-transfers', needed: 5 },
       { kind: 'no-path', detail: 'd' },
       { kind: 'dominated-by', itinerary: transferItinerary },
+      { kind: 'saves-no-time', itinerary: { ...transferItinerary, departure: -60 } },
     ];
     expect(kinds.map(describeDiagnosis)).toEqual([
       'found',
@@ -248,6 +249,7 @@ describe('helpers', () => {
       'needs 5 transfers, above the limit',
       'no legal walking path: d',
       'dominated by an itinerary arriving 0 with 1 transfers',
+      'saves no time: an official itinerary leaving -60 arrives 0 with 1 transfers, so the bet is not shown',
     ]);
   });
 

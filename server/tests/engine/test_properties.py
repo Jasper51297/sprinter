@@ -13,7 +13,6 @@ and the whistle option (M11):
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -41,6 +40,8 @@ from sprinter_engine.types import (
     TransferContext,
     TransferLeg,
 )
+
+from .helpers import close
 
 STATIONS = 5
 CODES = ("1", "2", "3")
@@ -515,5 +516,5 @@ def test_the_fast_path_equals_the_full_estimate(
                 bd.alight + bd.on_platform + bd.horizontal + bd.vertical + bd.gates
                 + bd.door_lead + bd.reserve + bd.calibration
             )  # fmt: skip
-            assert math.isclose(e.seconds, total, abs_tol=1e-9)
+            assert close(e.seconds, total, 9)
             assert e.sigma_s > 0

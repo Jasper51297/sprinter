@@ -23,7 +23,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check . && uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest --cov
+      - run: make -C .. test-py
       - name: Dependency audit
         run: |
           uv export --frozen --no-emit-project > "$RUNNER_TEMP/requirements.txt"

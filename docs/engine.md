@@ -296,8 +296,9 @@ checked:
 | `outside-window` | The inbound train cannot be reached from the origin leaving inside the window, or the destination cannot be reached after the onward train. |
 | `max-transfers` | A journey through this transfer needs more transfers than allowed (says how many). |
 | `dominated-by` | A journey through it exists within the limits, but another option is at least as good (leaves no earlier, arrives no later, no more transfers). The better itinerary is returned. |
+| `saves-no-time` | The journey through it is a bet, but an official journey leaving no earlier arrives no later, so the bet is not shown (decision M12). That official itinerary is returned. |
 
-The last three come from two extra searches with the same pass-2 rules:
+The last four come from two extra searches with the same pass-2 rules:
 - **from the origin to "on the inbound train when it reaches the station"**, which gives the
   fewest trains needed and the latest departure. The inbound train is always tried there, even
   when an earlier train of the same line is catchable, and no other train's arrival can hide it.
@@ -426,12 +427,9 @@ and patterns decides ties, and must stay as it is for the results to match.
   answer is the same.
 - Movement times per platform pair are computed once per profile value (profiles are frozen
   dataclasses, so equal profiles share the cache) for every pair within a complex.
-- numba compiles the kernel on first use (about 4 s on the development machine) and caches it on
-  disk (`__pycache__` next to the source, or `NUMBA_CACHE_DIR`); with the cache, the first search
-  of a process takes about 0.3 s including the timetable index. The cache is refreshed only when
-  the file of a cached function changes, so every compiled function the kernel calls lives in
-  `search/raptor.py`. After editing `search/needed.py` or `search/timetable.py` in a way that
-  changes the arrays, delete `server/src/sprinter_engine/search/__pycache__`.
+- numba compiles the kernel in each process on first use and keeps nothing on disk: the first
+  search of a process takes about 4 s on the development machine (compiling plus the timetable
+  index), later ones the times below.
 
 ### Parity (`make engine-parity`)
 
@@ -449,8 +447,12 @@ and compares the two JSON answers.
   `explain_transfer` and `fallback_from` on their own, with the calibration, and with a realtime
   overlay (delays, skipped stops, cancellations, platform changes, unknown codes). Profiles: the
   four defaults with the whistle off and on, and two edited ones.
-- Comparison: exact for every value (times, trips, platforms, breakdowns, texts, bets,
-  fallbacks, drivers in order), except `pMake`, which may differ by 1e-9.
+- Comparison (`sprinter_data/parity/compare.py`): exact for texts, booleans, nulls, keys, list
+  lengths and order, and every number that is whole on either side (times, trips, platforms,
+  counts, bands). Other numbers may differ by a relative 1e-12 (1e-12 absolute near zero),
+  because V8 and CPython's libm give exp, sin, cos, asin and erfc results that differ by one or
+  two ulp for some inputs; `pMake` may differ by 1e-9. A ulp difference that changes a discrete
+  value is reported.
 - Size: 3,232 answers over 25 snapshots, of which 1,232 are searches, explanations and
   fallbacks; about 10 s.
 
@@ -458,10 +460,13 @@ and compares the two JSON answers.
 
 - `server/tests/engine`: the unit and regression tests of the engine, and hypothesis property
   tests (1,000 random networks: pass 1 equals the exhaustive reference, pass 2 covers its own
-  reference and is never worse, every transfer fits, fixed terms are never reduced; 600 + 600
-  line networks). `sprinter_engine/transfer` has 100 % branch coverage. Coverage cannot see
-  inside compiled code; with `NUMBA_DISABLE_JIT=1` the tests run the kernel as plain Python, and
-  `search/raptor.py` is then 93 % covered.
+  reference and is never worse, every transfer fits, fixed terms are never reduced; 1,500 +
+  1,500 line networks).
+- Coverage (`make test-py`, also in CI): coverage cannot see inside compiled code, so the example
+  tests of the engine (all but `test_properties.py` and `test_lines.py`) run a second time with
+  `NUMBA_DISABLE_JIT=1`, which runs the kernel as plain Python, and add to the same data. The
+  gates are 85 % for `server/src`, 90 % for `sprinter_engine` and 100 % (branches included) for
+  `sprinter_engine/transfer`.
 - `make bench` (Python), ten queries, median of five runs each, development machine:
 
   | Snapshot | Median | Slowest (Delft → Leeuwarden) |

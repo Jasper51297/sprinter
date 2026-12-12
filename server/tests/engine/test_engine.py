@@ -12,6 +12,8 @@ from sprinter_contracts.delay_model import DelayModel
 from sprinter_engine.engine import SprinterEngine, bet_of, create_engine, rank
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.risk import create_risk_model
+from sprinter_engine.search import raptor
+from sprinter_engine.serialize import to_json
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, NetworkBuilder
 from sprinter_engine.transfer import TransferModels, create_transfer_models
@@ -26,6 +28,8 @@ from sprinter_engine.types import (
     Risk,
     TransferLeg,
 )
+
+from .helpers import close
 
 RUNNING = DEFAULT_PROFILES["running"]
 HEURISTIC_RUNNING_S = 8 + 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55 + 3
@@ -128,12 +132,10 @@ def test_offers_the_tight_connection_as_a_labelled_bet_with_its_fallback() -> No
     assert trains(it) == ["1", "2"]
     leg = transfers(it)[0]
     assert leg.available_s == 120
-    assert leg.needed.seconds == pytest.approx(HEURISTIC_RUNNING_S, abs=1e-9)
-    assert leg.slack_s == pytest.approx(120 - HEURISTIC_RUNNING_S, abs=1e-9)
+    assert close(leg.needed.seconds, HEURISTIC_RUNNING_S, 9)
+    assert close(leg.slack_s, 120 - HEURISTIC_RUNNING_S, 9)
     assert (leg.conservative_needed_s, leg.tight) == (180, True)
-    assert leg.required_pace_mps == pytest.approx(
-        170 / (120 - 8 - 3 - (6 / 0.6 + 6 / 0.55)), abs=1e-9
-    )
+    assert close(leg.required_pace_mps, 170 / (120 - 8 - 3 - (6 / 0.6 + 6 / 0.55)), 9)
     assert (leg.risk.p_make, leg.risk.band) == (None, "unknown")
     assert [d.kind for d in leg.risk.drivers] == [
         "no-delay-history",
@@ -204,6 +206,78 @@ def test_needs_the_engines_own_transfer_models() -> None:
         )
 
 
+class _Shifted:
+    """A transfer model whose estimates are ``by`` seconds longer (None: it never finds a path),
+    put on an engine after the search tables were built from the real model."""
+
+    def __init__(self, model: Any, by: float | None) -> None:
+        self.model = model
+        self.by = by
+
+    def estimate(self, ctx: Any) -> Any:
+        e = self.model.estimate(ctx)
+        return None if e is None or self.by is None else replace(e, seconds=e.seconds + self.by)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.model, name)
+
+
+def test_refuses_to_emit_a_transfer_whose_estimate_disagrees_with_the_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    broken = engine_for(NET)
+    monkeypatch.setattr(broken, "personal", _Shifted(broken.personal, 1000))
+    with pytest.raises(RuntimeError, match="internal"):
+        broken.search(query(NET, "a", "b", "07:59"))
+
+
+_STATE_GROUPS = {
+    "labels": (
+        "lab_arr",
+        "lab_band",
+        "lab_round",
+        "lab_run",
+        "lab_platform",
+        "lab_trip",
+        "lab_board",
+        "lab_alight",
+        "lab_parent",
+        "lab_via",
+        "lab_dep",
+        "lab_cls",
+        "lab_flags",
+        "lab_dead",
+        "node_label",
+        "node_next",
+    ),
+    "pool": ("pool",),
+    "route": ("rb_trip_pos", "rb_trip", "rb_band", "rb_parent", "rb_board", "rb_dep"),
+    "targets": ("targets",),
+    "found": ("found",),
+}
+
+
+@pytest.mark.parametrize("group", sorted(_STATE_GROUPS))
+def test_runs_the_search_again_with_more_room_when_its_state_fills_up(
+    group: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    q = query(NET, "a", "b", "07:59")
+    normal = to_json(engine_for(NET).search(q))
+    original = raptor.new_state
+    rooms: list[int] = []
+
+    def cramped(tt: Any, n_complexes: int, max_trips: int, room: int) -> raptor.State:
+        state = original(tt, n_complexes, max_trips, room)
+        rooms.append(room)
+        if room > 8:
+            return state
+        return state._replace(**{name: getattr(state, name)[:1] for name in _STATE_GROUPS[group]})
+
+    monkeypatch.setattr(raptor, "new_state", cramped)
+    assert to_json(engine_for(NET).search(q)) == normal
+    assert 32 in rooms
+
+
 # -- bets with known risk ---------------------------------------------------------------------
 
 KNOWN = (
@@ -243,7 +317,7 @@ def test_gives_p_make_band_and_the_expected_saving() -> None:
     assert p is not None and p > 0.9
     assert leg.risk.band == "high"
     assert it.bet is not None
-    assert it.bet.expected_saving_s == pytest.approx(p * 900, abs=1e-9)
+    assert close(it.bet.expected_saving_s, p * 900, 9)
     assert it.bet.p_make == p
 
 
@@ -260,9 +334,7 @@ def test_uses_calibration_alpha_for_the_required_pace() -> None:
     result = engine_for(KNOWN, calibration=cal).search(query(KNOWN, "a", "b", "07:59"))
     leg = transfers(result.aggressive[0])[0]
     vertical = 6 / 0.6 + 6 / 0.55
-    assert leg.required_pace_mps == pytest.approx(
-        (0.9 * 170) / (120 - 8 - 3 - 0.9 * vertical), abs=1e-9
-    )
+    assert close(leg.required_pace_mps, (0.9 * 170) / (120 - 8 - 3 - 0.9 * vertical), 9)
 
 
 # -- bet_of and rank --------------------------------------------------------------------------
@@ -292,7 +364,7 @@ def test_chains_several_tight_transfers() -> None:
     bet = bet_of(1000, [_leg(0.8, 1300), _leg(1, None, False), _leg(0.5, 1500)], 1200)
     assert bet is not None
     expected_arrival = 0.2 * 1300 + 0.8 * 0.5 * 1500 + 0.8 * 0.5 * 1000
-    assert bet.expected_saving_s == pytest.approx(1200 - expected_arrival, abs=1e-9)
+    assert close(bet.expected_saving_s, 1200 - expected_arrival, 9)
     assert (bet.p_make, bet.saving_if_made_s, bet.cost_if_missed_vs_baseline_s, bet.free_bet) == (
         0.4,
         200,
@@ -438,9 +510,7 @@ def test_gives_the_time_breakdown_when_infeasible() -> None:
     )
     assert d.kind == "infeasible" and d.needed is not None
     assert d.available_s == 120
-    assert d.needed.seconds == pytest.approx(
-        20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.3 + 6 / 0.25 + 10, abs=1e-9
-    )
+    assert close(d.needed.seconds, 20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.3 + 6 / 0.25 + 10, 9)
 
 
 def test_says_when_the_inbound_train_cannot_be_reached_in_the_window() -> None:
@@ -471,8 +541,14 @@ def test_keeps_the_in_window_journey_and_hides_a_bet_that_saves_nothing() -> Non
     plan = engine2.plan(q2)
     assert any(j.dep == net2.time("07:59") and j.arr == net2.time("08:40") for j in plan.pass2)
     assert plan.result.aggressive == ()
-    assert (
-        engine2.explain_transfer(q2, expected(net2, "hub", "IC 1", "IC 2")).kind == "dominated-by"
+    d = engine2.explain_transfer(q2, expected(net2, "hub", "IC 1", "IC 2"))
+    assert d.kind == "saves-no-time" and d.itinerary is not None
+    it = d.itinerary
+    assert (trains(it), it.departure, it.arrival, it.kind) == (
+        ["7"],
+        net2.time("08:05"),
+        net2.time("08:38"),
+        "baseline",
     )
 
 
@@ -489,7 +565,45 @@ def test_hides_a_bet_that_saves_no_time_against_an_official_option() -> None:
     r = engine_for(same).search(query(same, "a", "b", "07:59"))
     assert (["1", "8", "9"], same.time("08:40")) in [(trains(b), b.arrival) for b in r.baseline]
     assert r.aggressive == ()
+    d = engine_for(same).explain_transfer(
+        query(same, "a", "b", "07:59"), expected(same, "hub", "IC 1", "IC 2")
+    )
+    assert d.kind == "saves-no-time" and d.itinerary is not None
+    assert (trains(d.itinerary), d.itinerary.departure, d.itinerary.arrival) == (
+        ["1", "8", "9"],
+        same.time("07:59"),
+        same.time("08:40"),
+    )
     assert len(engine_for(NET).search(query(NET, "a", "b", "07:59")).aggressive) == 1
+
+
+def test_keeps_a_bet_without_an_official_reference() -> None:
+    """Decision M12 hides only bets that save no time. NS forbids IC 4 → IC 3, so no official
+    journey leaves at 08:10 or later and the time saved by the IC 4 bet is unknown; it stays."""
+    net = hub().rule("hub", "5", "14", 3, from_trip="IC 4", to_trip="IC 3").build()
+    r = engine_for(net).search(query(net, "a", "b", "07:59"))
+    unreferenced = [it for it in r.aggressive if trains(it)[0] == "4"]
+    assert len(unreferenced) == 1
+    assert unreferenced[0].saving_s is None
+
+
+def test_reports_no_legal_path_when_the_models_have_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The plan is made with the real models (the relaxed profile cannot make IC 1 → IC 2);
+    the change is then judged by models that find no path at all."""
+    none = engine_for(NET)
+    plan = none.plan
+
+    def plan_then_lose_every_path(q: Query, overlay: Any = None) -> Any:
+        made = plan(q, overlay)
+        monkeypatch.setattr(none, "personal", _Shifted(none.personal, None))
+        monkeypatch.setattr(none, "conservative", _Shifted(none.conservative, None))
+        return made
+
+    monkeypatch.setattr(none, "plan", plan_then_lose_every_path)
+    d = none.explain_transfer(
+        replace(Q, profile=DEFAULT_PROFILES["relaxed"]), expected(NET, "hub", "IC 1", "IC 2")
+    )
+    assert d.kind == "no-path" and "no legal walking path" in (d.detail or "")
 
 
 def test_says_when_the_destination_cannot_be_reached_after_the_onward_train() -> None:
