@@ -347,6 +347,25 @@ def test_hides_known_options_below_the_confidence_floor() -> None:
     assert len(unknown.aggressive) == 1
 
 
+def test_explains_a_bet_hidden_by_the_confidence_floor_with_its_chance_and_the_floor() -> None:
+    engine = engine_for(KNOWN, delay_model=PUNCTUAL)
+    strict = replace(RUNNING, confidence_floor=1)
+    q = query(KNOWN, "a", "b", "07:59", profile=strict)
+    d = engine.explain_transfer(q, expected(KNOWN, "hub", "IC 1", "IC 2"))
+    assert d.kind == "below-confidence-floor" and d.itinerary is not None
+    shown = engine.search(query(KNOWN, "a", "b", "07:59")).aggressive[0]
+    it = d.itinerary
+    assert (trains(it), it.kind, it.departure, it.arrival) == (
+        ["1", "2"],
+        "aggressive",
+        KNOWN.time("07:59"),
+        KNOWN.time("08:40"),
+    )
+    assert shown.bet is not None and d.p_make == shown.bet.p_make
+    assert d.p_make is not None and d.p_make < 1
+    assert d.floor == 1
+
+
 def test_uses_calibration_alpha_for_the_required_pace() -> None:
     cal = CalibrationState(personal={"running": PersonalCalibration(0.9, 30)})
     result = engine_for(KNOWN, calibration=cal).search(query(KNOWN, "a", "b", "07:59"))

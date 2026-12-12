@@ -204,8 +204,10 @@ def test_reads_the_histogram_as_whole_minutes_on_the_lower_edges() -> None:
         minutes = list(range(EDGES[b], EDGES[b + 1], 60))
         for v in minutes:
             expected += (count / mixed.n / len(minutes)) * normal_cdf((45 - v) / sigma)
-    assert close(mixed_idx.p_make(mixed, 45, sigma), expected, 12)
-    assert close(mixed_idx.p_make(mixed, 45, sigma), expected, 12)
+    first = mixed_idx.p_make(mixed, 45, sigma)
+    assert close(first, expected, 12)
+    # Same entry again: the cached minute weights give exactly the same answer.
+    assert mixed_idx.p_make(mixed, 45, sigma) == first
     assert idx.delay_variance(zero) == 0
     assert close(DelayIndex(model([wide])).delay_variance(wide), 900, 9)
 

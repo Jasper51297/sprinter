@@ -64,7 +64,8 @@ For each recording, `sprinter_data/verify/baseline.py` searches the same pair ov
 window NS answered for, with the Running profile. It keeps our baseline (pass 1) itineraries that
 use trains only and leave inside that window, and compares the two sets by departure, arrival
 and number of transfers (train numbers are display only: combined trains run under two numbers).
-A pair agrees when at most one itinerary differs. Each difference is classified:
+A pair agrees when at most one itinerary is unmatched (`tolerance`, 1 in `make verify`); the
+report states the tolerance it used. Each difference is classified:
 
 - **NS faster**: NS arrives earlier for the same departure. That would be a missed connection,
   an engine bug.

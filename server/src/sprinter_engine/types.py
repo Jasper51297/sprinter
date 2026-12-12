@@ -406,10 +406,12 @@ class ExpectedTransfer:
 @dataclass(frozen=True, slots=True)
 class TransferDiagnosis:
     """Why an expected transfer was or wasn't found. Which fields are set depends on ``kind``:
-    ``itinerary`` (found, dominated-by, and saves-no-time: the official itinerary that leaves no
-    earlier and arrives as early, decision M12), ``trip_id`` (trip-not-in-snapshot), ``detail``
-    (outside-window, no-path), ``needed_transfers`` (max-transfers), ``available_s`` and
-    ``needed`` (infeasible)."""
+    ``itinerary`` (found, dominated-by, saves-no-time: the official itinerary that leaves no
+    earlier and arrives as early, decision M12; below-confidence-floor: the bet that is not
+    shown), ``p_make`` and ``floor`` (below-confidence-floor: the bet's chance of making all its
+    transfers and the profile's confidence floor), ``trip_id`` (trip-not-in-snapshot),
+    ``detail`` (outside-window, no-path), ``needed_transfers`` (max-transfers), ``available_s``
+    and ``needed`` (infeasible)."""
 
     kind: Literal[
         "found",
@@ -420,6 +422,7 @@ class TransferDiagnosis:
         "infeasible",
         "dominated-by",
         "saves-no-time",
+        "below-confidence-floor",
     ]
     itinerary: Itinerary | None = None
     trip_id: str | None = None
@@ -429,3 +432,5 @@ class TransferDiagnosis:
     JSON key is ``needed``."""
     available_s: float | None = None
     needed: TransferEstimate | None = None
+    p_make: float | None = None
+    floor: float | None = None

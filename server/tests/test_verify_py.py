@@ -180,6 +180,11 @@ def test_describes_infeasible_and_dominated_diagnoses() -> None:
     assert describe_diagnosis(TransferDiagnosis("dominated-by", itinerary=it)) == (
         f"dominated by an itinerary arriving {it.arrival} with {it.transfers} transfers"
     )
+    floor = TransferDiagnosis("below-confidence-floor", itinerary=it, p_make=0.75, floor=0.8)
+    assert describe_diagnosis(floor) == (
+        f"below the confidence floor: the bet leaving {it.departure} and arriving {it.arrival} "
+        "has a 0.75 chance of making it, under the profile's floor of 0.8, so it is not shown"
+    )
     assert describe_diagnosis(TransferDiagnosis("saves-no-time", itinerary=it)) == (
         f"saves no time: an official itinerary leaving {it.departure} arrives {it.arrival} with "
         f"{it.transfers} transfers, so the bet is not shown"
@@ -235,7 +240,12 @@ def test_compares_ns_recordings_with_pass_1_and_reports_differences() -> None:
     assert empty.detail == "NS returned no itineraries"
     text = format_baseline([same, diff, unknown], format_local_time)
     assert text.splitlines()[0] == (
-        "baseline 3 NS recordings: 1 agree within one itinerary, 2 differ (target: all)"
+        "baseline 3 NS recordings: 1 agree (at most 0 or 1 unmatched itineraries; matched by "
+        "departure, arrival and number of rides), 2 differ (target: all)"
+    )
+    assert format_baseline([same], format_local_time).splitlines()[0] == (
+        "baseline 1 NS recordings: 1 agree (at most 1 unmatched itinerary; matched by "
+        "departure, arrival and number of rides), 0 differ (target: all)"
     )
     assert "  DIFF    diff.json: NS FASTER; NS only 07:59→08:40 1>2" in text
     assert "  DIFF    x.json: station not in snapshot" in text

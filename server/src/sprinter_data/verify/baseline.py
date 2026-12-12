@@ -29,6 +29,8 @@ class BaselineComparison:
     ns_faster: bool
     """NS has an itinerary arriving earlier than all of ours that leave at the same time."""
     ours_faster: bool
+    tolerance: int
+    """How many itineraries may be unmatched for the recording to agree."""
     missing: list[str] = field(default_factory=list)
     """Keys of NS itineraries whose departure, arrival and number of rides none of ours has."""
     extra: list[str] = field(default_factory=list)
@@ -89,9 +91,13 @@ def compare_recording(
     frm = complex_of(rec.from_station)
     to = complex_of(rec.to_station)
     if frm is None or to is None:
-        return BaselineComparison(file, False, False, False, detail="station not in snapshot")
+        return BaselineComparison(
+            file, False, False, False, tolerance, detail="station not in snapshot"
+        )
     if not rec.itineraries:
-        return BaselineComparison(file, False, False, False, detail="NS returned no itineraries")
+        return BaselineComparison(
+            file, False, False, False, tolerance, detail="NS returned no itineraries"
+        )
     departures = [i.departure for i in rec.itineraries]
     first, last = min(departures), max(departures)
     max_transfers = max(4, *(i.transfers + 1 for i in rec.itineraries))
@@ -116,6 +122,7 @@ def compare_recording(
         agree=len(missing) + len(extra) <= tolerance,
         ns_faster=_arrives_earlier(ns_best, our_best),
         ours_faster=_arrives_earlier(our_best, ns_best),
+        tolerance=tolerance,
         missing=missing,
         extra=extra,
     )
@@ -128,6 +135,17 @@ def describe_key(key: str, format_time: Callable[[float], str]) -> str:
     return f"{format_time(float(dep))}→{format_time(float(arr))} {trains}"
 
 
+def agreement(tolerances: Sequence[int]) -> str:
+    """The comparison the recordings were judged by, e.g. 'at most 1 unmatched itinerary; matched
+    by departure, arrival and number of rides'."""
+    ts = sorted(set(tolerances))
+    noun = "itinerary" if ts == [1] else "itineraries"
+    return (
+        f"at most {' or '.join(str(t) for t in ts)} unmatched {noun}; "
+        "matched by departure, arrival and number of rides"
+    )
+
+
 def format_baseline(
     results: Sequence[BaselineComparison], format_time: Callable[[float], str], shown: int = 8
 ) -> str:
@@ -138,8 +156,8 @@ def format_baseline(
     ns_faster = sum(1 for r in differ if r.ns_faster)
     ours_faster = sum(1 for r in differ if r.ours_faster)
     lines = [
-        f"baseline {len(results)} NS recordings: {agree} agree within one itinerary, "
-        f"{len(differ)} differ (target: all)",
+        f"baseline {len(results)} NS recordings: {agree} agree "
+        f"({agreement([r.tolerance for r in results])}), {len(differ)} differ (target: all)",
         f"         of those: {ours_faster} where we accept a change NS refuses "
         f"(NS change times not loaded yet), {ns_faster} where NS is faster "
         "(would be a missed connection)",

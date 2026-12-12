@@ -106,6 +106,19 @@ export function asTransferType(value: number, row: number): 0 | 1 | 2 | 3 {
   throw new SnapshotFormatError(`change_rules row ${row}: transfer_type ${value} is not 0-3`);
 }
 
+/**
+ * GTFS pickup and drop-off types are 0-3: the timetable groups trips into patterns by a key that
+ * holds both types of a stop in one character, which needs that range.
+ */
+export function checkStopTypes(values: Uint8Array, column: 'pickup' | 'drop_off'): void {
+  const row = values.findIndex((v) => v > 3);
+  if (row !== -1) {
+    throw new SnapshotFormatError(
+      `stop_events row ${row}: ${column} ${String(at(values, row))} is not 0-3`,
+    );
+  }
+}
+
 /** Every stop event belongs to exactly one trip (the engine relies on this grouping). */
 export function checkEventCoverage(trips: readonly Trip[], eventCount: number): void {
   const covered = trips.reduce((sum, trip) => sum + trip.eventCount, 0);
@@ -219,6 +232,8 @@ export function decodeSnapshot(
     pickup: uint8(e, 'pickup'),
     dropOff: uint8(e, 'drop_off'),
   };
+  checkStopTypes(events.pickup, 'pickup');
+  checkStopTypes(events.dropOff, 'drop_off');
   checkEventCoverage(trips, events.length);
 
   const k = get('change_rules');

@@ -462,6 +462,16 @@ export type TransferDiagnosis =
    * official itinerary, leaving no earlier, arrives as early.
    */
   | { readonly kind: 'saves-no-time'; readonly itinerary: Itinerary }
+  /**
+   * A journey through the transfer exists, but its bet is not shown: the chance of making all
+   * its transfers (`pMake`) is below the profile's confidence floor.
+   */
+  | {
+      readonly kind: 'below-confidence-floor';
+      readonly itinerary: Itinerary;
+      readonly pMake: number;
+      readonly floor: number;
+    }
   | { readonly kind: 'not-implemented' };
 
 export interface Engine {
