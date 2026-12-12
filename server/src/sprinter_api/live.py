@@ -1,8 +1,9 @@
 """Live state of single trains from the NS journey endpoint, cached for 15 seconds.
 
 NS journey stops carry only a UIC code, so station codes come from ``/api/v2/stations``
-(fetched once and cached for a day). A stop whose UIC code is unknown gets ``uic:<code>``.
-Passing points are left out.
+(fetched once and cached for a day). A stop whose UIC code is unknown gets ``uic:<code>``, and
+``uic:unknown`` when it has none. Passing points and stops with neither an arrival nor a
+departure are left out. The journey is requested for 12:00 local time on the service date.
 """
 
 from __future__ import annotations

@@ -1,6 +1,7 @@
 """Export the boundary contracts as JSON Schema (and the Arrow table specs as a TS constant).
 
-Outputs (all deterministic, committed, checked in CI with ``--check``):
+Outputs (all deterministic and committed; ``--check``, run by ``make codegen-check`` within
+``make check``, fails when one is out of date):
 - ``contracts/schema/contracts.schema.json``: every Python<->TS boundary model in one schema;
   the TypeScript types in ``web/contracts/src/generated/`` are generated from it.
 - ``contracts/schema/{golden-case,negative-case,mode-config}.schema.json``: for editor

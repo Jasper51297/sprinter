@@ -1,7 +1,7 @@
 {
   "$defs": {
     "Mode": {
-      "description": "Transport modes. v1 enables rail and metro; the others are configuration rows.",
+      "description": "Transport modes. config/modes.yaml decides which of them are enabled.",
       "enum": [
         "rail",
         "metro",
@@ -22,7 +22,7 @@
           "type": "integer"
         },
         "door_close_lead_s": {
-          "description": "Seconds before the published departure after which boarding is no longer allowed (NS: the whistle). Never reduced by a profile.",
+          "description": "Seconds before the published departure from which boarding is not allowed (NS: the whistle). A profile cannot change the value; the profile's respectDoorCloseLead setting decides whether the personal transfer model counts it (decision M11).",
           "maximum": 3600,
           "minimum": 0,
           "type": "integer"

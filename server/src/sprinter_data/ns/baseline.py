@@ -1,14 +1,15 @@
 """``make verify-record``: record NS planner answers for definition-of-done #3.
 
-Draws seeded-random, train-only station pairs from the rail complexes (with an NS code) of a
-fixture, each with a seeded departure time between 06:00 and 21:00 local on one of the fixture's
-service dates. Calls NS trips v3 once per pair (paced, 429-aware), normalises each answer to the
-``BaselineRecording`` contract and writes it to
+Draws seeded-random station pairs from the rail complexes (with an NS code) of a fixture, each
+with a seeded departure time between 06:00 and 21:00 local on one of the fixture's service
+dates. Calls NS trips v3 once per pair (train-only, paced, 429-aware), normalises each answer to
+the ``BaselineRecording`` contract and writes it to
 ``data/baseline-recordings/<from>-<to>-<YYYYMMDDHHMM>.json``.
 
 Only Dutch stations NS knows are drawn (one ``/api/v2/stations`` call), because the fixture also
 contains foreign stations served by international trains. The NS API cannot plan in the past, so
-this must run before the fixture's service dates.
+only service dates from today on are drawn, and a fixture whose dates have all passed is
+refused.
 
 Usage:
     SPRINTER_ENV_FILE=/path/to/.env uv run python -m sprinter_data.ns.baseline \\

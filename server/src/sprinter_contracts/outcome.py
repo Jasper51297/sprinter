@@ -1,6 +1,6 @@
 """Outcome export contract: the phone's transfer log, exported only when the user asks.
 
-Outcome records and calibration stay on the device. This format exists so the user can back up
+Outcome records and calibration stay on the device. The user exports this format to back up
 their own data or analyse it in Python; nothing uploads it automatically.
 """
 

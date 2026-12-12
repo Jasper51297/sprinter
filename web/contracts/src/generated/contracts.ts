@@ -17,7 +17,7 @@ export type DelayLevel = 'series_station_bucket' | 'station_bucket' | 'station' 
  */
 export type GeometrySource = 'osm' | 'osm+manual' | 'heuristic';
 /**
- * Transport modes. v1 enables rail and metro; the others are configuration rows.
+ * Transport modes. config/modes.yaml decides which of them are enabled.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Mode".
@@ -260,7 +260,7 @@ export interface ModeSettings {
    */
   conservative_change_s: number;
   /**
-   * Seconds before the published departure after which boarding is no longer allowed (NS: the whistle). Never reduced by a profile.
+   * Seconds before the published departure from which boarding is not allowed (NS: the whistle). A profile cannot change the value; the profile's respectDoorCloseLead setting decides whether the personal transfer model counts it (decision M11).
    */
   door_close_lead_s: number;
   /**
@@ -276,7 +276,7 @@ export interface ModeSettings {
   source_note: string;
 }
 /**
- * What happened when you actually did it (optional, but valuable for calibration).
+ * What happened when you actually did it (optional): a record only, no check uses it.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Observation".
@@ -495,7 +495,7 @@ export interface ResolvedTrainRef {
 export interface ResolvedCaseSet {
   cases: ResolvedCase[];
   /**
-   * Cases that could not be validated or resolved. Reported as failures.
+   * Cases that could not be validated or resolved. The verification harnesses report each one with status ERROR.
    */
   errors: CaseError[];
   format_version: 1;
@@ -563,7 +563,7 @@ export interface StationArtefact {
   name: string;
   notes: string[];
   /**
-   * v1 'best door' assumption: walking distance on the platform between the train door and the nearest access point.
+   * 'Best door' assumption: walking distance on the platform between the train door and the nearest access point.
    */
   on_platform_default_m: number;
   osm_timestamp: string | null;

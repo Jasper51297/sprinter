@@ -1,8 +1,9 @@
 """The contract sample snapshot: a tiny synthetic network written by Python, read by TypeScript.
 
-It exists to prove that both languages agree on the snapshot format byte-for-byte. It covers
-the cases that break readers: a null platform code (metro), a trip running past midnight
-(GTFS time > 24:00), ``-1`` sentinels, and a trip-specific "not allowed" change rule.
+The committed copy is checked from both sides: a Python test regenerates it byte for byte, and
+the TypeScript tests decode it. It covers the cases that break readers: a null platform code
+(metro), a trip running past midnight (GTFS time > 24:00), ``-1`` sentinels, and a
+trip-specific "not allowed" change rule.
 
 The generator also writes ``expected.json``: values computed directly from the source rows
 (never read back from Arrow), which the TypeScript test compares against what it decodes.

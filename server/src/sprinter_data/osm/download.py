@@ -25,7 +25,6 @@ from pydantic import BaseModel, ConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_DIR = REPO_ROOT / "data" / "raw" / "osm"
-# Geofabrik moved the Netherlands extract under europe/netherlands/ (the old path 301s there).
 GEOFABRIK_URL = "https://download.geofabrik.de/europe/netherlands/netherlands-latest.osm.pbf"
 PBF_NAME = "netherlands-latest.osm.pbf"
 USER_AGENT = "sprinter-station-builder/1 (offline research tool)"

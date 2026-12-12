@@ -5,7 +5,7 @@ description = "Sprinter backend: API, feed worker, and offline data builders (GT
 requires-python = ">=3.13,<3.14"
 license = { text = "Proprietary (personal project)" }
 dependencies = [
-    # Boundary contracts shared with the TypeScript engine (source of truth -> JSON Schema -> TS).
+    # Data and API contracts shared with the TypeScript code (models -> JSON Schema -> TS types).
     "pydantic>=2.10",
     # Golden/negative cases and station overrides are hand-written YAML.
     "pyyaml>=6.0",
@@ -25,8 +25,8 @@ dependencies = [
     # HTTP API for the PWA (served same-origin) and its ASGI server.
     "fastapi>=0.120",
     "uvicorn>=0.35",
-    # OpenStreetMap PBF reading for the station builder (pyosmium, osmcode.org). Exact pin:
-    # 4.4.0 was one day old when this was added.
+    # OpenStreetMap PBF reading for the station builder (pyosmium, osmcode.org). Pinned exactly,
+    # so a new release is only taken by changing this line.
     "osmium==4.3.2",
     "numba>=0.61",
     "numpy>=2.1",
@@ -78,7 +78,7 @@ allowed-confusables = ["α", "σ", "×", "−", "–"]
 "tests/**" = ["S101"]  # assert is how pytest works
 # The routing engine is pure (CLAUDE.md rule 6): the banned APIs below apply only there.
 "!src/sprinter_engine/**" = ["TID251"]
-# The engine's internal invariants are asserts (as the TypeScript engine's non-null casts).
+# The engine states its internal invariants as asserts.
 "src/sprinter_engine/**" = ["S101"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -128,7 +128,8 @@ mypy_path = "src"
 packages = ["sprinter_contracts", "sprinter_api", "sprinter_worker", "sprinter_data", "sprinter_engine"]
 
 [[tool.mypy.overrides]]
-# pyarrow ships no type information (no py.typed); treat it as Any at the boundary.
+# pyarrow ships no type information (no py.typed), so mypy treats it as Any at the boundary.
+# Why numba is listed is not clear from the code: it ships a py.typed marker.
 module = ["pyarrow", "pyarrow.*", "numba", "numba.*"]
 ignore_missing_imports = true
 

@@ -1,4 +1,6 @@
-"""Offline data builders.
+"""Data builders, upstream clients and the verification tools.
 
-GTFS -> snapshot, IFF -> change rules, delay history -> risk model, OSM -> station paths.
+Builders: GTFS -> timetable snapshot, Rijden de Treinen delay history -> delay model, OSM ->
+station artefacts. Clients: the NS Reisinformatie API and the OVapi realtime feeds (overlay and
+archive). Tools: case resolution, the verification harness and the engine parity harness.
 """

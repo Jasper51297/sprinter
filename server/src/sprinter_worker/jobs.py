@@ -1,7 +1,8 @@
 """Worker jobs: nightly timetable snapshot, archive housekeeping, monthly delay-model refit.
 
 Each job is a plain function (run in a thread by the scheduler) so it can be tested and run by
-hand. Upstream etiquette as everywhere: identify ourselves, conditional GET, no hammering.
+hand. Upstream etiquette: every download sends an identifying User-Agent, and the GTFS download
+is a conditional GET.
 """
 
 from __future__ import annotations
@@ -39,7 +40,8 @@ def download_feed(
     url: str = GTFS_URL,
     transport: httpx.BaseTransport | None = None,
 ) -> Path:
-    """Fetch the national GTFS feed if it changed (If-Modified-Since). Returns the local zip."""
+    """Fetch the national GTFS feed if it changed (If-Modified-Since / If-None-Match from the
+    previous download). Returns the local zip."""
     paths.feeds.mkdir(parents=True, exist_ok=True)
     target = paths.feeds / FEED_NAME
     meta_path = paths.feeds / "gtfs-nl.meta.json"
@@ -131,7 +133,7 @@ def prune_snapshots(paths: DataPaths, *, keep: str) -> None:
 
 
 def archive_housekeeping(paths: DataPaths, today: date) -> None:
-    """Compact the partitions of the days before ``today``."""
+    """Compact the realtime archive partitions of the two days before ``today``."""
     for back in (1, 2):
         compact_day(paths.archive, today - timedelta(days=back))
 

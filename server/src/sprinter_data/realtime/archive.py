@@ -5,8 +5,8 @@ previous poll (an event), so a day of minute-by-minute polling stays small. Rows
 and written as ``<root>/date=YYYY-MM-DD/<feed>-<HHMMSS>-<n>.parquet`` (partitioned by service
 date); ``compact_day`` merges one day's parts into ``part-0.parquet`` once the day is over.
 
-This archive is what the metro risk model will be fitted from (decision R2), and a check on the
-rail model. Contents are public timetable/realtime data only.
+No server code reads the archive; decision R2 names it as the data source for metro risk.
+Contents are public timetable/realtime data only.
 """
 
 from __future__ import annotations

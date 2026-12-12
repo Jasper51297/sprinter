@@ -6,7 +6,8 @@ match how you remember a connection: station names, local clock times, train num
 know them.
 
 Resolved format (``ResolvedCaseSet``): produced by the Python resolver, which looks each case up
-in its frozen fixture snapshot. The TypeScript harness only ever sees resolved cases.
+in its frozen fixture snapshot. Both verification harnesses (``sprinter_data.verify`` and
+``web/verify``) read only resolved cases.
 """
 
 from __future__ import annotations
@@ -51,7 +52,10 @@ class TrainRef(Contract):
         default=None, description="Arrival (for 'arrive') or departure (for 'depart') time."
     )
     platform: str | None = Field(
-        default=None, description="Platform as shown on the boards ('5a'). Used as a check."
+        default=None,
+        description="Platform as shown on the boards ('5a'). Checked against the timetable and "
+        "used to choose between trains that otherwise match; '14' also matches a section such "
+        "as '14a' when no matching train uses '14' itself.",
     )
 
     @model_validator(mode="after")
@@ -77,7 +81,7 @@ class CaseQuery(Contract):
 
 
 class Observation(Contract):
-    """What happened when you actually did it (optional, but valuable for calibration)."""
+    """What happened when you actually did it (optional): a record only, no check uses it."""
 
     outcome: Outcome
     spare_s: Annotated[int, Field(ge=-600, le=600)] | None = Field(
@@ -113,7 +117,7 @@ class NegativeCase(Contract):
     )
 
 
-# ---- resolved form (Python resolver -> TypeScript harness) -----------------------------------
+# ---- resolved form (Python resolver -> verification harnesses) -------------------------------
 
 
 class ResolvedTrainRef(Contract):
@@ -157,5 +161,6 @@ class ResolvedCaseSet(Contract):
     format_version: Literal[1] = FORMAT_VERSION
     cases: list[ResolvedCase]
     errors: list[CaseError] = Field(
-        description="Cases that could not be validated or resolved. Reported as failures."
+        description="Cases that could not be validated or resolved. The verification harnesses "
+        "report each one with status ERROR."
     )

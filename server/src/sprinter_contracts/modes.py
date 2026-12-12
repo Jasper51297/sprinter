@@ -1,8 +1,8 @@
 """Mode configuration: which GTFS route types map to which mode, and per-mode defaults.
 
-Adding tram, bus or ferry later means enabling a row here, not changing code.
-The values are read from ``config/modes.yaml`` and copied into every snapshot manifest, so the
-engine always uses the configuration the snapshot was built with.
+``config/modes.yaml`` lists every mode; the snapshot builder keeps the routes whose GTFS
+route type belongs to an enabled mode. The values are copied into every snapshot manifest, so
+the engine always uses the configuration the snapshot was built with.
 """
 
 from __future__ import annotations
@@ -27,8 +27,10 @@ class ModeSettings(Contract):
         "(IFF) is known."
     )
     door_close_lead_s: Seconds = Field(
-        description="Seconds before the published departure after which boarding is no longer "
-        "allowed (NS: the whistle). Never reduced by a profile."
+        description="Seconds before the published departure from which boarding is not allowed "
+        "(NS: the whistle). A profile cannot change the value; the profile's "
+        "respectDoorCloseLead setting decides whether the personal transfer model counts it "
+        "(decision M11)."
     )
     door_close_lead_verified: bool = Field(
         description="True only when the value comes from the operator's own documentation."

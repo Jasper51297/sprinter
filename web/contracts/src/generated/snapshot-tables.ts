@@ -165,7 +165,7 @@ export const SNAPSHOT_TABLES = [
         "name": "train_number",
         "type": "utf8",
         "nullable": true,
-        "description": "Train number (trip_short_name)."
+        "description": "Train number (trip_short_name); null for non-rail trips."
       },
       {
         "name": "realtime_trip_id",

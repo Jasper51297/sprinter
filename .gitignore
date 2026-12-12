@@ -43,5 +43,5 @@ test-results/
 # Claude Code: personal overrides stay local; shared settings are committed
 .claude/settings.local.json
 
-# Claude Code agent worktrees (temporary, one per parallel stream)
+# Claude Code agent worktrees (temporary, one per agent)
 .claude/worktrees/

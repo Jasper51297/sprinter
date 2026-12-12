@@ -194,7 +194,7 @@ def is_platform(tags: Mapping[str, str]) -> bool:
 
 
 def platform_mode(tags: Mapping[str, str]) -> Mode | None:
-    """Mode from tags; None when the tags don't say (decided later from nearby tracks)."""
+    """Mode from tags; None when the tags don't say (``_modes_from_tracks`` then uses tracks)."""
     if tags.get("subway") == "yes" or tags.get("station") == "subway":
         return Mode.METRO
     if tags.get("light_rail") == "yes":
@@ -533,9 +533,9 @@ class _Builder:
         return rings, outline
 
     def _modes_from_tracks(self) -> None:
-        """Untagged platforms take the mode of the nearest track on their own plane (rail,
-        subway/light rail = metro, tram). Amsterdam's tram platforms lie over the metro
-        tunnel, so the plane matters."""
+        """Untagged platforms take the mode of the nearest track on their own plane within
+        30 m (rail, subway/light rail = metro, tram). Amsterdam's tram platforms lie over the
+        metro tunnel, so the plane matters."""
         tracks: list[tuple[Mode, Mapping[str, str], list[Point]]] = []
         modes = {"subway": Mode.METRO, "light_rail": Mode.METRO, "tram": Mode.TRAM}
         for w in self.d.ways.values():

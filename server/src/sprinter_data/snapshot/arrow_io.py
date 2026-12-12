@@ -2,8 +2,8 @@
 
 Every table is checked against the contract in ``sprinter_contracts.snapshot`` before it is
 written: exact columns, types, nullability, sort order and referential integrity. A snapshot
-that would confuse the engine is rejected here, in Python, with a readable error, instead of
-producing wrong itineraries on the phone.
+that would confuse an engine is rejected here with a readable error, so it never reaches the
+phone. ``read_snapshot`` checks hashes, schemas and references again on the way in.
 
 Arrow IPC files are written uncompressed (the JS reader does not support IPC compression);
 HTTP compression takes care of transfer size. Output bytes are deterministic.

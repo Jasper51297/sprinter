@@ -435,10 +435,10 @@ def test_overrides_exclude_and_redirect_vertical_ways(tmp_path: Path) -> None:
         }
     )
     r = _build(tmp_path, o, island_target(), ov)
-    # stairs B excluded; the escalator now runs from the platform down into the tunnel only
+    # stairs B excluded; the overridden escalator runs from the platform down into the tunnel
     down = _pair(r, "P14", "P6")
     assert [e.direction for p in down for e in p.escalators] == ["down"]
-    assert ("P6", "P14") in r.missing_pairs  # no way up to island B any more
+    assert ("P6", "P14") in r.missing_pairs  # no way up to island B is left
 
 
 @pytest.mark.parametrize(

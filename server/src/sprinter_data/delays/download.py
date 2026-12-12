@@ -69,7 +69,8 @@ def ensure_recent_months(
     """Make sure the ``count`` most recent published months are in ``raw_dir``.
 
     Returns the months (oldest first). Raises if fewer than ``count`` can be found within
-    ``count + max_lookback`` months.
+    ``count + max_lookback`` months, or if a month is missing (HTTP 404) after a more recent
+    published one.
     """
     raw_dir.mkdir(parents=True, exist_ok=True)
     found: list[str] = []
