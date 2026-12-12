@@ -207,4 +207,72 @@ describe('the journey horizon', () => {
     // Two days later: not found either.
     expect(plan(net(DATES[2], '09:00')).baseline).toEqual([]);
   });
+
+  it('stops at the horizon also for later trains with a designated connection', () => {
+    // At q, IC 1 leaves just before the horizon (Tuesday 12:00) and IC 2 just after it; both
+    // start earlier at o, before the horizon. IC 2 has a designated connection at s, so the
+    // search would also try it after IC 1 (see raptor.ts).
+    const tue = { serviceDate: DATES[1] };
+    const n = network(DATES[0])
+      .station('p', 'Papa', ['1'])
+      .station('o', 'Oscar', ['1'])
+      .station('q', 'Quebec', ['1'])
+      .station('s', 'Sierra', ['1', '2'])
+      .station('r', 'Romeo', ['1'])
+      .trip('SPR 1', [
+        ['p', '1', '11:30'],
+        ['q', '1', '11:50'],
+      ])
+      .trip(
+        'IC 1',
+        [
+          ['o', '1', '11:51'],
+          ['q', '1', '11:56', '11:57'],
+          ['s', '1', '12:10', '12:11'],
+          ['r', '1', '12:30'],
+        ],
+        tue,
+      )
+      .trip(
+        'IC 2',
+        [
+          ['o', '1', '11:55'],
+          ['q', '1', '12:00', '12:01'],
+          ['s', '1', '12:12', '12:13'],
+          ['r', '1', '12:32'],
+        ],
+        tue,
+      )
+      .trip(
+        'ST 1',
+        [
+          ['s', '2', '12:14'],
+          ['r', '1', '12:40'],
+        ],
+        tue,
+      )
+      .rule('s', '1', '2', 0, { fromTrip: 'IC 2', toTrip: 'ST 1' })
+      .build();
+    const engine = engineFor(n);
+    const q: Query = {
+      from: 'stoparea:p',
+      to: 'stoparea:r',
+      departAfter: n.time('11:00'),
+      windowS: 3600,
+      profile: DEFAULT_PROFILES.running,
+      maxTransfers: 2,
+    };
+    const result = engine.search(q);
+    const rides = result.baseline.map((i) =>
+      i.legs.flatMap((l) => (l.kind === 'ride' ? [l.tripId.split('@')[0]] : [])),
+    );
+    expect(rides).toEqual([['SPR 1', 'IC 1']]);
+    // The diagnosis searches use the same horizon: IC 2 cannot be reached.
+    const d = engine.explainTransfer(q, {
+      complexId: 'stoparea:s',
+      arriveTripId: n.snapshot.trips[n.tripIdx('IC 2')]?.id ?? '',
+      departTripId: n.snapshot.trips[n.tripIdx('ST 1')]?.id ?? '',
+    });
+    expect(d.kind).toBe('outside-window');
+  });
 });
