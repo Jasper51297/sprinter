@@ -21,15 +21,16 @@ never offer. The format is in `docs/golden-cases.md`; read it first.
 
    For a negative case, also get *why* it is impossible.
 2. **Pick the fixture** (a frozen timetable):
-   - `tt2027_20261214`: the current timetable, from 13 Dec 2026. Dates 2026-12-14 (Mon) or 2026-12-15 (Tue).
-   - `tt2026_20261211`: the 2026 timetable. Dates 2026-12-11 (Fri) or 2026-12-12 (Sat).
+   - `tt2027_20261214`: the NS 2027 timetable (valid from 13 Dec 2026). Dates 2026-12-14 (Mon) or 2026-12-15 (Tue).
+   - `tt2026_20261211`: the NS 2026 timetable. Dates 2026-12-11 (Fri) or 2026-12-12 (Sat).
 
    If the user's date is not covered, use a matching weekday in the fixture and keep the real
    date in `observed.on`. Tell the user you did this.
 3. **Look it up; never invent train numbers or platforms:**
    `make lookup FIXTURE=<fixture> DATE=<YYYY-MM-DD> STATION=<name or code> TIME=<HH:MM>`
-   It lists every call with time, train number, platform and route. Use NS station names
-   ("Schiedam Centrum", not "Schiedam Centraal") or NS codes (`sdm`).
+   It lists the calls within 20 minutes of `TIME` (all calls without it; `TRAIN=<number>`
+   filters on one train) with arrival, departure, platform, train number, product and route.
+   Use NS station names ("Schiedam Centrum", not "Schiedam Centraal") or NS codes (`sdm`).
 4. **Write `data/<golden|negative>/<id>.yaml`:**
    - The file name must equal `id`.
    - Start the file with the schema line from `docs/examples/`.

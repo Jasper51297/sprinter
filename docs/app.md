@@ -4,19 +4,20 @@ The app lives in `web/app`. It is an installable web app (PWA): open it once in 
 browser, choose "Add to Home Screen", and it then starts like a native app and keeps working
 without a network. This page describes what each screen does and the rules behind it.
 
-**Status:** the app runs the real routing engine on the timetable, station maps and delay model
-it downloads from your Sprinter server (with your device token), and applies the server's live
-delays when online. Before anything was ever downloaded (no token yet, or the server not
-reached), a **FakeEngine** answers instead and a yellow "Demo data" banner is shown on every
-screen. See "Which engine runs" below.
+The app searches on the phone. It downloads the timetable snapshot, station maps and delay model
+from your Sprinter server (with your device token), runs the TypeScript routing engine
+(`web/engine`) on them in a Web Worker, and applies the server's live delays when online. When
+no timetable has ever been downloaded (no token yet, or the server never reached), a
+**FakeEngine** answers with demo data and an amber "Demo data" banner is shown on every screen.
+See "Which engine runs" below.
 
 ## Running it
 
 | Command | What it does |
 |---|---|
-| `make app` | Builds the app into `web/app/dist` (what the server will publish). |
-| `make e2e` | Builds it and runs the browser tests (offline search, live mode, realtime overlay in searches) in a mobile Chrome. The first run downloads Playwright's Chromium. |
-| `cd web && npm run dev -w @sprinter/app` | Development server with hot reload. `/api` and `/data` are forwarded to a local server on port 8000. |
+| `make app` | Builds the app into `web/app/dist`. The API serves a build at `/` when `SPRINTER_STATIC_DIR` points at it; the Docker image builds its own copy. |
+| `make e2e` | Builds it and runs the browser tests (offline search, live mode, realtime overlay in searches) in a mobile Chromium (Playwright's Pixel 7 profile). Installs Playwright's Chromium if it is missing. |
+| `cd web && npm run dev -w @sprinter/app` | Development server with hot reload. `/api` and `/data` are forwarded to a local server on `127.0.0.1:8000` (`make serve-api`). |
 | `make check` | Also covers the app: lint, types and the unit/component tests. |
 
 ## Screens
@@ -25,10 +26,11 @@ screen. See "Which engine runs" below.
 
 From and to are typed into two station fields. Typing part of a name ("rotterdam c") or the
 station code ("ut") shows up to eight matching stations; tap one. The list comes from the
-timetable snapshot's stations (complexes), so it works offline. "Leave now" is the default; "Leave
-at…" lets you pick a date and time, always in Amsterdam time. Under that is the profile chip row
-(Relaxed, Brisk, Running, Sprint). A fresh install starts on Running (decision M10); the chosen profile is remembered. The Search button sits at the
-bottom of the screen, within reach of your thumb.
+timetable snapshot's stations (complexes), so it works offline. A button swaps from and to.
+"Leave now" is the default; "Leave at…" lets you pick a date and time, always in Amsterdam
+time. Under that is the profile chip row (Relaxed, Brisk, Running, Sprint). A fresh install
+starts on Running (decision M10); the chosen profile is remembered. The Search button sits at
+the bottom of the screen, within reach of your thumb.
 
 A search covers departures in the next hour with at most three changes (`SEARCH_WINDOW_S` and
 `MAX_TRANSFERS` in `web/app/src/state.tsx`).
@@ -36,8 +38,8 @@ A search covers departures in the next hour with at most three changes (`SEARCH_
 Under the time choice the screen shows which days the timetable on this phone covers
 ("Timetable on this phone: Sat 12 Dec – Wed 16 Dec."; the server's `SPRINTER_SNAPSHOT_DAYS`,
 default 5). The date picker is limited to those days, and a departure outside them is refused
-with that range instead of quietly finding nothing. With "Leave now" that only happens when the
-phone has not downloaded a timetable for days. Demo data has no such limit.
+with that range, so a search never quietly finds nothing. With "Leave now" that only happens
+when the phone has not downloaded a timetable for days. Demo data has no such limit.
 
 ### 2. Results
 
@@ -54,19 +56,20 @@ live data. Below that come two clearly separate lists:
 
 - **Official-style options**: the connections an official planner would show, using NS change
   times. One line each: departure → arrival, duration, number of changes, trains.
-- **Sprinter bets**: the tighter connections an official planner leaves out. Every bet card shows:
+- **Sprinter bets**: the tighter connections an official planner leaves out. A bet that saves
+  no time against an official option is not shown (decision M12). Every bet card shows:
   - the time saved if you make it;
   - the slack in seconds and its band (under 30 s, 30–60 s, 1–2 min, 2 min or more);
   - the chance of making it, or **"Chance unknown"** when Sprinter cannot estimate it honestly.
     An unknown chance is never shown as a number;
-  - what missing it costs compared with the official option;
-  - the expected saving (chance-weighted gain minus loss), or "unknown";
+  - what missing it costs compared with the official option, or "Cost unknown";
+  - the expected saving (chance-weighted gain minus loss), or "Unknown (chance unknown)";
   - a green **Free bet** badge when missing it costs nothing compared with the official option;
   - any safety warning on the way;
   - when a change only works by boarding after the whistle (your profile does not respect it,
     decision M11): "You'd board after the whistle: NS doesn't allow this and the doors may
-    already be closing.". This only appears on changes Sprinter offers because of your own
-    estimate; a change that meets NS's change time never carries it;
+    already be closing.". This only appears on tight changes in bets; a change that meets NS's
+    change time never carries it;
   - the label **"Sprinter estimate — not NS information"**.
 
 Bets are ranked by expected saving. Bets whose chance is unknown come after all bets with a
@@ -74,31 +77,35 @@ known chance, ranked among themselves by the time saved (decision M3). If your p
 confidence floor, bets with a known chance below it are hidden and the screen says how many.
 
 Tapping an option opens it leg by leg: each train with times and platforms, and each change with
-its platforms, available time, slack and chance. Tight changes have "Transfer details" and
-"Live mode" buttons.
+its platforms, available time and slack. Every change has a "Transfer details" button. Tight
+changes also show the chance and a "Live mode" button, and a bottom button goes live for the
+tight change with the least slack.
 
 ### 3. Transfer detail
 
 One change, in full:
 
-- the platform pair (for example "platform 11a → platform 5a");
-- **safety warnings first**, in an amber box (crowded, narrow platform, level crossing). Sprinter
-  only warns; it never slows your pace down for them (decision M5);
+- the platform pair (for example "platform 11a → platform 5a"), and the estimate label on a bet;
+- when the change only works by boarding after the whistle (decision M11), the warning
+  "You'd board after the whistle: NS doesn't allow this and the doors may already be closing."
+  The same sentence appears on the bet card, in the itinerary and in live mode;
+- **safety warnings**, in an amber box (crowded, narrow platform, level crossing), before the
+  numbers. Sprinter only warns; it never slows your pace down for them (decision M5);
 - available time, the time you need, the slack, the pace you would need on the flat (m/s and
-  km/h), the chance, and the official change time;
+  km/h), the chance (tight changes only), and the official change time (or "Change not allowed
+  by official rules");
 - **where the time goes**: getting off, along the platforms (best-door assumption), walking or
   running, stairs/escalators/lifts, ticket gates (10 s between train and metro, decision M7),
   the operator's door-close lead (counted only when your profile respects the whistle, then
-  marked "never reduced"; otherwise 0 and marked "not counted"), your reserve and the learned
-  correction, with the total and its uncertainty;
+  marked "operator rule, never reduced"; otherwise 0 and marked "not counted"), your reserve and
+  the learned correction, with the total and its uncertainty (1 σ). The app does not pass
+  calibration data to the engine, so the learned correction is 0;
 - **the way**: each path segment with its length, climb or descent and any warning, and whether
-  the path comes from OpenStreetMap or is estimated;
-- what the chance depends on, what happens if you miss it, and every assumption;
-- when the change only works by boarding after the whistle (decision M11), the warning
-  "You'd board after the whistle: NS doesn't allow this and the doors may already be closing."
-  at the top. The same sentence appears on the bet card, in the itinerary and in live mode.
+  the path comes from OpenStreetMap, OpenStreetMap checked by hand, or is estimated;
+- what the chance depends on (tight changes only), what happens if you miss it (the fallback),
+  and every assumption.
 
-At the bottom: Live mode and Log outcome.
+At the bottom: Live mode (tight changes only) and Log outcome.
 
 ### 4. Live mode
 
@@ -109,22 +116,27 @@ A full-screen view meant to be read at arm's length while running:
 - a countdown to the moment the doors close (the departure minus the operator's door-close lead),
   shown whatever your whistle setting;
 - the currently assigned platform, marked "live", "planned" or "CHANGED";
-- on NO-GO, a framed **Fallback**: the train to take instead and when you would arrive;
+- on NO-GO, a framed **Fallback**: the train to take instead and when you would arrive; on
+  other verdicts the fallback is a single line;
 - below: arrival and departure with their delays, the slack, how old the live data is, whether
-  the screen is being kept on, and the "not NS information" label.
+  the screen is being kept on, and the "not NS information" label;
+- Log outcome and Exit live mode.
 
-While open, the app asks `POST /api/live` for both trains every 15 seconds (same server, device
-token as bearer token, journey only in the request body) and keeps the screen on with the Screen
-Wake Lock API.
+While open, the app asks `POST /api/live` every 15 seconds for the trains of the change that
+have a train number (same server, device token as bearer token, journey only in the request
+body) and keeps the screen on with the Screen Wake Lock API. A 401 or 403 stops the polling; a
+429 waits for the `Retry-After`.
 
 **The verdict rules**, in order:
 
-1. **STALE** when there is no live data yet, when a train is missing from it, or when it is more
-   than 60 seconds old. STALE is never GO, whatever the numbers say.
+1. **STALE** when neither train has a train number, when there is no live data yet, when a train
+   is missing from it, when it is more than 60 seconds old, or when a train lists no stop at the
+   change station. STALE is never GO, whatever the numbers say.
 2. **NO-GO** when either train is cancelled at the station, or boarding has ended: at the
    whistle when your profile respects it, otherwise at the departure itself.
 3. If the onward platform changed, the walk is re-estimated for the new platform. Until that new
-   estimate exists, or if none can be made, the best possible answer is TIGHT.
+   estimate exists, or if none can be made, the best possible answer is TIGHT (NO-GO when there
+   was not enough time even on the planned platform).
 4. Otherwise: negative slack is **NO-GO**; slack under 30 seconds is **TIGHT**; more is **GO**.
    The slack is measured against **your own estimate** for the change (your profile, your
    whistle setting), also on an official option where the itinerary shows NS's change time.
@@ -147,8 +159,8 @@ Sprinter predicted (needed, available and the full breakdown) and the outcome.
 The History screen lists your records, newest first. **Export JSON** saves an `OutcomeExport`
 file; **Import JSON** reads one back (records you already have are skipped; files with unknown
 fields or impossible values are refused). Nothing is ever uploaded: records live in the phone's
-IndexedDB, and export/import happen only when you press the button. Learning from these records
-(calibration) is Phase 5.
+IndexedDB, and export/import happen only when you press the button. The app does not learn from
+these records.
 
 ### 6. Profiles and settings
 
@@ -160,16 +172,16 @@ cannot be edited, but each profile has a switch **"Respect the NS whistle (no bo
 last 20 s before departure)"**, off by default (decision M11). Off, Sprinter may suggest a
 change that only works by boarding after the whistle, always with the warning above. Official
 options and fallbacks always respect the whistle, and their chance is the same whichever way the
-switch is set. Profiles stored before this switch existed
-count as off. Edited profiles are stored on the phone.
+switch is set. A stored profile without this setting counts as off. Edited profiles are stored
+on the phone.
 
 **Settings**:
 
 - the **device token**, typed once and stored on the phone only. It is never shown again; you
   can replace or remove it. It is not part of the app's code;
-- the age and source of the timetable, delay history and station maps;
-- the app version, and an "install the new version" button when one is ready. The app never
-  reloads itself, so an update can't interrupt live mode.
+- the age and source of the timetable, delay history and station maps, with their attribution;
+- the app version, and an "Install the new version (reloads)" button when one is ready. The app
+  never reloads itself, so an update can't interrupt live mode.
 
 Every screen except live mode ends with the attribution: GTFS-NL (CC0), Rijden de Treinen
 (CC BY 4.0) and © OpenStreetMap contributors (ODbL). There is no NS logo anywhere.
@@ -187,16 +199,26 @@ and re-estimating a walk after a platform change. Results are the engine's own c
 (`Itinerary`, `TransferLeg`, `Bet`, …) plus the names of the stations, platforms and trains they
 mention.
 
+- `real-engine.ts`: the adapter around the engine from `@sprinter/engine` (`web/engine`). Each
+  search asks the overlay client for an overlay first (see "Realtime in searches").
 - `fake-engine.ts`: the **FakeEngine** (demo only). It builds a small network with the engine's
   test DSL: four official-style options and four bets at a hub station (Utrecht, Rotterdam or
   Amsterdam): a cross-platform free bet, a tunnel change with stairs, an escalator and safety
   warnings, a change with no station map (chance unknown), and a bet where missing costs 22
   minutes. Walking times follow `docs/transfer-model.md` with your profile; delay risk is a
-  made-up spread.
-- `real-engine.ts`: the adapter for the real engine, already tested against the engine's stub.
-- `select-engine.ts`: the one place that decides which engine runs. Its header comment lists the
-  few lines that switch to the real engine once the engine package exports its transfer-model
-  and risk-model factories.
+  made-up spread. It has no live data, so its results say "Planned times only (demo data)".
+- `select-engine.ts`: the one place that decides which engine runs, and builds the real engine
+  from the downloaded data.
+
+**Which engine runs** (`web/app/src/engine/select-engine.ts`):
+- **The real engine.** Used once a timetable has been downloaded: from the network, or from the
+  offline cache when there is no connection.
+- **The demo engine.** Used only when no timetable was ever downloaded (no device token yet, or
+  never online), with the "Demo data" banner on every screen.
+- **A corrupt download.** Shown as an error, never replaced by demo data.
+
+The engine is created when the app starts, so after entering the device token for the first
+time, reload the app once.
 
 ## Offline and data
 
@@ -214,16 +236,17 @@ request carries the device token from Settings as a bearer token.
 
 | URL | Content |
 |---|---|
-| `GET /api/snapshot/manifest` | `SnapshotManifest` |
+| `GET /api/snapshot/manifest` | `SnapshotManifest` (503 until the worker's first snapshot) |
 | `GET /api/snapshot/<snapshot_id>/<file>.arrow` | the files the manifest lists; SHA-256 checked before use |
 | `GET /api/stations` | a list of `StationArtefact` (all station maps) |
 | `GET /api/delay-model` | `DelayModel` (503 until the first fit) |
 | `GET /api/overlay` | `RealtimeOverlay` for searches (503 until the worker's first rebuild); see below |
 | `POST /api/live` | `LiveRequest` → `LiveResponse` |
 
-**Realtime in searches** (`web/app/src/data/overlay.ts`, in the engine worker). The worker
-rebuilds the overlay every 60 s; it lists only trips with a real change (delay, platform change,
-skipped stop, cancellation) running from about 30 minutes ago to 3 hours ahead.
+**Realtime in searches** (`web/app/src/data/overlay.ts`, in the engine worker). The server's
+worker polls the OVapi feeds every 60 s and rebuilds the overlay when a feed has changed. It
+lists only trips with a real change (delay, platform change, skipped stop, cancellation)
+running from 30 minutes before to 3 hours after the overlay's `as_of`.
 
 - **When.** Every search (and every Refresh) passes the phone's clock to the worker. An overlay
   already in memory is reused while it is at most 60 s old (by its `as_of`) and the server
@@ -234,8 +257,9 @@ skipped stop, cancellation) running from about 30 minutes ago to 3 hours ahead.
 - **Checks.** The overlay's shape and value ranges are validated before use, like the snapshot
   manifest. It is ignored (planned times only) when its `snapshot_id` is not the loaded
   timetable's ("live data is for another timetable": usually the server has a newer timetable,
-  which restarting the app loads), or when its `as_of` is more than 10 minutes old ("live data
-  too old").
+  which restarting the app loads), when its `as_of` is more than 10 minutes old ("live data too
+  old"), or when it is more than 10 minutes in the future, which means the phone's clock is off
+  ("live data unavailable").
 - **Never blocks a search.** Offline, a timeout, 401, 429, 503, another HTTP error or invalid
   data: an overlay already in memory that still passes the checks is used, marked "not
   refreshed"; otherwise the search uses planned times and says why ("offline", "live data took
@@ -251,52 +275,42 @@ skipped stop, cancellation) running from about 30 minutes ago to 3 hours ahead.
   IndexedDB or the browser's HTTP cache (the request uses `cache: 'no-store'`, the server sends
   `Cache-Control: no-store`). A saved search keeps only its status ("live, 40 s old" or
   "planned, offline"), never the overlay.
-- **Cost.** The first search with a new overlay rebuilds the engine's timetable view once (about
-  20–40 ms on the fixture snapshot); later searches with the same overlay reuse it.
-
-**Which engine runs** (`web/app/src/engine/select-engine.ts`):
-- **The real engine.** Used once a timetable has been downloaded: from the network, or from the
-  offline cache when there is no connection.
-- **The demo engine.** Used only before any timetable was ever downloaded (no device token yet, or
-  never online), with the "Demo data" banner on every screen.
-- **A corrupt download.** Shown as an error, never replaced by demo data.
-
-The real engine also gets the overlay client: each search asks it for an overlay first (see
-"Realtime in searches"). The demo engine has no live data, so its results say "Planned times only
-(demo data)".
-
-The engine is created when the app starts, so after entering the device token for the first
-time, reload the app once.
+- **Cost.** The first search with a new overlay rebuilds the engine's timetable view once; later
+  searches with the same overlay reuse it.
 
 ## Security and privacy
 
 - No secrets in the code or the build; no `VITE_*` variables at all. The device token is typed
   in at runtime and kept on the phone.
-- The built page carries a strict Content-Security-Policy: scripts, styles, workers and
-  connections only from the app's own origin, nothing inline. The server should send the same
-  policy as a header and add `frame-ancestors 'none'` (a page cannot set that itself).
+- The built page carries a strict Content-Security-Policy in a meta tag: scripts, styles,
+  workers and connections only from the app's own origin, nothing inline. The server sends its
+  own CSP header on every response, which adds `frame-ancestors 'none'` (see
+  `docs/security.md`).
 - No third-party servers, fonts or CDNs; no analytics; no location.
 - Everything shown is escaped by React; the code never inserts raw HTML (lint enforces this).
 - Live answers and imported files are validated before use.
 
 ## Tests
 
-- **Unit and component tests** (`npm test` in `web/`, part of `make check`): ranking, the live
-  verdict rules, outcome records and import validation, profile limits, time zone handling
-  (including DST days), the FakeEngine's numbers, snapshot download with hash checks (against the
-  cross-language contract sample), the polling client, local storage, colour contrast, and the
-  screens themselves (search → results → transfer → log → history; live GO/NO-GO/STALE; profiles;
-  settings; import).
+- **Unit and component tests** (`npm test` in `web/`; `make test` and `make check` run them with
+  coverage): ranking, the live verdict rules, outcome records and import validation, profile
+  limits, time zone handling (including DST days), timetable coverage, the FakeEngine's numbers,
+  snapshot download with hash checks (against the cross-language contract sample), the polling
+  client, local storage, colour contrast, the whistle warning, and the screens themselves
+  (search → results → transfer → log → history; live GO/NO-GO/STALE; profiles; settings;
+  import).
 - **Realtime in searches** (`data/overlay.test.ts`, `engine/select-engine.test.ts`,
   `engine/real-engine.test.ts`, `domain/realtime.test.ts`, `screens/realtime.test.tsx`): the
   overlay is a plain GET without parameters; reused within 60 s; a 304 reuses the held overlay;
   a delayed train changes the result, a cancelled train moves the fallback; a mismatched
   snapshot and an `as_of` over 10 minutes old are ignored; timeout, offline, 503, 401, 429 and
   invalid data fall back to planned times; the header and results texts; Refresh.
-- **Browser tests** (`make e2e`): after one load, the app searches with the network switched off;
-  live mode goes GO → NO-GO with the fallback → STALE against a simulated `/api/live`, with the
-  clock under test control. A third runs the real engine on the contract-sample snapshot served
-  by mocked routes: a simulated `/api/overlay` makes IC 3570 five minutes late (14:34 → 15:05,
-  "Live: 20 s old"); after Refresh with the overlay gone (503) and the held one over 10 minutes
-  old, the result is back to 15:00 with "Planned times only (live data unavailable)". All three
-  also check that the browser reports no CSP violations.
+- **Browser tests** (`make e2e`), against the production build: after one load, the app searches
+  demo data with the network switched off, and its web app manifest is installable; live mode
+  goes GO → NO-GO with the fallback → STALE against a simulated `/api/live`, with the clock under
+  test control. A third test runs the real engine on the contract-sample snapshot served by
+  mocked routes: a simulated `/api/overlay` makes IC 3570 five minutes late, so the official
+  option reads 14:34 → 15:05 (planned 15:00) with "Live: 20 s old"; after Refresh with the
+  overlay gone (503) and the held one over 10 minutes old, the result is back to 15:00 with
+  "Planned times only (live data unavailable)". All three also check that the browser reports
+  no CSP violations.
