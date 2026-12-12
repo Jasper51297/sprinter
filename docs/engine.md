@@ -55,6 +55,9 @@ times. The search needs two more views of it.
   overtake (an IC passing a Sprinter on the same platforms), the group is split. Then "the first
   trip I can still catch" is also the first one to arrive anywhere further along, and it lets
   you off wherever a later one would.
+  - Patterns are numbered by their first departure, so each platform's list of patterns is in
+    time order. Each trip also records its earliest and latest departure. Both serve the time
+    range below.
 
 Everything is stored in flat number arrays, because the same code must run fast on a phone.
 
@@ -176,6 +179,24 @@ its own run, so for those the comparison by departure time is exact.
 **Destination pruning.** Once something has reached the destination at 08:42, any label that
 arrives somewhere at 08:42 or later, with no fewer trains and no better band, cannot lead
 anywhere better and is dropped.
+
+**Time range: more days in the snapshot cost a search nothing.** A snapshot holds several days
+(5 by default), but a search only looks at the trains of its own time range:
+- **Start:** a run never boards a train that leaves before the run starts. Per run, the search
+  binary-searches each pattern for its first trip that still leaves at or after that moment
+  somewhere. A train of the previous service date that runs past midnight is just a trip with
+  its real (epoch) times, so it is included exactly when it still runs.
+- **End (the journey horizon):** no train is boarded that leaves more than **24 hours after
+  the end of the query's window** (`JOURNEY_HORIZON_S`). For a fallback the 24 hours count from
+  the arrival where the connection was missed. A pattern with no trip inside the range is not
+  scanned, and a platform's patterns are not even looked at past the first one that starts
+  after the horizon.
+
+Why 24 hours cannot hide a useful journey: no shown journey needs a train more than a day
+later. Within the horizon every in-window journey a 1- or 2-day snapshot would find is still
+found, including the overnight ones (the last train tonight, the first one tomorrow morning).
+The 24 h limit only matters for a query whose only way on is more than a day away; such a
+query now gets no journey instead of one that waits more than a day.
 
 ## Two passes and the diff (`engine.ts`, decisions D8 and D9)
 
@@ -320,12 +341,22 @@ The last three come from two extra searches with the same pass-2 rules:
   shape of review round 2's finding 1 (two trains of one line around the peak boundary) and
   fails on the engine before the fix. The reference search is shared in
   `web/engine/src/testing/reference.ts`.
+- **More days, same work** (`days.test.ts`): one network replicated on 1 to 5 service dates.
+  - A Monday query gives identical results with 1, 2, 3 or 5 days.
+  - Its work counters (`diagnostics`: runs, rounds, labels and `boardings`, the trips the
+    search tried to board) are identical with 2, 3 or 5 days. Tuesday lies inside the horizon,
+    so a Monday-only snapshot can need less.
+  - A query on the last day of 5 gives the same results and work as a snapshot of that day
+    alone.
+  - Just after midnight, the previous service date's last train is used.
+  - The horizon edge: a train 24 h after the window is boarded, one a minute later is not.
 - **Coverage:** 100% of `engine/src/transfer/**` (the gate), ≥ 90% of the engine overall.
 - **`make verify`** runs the golden and negative cases on the frozen fixture timetables.
 - **`make bench`** times ten typical one-hour, four-transfer queries on the fixture snapshot. The
-  target is under 300 ms per query in Node. After review round 2, with the whistle off by
-  default, on the development machine (three runs): median 178–187 ms, slowest (Delft →
-  Leeuwarden) 259–274 ms. Timings on that machine vary by about ±20 ms between runs.
+  target is under 300 ms per query in Node. With the time range (above), on the development
+  machine (three runs): median 149–154 ms, slowest (Delft → Leeuwarden) 222–243 ms. Timings on
+  that machine vary by about ±20 ms between runs. On a 5-day snapshot the same queries take the
+  same work; their time is within a few per cent of the 2-day snapshot.
 
 ## Choices that are the owner's to revisit
 

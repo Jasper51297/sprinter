@@ -66,6 +66,12 @@ export const ENGINE_IMPLEMENTED = true;
 const DIAGNOSIS_MAX_TRIPS = 8;
 /** Ride limit for `fallbackFrom` when no query says otherwise (4 transfers). */
 const DEFAULT_MAX_TRIPS = 5;
+/**
+ * Journey horizon: a search never boards a train that leaves more than this after the end of
+ * the query's window (for a fallback: after the missed connection's arrival). It keeps a
+ * search's cost independent of how many days the snapshot holds (docs/engine.md).
+ */
+export const JOURNEY_HORIZON_S = 24 * 3600;
 
 type MutableContext = { -readonly [K in keyof TransferContext]: TransferContext[K] };
 type Pass = 'baseline' | 'aggressive';
@@ -155,7 +161,7 @@ export class SprinterEngine implements Engine {
       }
     }
     const profile = DEFAULT_PROFILES.relaxed;
-    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
+    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0, boardings: 0 };
     const best = this.continuation(
       tt,
       platform,
@@ -310,16 +316,26 @@ export class SprinterEngine implements Engine {
       const q = tt.complexPlats[i] as number;
       for (let j = tt.platPatStart[q] as number; j < (tt.platPatStart[q + 1] as number); j++) {
         const pat = tt.platPatPattern[j] as number;
+        if ((tt.patStart[pat] as number) > departAfter + windowS) {
+          break; // a platform's patterns are in order of their first departure
+        }
         const pos = tt.platPatPos[j] as number;
-        for (
-          let t = tt.patTripStart[pat] as number;
-          t < (tt.patTripStart[pat + 1] as number);
-          t++
-        ) {
-          const ev = (tt.tripFirst[tt.patTrips[t] as number] as number) + pos;
-          const dep = tt.departure[ev] as number;
-          if (tt.pickup[ev] === 0 && dep >= departAfter && dep <= departAfter + windowS) {
-            times.add(dep);
+        const depAt = (t: number) =>
+          tt.departure[(tt.tripFirst[tt.patTrips[t] as number] as number) + pos] as number;
+        // Departures at one stop only grow along a pattern: start at the first in the window.
+        let t = tt.patTripStart[pat] as number;
+        let hi = tt.patTripStart[pat + 1] as number;
+        while (t < hi) {
+          const mid = (t + hi) >> 1;
+          if (depAt(mid) < departAfter) {
+            t = mid + 1;
+          } else {
+            hi = mid;
+          }
+        }
+        for (; t < (tt.patTripStart[pat + 1] as number) && depAt(t) <= departAfter + windowS; t++) {
+          if (tt.pickup[(tt.tripFirst[tt.patTrips[t] as number] as number) + pos] === 0) {
+            times.add(depAt(t));
           }
         }
       }
@@ -365,6 +381,7 @@ export class SprinterEngine implements Engine {
       ...(options.targetEvent === undefined ? {} : { targetEvent: options.targetEvent }),
       skipComplexes: [from],
       ...(options.keepTrips === undefined ? {} : { keepTrips: options.keepTrips }),
+      boardUntil: options.windowEnd + JOURNEY_HORIZON_S,
       ...this.searchExtras(),
     };
     const seed = (time: number) => [
@@ -393,7 +410,7 @@ export class SprinterEngine implements Engine {
     const tt = this.timetable(overlay);
     const from = this.complexOf(query.from);
     const to = this.complexOf(query.to);
-    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
+    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0, boardings: 0 };
     const maxTrips = Math.max(1, query.maxTransfers + 1);
     const windowEnd = query.departAfter + query.windowS;
     const departures =
@@ -502,6 +519,7 @@ export class SprinterEngine implements Engine {
       targetComplex: target,
       skipComplexes: [tt.platformComplex[platform] as number],
       excludeTrips: exclude,
+      boardUntil: time + JOURNEY_HORIZON_S,
       ...this.searchExtras(),
     });
     const labels = raptor.runFrom([{ platform, time, inboundTrip, viaTransfer: true }]);
@@ -835,7 +853,7 @@ export class SprinterEngine implements Engine {
 
     // Can the inbound train be reached from the origin in the window, and the destination
     // from the onward train? Searched with the same pass-2 model, with a generous ride limit.
-    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
+    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0, boardings: 0 };
     const needed = this.neededFn('combined', query.profile, tt);
     const windowEnd = query.departAfter + query.windowS;
     const prefixes = this.range(
@@ -868,6 +886,8 @@ export class SprinterEngine implements Engine {
       targetComplex: plan.to,
       skipComplexes: [cx],
       firstRoundTrips: new Set([outTrip]),
+      // The same horizon as the query's own search, so the diagnosis explains that search.
+      boardUntil: windowEnd + JOURNEY_HORIZON_S,
       ...this.searchExtras(),
     });
     const suffixes = suffixSearch.runFrom([
@@ -949,6 +969,7 @@ function addStats(into: SearchStats, from: SearchStats): void {
   into.runs += from.runs;
   into.rounds += from.rounds;
   into.labels += from.labels;
+  into.boardings += from.boardings;
 }
 
 /** The estimate that makes the transfer feasible with the least time; never undefined for a found transfer. */

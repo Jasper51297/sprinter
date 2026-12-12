@@ -426,6 +426,8 @@ export interface SearchDiagnostics {
   readonly runs: number;
   readonly rounds: number;
   readonly labels: number;
+  /** Trips the searches tried to board: a deterministic measure of work (optional: additive). */
+  readonly boardings?: number;
 }
 
 export interface SearchResult {

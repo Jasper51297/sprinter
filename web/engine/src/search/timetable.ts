@@ -28,6 +28,15 @@ export interface Timetable extends EffectiveEvents {
   /** Trips of pattern p, sorted by time: patTrips[patTripStart[p] .. patTripStart[p + 1]). */
   readonly patTripStart: Int32Array;
   readonly patTrips: Int32Array;
+  /**
+   * Per trip: the earliest and the latest departure of its stop events. Both only grow along a
+   * pattern (no overtaking), so a search can binary-search the trips of its time range and its
+   * cost does not grow with the days the snapshot holds beyond the query.
+   */
+  readonly tripMinDep: Float64Array;
+  readonly tripMaxDep: Float64Array;
+  /** Per pattern: its earliest departure. Patterns are numbered in this order. */
+  readonly patStart: Float64Array;
   /** (pattern, position) pairs at platform q: platPat*[platPatStart[q] .. platPatStart[q + 1]). */
   readonly platPatStart: Int32Array;
   readonly platPatPattern: Int32Array;
@@ -133,8 +142,17 @@ export function buildTimetable(
     }
   });
 
-  const patternStops: number[][] = [];
-  const patternTrips: number[][] = [];
+  const tripMinDep = new Float64Array(snapshot.trips.length).fill(Infinity);
+  const tripMaxDep = new Float64Array(snapshot.trips.length).fill(-Infinity);
+  snapshot.trips.forEach((trip, t) => {
+    for (let e = trip.firstEvent; e < trip.firstEvent + trip.eventCount; e++) {
+      const dep = ev.departure[e] as number;
+      tripMinDep[t] = Math.min(tripMinDep[t] as number, dep);
+      tripMaxDep[t] = Math.max(tripMaxDep[t] as number, dep);
+    }
+  });
+  const rawStops: number[][] = [];
+  const rawTrips: number[][] = [];
   for (const trips of groups.values()) {
     const first = trips[0] as number;
     const length = (snapshot.trips[first] as { eventCount: number }).eventCount;
@@ -166,10 +184,21 @@ export function buildTimetable(
       }
     }
     for (const s of split) {
-      patternStops.push(stops);
-      patternTrips.push(s);
+      rawStops.push(stops);
+      rawTrips.push(s);
     }
   }
+  // Number the patterns by their earliest departure, so every platform's list of patterns is in
+  // time order: a search stops at the first one that starts after its horizon, and patterns of
+  // later days cost it nothing.
+  const startOf = (trips: readonly number[]): number =>
+    Math.min(...trips.map((t) => tripMinDep[t] as number));
+  const starts = rawTrips.map(startOf);
+  const order = rawTrips.map((_, p) => p);
+  order.sort((a, b) => (starts[a] as number) - (starts[b] as number) || a - b);
+  const patternStops = order.map((p) => rawStops[p] as number[]);
+  const patternTrips = order.map((p) => rawTrips[p] as number[]);
+  const patStart = Float64Array.from(order, (p) => starts[p] as number);
 
   const atPlatform: [number, number][][] = snapshot.platforms.map(() => []);
   patternStops.forEach((stops, p) => {
@@ -238,6 +267,9 @@ export function buildTimetable(
     patStops,
     patTripStart,
     patTrips,
+    tripMinDep,
+    tripMaxDep,
+    patStart,
     platPatStart,
     platPatPattern,
     platPatPos,
