@@ -1,4 +1,5 @@
-"""Time, profiles, JavaScript-number helpers, serialisation, the snapshot adapter, engine purity."""
+"""Time, profiles, JavaScript-number helpers, serialisation, the snapshot adapter and timetable
+index checks, engine purity and the LRU cache."""
 
 from __future__ import annotations
 
@@ -87,7 +88,8 @@ def test_time_buckets() -> None:
 def test_next_bucket_mark_on_weekdays_weekends_and_dst() -> None:
     assert next_bucket_mark(utc(2026, 12, 14, 7, 0)) == utc(2026, 12, 14, 8, 0)  # 08:00 → 09:00
     assert next_bucket_mark(utc(2026, 12, 12, 8, 0)) == utc(2026, 12, 12, 23, 0)  # Saturday
-    # Saturday 28 March 2026 → midnight; Sunday 29 March: the clock jumps, the mark is midnight.
+    # Sunday 29 March 2026, 01:30 local: the clock jumps at 02:00, and the mark is the next
+    # local midnight, 00:00 summer time = 22:00 UTC.
     assert next_bucket_mark(utc(2026, 3, 29, 0, 30)) == utc(2026, 3, 29, 22, 0)
 
 
@@ -167,13 +169,16 @@ def test_json_both_ways() -> None:
 def test_diagnoses_serialise_in_the_typescript_shape(
     diagnosis: TransferDiagnosis, shape: dict[str, object]
 ) -> None:
+    """Each kind serialises to its variant of the ``TransferDiagnosis`` type in
+    web/engine/src/contracts.ts: ``kind`` plus only that variant's camelCase fields."""
     assert to_json(diagnosis) == {"kind": diagnosis.kind, **shape}
     json.dumps(to_json(diagnosis))
 
 
 BANNED_CALLS = {"open", "input", "print", "exec", "eval", "__import__", "breakpoint"}
-# Methods that write files (ndarray.tofile, json.dump); datetime64("now") reads the clock.
+# Methods that write files (ndarray.tofile, json.dump).
 BANNED_METHODS = {"tofile", "dump"}
+# Arguments that make numpy's datetime64 read the clock (case-insensitive).
 CLOCK_STRINGS = {"now", "today"}
 
 

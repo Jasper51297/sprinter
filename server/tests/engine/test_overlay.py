@@ -38,7 +38,9 @@ def overlay_of(trips: list[dict[str, Any]], as_of: int = 0) -> RealtimeOverlay:
 
 
 def hub() -> NetworkBuilder:
-    """a → hub (5) → c with IC 1; hub (14) → b with IC 2 (2 minutes later) and IC 3 (15)."""
+    """a → hub (5) → c with IC 1, at the hub 08:03–08:04; hub (14) → b with IC 2 at 08:05
+    (2 minutes after IC 1 arrives) and IC 3 at 08:20 (17 minutes after). The hub also has
+    platform 5a and a metro platform."""
     return (
         network()
         .station("a", "A", ["1"])

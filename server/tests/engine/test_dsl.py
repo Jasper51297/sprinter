@@ -137,8 +137,11 @@ def test_builds_an_empty_network_without_failing() -> None:
 
 
 def test_dst_days_have_their_own_offsets_and_buckets() -> None:
-    """Rule 2: the last Sundays of March and October. The UTC+2 service day of 29 March 2026
-    starts an hour earlier in UTC; a peak edge in summer time is at 06:30 local = 04:30 UTC."""
+    """CLAUDE.md rule 2. A DSL network has one fixed UTC offset. A summer-time service day
+    (Monday 30 March 2026, UTC+2) starts two hours before UTC midnight, and its morning peak
+    starts at 06:30 local = 04:30 UTC; a winter service day (Friday 27 March 2026, UTC+1) runs
+    past 24:00. The switch days themselves are covered by the time_ams tests in
+    test_basics.py."""
     summer = network("20260330", utc_offset_h=2)
     winter = network("20260327", utc_offset_h=1)
     assert service_day_origin("20260330", 2) == days_from_civil(2026, 3, 30) * 86400 - 7200

@@ -280,7 +280,8 @@ def test_runs_the_search_again_with_more_room_when_its_state_fills_up(
 
 
 def test_keeps_per_profile_caches_bounded_without_changing_answers() -> None:
-    """Profiles come with each request; the engine keeps work for the 32 most recently used."""
+    """Profiles come with each request; the engine keeps per-profile work for the
+    ``PROFILE_CACHE_SIZE`` most recently used ones."""
     engine = engine_for(NET)
     q = query(NET, "a", "b", "07:59")
     first = to_json(engine.search(q))

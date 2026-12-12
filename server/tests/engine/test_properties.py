@@ -8,7 +8,9 @@ and the whistle option (M11):
   and is never worse than pass 1;
 - every emitted transfer fits (needed ≤ available) under the model that justified it, and a
   personal estimate never needs less than alight + gates + door lead (when respected) + reserve;
-- itineraries are well formed.
+- itineraries are well formed;
+- each transfer model's ``needed_seconds`` equals its ``estimate``, whose breakdown sums to the
+  total.
 """
 
 from __future__ import annotations

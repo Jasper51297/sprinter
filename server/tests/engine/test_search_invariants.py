@@ -1,6 +1,6 @@
-"""Regression tests for properties the search keeps: fixed terms under calibration, trip-specific
-official rules and dominance, FIFO with realtime and boarding restrictions, ticket gates,
-official-only changes, the query window and realtime freshness."""
+"""Properties the search keeps: fixed transfer terms under calibration, trip-specific official
+rules and dominance, FIFO with realtime and boarding restrictions, ticket gates, official-only
+changes, the query window, and realtime freshness and platform resolution."""
 
 from __future__ import annotations
 
@@ -99,7 +99,8 @@ PUNCTUAL = DelayModel.model_validate(
 
 # -- calibration and profiles never undercut alight + door lead + reserve ----------
 
-F1 = (
+# A cross-platform change (1a → 1b) with 15 s available.
+CROSS = (
     network()
     .station("o", "O", ["1"])
     .station("s", "S", ["1a", "1b"])
@@ -108,19 +109,20 @@ F1 = (
     .trip("SPR 2", [("s", "1b", "08:10:15"), ("d", "1", "08:30")])
     .build()
 )
-F1_QUERY = q(F1, "o", "d", "07:55", window_s=600, profile=SPRINT)
+CROSS_QUERY = q(CROSS, "o", "d", "07:55", window_s=600, profile=SPRINT)
 
 
 def test_a_strongly_negative_calibration_cannot_plan_boarding_after_the_whistle() -> None:
-    with_whistle = replace(F1_QUERY, profile=replace(SPRINT, respect_door_close_lead=True))
+    with_whistle = replace(CROSS_QUERY, profile=replace(SPRINT, respect_door_close_lead=True))
     cal = CalibrationState(
         personal={"sprint": PersonalCalibration(1, 12)},
         pairs={"stoparea:s|s-1a|s-1b|weekday-peak": PairCalibrationEntry(-25, 5, 12)},
     )
-    r = engine_for(F1, None, cal).search(with_whistle)
+    r = engine_for(CROSS, None, cal).search(with_whistle)
     assert (*r.baseline, *r.aggressive) == ()
-    d = engine_for(F1, None, cal).explain_transfer(
-        with_whistle, ExpectedTransfer("stoparea:s", trip_id(F1, "SPR 1"), trip_id(F1, "SPR 2"))
+    d = engine_for(CROSS, None, cal).explain_transfer(
+        with_whistle,
+        ExpectedTransfer("stoparea:s", trip_id(CROSS, "SPR 1"), trip_id(CROSS, "SPR 2")),
     )
     assert d.kind == "infeasible" and d.needed is not None
     assert close(d.needed.seconds, 5 + 20 + 0, 9)
@@ -129,7 +131,9 @@ def test_a_strongly_negative_calibration_cannot_plan_boarding_after_the_whistle(
 
 def test_a_negative_reserve_is_refused_loudly() -> None:
     with pytest.raises(TransferInputError):
-        engine_for(F1).search(replace(F1_QUERY, profile=replace(SPRINT, personal_reserve_s=-20)))
+        engine_for(CROSS).search(
+            replace(CROSS_QUERY, profile=replace(SPRINT, personal_reserve_s=-20))
+        )
 
 
 # -- an earlier arrival does not hide a trip-specific official rule ----------------
@@ -251,6 +255,8 @@ def test_a_skipped_stop_on_an_earlier_train_does_not_hide_the_next_one() -> None
 
 
 def test_a_set_down_only_stop_in_the_plan_does_the_same() -> None:
+    """At d, SPR 20 has drop-off type 1: passengers cannot alight there, so the journey to d
+    uses the next train, SPR 30."""
     net = (
         network()
         .station("o", "O", ["1"])
@@ -292,7 +298,7 @@ def test_adds_10_s_for_the_gates_on_a_train_to_metro_transfer() -> None:
 
 # -- a change only the official rules allow has unknown risk -----------------------
 
-F6 = (
+TWO_HUBS = (
     network()
     .station("a", "A", ["1"])
     .station("h1", "H1", ["5", "14"])
@@ -316,7 +322,7 @@ F6 = (
 
 
 def test_marks_the_official_only_change_unknown_and_makes_the_bet_unknown() -> None:
-    r = engine_for(F6, PUNCTUAL).search(q(F6, "a", "b", "07:59"))
+    r = engine_for(TWO_HUBS, PUNCTUAL).search(q(TWO_HUBS, "a", "b", "07:59"))
     it = next(x for x in r.aggressive if trains(x) == ["1", "2", "3"])
     tight, official = transfers(it)
     assert tight.tight and tight.risk.p_make is not None
@@ -369,7 +375,7 @@ def test_keeps_a_journey_inside_the_window_although_a_later_one_arrives_as_early
 
 # -- realtime is "known" only when it covers the arrival and is fresh --------------
 
-F8 = (
+HUB = (
     network()
     .station("a", "A", ["1"])
     .station("hub", "Hub", ["5", "5a", "14"])
@@ -381,23 +387,23 @@ F8 = (
     )
     .build()
 )
-F8_QUERY = q(F8, "a", "b", "07:59", window_s=0)
+HUB_QUERY = q(HUB, "a", "b", "07:59", window_s=0)
 
 
 def _tight_leg(overlay: RealtimeOverlay | None = None) -> TransferLeg:
-    return transfers(engine_for(F8, PUNCTUAL).search(F8_QUERY, overlay).aggressive[0])[0]
+    return transfers(engine_for(HUB, PUNCTUAL).search(HUB_QUERY, overlay).aggressive[0])[0]
 
 
 def test_uses_history_when_the_update_only_covers_later_stops() -> None:
     later = overlay_of(
         [
             {
-                "trip_id": trip_id(F8, "IC 1"),
+                "trip_id": trip_id(HUB, "IC 1"),
                 "cancelled": False,
                 "stops": [stop(3, arrival_delay_s=0)],
             }
         ],
-        F8.time("07:59"),
+        HUB.time("07:59"),
     )
     a, b = _tight_leg(later).risk.p_make, _tight_leg().risk.p_make
     assert a is not None and b is not None and close(a, b, 12)
@@ -408,7 +414,7 @@ def test_uses_the_realtime_delay_when_covered_and_history_when_stale() -> None:
         return overlay_of(
             [
                 {
-                    "trip_id": trip_id(F8, "IC 1"),
+                    "trip_id": trip_id(HUB, "IC 1"),
                     "cancelled": False,
                     "stops": [stop(1, departure_delay_s=0)],
                 }
@@ -418,10 +424,10 @@ def test_uses_the_realtime_delay_when_covered_and_history_when_stale() -> None:
 
     history = _tight_leg().risk.p_make
     assert history is not None
-    fresh = _tight_leg(covering(F8.time("07:59") - 30)).risk
+    fresh = _tight_leg(covering(HUB.time("07:59") - 30)).risk
     assert fresh.drivers[0].kind == "model-uncertainty"
     assert fresh.p_make is not None and abs(fresh.p_make - history) > 1e-6
-    stale = _tight_leg(covering(F8.time("07:59") - 61)).risk
+    stale = _tight_leg(covering(HUB.time("07:59") - 61)).risk
     assert close(stale.p_make, history, 12)
     assert "realtime-stale" in [d.kind for d in stale.drivers]
 
@@ -430,17 +436,17 @@ def test_keeps_platform_not_confirmed_when_the_code_cannot_be_resolved() -> None
     unknown = overlay_of(
         [
             {
-                "trip_id": trip_id(F8, "IC 1"),
+                "trip_id": trip_id(HUB, "IC 1"),
                 "cancelled": False,
                 "stops": [stop(2, arrival_delay_s=0)],
             },
             {
-                "trip_id": trip_id(F8, "IC 2"),
+                "trip_id": trip_id(HUB, "IC 2"),
                 "cancelled": False,
                 "stops": [stop(1, actual_platform_code="99")],
             },
         ],
-        F8.time("07:59"),
+        HUB.time("07:59"),
     )
     leg = _tight_leg(unknown)
     assert leg.to.confirmed is False

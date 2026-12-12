@@ -1,7 +1,8 @@
-"""Regression tests: an earlier train of a line never hides a journey, baseline risk does not
-depend on the whistle switch, diagnosis with several trains of a line, the whistle warning only
-on tight changes, frozen profiles, and the rule horizon on a line (the FIFO calibration case
-itself is in test_transfer.py)."""
+"""Lines with several trains, and profile options: an earlier train of a line never hides a
+journey, baseline risk does not depend on the whistle switch, diagnosis with several trains of a
+line, the whistle warning only on tight changes, frozen profiles, fixed transfer terms under
+extreme calibration, and the rule horizon on a line. The FIFO-consistent calibration of a single
+change is tested in test_transfer.py."""
 
 from __future__ import annotations
 
@@ -88,7 +89,8 @@ PEAK_SLOWER = CalibrationState(
 
 
 def line(with_ic10: bool, ic30: str = "09:01:15") -> BuiltNetwork:
-    """o → x (IC 1), then the x → b line (IC 10, IC 20), then b → d (IC 30). Friday 20261211."""
+    """o → x (IC 1), then the x → b line (IC 10 when ``with_ic10``, IC 20, IC 25), then b → d
+    (IC 30, leaving at ``ic30``). Service date Friday 20261211."""
     b = (
         network()
         .station("o", "O", ["1"])
@@ -110,7 +112,7 @@ def line(with_ic10: bool, ic30: str = "09:01:15") -> BuiltNetwork:
 
 
 @pytest.mark.parametrize("with_ic10", [False, True])
-def test_an_earlier_train_on_the_same_line_no_longer_hides_the_journey(with_ic10: bool) -> None:
+def test_an_earlier_train_on_the_same_line_does_not_hide_the_journey(with_ic10: bool) -> None:
     net = line(with_ic10)
     r = engine_for(net, None, PEAK_SLOWER).search(q(net, "o", "d", "08:25", profile=SPRINT))
     assert net.time("09:30") in [it.arrival for it in (*r.baseline, *r.aggressive)]
@@ -185,7 +187,8 @@ def test_warns_about_the_whistle_only_on_tight_changes() -> None:
     assert close(second.personal_needed.seconds, 8 + 20 / 3.2 + 489 / 3.2 + 3, 9)
 
 
-F5 = (
+# One change at b: a 5 m walk with 25 s available.
+SHORT_WALK = (
     network()
     .station("a", "A", ["1"])
     .station("b", "B", ["1", "2"])
@@ -200,23 +203,25 @@ F5 = (
 def test_a_validated_profile_cannot_be_changed_to_skip_the_checks() -> None:
     """Profiles are frozen dataclasses: a mutation is refused, and a new value is checked."""
     profile = replace(SPRINT, respect_door_close_lead=True)
-    engine_for(F5).search(q(F5, "a", "c", "09:55", profile=profile))
+    engine_for(SHORT_WALK).search(q(SHORT_WALK, "a", "c", "09:55", profile=profile))
     with pytest.raises(dataclasses.FrozenInstanceError):
         profile.personal_reserve_s = -100  # type: ignore[misc]
     assert profile.personal_reserve_s == 0
     with pytest.raises(TransferInputError):
-        engine_for(F5).search(
-            q(F5, "a", "c", "09:55", profile=replace(profile, personal_reserve_s=-100))
+        engine_for(SHORT_WALK).search(
+            q(SHORT_WALK, "a", "c", "09:55", profile=replace(profile, personal_reserve_s=-100))
         )
 
 
 def test_keeps_alight_door_lead_and_reserve_under_extreme_calibration() -> None:
+    """For the sprint profile with the whistle respected: alight 5 s + door lead 20 s +
+    reserve 0 s."""
     cal = CalibrationState(
         personal={"sprint": PersonalCalibration(1e-9, 50)},
         pairs={"stoparea:b|b-1|b-2|weekday-offpeak": PairCalibrationEntry(-1e9, 5, 50)},
     )
     profile = replace(SPRINT, respect_door_close_lead=True)
-    r = engine_for(F5, None, cal).search(q(F5, "a", "c", "09:55", profile=profile))
+    r = engine_for(SHORT_WALK, None, cal).search(q(SHORT_WALK, "a", "c", "09:55", profile=profile))
     for it in (*r.baseline, *r.aggressive):
         for leg in transfers(it):
             assert leg.needed.seconds >= 25 - 1e-9
