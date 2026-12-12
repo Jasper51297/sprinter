@@ -1,12 +1,12 @@
-"""The contract sample snapshot: a tiny synthetic network written by Python, read by TypeScript.
+"""The contract sample snapshot: a tiny synthetic network in the snapshot format.
 
-The committed copy is checked from both sides: a Python test regenerates it byte for byte, and
-the TypeScript tests decode it. It covers the cases that break readers: a null platform code
-(metro), a trip running past midnight (GTFS time > 24:00), ``-1`` sentinels, and a
-trip-specific "not allowed" change rule.
+A test regenerates the committed copy byte for byte, and the reader, realtime, worker, NS and
+API tests load it. It covers the cases that break readers: a null platform code (metro), a trip
+running past midnight (GTFS time > 24:00), ``-1`` sentinels, and a trip-specific "not allowed"
+change rule.
 
 The generator also writes ``expected.json``: values computed directly from the source rows
-(never read back from Arrow), which the TypeScript test compares against what it decodes.
+(never read back from Arrow), which the tests compare against what the reader returns.
 
 Usage: uv run python -m sprinter_data.snapshot.sample [--out DIR]
 """
@@ -128,7 +128,7 @@ def build_columns() -> dict[str, dict[str, list[Any]]]:
 
 
 def expected_values(columns: dict[str, dict[str, list[Any]]]) -> dict[str, Any]:
-    """Facts the TS reader must reproduce, computed from the source rows."""
+    """Facts a reader must reproduce, computed from the source rows."""
     return {
         "row_counts": {name: len(next(iter(cols.values()))) for name, cols in columns.items()},
         "platform_codes": columns["platforms"]["code"],

@@ -191,7 +191,6 @@ def test_generated_schemas_are_up_to_date() -> None:
 
 def test_export_writes_missing_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(export, "SCHEMA_DIR", tmp_path / "schema")
-    monkeypatch.setattr(export, "TS_GENERATED_DIR", tmp_path / "ts")
     monkeypatch.setattr(export, "REPO_ROOT", tmp_path)
     assert export.main(["--check"]) == 1
     assert export.main([]) == 0

@@ -2,7 +2,6 @@ import type { LiveResponse, RideLeg, TransferLeg } from '@sprinter/contracts';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { rankAggressive } from '../domain/ranking.ts';
 import { ApiFailure } from '../engine/http.ts';
 import { freshStore, renderApp, SAMPLE, saveSearch, TOKEN } from '../test/helpers.tsx';
 import { fixtureEngine, memoryOutcomes } from '../test/server.ts';
@@ -11,7 +10,7 @@ import { fixtureEngine, memoryOutcomes } from '../test/server.ts';
  * The sample's best bet: Sprinter 5019 arrives at Rotterdam Centraal 09:03 on platform 6,
  * Intercity 28531 leaves 09:05 from 14; Sprinter needs 59 s (Running, whistle not counted).
  */
-const BEST = rankAggressive(SAMPLE.result.aggressive)[0]!;
+const BEST = SAMPLE.result.aggressive[0]!;
 const ARR = (BEST.legs[0] as RideLeg).arrival;
 const DEP = (BEST.legs[2] as RideLeg).departure;
 const LEG = BEST.legs[1] as TransferLeg;
@@ -124,7 +123,9 @@ describe('live mode', () => {
     vi.stubGlobal('fetch', fetchMock);
     await renderApp({ store, now: () => ARR - 120, hash: '#/bet/0/live/1', token: null });
     expect(await screen.findByTestId('verdict')).toHaveTextContent('STALE');
-    expect(screen.getByTestId('age')).toHaveTextContent('No device token');
+    // The poller reports the missing token from an effect, one render after the first verdict.
+    await waitFor(() => expect(screen.getByTestId('age')).toHaveTextContent('No device token'));
+    expect(screen.getByTestId('verdict')).toHaveTextContent('STALE');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -291,8 +292,34 @@ describe('live mode', () => {
       platform_changed: true,
       available_s: DEP - ARR,
       needed_s: 150,
+      age_s: 0,
     });
     // The transfer and the prediction stay those of the search.
     expect(stored?.record.transfer.to_platform_id).toBe('2993758');
+  });
+
+  it('an outcome logged on STALE live data records how old the data was', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const store = await setUp(TOKEN);
+    const now = ARR - 120;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(liveResponse(now - 90))))),
+    );
+    const outcomes = memoryOutcomes();
+    await renderApp({ store, outcomes, now: () => now, hash: '#/bet/0/live/1' });
+    await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('STALE'));
+    expect(screen.getByTestId('age')).toHaveTextContent('Live data 90 s old.');
+    await user.click(screen.getByRole('button', { name: 'Log outcome' }));
+    await user.click(screen.getByRole('button', { name: 'Just made it' }));
+    await screen.findByText('Logged: Just made it.');
+    const [stored] = [...outcomes.items.values()];
+    expect(stored?.record.live).toEqual({
+      platform_code: '14',
+      platform_changed: false,
+      available_s: DEP - ARR,
+      needed_s: null,
+      age_s: 90,
+    });
   });
 });

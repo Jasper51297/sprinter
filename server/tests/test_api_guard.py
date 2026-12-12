@@ -64,7 +64,7 @@ def record(outcome_id: str, *, worst: bool = False) -> dict[str, Any]:
             "spare_s": -600,
             "live": {
                 "platform_code": "f" * 16, "platform_changed": False,
-                "available_s": big, "needed_s": 1.2345678901234567e300,
+                "available_s": big, "needed_s": 1.2345678901234567e300, "age_s": 2**32 - 1,
             },
         }  # fmt: skip
     return {
@@ -227,7 +227,7 @@ def test_chunked_bodies_are_counted(tmp_path: Path) -> None:
         assert ok.status_code == 200, ok.text
         assert ok.json()["snapshotId"] == SAMPLE_ID
 
-        # PATCH on the import path is an outcome edit: 16 KiB, not the import's 22 MiB.
+        # PATCH on the import path is an outcome edit: 16 KiB, not the import's 23 MiB.
         r = client.patch(
             "/api/outcomes/import", content=b"{" + b" " * 20_000 + b"}", headers={**AUTH, **JSON}
         )
@@ -246,7 +246,7 @@ def test_body_limit_table() -> None:
     assert body_limit("POST", "/api/outcomes") == OUTCOME_BODY_BYTES == 16 * 1024
     assert body_limit("PATCH", "/api/outcomes/abc") == OUTCOME_BODY_BYTES
     assert body_limit("PATCH", "/api/outcomes/import") == OUTCOME_BODY_BYTES
-    assert body_limit("POST", "/api/outcomes/import") == IMPORT_BODY_BYTES == 22 * 1024 * 1024
+    assert body_limit("POST", "/api/outcomes/import") == IMPORT_BODY_BYTES == 23 * 1024 * 1024
     assert body_limit("PUT", "/api/outcomes/import") == DEFAULT_BODY_BYTES == 4096
     assert body_limit("POST", "/api/live") == DEFAULT_BODY_BYTES
     assert body_limit("PATCH", "/api/outcomes/a/b") == DEFAULT_BODY_BYTES

@@ -16,9 +16,8 @@ import { createLegacyDb, storeNames } from '../test/legacy-db.ts';
 import { memoryOutcomes, type MemoryOutcomes } from '../test/server.ts';
 import { discardLegacyOutcomes, keptExport, uploadLegacyOutcomes } from './legacy-outcomes.ts';
 import { buildOutcomeRecord } from './outcome.ts';
-import { rankAggressive } from './ranking.ts';
 
-const LEG = rankAggressive(SAMPLE.result.aggressive)[0]!.legs[1] as TransferLeg;
+const LEG = SAMPLE.result.aggressive[0]!.legs[1] as TransferLeg;
 
 /** An outcome as an earlier version stored it: no `live` field, display names as shown then. */
 function logged(id: string, at: number): StoredOutcome {

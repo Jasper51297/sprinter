@@ -1,9 +1,8 @@
-"""Platform ref parsing / matching, and the builder's default profiles (they must equal
-web/engine/src/profiles.ts)."""
+"""Platform ref parsing / matching, and the builder's default profiles (they must equal the
+engine's, ``sprinter_engine.profiles``)."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -18,6 +17,8 @@ from sprinter_data.osm.profiles import (
     PROFILES_BY_ID,
 )
 from sprinter_data.osm.refs import base_number, match_quality, ref_tokens
+from sprinter_engine.profiles import DEFAULT_PROFILES as ENGINE_PROFILES
+from sprinter_engine.profiles import PROFILE_ORDER as ENGINE_PROFILE_ORDER
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -64,35 +65,20 @@ def test_match_quality(code: str, ref: str, quality: int) -> None:
     assert match_quality(code, ref_tokens(ref)) == quality
 
 
-def _ts_profiles() -> dict[str, dict[str, float | str]]:
-    text = (REPO / "web" / "engine" / "src" / "profiles.ts").read_text(encoding="utf-8")
-    out: dict[str, dict[str, float | str]] = {}
-    for block in re.finditer(r"(\w+): \{\s*id: '(\w+)'(.*?)\n  \},", text, re.S):
-        body = block.group(3)
-        vals: dict[str, float | str] = {}
-        for key in ("flatPaceMps", "stairUpMps", "stairDownMps", "alightS", "personalReserveS"):
-            m = re.search(rf"{key}: ([0-9.]+)", body)
-            assert m, (block.group(2), key)
-            vals[key] = float(m.group(1))
-        esc = re.search(r"escalator: \{ mode: '(\w+)', addedSpeedMps: ([0-9.]+) \}", body)
-        assert esc
-        vals["mode"], vals["added"] = esc.group(1), float(esc.group(2))
-        out[block.group(2)] = vals
-    return out
-
-
 def test_profiles_match_the_engine_defaults() -> None:
-    ts = _ts_profiles()
-    assert set(ts) == {p.value for p in ProfileId}
+    assert [p.id.value for p in DEFAULT_PROFILES] == list(ENGINE_PROFILE_ORDER)
     for p in DEFAULT_PROFILES:
-        t = ts[p.id.value]
+        e = ENGINE_PROFILES[p.id.value]
         assert (p.flat_pace_mps, p.stair_up_mps, p.stair_down_mps) == (
-            t["flatPaceMps"],
-            t["stairUpMps"],
-            t["stairDownMps"],
+            e.flat_pace_mps,
+            e.stair_up_mps,
+            e.stair_down_mps,
         )
-        assert (p.alight_s, p.personal_reserve_s) == (t["alightS"], t["personalReserveS"])
-        assert (p.escalator_mode, p.escalator_added_mps) == (t["mode"], t["added"])
+        assert (p.alight_s, p.personal_reserve_s) == (e.alight_s, e.personal_reserve_s)
+        assert (p.escalator_mode, p.escalator_added_mps) == (
+            e.escalator.mode,
+            e.escalator.added_speed_mps,
+        )
 
 
 def test_transfer_model_constants() -> None:

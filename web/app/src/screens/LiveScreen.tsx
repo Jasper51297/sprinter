@@ -11,7 +11,7 @@ import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
 import { failureText } from '../engine/http.ts';
 import {
   assessLive,
-  liveContextOf,
+  liveObservationOf,
   liveRequestFor,
   type LiveTarget,
   type Verdict,
@@ -296,7 +296,12 @@ export function LiveScreen(props: {
       </ul>
 
       <div className="live-actions">
-        <OutcomeLogger leg={leg} lookup={lookup} profileId={profile.id} live={liveContextOf(a)} />
+        <OutcomeLogger
+          leg={leg}
+          lookup={lookup}
+          profileId={profile.id}
+          live={liveObservationOf(a)}
+        />
         <a
           className="button"
           href={href({ name: 'itinerary', group: props.group, index: props.index })}

@@ -1,16 +1,17 @@
 # Timetable snapshot format
 
-The snapshot is the timetable both routing engines search. Python builds it from GTFS
-(`server/src/sprinter_data/snapshot/build.py`) and writes and reads it
-(`server/src/sprinter_data/snapshot/arrow_io.py`); the Python engine converts the tables it reads
-(`server/src/sprinter_engine/snapshot.py`). The TypeScript engine decodes the files itself
-(`web/engine/src/snapshot/decode.ts`) for the parity check. The API server loads the current
-snapshot from its data volume and plans with it; the files are not served to the app.
+The snapshot is the timetable the routing engine searches. The builder makes it from GTFS
+(`server/src/sprinter_data/snapshot/build.py`); `server/src/sprinter_data/snapshot/arrow_io.py`
+writes and reads it, and the engine converts the tables it reads
+(`server/src/sprinter_engine/snapshot.py`). Its readers are the API server, which loads the
+current snapshot from its data volume and plans with it; the feed worker, which maps realtime
+data onto its trips; the case resolver, the verification harness, the benchmark, the NS
+baseline recorder and the station builder (which picks its target stations from it). The files
+are not served to the app.
 
-**Source of truth:** `SNAPSHOT_TABLES` in `server/src/sprinter_contracts/snapshot.py`. The
-TypeScript reader checks every column against a generated copy of it
-(`web/contracts/src/generated/snapshot-tables.ts`). This document summarises the format; if it
-ever disagrees with the code, the code wins.
+**Source of truth:** `SNAPSHOT_TABLES` in `server/src/sprinter_contracts/snapshot.py`; the writer
+and the reader check every column against it. This document summarises the format; if it ever
+disagrees with the code, the code wins.
 
 ## Layout
 
@@ -26,8 +27,7 @@ ever disagrees with the code, the code wins.
   change_rules.arrow   official change rules (GTFS transfers.txt <- NS IFF changes.dat)
 ```
 
-The Arrow IPC files are uncompressed (the JS reader does not support IPC compression). The API
-server gzips responses in transit.
+The Arrow IPC files are uncompressed.
 
 ## Conventions
 
@@ -36,8 +36,7 @@ server gzips responses in transit.
   on both DST days. The engine never sees local time.
 - **References:** columns ending in `_idx` are 0-based row indices into another table.
 - **No integer nulls.** Integer columns use `-1` for "none/unknown" where documented
-  (`standard_change_s`, `from_trip_idx`, `to_trip_idx`, `min_transfer_time_s`). Arrow's JS
-  reader ignores null bitmaps on typed arrays, so a null would silently read as 0. Only `utf8`
+  (`standard_change_s`, `from_trip_idx`, `to_trip_idx`, `min_transfer_time_s`). Only `utf8`
   columns may be nullable.
 - **Trip instances:** `trip_id = "<gtfs_trip_id>@<YYYYMMDD>"`. The engine needs no calendar logic.
 - **Grouping:** trip *t* owns `stop_events` rows `first_event .. first_event + event_count − 1`.
@@ -56,7 +55,7 @@ report lists every merge (`BuildReport.merged_stop_areas`); the command line pri
 number. The builder writes `standard_change_s = -1` for every complex: NS station change times
 are not loaded.
 
-## Guarantees checked on write (and, except the sort order, on read in Python)
+## Guarantees checked on write (and, except the sort order, on read)
 
 - Exactly the contract's columns, types and nullability.
 - Each table sorted by its `sort_key`.
@@ -64,8 +63,7 @@ are not loaded.
 - Every trip has ≥ 2 events. Its events are contiguous and belong to it, `departure ≥
   arrival`, and no stop arrives before the previous one departs.
 - Every stop event belongs to a trip.
-- The manifest lists a SHA-256 for each file. The Python reader verifies them; the app verifies
-  them before decoding.
+- The manifest lists a SHA-256 for each file; the reader verifies them.
 
 ## Contract sample
 
@@ -73,12 +71,13 @@ are not loaded.
 regenerates it byte-for-byte). It contains a null platform code, a trip past midnight, `-1`
 sentinels and a trip-specific "not allowed" rule.
 
-`expected.json` lists values computed from the source rows. The TypeScript test decodes the
-Arrow files and must reproduce them exactly: that is the cross-language contract test.
+`expected.json` lists values computed from the source rows, never read back from Arrow. The
+reader tests (`server/tests/test_snapshot_io.py`) read the Arrow files and must reproduce them
+exactly. The realtime, worker, NS and API tests load the sample as their timetable.
 
 ## Changing the format
 
 1. Change `SNAPSHOT_TABLES` (and bump the format version if old snapshots become unreadable).
-2. Run `make codegen` (schemas, TS constants, contract sample).
-3. Update both readers, `web/engine/src/snapshot/decode.ts` and
-   `server/src/sprinter_engine/snapshot.py`, and their tests; `make check`.
+2. Run `make codegen` (schemas, contract sample).
+3. Update the engine's conversion, `server/src/sprinter_engine/snapshot.py`, and its tests;
+   `make check`.

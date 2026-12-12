@@ -5,13 +5,13 @@ description = "Sprinter backend: API, feed worker, routing engine, data builders
 requires-python = ">=3.13,<3.14"
 license = { text = "Proprietary (personal project)" }
 dependencies = [
-    # Data and API contracts shared with the TypeScript code (models -> JSON Schema -> TS types).
+    # Data and API contracts shared with the app (models -> JSON Schema -> TS types).
     "pydantic>=2.10",
     # Golden/negative cases and station overrides are hand-written YAML.
     "pyyaml>=6.0",
     # GTFS processing (the national feed is ~280 MB; polars streams it fast).
     "polars>=1.20",
-    # Snapshot format: Arrow IPC, read by apache-arrow in the browser.
+    # Snapshot format: Arrow IPC files, written by the builder and read by the API and worker.
     "pyarrow>=19.0",
     # IANA timezone database, so Europe/Amsterdam works in slim containers too.
     "tzdata>=2025.1",

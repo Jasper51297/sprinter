@@ -3,8 +3,7 @@
 ``to_json`` turns engine dataclasses into JSON-ready structures: snake_case field names become
 camelCase (``from_`` becomes ``from``), tuples become lists, integral floats become ints and
 non-finite numbers become null. Boundary contracts (``PathFeatures``) keep their snake_case
-keys. The ``*_from_json`` functions read profiles, calibration, transfer contexts, queries and
-expected transfers from the same camelCase shape. The parity harness uses both directions.
+keys. ``profile_from_json`` reads a mobility profile back from the same camelCase shape.
 """
 
 from __future__ import annotations
@@ -16,17 +15,7 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel
 
-from .types import (
-    CalibrationState,
-    EscalatorUse,
-    ExpectedTransfer,
-    MobilityProfile,
-    PairCalibrationEntry,
-    PersonalCalibration,
-    Query,
-    TransferContext,
-    TransferDiagnosis,
-)
+from .types import EscalatorUse, MobilityProfile, TransferDiagnosis
 
 
 def camel(name: str) -> str:
@@ -80,7 +69,7 @@ def _diagnosis(d: TransferDiagnosis) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------------------
-# From camelCase JSON (parity corpus inputs)
+# From camelCase JSON
 # ---------------------------------------------------------------------------------------------
 
 
@@ -98,49 +87,4 @@ def profile_from_json(d: dict[str, Any]) -> MobilityProfile:
         respect_door_close_lead=bool(d.get("respectDoorCloseLead", False)),
         lift_policy=d.get("liftPolicy", "only-if-no-alternative"),
         confidence_floor=d.get("confidenceFloor"),
-    )
-
-
-def calibration_from_json(d: dict[str, Any] | None) -> CalibrationState | None:
-    if d is None:
-        return None
-    return CalibrationState(
-        personal={
-            k: PersonalCalibration(alpha=v["alpha"], n=v["n"]) for k, v in d["personal"].items()
-        },
-        pairs={
-            k: PairCalibrationEntry(beta_s=v["betaS"], sigma_s=v["sigmaS"], n=v["n"])
-            for k, v in d["pairs"].items()
-        },
-    )
-
-
-def context_from_json(d: dict[str, Any]) -> TransferContext:
-    return TransferContext(
-        complex_idx=d["complexIdx"],
-        from_platform_idx=d["fromPlatformIdx"],
-        to_platform_idx=d["toPlatformIdx"],
-        profile=profile_from_json(d["profile"]),
-        at=d["at"],
-        inbound_trip_idx=d["inboundTripIdx"],
-        onward_trip_idx=d["onwardTripIdx"],
-    )
-
-
-def query_from_json(d: dict[str, Any]) -> Query:
-    return Query(
-        from_=d["from"],
-        to=d["to"],
-        depart_after=d["departAfter"],
-        window_s=d["windowS"],
-        profile=profile_from_json(d["profile"]),
-        max_transfers=d["maxTransfers"],
-    )
-
-
-def expected_from_json(d: dict[str, Any]) -> ExpectedTransfer:
-    return ExpectedTransfer(
-        complex_id=d["complexId"],
-        arrive_trip_id=d["arriveTripId"],
-        depart_trip_id=d["departTripId"],
     )

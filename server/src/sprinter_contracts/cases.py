@@ -6,8 +6,8 @@ match how you remember a connection: station names, local clock times, train num
 know them.
 
 Resolved format (``ResolvedCaseSet``): produced by the Python resolver, which looks each case up
-in its frozen fixture snapshot. Both verification harnesses (``sprinter_data.verify`` and
-``web/verify``) read only resolved cases.
+in its frozen fixture snapshot. The verification harness (``sprinter_data.verify``) reads only
+resolved cases.
 """
 
 from __future__ import annotations

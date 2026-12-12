@@ -1,7 +1,5 @@
-"""``make bench``: the Python engine's speed on ten queries with a one-hour window and at most
-four transfers (Monday 14 December 2026 08:00, the Running profile). The queries are those of
-``web/verify/src/engine.bench.test.ts`` (``make bench-ts``), so the two engines' timings compare
-directly.
+"""``make bench``: the routing engine's speed on ten queries with a one-hour window and at most
+four transfers (Monday 14 December 2026 08:00, the Running profile).
 
     python -m sprinter_data.verify.bench [--snapshot DIR] [--samples N]
 

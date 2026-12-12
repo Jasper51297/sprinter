@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
+from network_files import write_network
 from sprinter_contracts.baseline import BaselineRecording
 from sprinter_contracts.cases import ResolvedCaseSet
-from sprinter_data.parity.networks import write_network
 from sprinter_data.verify.__main__ import main
 from sprinter_data.verify.baseline import compare_recording, format_baseline
 from sprinter_data.verify.run import (

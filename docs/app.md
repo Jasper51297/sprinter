@@ -144,9 +144,10 @@ uses its current live data. Below that come two clearly separate lists:
     change time never carries it;
   - the label **"Sprinter estimate — not NS information"**.
 
-The app ranks the bets by expected saving. Bets whose chance is unknown come after all bets with
-a known chance, ranked among themselves by the time saved (decision M3). With a confidence floor
-in your profile, the server leaves out bets with a known chance below it.
+The bets appear in the order the server ranks them: by expected saving, and bets whose chance is
+unknown after all bets with a known chance, ranked among themselves by the time saved (decision
+M3). With a confidence floor in your profile, the server leaves out bets with a known chance
+below it. The official-style options appear in the server's order too, by departure.
 
 Tapping an option opens it leg by leg: each train with times and platforms, and each change with
 its platforms, available time and slack. Every change has a "Transfer details" button. Tight
@@ -249,14 +250,17 @@ Sprinter predicted (needed, available and the eight terms of the breakdown) and 
 the names the history list shows (at most 60 characters each, no control characters). The
 transfer and the prediction are those of the search. An outcome logged in live mode also records
 what live data showed at that moment (`live`): the platform it named for the onward train,
-whether that differs from the plan, the available time from the live arrival and departure, and
-the server's re-estimate of the time needed after a platform change (null without one).
+whether that differs from the plan, the available time from the live arrival and departure, the
+server's re-estimate of the time needed after a platform change (null without one), and the
+data's age in whole seconds when you logged it (`age_s`: the logging time minus the fetch time
+of the oldest train state used; null without live data). Live mode calls data older than 60 s
+STALE.
 
 The History screen lists your records from the server, newest first; records without names
 (imported ones) show the station's name from the station list and the platform and trip ids.
 **Export JSON** downloads the server's export (`GET /api/outcomes/export`); **Import JSON** sends
 a file as it is to `POST /api/outcomes/import`, which adds the records whose id is new. The app
-refuses a file larger than 22 MiB (the server's limit) or one that is not JSON; every other check
+refuses a file larger than 23 MiB (the server's limit) or one that is not JSON; every other check
 is the server's, and its refusal (422, with the failing field names) is shown. The app does not
 learn from these records.
 
@@ -309,7 +313,6 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   `docs/security.md`).
 - No third-party servers, fonts or CDNs; no analytics; no location.
 - Everything shown is escaped by React; the code never inserts raw HTML (lint enforces this).
-  Lint also forbids importing `@sprinter/engine` in the app.
 - Server answers are shape-checked before use; live answers are validated against the
   `LiveResponse` contract.
 
@@ -326,8 +329,9 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   reload; connection failures, "Try again", and no automatic retry after a refused token; the
   realtime texts and Refresh; the timetable days; live mode GO → NO-GO → STALE, the re-estimate
   with the search's `snapshotId`, its retries (backoff, `Retry-After`, back online, none after a
-  401) and the 409 "Search again"; the live context of an outcome logged in live mode; the
-  whistle warning; profiles and their ranges; settings; export and import through the server.
+  401) and the 409 "Search again"; the live context of an outcome logged in live mode, with the
+  age of stale data; results in the order the server sends them; the whistle warning; profiles
+  and their ranges; settings; export and import through the server.
 - **The server connection** (`engine/remote-engine.test.ts`, `engine/remote-outcomes.test.ts`),
   against a mocked `fetch`: request methods, paths, headers and bodies; a new token used at once;
   nothing sent without a token; a storage that does not give the token ends the request; and the

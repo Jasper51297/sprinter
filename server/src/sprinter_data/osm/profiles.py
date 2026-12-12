@@ -1,10 +1,10 @@
 """The four default mobility profiles and ``pathTime``, used here for *path ranking only*.
 
-The values must equal ``web/engine/src/profiles.ts`` (decisions M1/M2), and ``pathTime`` follows
-``docs/transfer-model.md``. The engine turns PathFeatures into seconds; the station builder
-only uses these numbers to pick the fastest path per profile, so a profile edit in the app
-never needs a rebuild. ``tests/test_osm_refs_profiles.py`` checks the values against
-profiles.ts and the constants against docs/transfer-model.md.
+The values must equal the engine's defaults, ``sprinter_engine.profiles`` (decisions M1/M2), and
+``pathTime`` follows ``docs/transfer-model.md``. The engine turns PathFeatures into seconds; the
+station builder only uses these numbers to pick the fastest path per profile, so a profile edit
+in the app never needs a rebuild. ``tests/test_osm_refs_profiles.py`` checks the values against
+``sprinter_engine.profiles`` and the constants against docs/transfer-model.md.
 """
 
 from __future__ import annotations

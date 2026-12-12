@@ -1,10 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import type { Itinerary, SearchView } from '@sprinter/contracts';
 import { matchStations } from '../components/StationPicker.tsx';
+import { formatClock } from '../domain/time.ts';
 import { ApiFailure } from '../engine/http.ts';
 import { STATIONS } from '../test/fixtures.ts';
-import { renderApp, SAMPLE_NOW } from '../test/helpers.tsx';
+import { freshStore, renderApp, SAMPLE, SAMPLE_NOW, saveSearch } from '../test/helpers.tsx';
 import { memoryOutcomes } from '../test/server.ts';
 
 describe('station matching', () => {
@@ -13,6 +15,33 @@ describe('station matching', () => {
     expect(matchStations(STATIONS, 'rotterdam').map((s) => s.code)).toEqual(['rtb', 'rtd']);
     expect(matchStations(STATIONS, 'centraal')[0]?.name).toBe('Amsterdam Centraal');
     expect(matchStations(STATIONS, '')).toEqual([]);
+  });
+});
+
+describe('results screen', () => {
+  const times = (options: readonly Itinerary[]): string[] =>
+    options.map((it) => `${formatClock(it.departure)} → ${formatClock(it.arrival)}`);
+
+  it('lists bets and official options in the order the server sends them (it ranks them)', async () => {
+    // Reversed: the opposite of the server's ranking, so any ranking in the app would show.
+    const view: SearchView = {
+      ...SAMPLE,
+      result: {
+        ...SAMPLE.result,
+        aggressive: [...SAMPLE.result.aggressive].reverse(),
+        baseline: [...SAMPLE.result.baseline].reverse(),
+      },
+    };
+    const store = await freshStore();
+    await saveSearch(store, view);
+    await renderApp({ store, hash: '#/results' });
+
+    const bets = await screen.findByRole('region', { name: 'Sprinter bets' });
+    const cards = within(bets).getAllByRole('heading', { level: 4 });
+    expect(cards.map((h) => h.textContent?.slice(0, 13))).toEqual(times(view.result.aggressive));
+    const official = screen.getByRole('region', { name: 'Official-style options' });
+    const rows = within(official).getAllByRole('link');
+    expect(rows.map((r) => r.textContent?.slice(0, 13))).toEqual(times(view.result.baseline));
   });
 });
 
@@ -165,10 +194,10 @@ describe('history import (through the server)', () => {
     const input = await screen.findByLabelText('Import JSON');
     chooseFile(input, '{nope');
     expect(await screen.findByText('Not imported: the file is not JSON.')).toBeInTheDocument();
-    chooseFile(input, '{}', 22 * 1024 * 1024 + 1);
+    chooseFile(input, '{}', 23 * 1024 * 1024 + 1);
     expect(
       await screen.findByText(
-        'Not imported: the file is larger than 22 MiB, the most your server accepts.',
+        'Not imported: the file is larger than 23 MiB, the most your server accepts.',
       ),
     ).toBeInTheDocument();
     outcomes.failure = new ApiFailure(

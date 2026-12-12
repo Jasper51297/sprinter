@@ -1,9 +1,9 @@
 # Transfer model
 
 This is the contract between the station builder (`server/src/sprinter_data/osm`, which produces
-`PathFeatures` in the station artefacts) and the routing engine (`transfer/` in both
-`server/src/sprinter_engine` and `web/engine/src`, which turns them into seconds). It also
-defines the conservative pass-1 model.
+`PathFeatures` in the station artefacts) and the routing engine
+(`server/src/sprinter_engine/transfer/`, which turns them into seconds). It also defines the
+conservative pass-1 model.
 
 ## Personal model (pass 2): t_needed
 
@@ -42,15 +42,13 @@ correction)". `requiredPaceMps` subtracts the wait from the budget before conver
 
 **Calibration comes from one place.** The transfer models read the calibration state (the risk
 model reads it to count logged outcomes per platform pair); the search has no time-bucket logic
-of its own. The TypeScript `createEngine` accepts a fourth `calibration` argument, which its
-`EngineFactory` type allows, and ignores it; the Python `create_engine` takes none.
+of its own: `create_engine` takes no calibration.
 
 **Input checks.** The engine refuses (with `TransferInputError`, never a plan) a profile with a
 non-positive or non-finite speed, a negative or non-finite time, or a confidence floor outside
 0–1; a mode config without an enabled mode or with a negative time; and calibration with α ≤ 0,
-a non-finite β or a negative count. In the TypeScript engine a profile that passed the checks is
-frozen (`Object.freeze`), so it cannot be changed afterwards to skip them; to change a profile,
-make a new object. Python profiles are frozen dataclasses.
+a non-finite β or a negative count. Profiles are frozen dataclasses, so a profile that passed
+the checks cannot be changed afterwards; a changed profile is a new object and is checked again.
 
 ```
 pathTime(P) = P.horizontal_m / flatPaceMps

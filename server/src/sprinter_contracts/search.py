@@ -1,10 +1,9 @@
 """Search API contracts: what the app sends to plan a journey and what the server answers.
 
 The field names are camelCase (``alias``): this JSON is the routing engine's own result format
-(``sprinter_engine.serialize.to_json``), the same shape the TypeScript engine returns
-(``web/engine/src/contracts.ts``). Station, platform and trip references inside results are row
-indices into the server's current timetable snapshot; ``SearchView.lookup`` names every index a
-result uses. Boundary types written by the Python builders keep their snake_case keys
+(``sprinter_engine.serialize.to_json``). Station, platform and trip references inside results
+are row indices into the server's current timetable snapshot; ``SearchView.lookup`` names every
+index a result uses. Boundary types written by the Python builders keep their snake_case keys
 (``PathFeatures`` inside a ``TransferEstimate``).
 
 Request models check JSON types strictly (no numbers as text, no 0/1 as booleans). A profile's

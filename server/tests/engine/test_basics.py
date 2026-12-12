@@ -1,5 +1,5 @@
-"""Time, profiles, JavaScript-number helpers, serialisation, the snapshot adapter and timetable
-index checks, engine purity and the LRU cache."""
+"""Time, profiles, rounding and number formatting, serialisation, the snapshot adapter and
+timetable index checks, engine purity and the LRU cache."""
 
 from __future__ import annotations
 
@@ -15,15 +15,7 @@ import pytest
 from sprinter_engine.jsmath import js_round, num_str
 from sprinter_engine.lru import Lru
 from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
-from sprinter_engine.serialize import (
-    calibration_from_json,
-    camel,
-    context_from_json,
-    expected_from_json,
-    profile_from_json,
-    query_from_json,
-    to_json,
-)
+from sprinter_engine.serialize import camel, profile_from_json, to_json
 from sprinter_engine.time_ams import (
     LocalTime,
     amsterdam_local,
@@ -108,7 +100,7 @@ def test_default_profiles_in_order_and_getting_faster() -> None:
         assert p.confidence_floor is None
 
 
-def test_javascript_rounding_and_number_strings() -> None:
+def test_rounding_and_number_strings() -> None:
     assert [js_round(x) for x in (2.5, -2.5, 0.49999999999999994, 1.4999, -0.5)] == [3, -2, 0, 1, 0]
     assert [num_str(x) for x in (180, 180.0, 1.5, -0.25, 0, 1e21, 1.5e-7, 123456.789)] == [
         "180", "180", "1.5", "-0.25", "0", "1e+21", "1.5e-7", "123456.789",
@@ -128,28 +120,6 @@ def test_json_both_ways() -> None:
     assert to_json({"a": (1, 2)}) == {"a": [1, 2]}
     with pytest.raises(TypeError):
         to_json(object())
-    cal = calibration_from_json(
-        {"version": 1, "personal": {"running": {"alpha": 1.1, "n": 2}},
-         "pairs": {"c|a|b|weekend": {"betaS": 3, "sigmaS": 4, "n": 5}}}
-    )  # fmt: skip
-    assert cal is not None and cal.pairs["c|a|b|weekend"].beta_s == 3
-    assert calibration_from_json(None) is None
-    ctx = context_from_json(
-        {"complexIdx": 1, "fromPlatformIdx": 2, "toPlatformIdx": 3, "profile": as_json,
-         "at": 10, "inboundTripIdx": -1, "onwardTripIdx": 4}
-    )  # fmt: skip
-    assert (ctx.to_platform_idx, ctx.profile) == (3, running)
-    q = query_from_json(
-        {"from": "a", "to": "b", "departAfter": 5, "windowS": 60, "profile": as_json,
-         "maxTransfers": 2}
-    )  # fmt: skip
-    assert (q.from_, q.window_s) == ("a", 60)
-    assert (
-        expected_from_json(
-            {"complexId": "c", "arriveTripId": "x", "departTripId": "y"}
-        ).depart_trip_id
-        == "y"
-    )
 
 
 @pytest.mark.parametrize(
@@ -164,13 +134,16 @@ def test_json_both_ways() -> None:
             {"availableS": 5, "needed": None},
         ),
         (TransferDiagnosis("found"), {"itinerary": None}),
+        (
+            TransferDiagnosis("below-confidence-floor", p_make=0.5, floor=0.7),
+            {"itinerary": None, "pMake": 0.5, "floor": 0.7},
+        ),
     ],
 )
-def test_diagnoses_serialise_in_the_typescript_shape(
+def test_each_diagnosis_serialises_with_only_its_own_fields(
     diagnosis: TransferDiagnosis, shape: dict[str, object]
 ) -> None:
-    """Each kind serialises to its variant of the ``TransferDiagnosis`` type in
-    web/engine/src/contracts.ts: ``kind`` plus only that variant's camelCase fields."""
+    """Each kind serialises to ``kind`` plus only that kind's camelCase fields."""
     assert to_json(diagnosis) == {"kind": diagnosis.kind, **shape}
     json.dumps(to_json(diagnosis))
 
@@ -233,12 +206,12 @@ def test_number_strings_for_zero_and_bools_in_json() -> None:
 
 
 def test_a_written_snapshot_reads_back_as_the_same_network(tmp_path: Path) -> None:
-    from sprinter_data.parity.networks import random_network, write_network
+    from network_files import varied_network, write_network
     from sprinter_data.snapshot.arrow_io import read_snapshot
     from sprinter_engine.snapshot import snapshot_from_tables
 
-    net, _ = random_network(3)
-    snapshot_dir, stations_dir = write_network(net, tmp_path, "r3")
+    net = varied_network()
+    snapshot_dir, stations_dir = write_network(net, tmp_path, "varied")
     snap = snapshot_from_tables(*read_snapshot(snapshot_dir))
     original = net.snapshot
     assert sorted(t.id for t in snap.trips) == sorted(t.id for t in original.trips)
@@ -258,11 +231,11 @@ def test_a_written_snapshot_reads_back_as_the_same_network(tmp_path: Path) -> No
 def test_the_snapshot_adapter_rejects_what_the_engine_cannot_use(tmp_path: Path) -> None:
     import pyarrow as pa
 
-    from sprinter_data.parity.networks import random_network, write_network
+    from network_files import varied_network, write_network
     from sprinter_data.snapshot.arrow_io import read_snapshot
     from sprinter_engine.snapshot import SnapshotFormatError, snapshot_from_tables
 
-    snapshot_dir, _ = write_network(random_network(3)[0], tmp_path, "r3")  # with change rules
+    snapshot_dir, _ = write_network(varied_network(), tmp_path, "varied")  # with change rules
     manifest, read = read_snapshot(snapshot_dir)
     tables = {name: read[name] for name in read.tables}
 

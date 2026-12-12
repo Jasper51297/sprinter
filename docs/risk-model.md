@@ -1,9 +1,8 @@
 # Risk model
 
 This is the contract between the delay-model fit (`server/src/sprinter_data/delays/`, which
-fits a `DelayModel` from history) and the routing engine (`risk/` in both
-`server/src/sprinter_engine` and `web/engine/src`, which turns it into `pMake`). Decisions R1–R4
-are in `docs/decisions.md`.
+fits a `DelayModel` from history) and the routing engine (`server/src/sprinter_engine/risk/`,
+which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 
 ## Fitting (Python, monthly)
 
