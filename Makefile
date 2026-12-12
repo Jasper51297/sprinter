@@ -160,7 +160,7 @@ osm-survey: ## OSM coverage survey of the target complexes (Markdown on stdout; 
 app: ## Build the PWA into web/app/dist
 	cd web && npm run build
 
-e2e: ## Browser tests of the PWA: offline search, realtime overlay, live mode (installs Chromium once)
+e2e: ## Browser tests of the PWA against a stand-in server: search, realtime, no token, no connection, offline shell, outcomes, live mode (installs Chromium once)
 	cd web/app && npx playwright install chromium && npx playwright test
 
 # ---- Benchmarks ---------------------------------------------------------------------------------
