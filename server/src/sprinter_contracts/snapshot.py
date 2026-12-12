@@ -1,7 +1,8 @@
 """Timetable snapshot contract: a manifest plus one Arrow IPC file per table.
 
 The snapshot is what ships to the phone for offline search. It is written by the Python builder
-(``sprinter_data``) and read by the TypeScript engine (``web/engine``). Every trip is expanded per
+(``sprinter_data``) and read by the TypeScript engine (``web/engine``) and, on the server, by
+``sprinter_data.snapshot.arrow_io``. Every trip is expanded per
 service date into a *trip instance* with absolute UTC times, so the engine needs no calendar or
 timezone logic.
 
@@ -111,7 +112,12 @@ SNAPSHOT_TABLES: tuple[ArrowTableSpec, ...] = (
             _c("gtfs_trip_id", "utf8", "GTFS trip_id."),
             _c("route_idx", "int32", "Row index into routes."),
             _c("service_date", "utf8", "Service date YYYYMMDD."),
-            _c("train_number", "utf8", "Train number (trip_short_name).", nullable=True),
+            _c(
+                "train_number",
+                "utf8",
+                "Train number (trip_short_name); null for non-rail trips.",
+                nullable=True,
+            ),
             _c("realtime_trip_id", "utf8", "GTFS-NL realtime_trip_id.", nullable=True),
             _c("headsign", "utf8", "Trip headsign.", nullable=True),
             _c(

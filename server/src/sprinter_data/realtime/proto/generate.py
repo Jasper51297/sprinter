@@ -7,8 +7,9 @@ Sources (committed next to this file, verbatim):
 - ``gtfs-realtime-OVapi.proto``: https://gtfs.ovapi.nl/nl/gtfs-realtime-OVapi.proto
   (CC BY 3.0), fetched 2026-12-11.
 
-protoc emits ``import gtfs_realtime_pb2`` (absolute); we rewrite that one line to a relative
-import so the bindings live inside this package. Needs the dev dependency ``grpcio-tools``.
+protoc emits ``import gtfs_realtime_pb2`` (absolute) in the OVapi ``.py`` and ``.pyi``; that
+line is rewritten to a relative import so the bindings live inside this package. Needs the dev
+dependency ``grpcio-tools``.
 
 Usage: uv run python -m sprinter_data.realtime.proto.generate
 """

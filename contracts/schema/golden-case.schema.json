@@ -38,7 +38,7 @@
     },
     "Observation": {
       "additionalProperties": false,
-      "description": "What happened when you actually did it (optional, but valuable for calibration).",
+      "description": "What happened when you actually did it (optional): a record only, no check uses it.",
       "properties": {
         "on": {
           "anyOf": [
@@ -112,7 +112,7 @@
             }
           ],
           "default": null,
-          "description": "Platform as shown on the boards ('5a'). Used as a check."
+          "description": "Platform as shown on the boards ('5a'). Checked against the timetable and used to choose between trains that otherwise match; '14' also matches a section such as '14a' when no matching train uses '14' itself."
         },
         "time": {
           "anyOf": [

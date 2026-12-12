@@ -1,4 +1,5 @@
-"""Platform ref parsing / matching, and the profile port (must equal web/engine/src/profiles.ts)."""
+"""Platform ref parsing / matching, and the builder's default profiles (they must equal
+web/engine/src/profiles.ts)."""
 
 from __future__ import annotations
 

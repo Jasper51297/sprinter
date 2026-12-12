@@ -1,7 +1,8 @@
 """Logging for the server processes: technical events only (CLAUDE.md rule 9).
 
 httpx logs every request URL *including the query string* at INFO. For NS that would put train
-numbers and dates (i.e. journeys) in the logs, so its loggers are capped at WARNING.
+numbers and dates (i.e. journeys) in the logs, and uvicorn's access log records query strings
+too, so the ``httpx``, ``httpcore`` and ``uvicorn.access`` loggers are capped at WARNING.
 """
 
 from __future__ import annotations

@@ -4,7 +4,8 @@ Steps:
 1. Keep routes whose GTFS route_type belongs to an enabled mode.
 2. Expand every trip into *instances*, one per service date it runs on.
 3. Convert every stop time to absolute UTC epoch seconds (GTFS noon-minus-12h rule).
-4. Group platform stops into station complexes (their GTFS parent stop area).
+4. Group platform stops into station complexes (their GTFS parent stop area), then merge nearby
+   stop areas into one interchange complex (``merge_interchanges``, decision D11).
 5. Map official change rules (transfers.txt) onto platform and trip-instance indices.
 6. Hand everything to ``write_snapshot``, which validates the full contract.
 
@@ -40,9 +41,9 @@ from .arrow_io import MANIFEST_NAME, SnapshotError, write_snapshot
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
 BUILDER_VERSION = "3"
 MAX_DEFAULT_DAYS = 14
-# Stop areas closer than this are one interchange complex when they are a metro station next to
-# a rail station, or share a name. In the Dec 2026 feed every real train/metro interchange is
-# within 165 m and the nearest non-interchange metro stop is 446 m away (docs/snapshot-format.md).
+# A non-rail stop area joins the nearest rail area within this distance, and areas with the same
+# normalised name within it join each other. The value must keep separating real train/metro
+# interchanges from separate stations in GTFS-NL (measurements in decision D11).
 MERGE_RADIUS_M = 250.0
 ATTRIBUTION = ["Timetable: GTFS-NL by OVapi, from NDOV Loket data, CC0 1.0."]
 _IFF_CODE = re.compile(r"^[a-z0-9]{1,8}$")
@@ -323,6 +324,7 @@ def build_snapshot(
             "lat": complex_rows["lat"].to_list(),
             "lon": complex_rows["lon"].to_list(),
             "iff_code": iff_codes,
+            # No source of official per-station change times (IFF) is read: all unknown (D13).
             "standard_change_s": [-1] * complex_rows.height,
         },
         "platforms": {
@@ -416,8 +418,8 @@ def _change_rules(
     )
     if transfers.height - at_platforms.height:
         skipped["stop_not_a_snapshot_platform"] = transfers.height - at_platforms.height
-    # Route-level rules (no trip ids) are not supported in v1. Filter with the predicate, not an
-    # anti-join: joins never match null keys, and these rows are full of nulls.
+    # Route-level rules (route ids, no trip ids) are skipped and counted. Filter with the
+    # predicate, not an anti-join: joins never match null keys, and these rows are full of nulls.
     is_route_level = (
         (pl.col("from_route_id").is_not_null() | pl.col("to_route_id").is_not_null())
         & pl.col("from_trip_id").is_null()

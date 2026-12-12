@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Sprinter server image: FastAPI app + feed worker (same image, different command), plus the
-# built PWA when web/app exists. Base images are pinned by digest (organisation policy);
-# Dependabot (docker ecosystem) can propose bumps.
+# built PWA when web/app exists. Base images are pinned by digest (organisation policy).
+# .github/dependabot.yml does not cover the docker ecosystem, so digest bumps are made by hand.
 
 ARG PYTHON_IMAGE=python:3.13.12-slim@sha256:f1927c75e81efd1e091dbd64b6c0ecaa5630b38635a3d1c04034ac636e1f94c8
 ARG NODE_IMAGE=node:24.22.1-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c
@@ -9,7 +9,7 @@ ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.10.1@sha256:452e02b117acd2d4eb3ba81a607bed97
 
 FROM ${UV_IMAGE} AS uv
 
-# ---- 1. PWA (optional: only when the ui stream's web/app workspace exists) -------------------
+# ---- 1. PWA (skipped when web/app/package.json is absent) -------------------------------------
 FROM ${NODE_IMAGE} AS web
 WORKDIR /src/web
 COPY web/ ./
@@ -55,7 +55,7 @@ VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
-# No uvicorn access log (it would log query strings); the app logs route templates instead.
+# The uvicorn access log is off (it records query strings); the app logs route templates (D16).
 # --proxy-headers trusts X-Forwarded-For only from FORWARDED_ALLOW_IPS (set it to NPM's address).
 CMD ["uvicorn", "--factory", "sprinter_api.app:create_app", "--host", "0.0.0.0", "--port", "8000", \
      "--no-access-log", "--proxy-headers", "--no-server-header"]

@@ -5,6 +5,7 @@ Endpoints used (see docs/data-sources.md section 4):
 - ``GET /api/v2/departures?station=UT``: departure board of one station.
 - ``GET /api/v2/journey?train=1234``: all stops of one train, with planned/actual times and tracks.
 - ``GET /api/v3/trips?fromStation=UT&toStation=ASD&dateTime=...``: NS's own journey planner.
+- ``GET /api/v2/stations``: every station with its code and UIC code (through ``get``).
 
 Etiquette: callers pass ``min_interval_s`` to pace requests; on HTTP 429 the client waits for
 ``Retry-After`` (or an exponential backoff) and retries a bounded number of times. Logging is

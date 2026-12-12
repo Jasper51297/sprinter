@@ -1,11 +1,15 @@
 """Worker entry point: an asyncio scheduler for the realtime poller and the nightly jobs.
 
 - every minute: poll the OVapi feeds, publish ``overlay.json``, archive changes;
-- nightly (04:30 Europe/Amsterdam): download GTFS-NL if changed, build today's snapshot, make it
-  current; compact yesterday's archive partitions;
-- monthly (the 5th, 05:30): refit the delay model from the three latest archive months.
+- nightly (04:30 Europe/Amsterdam): download GTFS-NL if changed, build the snapshot of
+  ``SPRINTER_SNAPSHOT_DAYS`` service days from today and make it current; compact the realtime
+  archive partitions of the two days before today;
+- monthly (the 5th, 05:30): refit the delay model from the three latest published Rijden de
+  Treinen months.
 
-Blocking jobs run in a thread so polling never stalls. Run: ``python -m sprinter_worker.main``.
+On start, the nightly job runs at once when there is no current snapshot, and the monthly job
+when there is no delay model. Blocking jobs run in a thread so polling never stalls.
+Run: ``python -m sprinter_worker.main``.
 """
 
 from __future__ import annotations

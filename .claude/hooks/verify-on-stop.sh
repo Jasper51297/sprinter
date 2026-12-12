@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stop hook: when Claude finishes a turn with uncommitted changes to anything that can change a
-# routing answer (engine, verify harness, cases, fixtures, station maps, mode config, the Python
-# case/snapshot builders), run `make verify`. On failure, exit 2 so the summary goes back to
+# routing answer (both engines, both verify harnesses, the contracts, cases, fixtures, baseline
+# recordings, station maps, the delay model, mode config, the Python case/snapshot builders), run
+# `make verify`. On failure, exit 2 so the summary goes back to
 # Claude and the turn continues until it is fixed. Turns that touched none of those paths cost
 # nothing. Configured in .claude/settings.json; see docs/verification.md.
 set -u

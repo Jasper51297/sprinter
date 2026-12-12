@@ -564,7 +564,7 @@
       "type": "object"
     },
     "Mode": {
-      "description": "Transport modes. v1 enables rail and metro; the others are configuration rows.",
+      "description": "Transport modes. config/modes.yaml decides which of them are enabled.",
       "enum": [
         "rail",
         "metro",
@@ -615,7 +615,7 @@
           "type": "integer"
         },
         "door_close_lead_s": {
-          "description": "Seconds before the published departure after which boarding is no longer allowed (NS: the whistle). Never reduced by a profile.",
+          "description": "Seconds before the published departure from which boarding is not allowed (NS: the whistle). A profile cannot change the value; the profile's respectDoorCloseLead setting decides whether the personal transfer model counts it (decision M11).",
           "maximum": 3600,
           "minimum": 0,
           "type": "integer"
@@ -656,7 +656,7 @@
     },
     "Observation": {
       "additionalProperties": false,
-      "description": "What happened when you actually did it (optional, but valuable for calibration).",
+      "description": "What happened when you actually did it (optional): a record only, no check uses it.",
       "properties": {
         "on": {
           "anyOf": [
@@ -1083,7 +1083,7 @@
           "type": "array"
         },
         "errors": {
-          "description": "Cases that could not be validated or resolved. Reported as failures.",
+          "description": "Cases that could not be validated or resolved. The verification harnesses report each one with status ERROR.",
           "items": {
             "$ref": "#/$defs/CaseError"
           },
@@ -1389,7 +1389,7 @@
           "type": "array"
         },
         "on_platform_default_m": {
-          "description": "v1 'best door' assumption: walking distance on the platform between the train door and the nearest access point.",
+          "description": "'Best door' assumption: walking distance on the platform between the train door and the nearest access point.",
           "maximum": 5000,
           "minimum": 0,
           "type": "number"

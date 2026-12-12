@@ -4,7 +4,7 @@ The phone sends ``Authorization: Bearer <token>``. The server stores only the to
 (hex) in ``.env`` and compares digests with ``hmac.compare_digest``. A client (IP as seen after
 the trusted proxy, see docs/deploy.md) that fails ``max_failures`` times within ``window_s`` is
 locked out for ``lockout_s``; while locked out it gets 429 without its token being evaluated.
-If no hash is configured the API fails closed (503).
+If no valid hash is configured (missing, or not 64 hex characters), the API fails closed (503).
 """
 
 from __future__ import annotations

@@ -104,7 +104,7 @@ class StationArtefact(Contract):
     source_sha256: Sha256 | None = None
     builder_version: NonEmpty
     on_platform_default_m: Metres = Field(
-        description="v1 'best door' assumption: walking distance on the platform between the "
+        description="'Best door' assumption: walking distance on the platform between the "
         "train door and the nearest access point."
     )
     platforms: list[StationPlatform]

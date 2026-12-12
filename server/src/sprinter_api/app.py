@@ -6,13 +6,17 @@ Routes (all under ``/api`` need the device token):
 - ``POST /api/live``: ``LiveRequest`` -> ``LiveResponse`` from the NS journey endpoint (15 s cache).
   A POST so train numbers never appear in a URL or a proxy log.
 - ``GET  /api/snapshot/manifest``: manifest of the current timetable snapshot.
-- ``GET  /api/snapshot/{snapshot_id}/{file}``: one snapshot file (immutable, strong ETag).
-- ``GET  /api/stations/{complex_id}``: station artefact JSON.
+- ``GET  /api/snapshot/{snapshot_id}/{file_name}``: one snapshot file listed in that snapshot's
+  manifest (immutable, strong ETag).
+- ``GET  /api/stations``: every station artefact as one validated JSON list (ETag).
+- ``GET  /api/stations/{complex_id}``: one station artefact JSON.
 - ``GET  /api/delay-model``: the rail delay model (CC BY 4.0, Rijden de Treinen).
 - ``GET  /healthz``: liveness for the container healthcheck (no auth, no data).
 
-Same-origin only: there is no CORS, and a cross-origin ``Origin`` is refused. Logs are technical:
-method, route *template*, status and duration; never bodies, query strings or tokens.
+Same-origin only: there is no CORS, and an ``/api/`` request with a cross-origin ``Origin`` or
+``Sec-Fetch-Site: cross-site`` is refused (403). A POST needs a ``Content-Length`` of at most
+``MAX_BODY_BYTES`` (else 413). Logs are technical: method, route *template*, status and
+duration; never bodies, query strings or tokens.
 
 Run: ``uvicorn --factory sprinter_api.app:create_app``.
 """

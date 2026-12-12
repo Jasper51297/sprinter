@@ -16,7 +16,7 @@ from sprinter_data.snapshot.build import ensure_snapshot
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_FIXTURE = "tt2027_20261214"
-# Phase 3 targets (IFF codes): the stations golden cases and the owner's travel touch first.
+# Complexes (IFF codes) that the extract, survey and build CLIs handle when no --stations is given.
 TARGET_CODES: tuple[str, ...] = ("ut", "asd", "asdz", "rtd", "gvc", "amf", "sdm")
 
 

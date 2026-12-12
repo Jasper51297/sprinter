@@ -9,8 +9,9 @@ Trip matching (per feed trip):
 2. Otherwise ``(trip_id, start_date)`` against the GTFS trip id (GVB metro has no OVapi id).
 
 Stop matching walks the trip's stop events in order and takes, per update, the first event at or
-after the cursor that matches ``stop_sequence``, else the platform ``stop_id``, else the IFF
-station code. Updates that match no scheduled stop (passing points, added stops) are dropped.
+after the cursor that matches: by ``stop_sequence`` when the update has one (no fallback), else
+by the platform ``stop_id``, else by the IFF station code. Updates that match no scheduled stop
+(passing points, added stops) are dropped.
 
 ``actual_platform_code`` is set only when the feed's ``actual_track`` differs from the planned
 platform code, as the contract says.
@@ -29,9 +30,8 @@ from .decode import DecodedFeed, RtStop, RtTrip
 
 MIN_DELAY_S = -3600
 MAX_DELAY_S = 86400
-# The overlay only carries trips that matter for a search or live view right now: trips with an
-# actual change, running from a little before `as_of` until a few hours after. Without this the
-# overlay listed every on-time train (~3,100 trips, 3.4 MB of JSON per minute).
+# `build_overlay` keeps only trips that run between HORIZON_PAST_S before `as_of` and
+# HORIZON_FUTURE_S after it; `trip_updates` has already dropped trips on time everywhere.
 HORIZON_PAST_S = 30 * 60
 HORIZON_FUTURE_S = 3 * 3600
 

@@ -6,7 +6,8 @@ Etiquette, enforced here rather than left to callers:
   ``skipped`` without touching the network;
 - conditional GET (``If-None-Match`` / ``If-Modified-Since``) and gzip;
 - a User-Agent that names us and carries the operator's contact string from ``.env``;
-- on HTTP 429 (and on 5xx / network errors) back off: ``Retry-After`` when given, otherwise
+- on HTTP 429, on any other status except 200 and 304, and on network errors, back off:
+  ``Retry-After`` when given (at least ``min_interval_s``, at most 30 minutes), otherwise
   exponential from 2 minutes up to 30 minutes.
 """
 

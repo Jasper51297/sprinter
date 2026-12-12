@@ -1,8 +1,9 @@
 """Validate the hand-written golden/negative cases and resolve them against their fixtures.
 
-Output is a ``ResolvedCaseSet`` (JSON) that the TypeScript harness runs. Every problem is
-reported per file, with a message that says what to change: nothing is skipped silently and
-nothing is guessed.
+Output is a ``ResolvedCaseSet`` (JSON) that both verification harnesses run (``make verify``
+on the Python engine, ``make verify-ts`` on the TypeScript engine). Every problem is reported
+per file, with a message that says what to change: nothing is skipped silently and nothing is
+guessed. The CLI also builds the snapshot of every fixture an NS baseline recording refers to.
 
 Usage:
     uv run python -m sprinter_data.cases.resolve [--strict]

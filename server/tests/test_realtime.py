@@ -274,7 +274,7 @@ def test_poller_is_polite() -> None:
         return statuses
 
     statuses = asyncio.run(go())
-    # t=1000 new; +10 too early (skipped, no request); +60 304; +60 429 (Retry-After 300);
+    # first call new; +10 too early (skipped, no request); +60 304; +60 429 (Retry-After 300);
     # +300 429 again (backoff 600); +600 503 (backoff 1200); +1200 new.
     assert statuses == [
         "new",
@@ -414,6 +414,6 @@ def test_overlay_drops_on_time_trips_and_trips_outside_the_horizon() -> None:
     index = SnapshotIndex("contract-sample-v1", tables)
     ic3570 = index.trip_ids.index("T_IC3570@20261211")
     # T_IC3570 runs 14:34-15:00 local (13:34-14:00 UTC) on 2026-12-11.
-    noon_utc = 1_796_990_400  # 2026-12-11T11:00:00Z
+    noon_utc = 1_796_990_400  # 2026-12-11T12:00:00Z (13:00 local)
     assert index.runs_between(ic3570, noon_utc, noon_utc + 3 * 3600)
     assert not index.runs_between(ic3570, noon_utc + 4 * 3600, noon_utc + 7 * 3600)

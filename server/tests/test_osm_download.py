@@ -1,4 +1,4 @@
-"""Download bookkeeping for the OSM extract (no network: urlopen is replaced)."""
+"""Download bookkeeping for the OSM extract (no network: urlopen is monkeypatched)."""
 
 from __future__ import annotations
 

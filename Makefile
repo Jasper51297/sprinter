@@ -8,13 +8,15 @@ FEED_DIR  := data/raw/gtfs-nl
 FIXTURES  := data/fixtures/timetables
 SNAPSHOTS := data/runtime/snapshots
 RESOLVED  := data/runtime/verify/resolved-cases.json
-# The real engine has landed (Phase 4): `make check` runs verify strictly (decision D12).
+# `make check` passes this to `make verify` as VERIFY_FLAGS. Only `verify-ts` reads VERIFY_FLAGS
+# (its CLI accepts --allow-pending); the Python `verify` target takes no flags and always fails
+# on a PENDING, FAIL or ERROR result, so this variable does not change `make check`.
 CHECK_VERIFY_FLAGS ?=
 
 .PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
 .PHONY: osm-download stations station osm-survey
 
-# ---- Phase 3 (engine stream) --------------------------------------------------------------------
+# ---- Setup, checks, verification, codegen, fixtures ---------------------------------------------
 .PHONY: help setup lint format typecheck test verify verify-py verify-ts cases lookup check fixtures codegen codegen-check bench bench-py bench-ts engine-parity engine-parity-full test-py
 
 help: ## Show this help
@@ -58,7 +60,7 @@ verify: ## Golden / negative / baseline verification (the correctness oracle), o
 
 verify-py: verify ## Same as `make verify` (the Python engine)
 
-verify-ts: ## The same verification on the TypeScript engine (the parity reference until it is removed, D15)
+verify-ts: ## The same verification on the TypeScript engine (the parity reference, D15)
 	cd server && uv run python -m sprinter_data.cases.resolve
 	cd web && node verify/src/cli.ts --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
 	  --recordings ../data/baseline-recordings $(VERIFY_FLAGS)
@@ -98,7 +100,7 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 	cd server && uv run python -m sprinter_data.gtfs.subset --source ../$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip \
 	  --out-dir ../$(FIXTURES)/tt2027_20261214 --dates 20261214,20261215 --route-types 1,2 --workdir ../data/raw
 
-# ---- Phase 3 (data stream) -------------------------------------------------------------------
+# ---- Upstream data: NS API, delay model, realtime bindings, local servers ---------------------
 # Targets that talk to upstream APIs read secrets from the server's .env. Point a worktree at the
 # real file with SPRINTER_ENV_FILE=/path/to/.env (default: .env in the repo root).
 
@@ -138,7 +140,7 @@ local-down: ## Stop the local test containers (keeps their data; make local-down
 local-logs: ## Follow the local test containers' logs
 	$(LOCAL_COMPOSE) logs -f
 
-# ---- Phase 3 (stations stream) ----------------------------------------------------------------
+# ---- Station artefacts from OpenStreetMap -----------------------------------------------------
 .PHONY: osm-download stations station osm-survey
 
 osm-download: ## Download the Geofabrik Netherlands OSM extract once (~1.4 GB, data/raw/osm)
@@ -154,16 +156,16 @@ station: ## One station's artefact from OSM: make station STATION=rtd
 osm-survey: ## OSM coverage survey of the target complexes (Markdown on stdout; STATION= optional)
 	cd server && uv run python -m sprinter_data.osm.survey $(if $(STATION),--stations '$(STATION)')
 
-# ---- Phase 3 (ui stream) ------------------------------------------------------------------------
+# ---- PWA ----------------------------------------------------------------------------------------
 .PHONY: app e2e
 
 app: ## Build the PWA into web/app/dist
 	cd web && npm run build
 
-e2e: ## Browser tests of the PWA: offline search, live mode (installs Playwright's Chromium once)
+e2e: ## Browser tests of the PWA: offline search, realtime overlay, live mode (installs Chromium once)
 	cd web/app && npx playwright install chromium && npx playwright test
 
-# ---- Phase 3 (engine stream) --------------------------------------------------------------------
+# ---- Benchmarks ---------------------------------------------------------------------------------
 bench: ## Python engine speed on ten queries (fixture; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
 	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
 	cd server && uv run python -m sprinter_data.verify.bench

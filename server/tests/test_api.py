@@ -102,7 +102,7 @@ def test_api_requires_token_and_throttles_failures(client: TestClient) -> None:
     r = client.get("/api/delay-model", headers={"Authorization": "Basic abc"})
     assert r.status_code == 429
     assert int(r.headers["Retry-After"]) > 0
-    # Locked out: even the right token is refused for now.
+    # Locked out: even the right token is refused until the lockout ends.
     assert client.get("/api/delay-model", headers=AUTH).status_code == 429
 
 

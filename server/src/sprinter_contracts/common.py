@@ -46,7 +46,7 @@ PlatformCode = Annotated[
 
 
 class Mode(StrEnum):
-    """Transport modes. v1 enables rail and metro; the others are configuration rows."""
+    """Transport modes. config/modes.yaml decides which of them are enabled."""
 
     RAIL = "rail"
     METRO = "metro"
