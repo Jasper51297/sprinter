@@ -513,6 +513,7 @@ def test_overlay_rules(tmp_path: Path) -> None:
     assert source.latest() is not None
 
 
+@pytest.mark.allows_server_errors
 def test_search_applies_the_overlay_and_never_fails_because_of_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

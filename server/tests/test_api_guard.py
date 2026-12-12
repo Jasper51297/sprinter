@@ -280,6 +280,7 @@ def test_outcome_caps_hold_for_realistic_and_largest_records(tmp_path: Path) -> 
             assert r.json() == {"added": MAX_RECORDS, "skipped": 0}, kind
 
 
+@pytest.mark.allows_server_errors
 def test_unhandled_errors_are_contentless(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
