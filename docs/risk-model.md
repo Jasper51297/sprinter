@@ -1,7 +1,9 @@
-# Risk model (v1)
+# Risk model
 
-This is the contract between the **data** stream (which fits a `DelayModel` from history) and
-the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
+This is the contract between the delay-model fit (`server/src/sprinter_data/delays/`, which
+fits a `DelayModel` from history) and the routing engine (`risk/` in both
+`server/src/sprinter_engine` and `web/engine/src`, which turns it into `pMake`). Decisions R1–R4
+are in `docs/decisions.md`.
 
 ## Fitting (Python, monthly)
 
@@ -17,7 +19,7 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
     - `weekday-offpeak`: other weekday times
     - `weekend`: Sat–Sun
 
-    Public holidays count as their weekday in v1.
+    Public holidays count as their weekday.
 - **Bins:** `bin_edges_s = [-300, -60, 0, 60, 120, 180, 240, 300, 420, 600, 900, 1800, 7200]`
   (12 bins). Values outside are clipped into the first or last bin.
 - **Levels:** `series_station_bucket`, `station_bucket`, `station`, `global`. Emit an entry only
@@ -29,19 +31,22 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
 - **Build:** `make delay-model` downloads the three latest published months
   (`https://opendata.rijdendetreinen.nl/public/services/services-YYYY-MM.csv.gz`, into
   `data/raw/rdt/`, gitignored) and fits them (`server/src/sprinter_data/delays/`).
-- **Observed in the data (Sep-Nov 2026 fit):** the archive records early arrivals as delay 0,
-  so the two negative bins are always empty; delays are whole minutes, so each sample sits on
-  a bin's lower edge. About 4.8 M arrivals; 6,651 series_station_bucket, 1,638 station_bucket
-  and 566 station entries pass `n >= 30`.
+- **The archive's data:** it records early arrivals as delay 0, so the two negative bins are
+  empty; delays are whole minutes, so each sample sits on a bin's lower edge. The committed
+  `data/models/delay-model.json` (months 2026-09 to 2026-11) holds about 4.8 M arrivals in its
+  `global` entry and 6,651 series_station_bucket, 1,638 station_bucket and 566 station entries;
+  `make delay-model` prints these counts for the model it fits.
 
 ## Evaluation (engine)
 
-1. **No delay model loaded**, or the inbound trip is **metro** (no history yet) → `pMake = null`,
-   band `unknown`, driver `no-delay-history`.
-2. **Heuristic geometry with no logged outcome** for the pair → `pMake = null`, band `unknown`,
-   driver `heuristic-geometry`.
+1. **No delay model loaded**, or the inbound trip is **metro** (the delay model covers rail only)
+   → `pMake = null`, band `unknown`, driver `no-delay-history`.
+2. **Heuristic geometry with no logged outcome** for the pair (in any time bucket) →
+   `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
+   (decision M4) → `pMake = null`, band `unknown`, driver `lift-required`.
 3. Otherwise, use the most specific entry with `n ≥ 30`: series_station_bucket → station_bucket
-   → station → global.
+   → station, else the global entry (with any `n > 0`). With no usable entry at all →
+   `pMake = null`, driver `no-delay-history`.
    - `D` = inbound arrival delay in **whole minutes**, as the archive records it. A bin 60 s wide
      is a point mass at its lower edge; a wider bin spreads its share evenly over the whole
      minutes it contains (lower, lower + 60, …, upper − 60). So the 0–60 s bin means "on time"
@@ -61,7 +66,9 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
    - `inbound-delay` (when the delay term dominates)
    - `model-uncertainty`
    - `platform-change-likely` (`p_platform_change ≥ 0.15`)
-   - `platform-not-confirmed` (no realtime yet)
+   - `platform-not-confirmed` (no realtime covers the inbound arrival, or a realtime platform
+     code could not be resolved)
+   - `realtime-stale` (realtime older than 60 s)
    - `official-change-not-allowed` (pass-1 rule type 3)
    - `onward-may-wait` (type 1 rule)
    - `official-only` (an official rule allows the change, but your profile says it does not fit:
@@ -71,16 +78,23 @@ the **engine** stream (which turns it into `pMake`). Decisions R1–R4 are in `d
      is shorter than the operator's door-close lead; the probability is kept). Only on tight
      transfers that your personal estimate made possible.
 
-   Baseline (pass 1) and fallback transfers are always judged with your profile *as if it
-   respected the whistle*, so their risk does not change with the switch.
+   Baseline (pass 1) transfers, including those of a `fallbackFrom` itinerary, are always
+   judged with your profile *as if it respected the whistle*, so their risk does not change with
+   the switch.
 
 ## The bet
 
-For an itinerary with tight transfers `i = 1..k`, each with `p_i` and fallback arrival `F_i`
-(computed with the conservative model):
+For an aggressive itinerary with tight (or official-only) transfers `i = 1..k`, each with `p_i`
+and fallback arrival `F_i` (computed with the conservative model), and `baselineArrival` the
+earliest arrival of a pass-1 journey leaving no earlier:
 
 ```
-E[arrival] = Σ_i (Π_{j<i} p_j)(1 − p_i) F_i + (Π p_i) · arrival
-expectedSavingS = baselineArrival − E[arrival]        (null if any p_i is null)
-freeBet         = every F_i ≤ baselineArrival
+pMake                   = Π p_i                                   (null if any p_i is null)
+savingIfMadeS           = baselineArrival − arrival
+costIfMissedVsBaselineS = max_i F_i − baselineArrival             (null if any F_i is missing)
+E[arrival]              = Σ_i (Π_{j<i} p_j)(1 − p_i) F_i + (Π p_i) · arrival
+expectedSavingS         = baselineArrival − E[arrival]            (null if any p_i or F_i is missing)
+freeBet                 = every F_i exists and F_i ≤ baselineArrival
 ```
+
+An itinerary without a `baselineArrival` has no bet (`null`).
