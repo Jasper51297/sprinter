@@ -705,6 +705,10 @@ export interface PredictedTransfer {
 export interface TransferRef {
   complex_id: string;
   from_platform_id: string;
+  /**
+   * When the inbound train arrived at the station as the search had it (planned, or realtime when the search used live data): where the walk starts. Null or absent: not recorded (the calibration fit then uses the record's `at`).
+   */
+  inbound_arrival?: number | null;
   inbound_trip_id: string;
   onward_trip_id: string;
   /**

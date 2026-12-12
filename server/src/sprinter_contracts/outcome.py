@@ -72,6 +72,12 @@ class TransferRef(Contract):
     inbound_trip_id: RefId
     onward_trip_id: RefId
     service_date: ServiceDate
+    inbound_arrival: StrictEpoch | None = Field(
+        default=None,
+        description="When the inbound train arrived at the station as the search had it "
+        "(planned, or realtime when the search used live data): where the walk starts. Null or "
+        "absent: not recorded (the calibration fit then uses the record's `at`).",
+    )
 
 
 class PredictedTransfer(Contract):
