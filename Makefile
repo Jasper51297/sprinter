@@ -15,7 +15,7 @@ CHECK_VERIFY_FLAGS ?=
 .PHONY: osm-download stations station osm-survey
 
 # ---- Phase 3 (engine stream) --------------------------------------------------------------------
-.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench engine-parity
+.PHONY: help setup lint format typecheck test verify verify-py verify-ts cases lookup check fixtures codegen codegen-check bench bench-py bench-ts engine-parity
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -40,7 +40,14 @@ test: ## Unit + property tests with coverage gates
 	cd server && uv run pytest --cov
 	cd web && npm run test:coverage
 
-verify: ## Golden / negative / baseline verification (the correctness oracle)
+verify: ## Golden / negative / baseline verification (the correctness oracle), on the Python engine
+	cd server && uv run python -m sprinter_data.cases.resolve
+	cd server && uv run python -m sprinter_data.verify --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
+	  --recordings ../data/baseline-recordings
+
+verify-py: verify ## Same as `make verify` (the Python engine)
+
+verify-ts: ## The same verification on the TypeScript engine (the parity reference until it is removed, D15)
 	cd server && uv run python -m sprinter_data.cases.resolve
 	cd web && node verify/src/cli.ts --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
 	  --recordings ../data/baseline-recordings $(VERIFY_FLAGS)
@@ -142,5 +149,11 @@ e2e: ## Browser tests of the PWA: offline search, live mode (installs Playwright
 	cd web/app && npx playwright install chromium && npx playwright test
 
 # ---- Phase 3 (engine stream) --------------------------------------------------------------------
-bench: ## Engine speed on the fixture snapshot (build it first with `make cases`)
+bench: ## Python engine speed on ten queries (fixture; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
+	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
+	cd server && uv run python -m sprinter_data.verify.bench
+
+bench-py: bench ## Same as `make bench` (the Python engine)
+
+bench-ts: ## TypeScript engine speed on the fixture snapshot (build it first with `make cases`)
 	cd web && SPRINTER_BENCH_SAMPLES=5 npx vitest run verify/src/engine.bench.test.ts --reporter=verbose
