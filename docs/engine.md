@@ -337,7 +337,7 @@ Every transfer in every itinerary carries:
 | `max-transfers` | A journey through this transfer needs more transfers than allowed (says how many). |
 | `dominated-by` | A journey through it exists within the limits, but another option is at least as good (leaves no earlier, arrives no later, no more transfers). The better itinerary is returned. |
 | `saves-no-time` | The journey through it is a bet, but an official journey leaving no earlier arrives no later, so the bet is not shown (decision M12). That official itinerary is returned. |
-| `below-confidence-floor` | The journey through it is a bet, but its chance of making all its transfers is below the profile's confidence floor, so it is not shown. The bet's itinerary, that chance (`pMake`) and the floor are returned. |
+| `below-confidence-floor` | The pass-2 journey that matches or beats the best journey through it is a bet whose chance of making all its transfers is below the profile's confidence floor, so it is not shown. That bet's itinerary (it need not use the transfer itself), its chance (`pMake`) and the floor are returned. |
 
 The engine first checks that both trains and all three stations exist, then whether the transfer
 is in the results, then the other diagnoses from top to bottom. The last five come from two extra

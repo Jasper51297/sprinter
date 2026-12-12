@@ -463,8 +463,9 @@ export type TransferDiagnosis =
    */
   | { readonly kind: 'saves-no-time'; readonly itinerary: Itinerary }
   /**
-   * A journey through the transfer exists, but its bet is not shown: the chance of making all
-   * its transfers (`pMake`) is below the profile's confidence floor.
+   * The pass-2 journey that matches or beats the best journey through the transfer is a bet that
+   * is not shown: its chance of making all its transfers (`pMake`) is below the profile's
+   * confidence floor. `itinerary` is that bet; it need not use the transfer itself.
    */
   | {
       readonly kind: 'below-confidence-floor';

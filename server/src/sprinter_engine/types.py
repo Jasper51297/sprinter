@@ -407,11 +407,12 @@ class ExpectedTransfer:
 class TransferDiagnosis:
     """Why an expected transfer was or wasn't found. Which fields are set depends on ``kind``:
     ``itinerary`` (found, dominated-by, saves-no-time: the official itinerary that leaves no
-    earlier and arrives as early, decision M12; below-confidence-floor: the bet that is not
-    shown), ``p_make`` and ``floor`` (below-confidence-floor: the bet's chance of making all its
-    transfers and the profile's confidence floor), ``trip_id`` (trip-not-in-snapshot),
-    ``detail`` (outside-window, no-path), ``needed_transfers`` (max-transfers), ``available_s``
-    and ``needed`` (infeasible)."""
+    earlier and arrives as early, decision M12; below-confidence-floor: the pass-2 bet that
+    matches or beats the best journey through the transfer and is not shown, which need not use
+    the transfer itself), ``p_make`` and ``floor`` (below-confidence-floor: the bet's chance of
+    making all its transfers and the profile's confidence floor), ``trip_id``
+    (trip-not-in-snapshot), ``detail`` (outside-window, no-path), ``needed_transfers``
+    (max-transfers), ``available_s`` and ``needed`` (infeasible)."""
 
     kind: Literal[
         "found",
