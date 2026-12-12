@@ -1,24 +1,33 @@
 /**
- * Screen 6b: device token, data status, app version, attribution.
- * The device token is typed in once and stored on this phone only (never in the app bundle).
+ * Screen 6b: device token, the server's data and engine status, app version, attribution.
+ * The device token is typed in once and stored on this phone only (never in the app bundle); it
+ * goes with every request to your Sprinter server.
  */
+import type { DatasetStatus, StatusView } from '@sprinter/contracts';
 import { useState, type FormEvent } from 'react';
-import type { DatasetStatus } from '../engine/api.ts';
+import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge, formatDateTime } from '../domain/time.ts';
 import { useApp } from '../state.tsx';
 
 const TOKEN_PATTERN = /^[A-Za-z0-9._~+/=-]{16,256}$/;
 
-function datasetLine(d: DatasetStatus, now: number): string {
+const ENGINE_STATE: Readonly<Record<StatusView['engineState'], string>> = {
+  ready: 'ready',
+  'no-data': 'no timetable yet',
+  loading: 'loading the timetable',
+  'warming-up': 'starting',
+  failed: 'the timetable could not be loaded',
+};
+
+function datasetLine(d: DatasetStatus, elapsedS: number): string {
   if (d.source === 'missing') {
-    return 'not downloaded yet';
+    return 'none on the server';
   }
-  const built =
-    d.builtAt === null
-      ? 'build time unknown'
-      : `built ${formatDateTime(d.builtAt)} (${formatAge(now - d.builtAt)})`;
-  const where = { demo: 'demo data', network: 'downloaded', cache: 'offline copy' }[d.source];
-  return `${built}, ${where}`;
+  if (d.builtAt === null) {
+    return 'loaded (build time unknown)';
+  }
+  const age = d.ageS === null ? '' : ` (${formatAge(d.ageS + elapsedS)})`;
+  return `built ${formatDateTime(d.builtAt)}${age}`;
 }
 
 export function SettingsScreen(props: {
@@ -40,7 +49,8 @@ export function SettingsScreen(props: {
     setToken('');
     setMessage('Device token saved on this phone.');
   };
-  const s = app.status;
+  const { status, statusAt, error, loading } = app.server;
+  const elapsed = statusAt === null ? 0 : Math.max(0, now - statusAt);
   return (
     <section className="screen settings-screen" aria-labelledby="settings-title">
       <h2 id="settings-title">Settings</h2>
@@ -48,8 +58,8 @@ export function SettingsScreen(props: {
       <section aria-labelledby="token-title">
         <h3 id="token-title">Device token</h3>
         <p className="sub">
-          Live mode asks the Sprinter server for train positions. The server only answers phones
-          that send your device token. It is stored on this phone only.
+          Sprinter plans your journeys on your own Sprinter server, which only answers phones that
+          send your device token. It is stored on this phone only and sent with every request.
         </p>
         <p role="status">{app.token === null ? 'No token saved.' : 'A device token is saved.'}</p>
         <form className="token-form" onSubmit={(e) => void save(e)} noValidate>
@@ -84,32 +94,57 @@ export function SettingsScreen(props: {
       </section>
 
       <section aria-labelledby="data-title">
-        <h3 id="data-title">Data on this phone</h3>
-        {s.demo && (
-          <p className="data-age demo">
-            <strong>Demo data</strong>: the real engine is not connected yet. Nothing shown is a
-            real timetable.
-          </p>
+        <h3 id="data-title">Your Sprinter server</h3>
+        {app.token === null ? (
+          <p>Not connected: no device token.</p>
+        ) : error !== null ? (
+          <div className="server-problem">
+            <p className="error" role="alert">
+              {error}
+            </p>
+            <button
+              type="button"
+              className="button subtle"
+              disabled={loading}
+              onClick={() => void app.refreshServer()}
+            >
+              {loading ? 'Trying…' : 'Try again'}
+            </button>
+          </div>
+        ) : status === null ? (
+          <p role="status">Connecting…</p>
+        ) : null}
+        {status !== null && (
+          <>
+            <dl className="facts">
+              <div>
+                <dt>Routing engine</dt>
+                <dd>{ENGINE_STATE[status.engineState]}</dd>
+              </div>
+              <div>
+                <dt>Timetable</dt>
+                <dd>{datasetLine(status.timetable, elapsed)}</dd>
+              </div>
+              <div>
+                <dt>Delay history</dt>
+                <dd>{datasetLine(status.delays, elapsed)}</dd>
+              </div>
+              <div>
+                <dt>Station maps</dt>
+                <dd>{status.stations.source === 'missing' ? 'none on the server' : 'loaded'}</dd>
+              </div>
+              <div>
+                <dt>Live data</dt>
+                <dd>{realtimeHeaderText(status.realtime, elapsed)}</dd>
+              </div>
+            </dl>
+            <ul className="sub">
+              {status.attribution.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+          </>
         )}
-        <dl className="facts">
-          <div>
-            <dt>Timetable</dt>
-            <dd>{datasetLine(s.timetable, now)}</dd>
-          </div>
-          <div>
-            <dt>Delay history</dt>
-            <dd>{datasetLine(s.delays, now)}</dd>
-          </div>
-          <div>
-            <dt>Station maps</dt>
-            <dd>{datasetLine(s.stations, now)}</dd>
-          </div>
-        </dl>
-        <ul className="sub">
-          {s.attribution.map((a) => (
-            <li key={a}>{a}</li>
-          ))}
-        </ul>
       </section>
 
       <section aria-labelledby="app-title">
@@ -122,7 +157,10 @@ export function SettingsScreen(props: {
         ) : (
           <p className="sub">Up to date.</p>
         )}
-        <p className="sub">No analytics, no location, no third-party servers.</p>
+        <p className="sub">
+          No analytics, no location, no third-party servers. Sprinter needs a connection to your
+          server: without one it cannot search.
+        </p>
       </section>
     </section>
   );

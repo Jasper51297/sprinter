@@ -1,6 +1,12 @@
 import type { LiveResponse, LiveTrainState } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
-import { assessLive, liveRequestFor, parseLiveResponse, type LiveTarget } from './live.ts';
+import {
+  assessLive,
+  liveContextOf,
+  liveRequestFor,
+  parseLiveResponse,
+  type LiveTarget,
+} from './live.ts';
 import { WHISTLE_WARNING } from './present.ts';
 
 const ARR = 1_800_000_000;
@@ -97,7 +103,7 @@ describe('assessLive', () => {
     expect(a.verdict).toBe('GO');
     expect(a.slackS).toBe(65);
     expect(a.boardingClosesAt).toBe(DEP - 20);
-    expect(a.platform).toEqual({ code: '19', changed: false, confirmed: true });
+    expect(a.platform).toEqual({ code: '19', liveCode: '19', changed: false, confirmed: true });
   });
 
   it('says TIGHT when slack is under 30 s', () => {
@@ -172,7 +178,12 @@ describe('assessLive', () => {
     const r = response(NOW, { platform: '5a' });
     const pending = assessLive({ target, response: r, now: NOW });
     expect(pending.verdict).toBe('TIGHT');
-    expect(pending.platform).toEqual({ code: '5a', changed: true, confirmed: true });
+    expect(pending.platform).toEqual({
+      code: '5a',
+      liveCode: '5a',
+      changed: true,
+      confirmed: true,
+    });
     const none = assessLive({ target, response: r, now: NOW, reestimatedNeededS: null });
     expect(none.verdict).toBe('TIGHT');
     expect(assessLive({ target, response: r, now: NOW, reestimatedNeededS: 80 }).verdict).toBe(
@@ -187,6 +198,42 @@ describe('assessLive', () => {
     const metro = { ...target, onward: { ...target.onward, trainNumber: null } };
     const r = { trains: response(NOW).trains.slice(0, 1) };
     expect(assessLive({ target: metro, response: r, now: NOW }).verdict).toBe('TIGHT');
+  });
+});
+
+describe('liveContextOf (what an outcome logged in live mode records)', () => {
+  it('records the live platform, the live available time and the re-estimate after a change', () => {
+    const r = response(NOW, { platform: '5a', inDelay: 30 });
+    const a = assessLive({ target, response: r, now: NOW, reestimatedNeededS: 80 });
+    expect(liveContextOf(a)).toEqual({
+      platform_code: '5a',
+      platform_changed: true,
+      available_s: 90,
+      needed_s: 80,
+    });
+  });
+
+  it('records no re-estimate without a change, and nothing live without live data', () => {
+    const a = assessLive({ target, response: response(NOW), now: NOW });
+    expect(liveContextOf(a)).toEqual({
+      platform_code: '19',
+      platform_changed: false,
+      available_s: 120,
+      needed_s: null,
+    });
+    const none = assessLive({ target, response: null, now: NOW });
+    expect(liveContextOf(none)).toEqual({
+      platform_code: null,
+      platform_changed: false,
+      available_s: null,
+      needed_s: null,
+    });
+  });
+
+  it('leaves out a platform code the server would refuse', () => {
+    const a = assessLive({ target, response: response(NOW, { platform: '5 a' }), now: NOW });
+    expect(liveContextOf(a).platform_code).toBeNull();
+    expect(liveContextOf(a).platform_changed).toBe(true);
   });
 });
 

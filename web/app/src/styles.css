@@ -110,7 +110,7 @@ h4 {
   color: var(--muted);
 }
 
-.data-age.demo {
+.data-age.problem {
   color: var(--accent-fg);
   background: var(--warn);
   padding: 0.25rem 0.5rem;

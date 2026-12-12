@@ -1,11 +1,12 @@
 /**
  * Screen 2: official-style options and Sprinter bets, clearly separated.
  * Bets are ranked by expected saving; unknown-risk bets come last (decision M3).
- * The top says whether live delays were applied to this search, and "Refresh" asks the same
- * question again with fresh live data.
+ * The top says whether the server applied live delays to this search, and "Refresh" asks the
+ * same question again, with the server's current live data.
  */
 import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
+import { failureText } from '../engine/http.ts';
 import { ESTIMATE_LABEL } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
 import { formatDateTime } from '../domain/time.ts';
@@ -28,16 +29,18 @@ export function ResultsScreen() {
       </section>
     );
   }
-  const name = (id: string): string => app.stations.find((s) => s.id === id)?.name ?? id;
   const { query, lookup, realtime } = view;
-  const floor = query.profile.confidenceFloor;
+  const name = (id: string): string =>
+    app.server.stations.find((s) => s.id === id)?.name ??
+    Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
+    id;
   const refresh = async (): Promise<void> => {
     setRefreshing(true);
     setRefreshError(null);
     try {
       await app.refreshSearch();
-    } catch {
-      setRefreshError('Refresh failed. Try again.');
+    } catch (err) {
+      setRefreshError(failureText(err));
     } finally {
       setRefreshing(false);
     }
@@ -94,17 +97,11 @@ export function ResultsScreen() {
           Tighter connections an official planner leaves out, best expected saving first. Options
           whose chance is unknown are listed last.
         </p>
-        {app.ranked.hiddenByFloor > 0 && floor !== null && (
-          <p className="note">
-            {app.ranked.hiddenByFloor} option(s) hidden: below your {Math.round(floor * 100)} %
-            confidence floor.
-          </p>
-        )}
-        {app.ranked.ranked.length === 0 ? (
+        {app.ranked.length === 0 ? (
           <p>No tighter connections for this profile.</p>
         ) : (
           <ol className="bet-list">
-            {app.ranked.ranked.map((it, i) => (
+            {app.ranked.map((it, i) => (
               <li key={`${it.departure}-${i}`}>
                 <BetCard it={it} index={i} lookup={lookup} />
               </li>

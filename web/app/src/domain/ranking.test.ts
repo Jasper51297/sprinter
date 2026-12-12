@@ -1,4 +1,4 @@
-import type { Itinerary } from '@sprinter/engine';
+import type { Itinerary } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { rankAggressive, sortBaseline } from './ranking.ts';
 
@@ -35,18 +35,17 @@ describe('rankAggressive (decision M3)', () => {
   const unknownSmall = option(5, null, null, 200);
 
   it('ranks by expected saving and puts unknown-risk options after known ones', () => {
-    const { ranked, hiddenByFloor } = rankAggressive(
-      [unknownSmall, negative, known1, unknownBig, known2],
-      null,
-    );
-    expect(ranked).toEqual([known2, known1, negative, unknownBig, unknownSmall]);
-    expect(hiddenByFloor).toBe(0);
+    expect(rankAggressive([unknownSmall, negative, known1, unknownBig, known2])).toEqual([
+      known2,
+      known1,
+      negative,
+      unknownBig,
+      unknownSmall,
+    ]);
   });
 
-  it('hides known chances below the confidence floor, never unknown ones', () => {
-    const { ranked, hiddenByFloor } = rankAggressive([known1, known2, negative, unknownBig], 0.7);
-    expect(ranked).toEqual([known1, unknownBig]);
-    expect(hiddenByFloor).toBe(2);
+  it('shows every option the server returns (the server applies the confidence floor)', () => {
+    expect(rankAggressive([known1, known2, negative])).toHaveLength(3);
   });
 
   it('sorts baselines by departure', () => {

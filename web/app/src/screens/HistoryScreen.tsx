@@ -1,45 +1,137 @@
-/** Screen 5b: your logged outcomes, with JSON export and import (only when you press them). */
+/**
+ * Screen 5b: your logged outcomes, stored on your Sprinter server, with JSON export and import
+ * (through the server, only when you press them). Also reports outcomes an earlier app version
+ * kept on this phone and their upload.
+ */
+import { OUTCOME_LIMITS, type StoredOutcome } from '@sprinter/contracts';
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { TokenPrompt } from '../components/TokenPrompt.tsx';
 import { downloadJson } from '../download.ts';
-import {
-  buildOutcomeExport,
-  MAX_IMPORT_BYTES,
-  OUTCOME_LABEL,
-  parseOutcomeExport,
-  type StoredOutcome,
-} from '../domain/outcome.ts';
+import { failureText } from '../engine/http.ts';
+import { discardLegacyOutcomes, keptExport } from '../domain/legacy-outcomes.ts';
+import { OUTCOME_LABEL } from '../domain/outcome.ts';
 import { amsterdamDate, formatDateTime } from '../domain/time.ts';
 import { useApp } from '../state.tsx';
 
+const MIB = 1024 * 1024;
+
+function LegacyNotice() {
+  const app = useApp();
+  const legacy = app.legacy;
+  if (legacy.kind === 'pending') {
+    return null;
+  }
+  const movedNote = (moved: number) =>
+    moved > 0 && (
+      <p className="note" role="status">
+        Moved {moved} outcome(s) logged on this phone by an earlier version of Sprinter to your
+        server.
+      </p>
+    );
+  if (legacy.kind === 'failed') {
+    return (
+      <>
+        {movedNote(legacy.moved)}
+        <p className="note" role="status">
+          Outcomes logged on this phone by an earlier version of Sprinter are not
+          {legacy.moved > 0 ? ' all' : ''} uploaded yet: {legacy.message} Sprinter tries again when
+          it next reaches your server.
+        </p>
+      </>
+    );
+  }
+  const { moved, kept } = legacy;
+  return (
+    <>
+      {movedNote(moved)}
+      {kept.length > 0 && (
+        <div className="note legacy-kept" role="status">
+          <p>
+            {kept.length} outcome(s) logged on this phone by an earlier version of Sprinter cannot
+            be uploaded: your server does not accept their format (outcomes logged on demo data, for
+            example). They stay on this phone until you delete them.
+          </p>
+          <button
+            type="button"
+            className="button subtle"
+            onClick={() =>
+              downloadJson(
+                keptExport(kept, app.now(), __APP_VERSION__),
+                `sprinter-outcomes-not-uploaded-${amsterdamDate(app.now())}.json`,
+              )
+            }
+          >
+            Download them
+          </button>
+          <button
+            type="button"
+            className="button subtle"
+            onClick={() =>
+              void discardLegacyOutcomes(app.store, kept).then(() =>
+                app.setLegacy({ ...legacy, kept: [] }),
+              )
+            }
+          >
+            Delete them from this phone
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function HistoryScreen() {
   const app = useApp();
+  if (app.token === null) {
+    return <TokenPrompt title="History" />;
+  }
+  return <History />;
+}
+
+function History() {
+  const app = useApp();
   const [items, setItems] = useState<StoredOutcome[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
-  const store = app.store;
+  const [busy, setBusy] = useState(false);
+  const outcomes = app.outcomes;
+  const outcomesVersion = app.outcomesVersion;
 
   useEffect(() => {
     let cancelled = false;
-    void store.listOutcomes().then((list) => {
-      if (!cancelled) {
-        setItems(list);
-      }
-    });
+    outcomes.list().then(
+      (list) => {
+        if (!cancelled) {
+          setItems(list);
+          setListError(null);
+        }
+      },
+      (err: unknown) => {
+        if (!cancelled) {
+          setListError(failureText(err));
+        }
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [store, version]);
+  }, [outcomes, version, outcomesVersion]);
+
+  const stationName = (complexId: string): string =>
+    app.server.stations.find((s) => s.id === complexId)?.name ?? complexId;
 
   const exportJson = async (): Promise<void> => {
-    const list = await store.listOutcomes();
-    const now = app.now();
-    const data = buildOutcomeExport(
-      list.map((o) => o.record),
-      now,
-      __APP_VERSION__,
-    );
-    downloadJson(data, `sprinter-outcomes-${amsterdamDate(now)}.json`);
-    setMessage(`Exported ${list.length} record(s).`);
+    setBusy(true);
+    try {
+      const file = await outcomes.exportAll();
+      downloadJson(file, `sprinter-outcomes-${amsterdamDate(app.now())}.json`);
+      setMessage(`Exported ${file.records.length} record(s).`);
+    } catch (err) {
+      setMessage(`Not exported: ${failureText(err)}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const importFile = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
@@ -49,32 +141,46 @@ export function HistoryScreen() {
     if (file === undefined) {
       return;
     }
-    if (file.size > MAX_IMPORT_BYTES) {
-      setMessage('Not imported: the file is too large.');
+    if (file.size > OUTCOME_LIMITS.importMaxBytes) {
+      setMessage(
+        `Not imported: the file is larger than ${OUTCOME_LIMITS.importMaxBytes / MIB} MiB, the most your server accepts.`,
+      );
       return;
     }
-    let data: unknown;
+    const text = await file.text();
     try {
-      data = JSON.parse(await file.text());
+      JSON.parse(text);
     } catch {
       setMessage('Not imported: the file is not JSON.');
       return;
     }
-    const parsed = parseOutcomeExport(data);
-    if (!parsed.ok) {
-      setMessage(`Not imported: ${parsed.error}.`);
-      return;
+    setBusy(true);
+    try {
+      const { added, skipped } = await outcomes.importFile(text);
+      setMessage(`Imported ${added} record(s); ${skipped} were already on your server.`);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      setMessage(`Not imported: ${failureText(err)}`);
+    } finally {
+      setBusy(false);
     }
-    const { added, skipped } = await store.importOutcomes(parsed.value.records);
-    setMessage(`Imported ${added} record(s); ${skipped} were already here.`);
-    setVersion((v) => v + 1);
   };
 
   return (
     <section className="screen history-screen" aria-labelledby="history-title">
       <h2 id="history-title">History</h2>
-      <p className="sub">Your logged transfers. They stay on this phone.</p>
-      {items === null ? (
+      <p className="sub">Your logged transfers, stored on your Sprinter server.</p>
+      <LegacyNotice />
+      {listError !== null ? (
+        <div className="server-problem">
+          <p className="error" role="alert">
+            {listError}
+          </p>
+          <button type="button" className="button subtle" onClick={() => setVersion((v) => v + 1)}>
+            Try again
+          </button>
+        </div>
+      ) : items === null ? (
         <p>Loading…</p>
       ) : items.length === 0 ? (
         <p>Nothing logged yet. Use “Log outcome” after a transfer.</p>
@@ -87,7 +193,7 @@ export function HistoryScreen() {
                 {r.spare_s != null && ` (${r.spare_s} s)`}
               </strong>
               <span>
-                {d?.station ?? r.transfer.complex_id}:{' '}
+                {d?.station ?? stationName(r.transfer.complex_id)}:{' '}
                 {d?.fromPlatform ?? r.transfer.from_platform_id} →{' '}
                 {d?.toPlatform ?? r.transfer.to_platform_id}
               </span>
@@ -106,7 +212,7 @@ export function HistoryScreen() {
         </p>
       )}
       <div className="bottom-actions">
-        <button type="button" className="button" onClick={() => void exportJson()}>
+        <button type="button" className="button" disabled={busy} onClick={() => void exportJson()}>
           Export JSON
         </button>
         <label className="button file-button">
@@ -115,6 +221,7 @@ export function HistoryScreen() {
             type="file"
             accept=".json,application/json"
             className="visually-hidden"
+            disabled={busy}
             onChange={(e) => void importFile(e)}
           />
         </label>

@@ -19,8 +19,15 @@
  * the operator's door-close lead exactly when the profile respects it: GO then means you board
  * before the whistle with time to spare by Sprinter's estimate. It is never a promise.
  */
-import type { LiveRequest, LiveResponse, LiveStop, LiveTrainState } from '@sprinter/contracts';
-import type { Epoch, Seconds } from '@sprinter/engine';
+import {
+  OUTCOME_LIMITS,
+  type LiveContext,
+  type LiveRequest,
+  type LiveResponse,
+  type LiveStop,
+  type LiveTrainState,
+} from '@sprinter/contracts';
+import type { Epoch, Seconds } from '../engine/api.ts';
 import { WHISTLE_WARNING } from './present.ts';
 
 export const LIVE_POLL_INTERVAL_MS = 15_000;
@@ -67,10 +74,15 @@ export interface LiveAssessment {
   readonly onwardDelayS: Seconds | null;
   readonly neededS: Seconds | null;
   readonly slackS: Seconds | null;
+  /** Onward departure minus inbound arrival when live data lists either train at the station. */
+  readonly liveAvailableS: Seconds | null;
   /** You would board after the whistle (only when the profile does not respect it). */
   readonly afterWhistle: boolean;
   readonly platform: {
+    /** The platform shown: the live one, else the planned one. */
     readonly code: string | null;
+    /** The platform the live data names (actual, else its planned); null when none. */
+    readonly liveCode: string | null;
     readonly changed: boolean;
     readonly confirmed: boolean;
   };
@@ -153,8 +165,9 @@ export function assessLive(input: {
     onwardDelayS: delay(outStop?.actual_departure ?? null, outStop?.planned_departure ?? null),
     neededS,
     slackS,
+    liveAvailableS: inStop === undefined && outStop === undefined ? null : availableS,
     afterWhistle,
-    platform: { code, changed, confirmed: fresh && liveCode !== null },
+    platform: { code, liveCode, changed, confirmed: fresh && liveCode !== null },
   };
   const verdict = (v: Verdict, ...reasons: string[]): LiveAssessment => ({
     ...base,
@@ -327,4 +340,21 @@ export function parseLiveResponse(data: unknown): LiveResponse | null {
   }
   const trains = data['trains'].map(parseTrain);
   return trains.some((t) => t === null) ? null : { trains: trains as LiveTrainState[] };
+}
+
+const PLATFORM_CODE = new RegExp(OUTCOME_LIMITS.platformCodePattern);
+
+/**
+ * What an outcome logged in live mode records about live data (`OutcomeRecord.live`): the
+ * platform the live data names, whether it differs from the plan, the live available time, and
+ * the server's re-estimate of the time needed after a change (null without one).
+ */
+export function liveContextOf(a: LiveAssessment): LiveContext {
+  const code = a.platform.liveCode;
+  return {
+    platform_code: code !== null && PLATFORM_CODE.test(code) ? code : null,
+    platform_changed: a.platform.changed,
+    available_s: a.liveAvailableS,
+    needed_s: a.platform.changed ? a.neededS : null,
+  };
 }

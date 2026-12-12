@@ -5,14 +5,16 @@ the tight connections official planners discard, each presented as a *bet* (slac
 making it, cost of missing it). Read `docs/decisions.md` before changing anything structural.
 
 > **Two engines (decision D15):** the routing engine exists twice, with identical results: Python
-> `server/src/sprinter_engine` (used by `make verify` and `make bench`) and TypeScript `web/engine`
-> (used by the app, and by `make verify-ts`). Change routing behaviour in both or in neither;
-> `make engine-parity` checks that they agree. Remove this note when `web/engine` is deleted.
+> `server/src/sprinter_engine` (used by the API, `make verify` and `make bench`) and TypeScript
+> `web/engine` (used only by `make verify-ts` and `make engine-parity`). The app does not use
+> `web/engine`; it remains only as the parity reference until it is deleted. Change routing
+> behaviour in both or in neither; `make engine-parity` checks that they agree. Remove this note
+> when `web/engine` is deleted.
 
 ## Layout
 
-- `server/`: **Python 3.13** (uv), the default language for new code. API (FastAPI), the routing engine (`sprinter_engine`, pure), feed worker, data builders, verification and parity harnesses.
-- `web/`: **TypeScript** (npm workspaces): `app/` (the PWA; it downloads the timetable snapshot and searches on the phone with `engine/` in a Web Worker), `engine/` (the TypeScript routing engine), `verify/` (its verification harness and the parity CLI) and `contracts/` (generated types). New TypeScript goes only into the phone app.
+- `server/`: **Python 3.13** (uv), the default language for new code. API (FastAPI), the routing engine (`sprinter_engine`, pure), feed worker, data builders, verification and parity harnesses. All routing runs here: the API plans every search.
+- `web/`: **TypeScript** (npm workspaces): `app/` (the PWA, a thin client of the API with no offline search), `engine/` (the TypeScript routing engine, kept as the parity reference), `verify/` (its verification harness and the parity CLI) and `contracts/` (generated types and limits). New TypeScript goes only into the phone app.
 - `data/fixtures/`: frozen timetable fixtures. Golden cases are pinned to them, so **never regenerate them silently**.
 - `docs/`: decisions (the ADR log), engine, models, app, data sources, verification, security, deployment.
 
@@ -68,10 +70,10 @@ code being written, delete it.
    - When risk can't be estimated, it is `unknown` (`pMake = null`), never a silent guess.
    - Aggressive options are labelled as a Sprinter estimate, not NS information.
 9. **Privacy (decision D16).**
-   - The server may see the routes it computes.
-   - Outcome logs, history and calibration stored by the server live only in its data volume, behind the device token.
+   - The server computes the routes and may see them; it keeps searches in memory only while answering.
+   - Outcomes are stored on the server, in its data volume only (`sprinter.db`), behind the device token.
    - Never log journey contents: access logs record route templates only, never bodies or query strings. Journey details go in POST bodies, not URLs.
-   - Mobility profiles and the device token are stored on the phone.
+   - Mobility profiles and the device token are stored on the phone and sent with each request.
 10. **Data etiquette.**
     - OVapi: ≤1 request per feed per minute, conditional GET, User-Agent contact string from `.env`, back off on 429.
     - NS API: only via the server, cached.

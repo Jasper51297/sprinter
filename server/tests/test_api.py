@@ -1,12 +1,10 @@
-"""HTTP API: device-token auth and throttling, same-origin policy, security headers, file
-endpoints with ETags, and /api/live against a mocked NS API."""
+"""HTTP API: device-token auth and throttling, same-origin policy, security headers, the static
+app, and /api/live against a mocked NS API."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
-import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -20,17 +18,9 @@ from ns_samples import JOURNEY_BODY, STATIONS_BODY
 from sprinter_api.app import CSP, create_app
 from sprinter_api.auth import DeviceAuth
 from sprinter_api.live import journey_to_state, station_map
-from sprinter_contracts.realtime import (
-    FeedSource,
-    LiveResponse,
-    RealtimeOverlay,
-    StopUpdate,
-    TripUpdate,
-)
+from sprinter_contracts.realtime import LiveResponse
 from sprinter_data.settings import Settings
 
-REPO = Path(__file__).resolve().parents[2]
-SAMPLE = REPO / "data/fixtures/snapshots/contract-sample"
 TOKEN = "device-token-for-tests"  # noqa: S105 - test fixture, not a secret
 TOKEN_SHA = hashlib.sha256(TOKEN.encode()).hexdigest()
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -93,23 +83,23 @@ def test_health_needs_no_token_and_has_security_headers(client: TestClient) -> N
 
 
 def test_api_requires_token_and_throttles_failures(client: TestClient) -> None:
-    r = client.get("/api/delay-model")
+    r = client.get("/api/status")
     assert r.status_code == 401
     assert r.headers["WWW-Authenticate"] == "Bearer"
     assert r.headers["Cache-Control"] == "no-store"
     for _ in range(3):
-        assert client.get("/api/delay-model", headers={"Authorization": "Bearer no"}).status_code
-    r = client.get("/api/delay-model", headers={"Authorization": "Basic abc"})
+        assert client.get("/api/status", headers={"Authorization": "Bearer no"}).status_code
+    r = client.get("/api/status", headers={"Authorization": "Basic abc"})
     assert r.status_code == 429
     assert int(r.headers["Retry-After"]) > 0
     # Locked out: even the right token is refused until the lockout ends.
-    assert client.get("/api/delay-model", headers=AUTH).status_code == 429
+    assert client.get("/api/status", headers=AUTH).status_code == 429
 
 
 def test_api_fails_closed_without_token_hash(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path, sprinter_device_token_sha256=None))
     with TestClient(app) as c:
-        assert c.get("/api/delay-model", headers=AUTH).status_code == 503
+        assert c.get("/api/status", headers=AUTH).status_code == 503
 
 
 def test_device_auth_unit() -> None:
@@ -125,157 +115,24 @@ def test_device_auth_unit() -> None:
 
 
 def test_cross_origin_requests_are_refused(client: TestClient) -> None:
-    r = client.get("/api/delay-model", headers={**AUTH, "Origin": "https://evil.example"})
+    r = client.get("/api/status", headers={**AUTH, "Origin": "https://evil.example"})
     assert r.status_code == 403
-    r = client.get("/api/delay-model", headers={**AUTH, "Sec-Fetch-Site": "cross-site"})
+    r = client.get("/api/status", headers={**AUTH, "Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
-    r = client.get("/api/delay-model", headers={**AUTH, "Origin": ORIGIN})
-    assert r.status_code == 503  # allowed through; no model in the empty data dir
+    r = client.get("/api/status", headers={**AUTH, "Origin": ORIGIN})
+    assert r.status_code == 200  # allowed through
 
 
 def test_same_host_origin_when_public_origin_unset(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path, sprinter_public_origin=None))
     with TestClient(app, base_url="https://host.example") as c:
-        ok = c.get("/api/delay-model", headers={**AUTH, "Origin": "https://host.example"})
-        assert ok.status_code == 503
-        bad = c.get("/api/delay-model", headers={**AUTH, "Origin": "https://other.example"})
+        ok = c.get("/api/status", headers={**AUTH, "Origin": "https://host.example"})
+        assert ok.status_code == 200
+        bad = c.get("/api/status", headers={**AUTH, "Origin": "https://other.example"})
         assert bad.status_code == 403
 
 
-# ---- file endpoints -----------------------------------------------------------------------------
-
-
-def test_overlay_and_delay_model_with_etags(client: TestClient, tmp_path: Path) -> None:
-    assert client.get("/api/overlay", headers=AUTH).status_code == 503
-    overlay = tmp_path / "runtime" / "overlay.json"
-    overlay.parent.mkdir(parents=True)
-    overlay.write_text('{"trips": []}', encoding="utf-8")
-    r = client.get("/api/overlay", headers=AUTH)
-    assert r.status_code == 200
-    assert r.json() == {"trips": []}
-    etag = r.headers["ETag"]
-    assert etag == f'"{hashlib.sha256(overlay.read_bytes()).hexdigest()}"'
-    assert r.headers["Cache-Control"] == "no-store"  # realtime: memory only on the phone
-    again = client.get("/api/overlay", headers={**AUTH, "If-None-Match": etag})
-    assert again.status_code == 304
-    assert client.get("/api/overlay", headers={**AUTH, "If-None-Match": '"x"'}).status_code == 200
-
-    model = tmp_path / "models" / "delay-model.json"
-    model.parent.mkdir(parents=True)
-    model.write_text("{}", encoding="utf-8")
-    assert client.get("/api/delay-model", headers=AUTH).status_code == 200
-
-
-def _overlay_json(trips: int, as_of: int = 1_797_000_000) -> str:
-    overlay = RealtimeOverlay(
-        as_of=as_of,
-        snapshot_id="tt2027_20261214",
-        sources=[FeedSource(name="KV7", feed_timestamp=as_of - 5, fetched_at=as_of - 2)],
-        trips=[
-            TripUpdate(
-                trip_id=f"T_IC{3500 + i}@20261214",
-                stops=[StopUpdate(seq=2, arrival_delay_s=120), StopUpdate(seq=3, skipped=True)],
-            )
-            for i in range(trips)
-        ],
-    )
-    return json.dumps(overlay.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)
-
-
-def test_overlay_for_searches_gzip_conditional_and_never_stored(
-    client: TestClient, tmp_path: Path
-) -> None:
-    """What the app relies on before every search: the whole overlay, compressed, revalidated
-    with If-None-Match (304 without a body) and never written to an HTTP cache."""
-    path = tmp_path / "runtime" / "overlay.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(_overlay_json(300), encoding="utf-8")
-    gzip = {**AUTH, "Accept-Encoding": "gzip"}
-
-    r = client.get("/api/overlay", headers=gzip)
-    assert r.status_code == 200
-    assert r.headers["Content-Encoding"] == "gzip"
-    assert r.num_bytes_downloaded < path.stat().st_size // 5  # bytes on the wire
-    assert r.headers["Cache-Control"] == "no-store"
-    assert RealtimeOverlay.model_validate(r.json()).model_dump_json() == (
-        RealtimeOverlay.model_validate_json(path.read_bytes()).model_dump_json()
-    )
-    etag = r.headers["ETag"]
-    assert etag == f'"{hashlib.sha256(path.read_bytes()).hexdigest()}"'  # compression-independent
-
-    same = client.get("/api/overlay", headers={**gzip, "If-None-Match": etag})
-    assert same.status_code == 304
-    assert same.content == b""
-    assert same.headers["ETag"] == etag
-    assert same.headers["Cache-Control"] == "no-store"
-
-    # The worker publishes a newer overlay: a new ETag, the full body again.
-    path.write_text(_overlay_json(301, as_of=1_797_000_060), encoding="utf-8")
-    newer = client.get("/api/overlay", headers={**gzip, "If-None-Match": etag})
-    assert newer.status_code == 200
-    assert newer.headers["ETag"] != etag
-    assert newer.json()["as_of"] == 1_797_000_060
-
-    # No query string is needed or used: the request says nothing about a journey.
-    assert client.get("/api/overlay", headers=gzip).json() == newer.json()
-
-
-def test_snapshot_manifest_and_files(client: TestClient, tmp_path: Path) -> None:
-    assert client.get("/api/snapshot/manifest", headers=AUTH).status_code == 503
-    snapshots = tmp_path / "runtime" / "snapshots"
-    shutil.copytree(SAMPLE, snapshots / "contract-sample-v1")
-    (snapshots / "current.json").write_text(
-        json.dumps({"snapshot_id": "contract-sample-v1", "dir": "contract-sample-v1"}),
-        encoding="utf-8",
-    )
-    r = client.get("/api/snapshot/manifest", headers=AUTH)
-    assert r.status_code == 200
-    manifest = r.json()
-    entry = manifest["files"][0]
-    url = f"/api/snapshot/{manifest['snapshot_id']}/{entry['file']}"
-    f = client.get(url, headers=AUTH)
-    assert f.status_code == 200
-    assert f.headers["ETag"] == f'"{entry["sha256"]}"'
-    assert "immutable" in f.headers["Cache-Control"]
-    assert hashlib.sha256(f.content).hexdigest() == entry["sha256"]
-    assert client.get(url, headers={**AUTH, "If-None-Match": f.headers["ETag"]}).status_code == 304
-    assert (
-        client.get("/api/snapshot/contract-sample-v1/expected.json", headers=AUTH).status_code
-        == 404
-    )
-    assert client.get("/api/snapshot/nope/trips.arrow", headers=AUTH).status_code == 404
-    assert client.get("/api/snapshot/.hidden/trips.arrow", headers=AUTH).status_code == 404
-
-    (snapshots / "current.json").write_text('{"dir": "../etc"}', encoding="utf-8")
-    assert client.get("/api/snapshot/manifest", headers=AUTH).status_code == 503
-
-
-def _artefact(complex_id: str) -> str:
-    return json.dumps(
-        {
-            "format_version": 1,
-            "complex_id": complex_id,
-            "name": "Utrecht Centraal",
-            "coverage": "heuristic",
-            "builder_version": "test",
-            "on_platform_default_m": 20,
-            "platforms": [],
-            "pairs": [],
-        }
-    )
-
-
-def test_station_artefacts(client: TestClient, tmp_path: Path) -> None:
-    stations = tmp_path / "stations"
-    stations.mkdir()
-    # Files use the stations builder's naming: ':' in the complex id becomes '_'.
-    (stations / "stoparea_ut.json").write_text(_artefact("stoparea:ut"), encoding="utf-8")
-    r = client.get("/api/stations/stoparea:ut", headers=AUTH)
-    assert r.status_code == 200
-    assert r.json()["complex_id"] == "stoparea:ut"
-    assert client.get("/api/stations/stoparea:rtd", headers=AUTH).status_code == 404
-    assert client.get("/api/stations/a..b", headers=AUTH).status_code == 404
-    assert client.get("/api/stations/%2e%2e%2fsecret", headers=AUTH).status_code == 404
+# ---- the static app ---------------------------------------------------------------------------
 
 
 def test_static_pwa_is_served_with_csp(tmp_path: Path) -> None:
@@ -288,7 +145,7 @@ def test_static_pwa_is_served_with_csp(tmp_path: Path) -> None:
         assert r.status_code == 200
         assert "Sprinter" in r.text
         assert r.headers["Content-Security-Policy"] == CSP
-        assert c.get("/api/overlay").status_code == 401  # API still wins over the static mount
+        assert c.get("/api/status").status_code == 401  # API still wins over the static mount
 
 
 # ---- /api/live ----------------------------------------------------------------------------------
@@ -333,11 +190,11 @@ def test_live_errors(client: TestClient, ns: FakeNs, caplog: pytest.LogCaptureFi
     body = {"service_date": "20261214", "train_numbers": ["3"]}
     assert client.post("/api/live", json=body, headers=AUTH).status_code == 504
     # Technical logs only: route templates, never bodies, query strings or tokens.
-    client.get("/api/stations/stoparea:ut?q=private", headers=AUTH)
+    client.delete("/api/outcomes/outcome-id-private?q=private", headers=AUTH)
     text = caplog.text
-    assert "/api/stations/{complex_id}" in text
+    assert "DELETE /api/outcomes/{outcome_id} 404" in text
     assert "POST /api/live 422" in text
-    for secret in ("SECRET123", "private", TOKEN, "stoparea:ut"):
+    for secret in ("SECRET123", "private", TOKEN):
         assert secret not in text
 
 
@@ -367,23 +224,3 @@ def test_journey_normalisation_edge_cases() -> None:
     )
     assert bad_time.stops[0].planned_arrival is None
     assert journey_to_state(None, train_number="1", service_date="20261214", fetched_at=0, uic={})
-
-
-def test_station_bundle_lists_validated_artefacts_with_etag(
-    client: TestClient, tmp_path: Path
-) -> None:
-    stations = tmp_path / "stations"
-    stations.mkdir()
-    assert client.get("/api/stations", headers=AUTH).json() == []
-    (stations / "stoparea_ut.json").write_text(_artefact("stoparea:ut"), encoding="utf-8")
-    (stations / "stoparea_rtd.json").write_text(_artefact("stoparea:rtd"), encoding="utf-8")
-    r = client.get("/api/stations", headers=AUTH)
-    assert r.status_code == 200
-    assert [a["complex_id"] for a in r.json()] == ["stoparea:rtd", "stoparea:ut"]
-    etag = r.headers["etag"]
-    again = client.get("/api/stations", headers={**AUTH, "If-None-Match": etag})
-    assert again.status_code == 304
-    (stations / "stoparea_ut.json").write_text(_artefact("stoparea:ut2"), encoding="utf-8")
-    changed = client.get("/api/stations", headers={**AUTH, "If-None-Match": etag})
-    assert changed.status_code == 200 and changed.headers["etag"] != etag
-    assert client.get("/api/stations").status_code == 401  # token required like every /api route

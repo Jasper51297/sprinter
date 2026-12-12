@@ -1,10 +1,9 @@
-/** The app shell: header with data age, the current screen, bottom navigation. */
-import type { Epoch } from '@sprinter/engine';
+/** The app shell: header with the server's data ages, the current screen, bottom navigation. */
 import { useSyncExternalStore } from 'react';
 import { AttributionFooter } from './components/AttributionFooter.tsx';
 import { BottomNav } from './components/BottomNav.tsx';
 import { DataAge } from './components/DataAge.tsx';
-import type { AppEngine } from './engine/api.ts';
+import type { AppEngine, Epoch, OutcomeLog } from './engine/api.ts';
 import { nowEpoch } from './domain/time.ts';
 import { useRoute, type Route } from './routes.ts';
 import { HistoryScreen } from './screens/HistoryScreen.tsx';
@@ -55,6 +54,7 @@ function Screen(props: { route: Route; updateReady: boolean; onUpdate: () => voi
 
 export function App(props: {
   readonly engine: AppEngine;
+  readonly outcomes: OutcomeLog;
   readonly store: Store;
   readonly now?: () => Epoch;
   readonly updates?: UpdateSignal;
@@ -63,7 +63,7 @@ export function App(props: {
   const updates = props.updates ?? NO_UPDATES;
   const updateReady = useSyncExternalStore(updates.subscribe, updates.ready);
   const route = useRoute();
-  const state = useAppState(props.engine, props.store, now);
+  const state = useAppState(props.engine, props.outcomes, props.store, now);
 
   if (state.kind !== 'ready') {
     return (
@@ -86,7 +86,7 @@ export function App(props: {
         {!live && (
           <header className="app-header">
             <h1>Sprinter</h1>
-            <DataAge status={app.status} realtime={app.realtime} now={now()} />
+            <DataAge app={app} now={now()} />
             {updateReady && (
               <button type="button" className="button subtle update" onClick={updates.apply}>
                 New version ready: reload

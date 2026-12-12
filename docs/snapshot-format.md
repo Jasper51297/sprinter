@@ -4,8 +4,8 @@ The snapshot is the timetable both routing engines search. Python builds it from
 (`server/src/sprinter_data/snapshot/build.py`) and writes and reads it
 (`server/src/sprinter_data/snapshot/arrow_io.py`); the Python engine converts the tables it reads
 (`server/src/sprinter_engine/snapshot.py`). The TypeScript engine decodes the files itself
-(`web/engine/src/snapshot/decode.ts`); the app downloads them from the API
-(`/api/snapshot/...`) and searches them on the phone, also offline.
+(`web/engine/src/snapshot/decode.ts`) for the parity check. The API server loads the current
+snapshot from its data volume and plans with it; the files are not served to the app.
 
 **Source of truth:** `SNAPSHOT_TABLES` in `server/src/sprinter_contracts/snapshot.py`. The
 TypeScript reader checks every column against a generated copy of it

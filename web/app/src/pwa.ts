@@ -1,7 +1,8 @@
 /**
- * Service worker registration (vite-plugin-pwa / Workbox). The app shell is precached so the
- * app opens and searches offline. A new version never reloads the page by itself: the app shows
- * a button instead, so live mode is never interrupted.
+ * Service worker registration (vite-plugin-pwa / Workbox). The service worker precaches the app
+ * shell (pages, code, styles, icons), so the app opens without a network; it never handles
+ * `/api`, so every answer comes from the server. A new version never reloads the page by itself:
+ * the app shows a button instead, so live mode is never interrupted.
  */
 import { registerSW } from 'virtual:pwa-register';
 import type { UpdateSignal } from './App.tsx';

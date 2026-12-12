@@ -1,13 +1,20 @@
 /**
  * Mobility profiles as edited in the app (decisions M1, M2).
  *
- * The four profiles start from the engine's defaults and every value is editable, within sane
- * limits. The operator's door-close lead itself (NS: 20 s, the whistle) is not editable, but
- * whether your personal plans respect it is a switch per profile, off by default (decision M11).
- * Plans that only work by boarding after the whistle always carry a warning (CLAUDE.md rule 7).
+ * The four profiles start from the engine's defaults and every value is editable, within the
+ * ranges the server accepts (`PROFILE_LIMITS`, generated from the `MobilityProfile` contract).
+ * The profile goes with every search and re-estimate. The operator's door-close lead itself
+ * (NS: 20 s, the whistle) is not editable, but whether your personal plans respect it is a
+ * switch per profile, off by default (decision M11). Plans that only work by boarding after the
+ * whistle always carry a warning (CLAUDE.md rule 7).
  */
-import type { MobilityProfile, ProfileId } from '@sprinter/engine';
-import { DEFAULT_PROFILES, PROFILE_ORDER } from '@sprinter/engine';
+import {
+  DEFAULT_PROFILES,
+  PROFILE_LIMITS,
+  PROFILE_ORDER,
+  type MobilityProfile,
+  type ProfileId,
+} from '@sprinter/contracts';
 
 export { DEFAULT_PROFILES, PROFILE_ORDER };
 
@@ -31,8 +38,7 @@ export const PROFILE_FIELDS: readonly NumericField[] = [
     key: 'flatPaceMps',
     label: 'Pace on the flat',
     unit: 'm/s',
-    min: 0.5,
-    max: 8,
+    ...PROFILE_LIMITS.flatPaceMps,
     step: 0.1,
     help: 'Walking about 1.3, running 3.2, sprinting 4.5.',
   },
@@ -40,8 +46,7 @@ export const PROFILE_FIELDS: readonly NumericField[] = [
     key: 'stairUpMps',
     label: 'Stairs up (vertical)',
     unit: 'm/s',
-    min: 0.1,
-    max: 2,
+    ...PROFILE_LIMITS.stairUpMps,
     step: 0.05,
     help: 'Metres of height per second climbing stairs.',
   },
@@ -49,8 +54,7 @@ export const PROFILE_FIELDS: readonly NumericField[] = [
     key: 'stairDownMps',
     label: 'Stairs down (vertical)',
     unit: 'm/s',
-    min: 0.1,
-    max: 2,
+    ...PROFILE_LIMITS.stairDownMps,
     step: 0.05,
     help: 'Metres of height per second going down stairs.',
   },
@@ -58,8 +62,7 @@ export const PROFILE_FIELDS: readonly NumericField[] = [
     key: 'alightS',
     label: 'Getting off',
     unit: 's',
-    min: 0,
-    max: 120,
+    ...PROFILE_LIMITS.alightS,
     step: 1,
     help: 'From the train stopping to you standing on the platform.',
   },
@@ -67,16 +70,18 @@ export const PROFILE_FIELDS: readonly NumericField[] = [
     key: 'personalReserveS',
     label: 'Your reserve',
     unit: 's',
-    min: 0,
-    max: 120,
+    ...PROFILE_LIMITS.personalReserveS,
     step: 1,
     help: 'Your own margin, on top of the operator door-close lead.',
   },
 ];
 
-export const ESCALATOR_SPEED = { min: 0, max: 3, step: 0.1 } as const;
-/** Confidence floor in percent (5–99), or none. */
-export const FLOOR_PERCENT = { min: 5, max: 99 } as const;
+export const ESCALATOR_SPEED = { ...PROFILE_LIMITS.escalatorAddedSpeedMps, step: 0.1 } as const;
+/** Confidence floor in percent (0–100), or none. */
+export const FLOOR_PERCENT = {
+  min: PROFILE_LIMITS.confidenceFloor.min * 100,
+  max: PROFILE_LIMITS.confidenceFloor.max * 100,
+} as const;
 
 const inRange = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -90,11 +95,17 @@ export function validateProfile(p: MobilityProfile): string[] {
     }
   }
   if (!inRange(p.escalator.addedSpeedMps, ESCALATOR_SPEED.min, ESCALATOR_SPEED.max)) {
-    errors.push(`Escalator speed must be between 0 and ${ESCALATOR_SPEED.max} m/s.`);
+    errors.push(
+      `Escalator speed must be between ${ESCALATOR_SPEED.min} and ${ESCALATOR_SPEED.max} m/s.`,
+    );
   }
   if (
     p.confidenceFloor !== null &&
-    !inRange(p.confidenceFloor, FLOOR_PERCENT.min / 100, FLOOR_PERCENT.max / 100)
+    !inRange(
+      p.confidenceFloor,
+      PROFILE_LIMITS.confidenceFloor.min,
+      PROFILE_LIMITS.confidenceFloor.max,
+    )
   ) {
     errors.push(
       `Confidence floor must be between ${FLOOR_PERCENT.min} and ${FLOOR_PERCENT.max} %, or off.`,
@@ -107,8 +118,9 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * Rebuild the profile set from what was stored on the phone. Anything missing or out of range
- * falls back to the default for that one value, so a corrupt store can never break search.
+ * Rebuild the profile set from what was stored on the phone. Anything missing or outside the
+ * server's ranges falls back to the default for that one value, so a stored profile can never
+ * make the server refuse a search.
  */
 export function sanitizeProfiles(stored: unknown): ProfileSet {
   const result = { ...DEFAULT_PROFILES };
@@ -145,7 +157,8 @@ export function sanitizeProfiles(stored: unknown): ProfileSet {
           : d.escalator.addedSpeedMps,
       },
       confidenceFloor:
-        floor === null || inRange(floor, FLOOR_PERCENT.min / 100, FLOOR_PERCENT.max / 100)
+        floor === null ||
+        inRange(floor, PROFILE_LIMITS.confidenceFloor.min, PROFILE_LIMITS.confidenceFloor.max)
           ? floor
           : d.confidenceFloor,
     };

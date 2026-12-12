@@ -5,8 +5,8 @@ The routing engine exists in two forms that give identical results for the same 
 - the **Python engine**, `server/src/sprinter_engine`, which the API server runs for
   `POST /api/search` and `POST /api/reestimate`, and which `make verify`, `make bench` and
   `make engine-parity` run;
-- the **TypeScript engine**, `web/engine/src`, which the app runs on the phone, which
-  `make verify-ts` and `make bench-ts` run, and which is the parity reference.
+- the **TypeScript engine**, `web/engine/src`, which `make verify-ts` and `make bench-ts` run,
+  and which is the parity reference. The app does not run it: it asks the API.
 
 `make engine-parity` (part of `make check` and CI) compares the two. While `web/engine` exists,
 routing behaviour changes in both engines or in neither. "How the API hosts the engine" below
@@ -27,8 +27,8 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Timetable snapshot | Arrow files built by Python (`docs/snapshot-format.md`) |
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
 | Delay model (optional) | `data/models/delay-model.json` |
-| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests and `make engine-parity` pass one; the API, the app, `make verify` and `make bench` create the engine without it. |
-| Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old; the app passes the one it fetched from the server (`/api/overlay`). |
+| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests and `make engine-parity` pass one; the API, `make verify` and `make bench` create the engine without it. |
+| Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
 | Query | From, to, "depart after", window (e.g. one hour), mobility profile, max transfers |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
@@ -560,7 +560,9 @@ calibration.
   the threads and take a lock.
 - **Realtime.** The overlay file is read again only when its modification time, size or inode
   changes, so successive searches pass the same overlay object and the engine reuses its
-  realtime timetable. The rules for using it are those of the app (`sprinter_api/overlay.py`).
+  realtime timetable. `sprinter_api/overlay.py` decides whether a search uses it: only when it
+  belongs to the engine's snapshot and its `as_of` is at most 10 minutes from the server's clock;
+  a file that cannot be read leaves the previous overlay in use, marked `notRefreshed`.
   When a search with the overlay raises, the API runs it again on planned times.
 
 ### Tests, coverage and speed

@@ -3,3 +3,4 @@
 export * from './generated/contracts.ts';
 export { SNAPSHOT_TABLES } from './generated/snapshot-tables.ts';
 export { DEFAULT_PROFILES, PROFILE_ORDER } from './generated/profiles.ts';
+export { OUTCOME_LIMITS, PROFILE_LIMITS, SEARCH_LIMITS } from './generated/limits.ts';

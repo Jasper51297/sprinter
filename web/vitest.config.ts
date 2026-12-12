@@ -23,8 +23,6 @@ export default defineConfig({
         'verify/src/cli.ts',
         'app/src/main.tsx',
         'app/src/pwa.ts',
-        'app/src/engine/worker.ts',
-        'app/src/engine/client.ts',
         'app/src/test/**',
       ],
       thresholds: {

@@ -62,6 +62,10 @@ def record(outcome_id: str, *, worst: bool = False) -> dict[str, Any]:
             },
             "outcome": "missed",
             "spare_s": -600,
+            "live": {
+                "platform_code": "f" * 16, "platform_changed": False,
+                "available_s": big, "needed_s": 1.2345678901234567e300,
+            },
         }  # fmt: skip
     return {
         "id": outcome_id,
@@ -165,8 +169,7 @@ def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
     routes = [r for r in guard.kwargs["routes"] if isinstance(r, APIRoute)]
     covered = set()
     for n, route in enumerate(routes):
-        path = route.path.replace("{outcome_id}", "abc").replace("{complex_id}", "x")
-        path = path.replace("{snapshot_id}", "s").replace("{file_name}", "f")
+        path = route.path.replace("{outcome_id}", "abc")
         for method in sorted(route.methods):
             scope = {
                 **http_scope(method, path, {**JSON, "Content-Length": "2"}),
@@ -179,9 +182,8 @@ def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
         ("PATCH", "/api/outcomes/{outcome_id}"), ("DELETE", "/api/outcomes/{outcome_id}"),
         ("GET", "/api/outcomes/export"), ("POST", "/api/outcomes/import"),
         ("POST", "/api/search"), ("POST", "/api/reestimate"), ("GET", "/api/status"),
-        ("GET", "/api/station-options"), ("POST", "/api/live"), ("GET", "/api/overlay"),
-        ("GET", "/api/stations"), ("GET", "/api/delay-model"),
-    } <= covered  # fmt: skip
+        ("GET", "/api/station-options"), ("POST", "/api/live"),
+    } == covered  # fmt: skip
     # Paths under /api that no route serves are refused the same way.
     scope = {**http_scope("GET", "/api/nothing-here", {}), "client": ("203.0.113.250", 1)}
     assert asgi_call(app, scope, []) == (401, 0)
@@ -225,7 +227,7 @@ def test_chunked_bodies_are_counted(tmp_path: Path) -> None:
         assert ok.status_code == 200, ok.text
         assert ok.json()["snapshotId"] == SAMPLE_ID
 
-        # PATCH on the import path is an outcome edit: 16 KiB, not the import's 20 MiB.
+        # PATCH on the import path is an outcome edit: 16 KiB, not the import's 22 MiB.
         r = client.patch(
             "/api/outcomes/import", content=b"{" + b" " * 20_000 + b"}", headers={**AUTH, **JSON}
         )
@@ -244,7 +246,7 @@ def test_body_limit_table() -> None:
     assert body_limit("POST", "/api/outcomes") == OUTCOME_BODY_BYTES == 16 * 1024
     assert body_limit("PATCH", "/api/outcomes/abc") == OUTCOME_BODY_BYTES
     assert body_limit("PATCH", "/api/outcomes/import") == OUTCOME_BODY_BYTES
-    assert body_limit("POST", "/api/outcomes/import") == IMPORT_BODY_BYTES == 20 * 1024 * 1024
+    assert body_limit("POST", "/api/outcomes/import") == IMPORT_BODY_BYTES == 22 * 1024 * 1024
     assert body_limit("PUT", "/api/outcomes/import") == DEFAULT_BODY_BYTES == 4096
     assert body_limit("POST", "/api/live") == DEFAULT_BODY_BYTES
     assert body_limit("PATCH", "/api/outcomes/a/b") == DEFAULT_BODY_BYTES

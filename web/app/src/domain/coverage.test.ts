@@ -18,7 +18,7 @@ describe('timetable coverage', () => {
     expect(timetableCoverage(['20261214'])?.label).toBe('Mon 14 Dec');
   });
 
-  it('has no limit for demo data (no service dates)', () => {
+  it('has no limit when the server reports no service dates', () => {
     expect(timetableCoverage([])).toBeNull();
     expect(isCovered([], amsterdamToEpoch(2030, 1, 1, 8, 0))).toBe(true);
   });

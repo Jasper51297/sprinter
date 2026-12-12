@@ -5,6 +5,10 @@ engine and the built PWA) and **worker** (realtime poller every minute, nightly 
 Amsterdam time, delay-model refit on the 5th of each month at 05:30). Both share the
 `sprinter-data` volume. Threat model: `docs/security.md`.
 
+The app needs the api container: it is a thin client of the API, which plans every search,
+re-estimates walks in live mode and stores the outcome log. When the API cannot be reached, the
+app opens (its shell is cached by the service worker) but cannot search.
+
 ## 1. Prepare `.env`
 
 Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
@@ -38,10 +42,10 @@ docker compose logs -f worker   # first start downloads GTFS-NL and the delay ar
 ```
 
 On first start, when there is no current snapshot, the worker builds today's snapshot, and when
-there is no delay model it fits one. Until then the API answers 503 on `/api/search`,
-`/api/reestimate`, `/api/station-options`, `/api/snapshot/manifest` and `/api/delay-model`
-(error code `no-data` on the routing routes), and on `/api/overlay` until the first overlay is
-written. `GET /api/status` reports `engineState`: `no-data`, `loading`, `warming-up`, `ready`
+there is no delay model it fits one. Until the first snapshot the API answers 503 (error code
+`no-data`) on `/api/search`, `/api/reestimate` and `/api/station-options`, and the app says the
+server has no timetable yet. Until the first realtime overlay, searches use planned times and
+say so. `GET /api/status` reports `engineState`: `no-data`, `loading`, `warming-up`, `ready`
 or `failed`. The API looks for a new snapshot every 30 s, so it starts planning within about
 30 s of the worker's first build, plus the load and warm-up. Health: `docker compose ps` (the api
 container has a healthcheck on `/healthz`; the worker has none).
@@ -65,11 +69,12 @@ make local-logs    # follow both logs (first start: timetable download + build)
 make local-down    # stop; data is kept (make local-down V=1 deletes the local data volume)
 ```
 
-Enter your device token under **Settings**, then reload the page once. The worker downloads the
-national timetable and the delay archive on first start; until then the app shows demo data.
+Enter your device token under **Settings**; the app uses it at once. The worker downloads the
+national timetable and the delay archive on first start; until then the app says the server has
+no timetable yet.
 
 **Phones:** the local port is not reachable from a phone. Even on a LAN address, a browser only
-allows the app's offline storage over HTTPS (or on `localhost`), so test on a phone through the
+registers the app's service worker over HTTPS (or on `localhost`), so test on a phone through the
 real NPM deployment.
 
 ## 3. NPM proxy host
@@ -82,8 +87,9 @@ In NPM, *Hosts -> Proxy Hosts -> Add Proxy Host*:
 - **Block common exploits:** on. **Websockets support:** off (not used).
 - **SSL tab:** request a Let's Encrypt certificate; enable **Force SSL**, **HTTP/2** and
   **HSTS** (the app also sends HSTS).
-- **Advanced tab** (optional): `client_max_body_size 21m;` (the largest body the API accepts is
-  an outcome import of 20 MiB; it checks the limit of each route itself) and
+- **Advanced tab:** `client_max_body_size 23m;`. The largest body the API accepts is an outcome
+  import of 22 MiB (it checks the limit of each route itself); without this line nginx refuses
+  any body over 1 MiB with 413, so importing a larger outcome file fails. Optionally also
   `proxy_hide_header X-Powered-By;`. Keep NPM's access log in mind: journeys never appear in
   URLs, but it records client IPs.
 
@@ -105,14 +111,14 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
 
 | What | Value | Where it is set |
 |---|---|---|
-| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes` and `PATCH /api/outcomes/{id}`; 20 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
+| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes` and `PATCH /api/outcomes/{id}`; 22 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
 | Rate limit | 30 searches and re-estimates per client in any 60 s (429 with `Retry-After`) | `sprinter_api/limits.py` |
 | Concurrency | 2 searches or re-estimates at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
 | Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
 | Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
-| Outcome log | at most 20,000 records (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 19.04 MiB (records of the largest allowed size; about 10.5 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
+| Outcome log | at most 20,000 records (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 21.76 MiB (records of the largest allowed size, live context included; about 10.1 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
 | Memory | `mem_limit: 1g` for the api container | `compose.yaml` |
 
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
@@ -123,8 +129,10 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
   delay model and a live overlay: 358 MiB with the engine warm and idle; 397 MiB after 40
   searches at the bounds (4-hour window, 5 transfers) with 40 different profiles (the engine
   caches 32); 511 MiB after two such searches running together with an import of 20,000
-  records of the largest allowed size; 552 MiB after exporting and listing them; 571 MiB
-  through an engine reload. The 1 GiB limit leaves room for that peak. More service days
+  records of about 1 KB each (19.04 MiB, records without live context); 552 MiB after exporting
+  and listing them; 571 MiB through an engine reload. The 1 GiB limit leaves room for that
+  peak. An import at the 22 MiB limit (the largest records, with live context) has not been
+  measured. More service days
   (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again before raising them.
 - **Outcome log.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
   container user (uid 10001). Its schema version is in `PRAGMA user_version`; an API that finds
@@ -138,8 +146,8 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
 - The root filesystem is read-only; everything the services write goes to `/data` or `/tmp`.
   numba keeps its compiled code in memory only, so the API needs no writable cache directory.
 - The nightly timetable covers `SPRINTER_SNAPSHOT_DAYS` service days from today (default 5,
-  1–14). More days let the phone plan further ahead and stay usable offline longer, and make
-  each snapshot larger. The day count is part of the snapshot id, so a changed setting takes
+  1–14). More days let you plan further ahead, and make each snapshot (and the api container's
+  engine) larger. The day count is part of the snapshot id, so a changed setting takes
   effect at the next nightly run. A restart builds a snapshot only when there is no current one.
 - `compose.yaml` limits the worker to 3 GB of memory (`mem_limit: 3g`), for the nightly
   snapshot build and the monthly refit.

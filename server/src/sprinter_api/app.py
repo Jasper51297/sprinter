@@ -8,15 +8,11 @@ Routes (all under ``/api`` need the device token):
 - ``GET  /api/station-options``: ``StationOption[]`` for the station picker.
 - ``GET/POST /api/outcomes``, ``PATCH/DELETE /api/outcomes/{id}``, ``GET /api/outcomes/export``,
   ``POST /api/outcomes/import``: the outcome log (``StoredOutcome``, ``OutcomeExport``).
-- ``GET  /api/overlay``: latest realtime overlay (written by the worker; ETag, ``no-store``).
 - ``POST /api/live``: ``LiveRequest`` -> ``LiveResponse`` from the NS journey endpoint (15 s cache).
-- ``GET  /api/snapshot/manifest``: manifest of the current timetable snapshot.
-- ``GET  /api/snapshot/{snapshot_id}/{file_name}``: one snapshot file listed in that snapshot's
-  manifest (immutable, strong ETag).
-- ``GET  /api/stations``: every station artefact as one validated JSON list (ETag).
-- ``GET  /api/stations/{complex_id}``: one station artefact JSON.
-- ``GET  /api/delay-model``: the rail delay model (CC BY 4.0, Rijden de Treinen).
 - ``GET  /healthz``: liveness for the container healthcheck (no auth, no data).
+
+Any other ``/api`` path answers 404 (after the token check). With ``SPRINTER_STATIC_DIR`` set, the
+built PWA is served at ``/``.
 
 Journey details travel in POST bodies, never in URLs. ``engine_host.py`` describes how the
 engine is loaded, warmed up and shared; ``limits.py`` the body sizes and the rate limit of
@@ -35,22 +31,18 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
-import json
 import logging
-import re
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
-from pathlib import Path
 from typing import Annotated, Any, TypeVar
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -64,14 +56,12 @@ from sprinter_contracts.outcome import (
 )
 from sprinter_contracts.realtime import LiveRequest, LiveResponse
 from sprinter_contracts.search import ReestimateRequest, SearchRequest
-from sprinter_contracts.snapshot import SnapshotManifest
-from sprinter_contracts.station import StationArtefact
 from sprinter_data.logsetup import configure_logging
 from sprinter_data.ns.client import NsApiError, NsClient
 from sprinter_data.settings import Settings, load_settings
 
 from .auth import DeviceAuth
-from .engine_host import EngineHost, current_snapshot_dir
+from .engine_host import EngineHost
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
 from .guard import BodyTooLarge, Guard, client_of
 from .limits import RateLimiter
@@ -91,9 +81,7 @@ REQUEST_MODELS = (
     OutcomeExport,
     LiveRequest,
 )
-PATH_PARAMS = ("outcome_id", "complex_id", "snapshot_id", "file_name")
-_COMPLEX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$")
-_SNAPSHOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+PATH_PARAMS = ("outcome_id",)
 
 
 def _server_version() -> str:
@@ -131,69 +119,6 @@ SECURITY_HEADERS = {
 }
 
 
-class _Digests:
-    """SHA-256 ETags for files, recomputed only when size or mtime changes."""
-
-    def __init__(self) -> None:
-        self._cache: dict[Path, tuple[int, int, str]] = {}
-
-    def etag(self, path: Path) -> str:
-        st = path.stat()
-        hit = self._cache.get(path)
-        if hit is not None and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
-            return hit[2]
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        self._cache[path] = (st.st_mtime_ns, st.st_size, digest)
-        return digest
-
-
-def station_file(stations_dir: Path, complex_id: str) -> Path:
-    """Artefact file name: the complex id with ':' replaced by '_' (as the builder writes it)."""
-    return stations_dir / f"{complex_id.replace(':', '_')}.json"
-
-
-class _StationBundle:
-    """All station artefacts as one validated JSON list, rebuilt only when a file changes."""
-
-    def __init__(self, digests: _Digests) -> None:
-        self._digests = digests
-        self._key: tuple[tuple[str, str], ...] | None = None
-        self._body = b"[]"
-        self._etag = hashlib.sha256(b"[]").hexdigest()
-
-    def get(self, stations_dir: Path) -> tuple[bytes, str]:
-        files = sorted(stations_dir.glob("*.json")) if stations_dir.is_dir() else []
-        key = tuple((f.name, self._digests.etag(f)) for f in files)
-        if key != self._key:
-            artefacts = [
-                StationArtefact.model_validate_json(f.read_bytes()).model_dump(mode="json")
-                for f in files
-            ]
-            self._body = json.dumps(artefacts, separators=(",", ":")).encode()
-            self._etag = hashlib.sha256(self._body).hexdigest()
-            self._key = key
-        return self._body, self._etag
-
-
-def _not_modified(request: Request, etag: str) -> bool:
-    header = request.headers.get("if-none-match", "")
-    return any(tag.strip() in (f'"{etag}"', "*") for tag in header.split(",") if tag.strip())
-
-
-def _file(
-    request: Request,
-    path: Path,
-    etag: str,
-    *,
-    media_type: str,
-    cache_control: str = "no-cache",
-) -> Response:
-    headers = {"ETag": f'"{etag}"', "Cache-Control": cache_control}
-    if _not_modified(request, etag):
-        return Response(status_code=304, headers=headers)
-    return FileResponse(path, media_type=media_type, headers=headers)
-
-
 async def _watch(host: EngineHost) -> None:
     """Look for a new snapshot or delay model every ``check_every_s`` seconds."""
     while True:
@@ -215,15 +140,12 @@ def create_app(
     """``engine_host``, ``rate_limiter`` and ``clock`` replace the defaults in tests."""
     settings = settings or load_settings()
     configure_logging()
-    paths = settings.paths
     token_hash = settings.sprinter_device_token_sha256
     auth = DeviceAuth(token_hash.get_secret_value() if token_hash else None)
-    digests = _Digests()
-    bundle = _StationBundle(digests)
     state: dict[str, Any] = {}
-    host = engine_host or EngineHost(paths, clock=clock)
+    host = engine_host or EngineHost(settings.paths, clock=clock)
     limiter = rate_limiter or RateLimiter()
-    outcomes = OutcomeStore(paths.database)
+    outcomes = OutcomeStore(settings.paths.database)
     server_version = f"sprinter-server {_server_version()}"
 
     @asynccontextmanager
@@ -374,7 +296,7 @@ def create_app(
     async def import_outcomes(request: Request) -> Response:
         """An ``OutcomeExport``. Adds the records whose id is new; importing the same file twice
         adds nothing. The body is parsed straight into the contract (no intermediate JSON
-        objects), within the guard's 20 MiB limit."""
+        objects), within the guard's 22 MiB limit."""
         raw = await request.body()
         return json_bytes(await run_in_threadpool(import_file, raw))
 
@@ -391,22 +313,7 @@ def create_app(
             raise ApiProblem(404, "not-found", "no outcome with this id")
         return Response(status_code=204)
 
-    # ---- data files and live train state ---------------------------------------------------
-
-    @api.get("/overlay")
-    def overlay(request: Request) -> Response:
-        """The whole overlay (no parameters, so nothing about a journey). The app keeps it in
-        memory only and revalidates it with If-None-Match: ``no-store`` keeps realtime data out
-        of every HTTP cache, the ETag still makes the next request a cheap 304."""
-        if not paths.overlay.is_file():
-            raise HTTPException(503, "no realtime overlay yet")
-        return _file(
-            request,
-            paths.overlay,
-            digests.etag(paths.overlay),
-            media_type="application/json",
-            cache_control="no-store",
-        )
+    # ---- live train state (NS) ------------------------------------------------------------
 
     @api.post("/live", response_model=LiveResponse)
     async def live(body: LiveRequest) -> LiveResponse:
@@ -421,61 +328,6 @@ def create_app(
         except httpx.HTTPError:
             raise HTTPException(504, "NS did not answer") from None
         return LiveResponse(trains=trains)
-
-    @api.get("/snapshot/manifest")
-    def snapshot_manifest(request: Request) -> Response:
-        folder = current_snapshot_dir(paths)
-        if folder is None:
-            raise HTTPException(503, "no snapshot yet")
-        manifest = folder / "manifest.json"
-        return _file(request, manifest, digests.etag(manifest), media_type="application/json")
-
-    @api.get("/snapshot/{snapshot_id}/{file_name}")
-    def snapshot_file(request: Request, snapshot_id: str, file_name: str) -> Response:
-        if not _SNAPSHOT_ID.match(snapshot_id):
-            raise HTTPException(404, "unknown snapshot")
-        folder = paths.snapshots / snapshot_id
-        try:
-            manifest = SnapshotManifest.model_validate_json(
-                (folder / "manifest.json").read_text(encoding="utf-8")
-            )
-        except (OSError, ValueError):
-            raise HTTPException(404, "unknown snapshot") from None
-        entry = next((f for f in manifest.files if f.file == file_name), None)
-        if entry is None or not (folder / entry.file).is_file():
-            raise HTTPException(404, "unknown file")
-        return _file(
-            request,
-            folder / entry.file,
-            entry.sha256,
-            media_type="application/vnd.apache.arrow.file",
-            cache_control="private, max-age=31536000, immutable",
-        )
-
-    @api.get("/stations")
-    def stations(request: Request) -> Response:
-        """Every station artefact as one JSON list (what the app caches for offline use)."""
-        body, etag = bundle.get(paths.stations)
-        headers = {"ETag": f'"{etag}"', "Cache-Control": "no-cache"}
-        if _not_modified(request, etag):
-            return Response(status_code=304, headers=headers)
-        return Response(content=body, media_type="application/json", headers=headers)
-
-    @api.get("/stations/{complex_id}")
-    def station(request: Request, complex_id: str) -> Response:
-        if not _COMPLEX_ID.match(complex_id) or ".." in complex_id:
-            raise HTTPException(404, "unknown station")
-        path = station_file(paths.stations, complex_id)
-        if path.parent.resolve() != paths.stations.resolve() or not path.is_file():
-            raise HTTPException(404, "unknown station")
-        return _file(request, path, digests.etag(path), media_type="application/json")
-
-    @api.get("/delay-model")
-    def delay_model(request: Request) -> Response:
-        if not paths.delay_model.is_file():
-            raise HTTPException(503, "no delay model yet")
-        path = paths.delay_model
-        return _file(request, path, digests.etag(path), media_type="application/json")
 
     app.include_router(api)
     # Added last, so it is the outermost user middleware: it sees every request first.

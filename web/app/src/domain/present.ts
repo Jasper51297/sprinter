@@ -6,15 +6,13 @@ import type {
   Itinerary,
   Mode,
   Risk,
-  RiskBand,
   RiskDriver,
   SafetyFlag,
-  Seconds,
-  SlackBand,
+  SearchLookup,
   TransferBreakdown,
   TransferLeg,
-} from '@sprinter/engine';
-import type { SearchLookup } from '../engine/api.ts';
+} from '@sprinter/contracts';
+import type { RiskBand, Seconds, SlackBand } from '../engine/api.ts';
 
 /** Shown on every aggressive option (CLAUDE.md rule 8). */
 export const ESTIMATE_LABEL = 'Sprinter estimate — not NS information';

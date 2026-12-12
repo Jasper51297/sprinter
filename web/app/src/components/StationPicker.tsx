@@ -1,9 +1,10 @@
 /**
- * Station field with a filtered list of matching stations (from the snapshot's complexes).
+ * Station field with a filtered list of matching stations (`/api/station-options`: the
+ * complexes of the server's timetable).
  * Type part of a name or the station code ("ut", "rotterdam c").
  */
 import { useId, useMemo, useState } from 'react';
-import type { StationOption } from '../engine/api.ts';
+import type { StationOption } from '@sprinter/contracts';
 
 const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 

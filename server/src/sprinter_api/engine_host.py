@@ -490,7 +490,6 @@ class EngineHost:
         }
         if loaded is None:
             return {
-                "demo": False,
                 "snapshotId": "",
                 "timetable": {
                     **dataset("missing", None),
@@ -508,7 +507,6 @@ class EngineHost:
         m = loaded.manifest
         delay = loaded.delay_model
         return {
-            "demo": False,
             "snapshotId": m.snapshot_id,
             "timetable": {
                 **dataset("network", m.created_at),

@@ -324,9 +324,7 @@
         },
         "source": {
           "enum": [
-            "demo",
             "network",
-            "cache",
             "missing"
           ],
           "type": "string"
@@ -788,6 +786,59 @@
         "trainNumbers"
       ],
       "title": "ItinerarySummary",
+      "type": "object"
+    },
+    "LiveContext": {
+      "additionalProperties": false,
+      "description": "What live mode showed when the outcome was logged there.",
+      "properties": {
+        "available_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train)."
+        },
+        "needed_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate)."
+        },
+        "platform_changed": {
+          "description": "True when that platform differs from the one the search planned.",
+          "type": "boolean"
+        },
+        "platform_code": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The onward platform the live data assigned (null: it named none)."
+        }
+      },
+      "required": [
+        "platform_code",
+        "platform_changed",
+        "available_s",
+        "needed_s"
+      ],
+      "title": "LiveContext",
       "type": "object"
     },
     "LiveRequest": {
@@ -1296,6 +1347,18 @@
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
         },
+        "live": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiveContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when the outcome was logged in live mode."
+        },
         "outcome": {
           "$ref": "#/$defs/Outcome"
         },
@@ -1636,12 +1699,6 @@
           "anyOf": [
             {
               "enum": [
-                "not-requested",
-                "demo",
-                "no-token",
-                "offline",
-                "timeout",
-                "refused",
                 "unavailable",
                 "mismatch",
                 "stale"
@@ -1714,12 +1771,6 @@
         },
         "reason": {
           "enum": [
-            "not-requested",
-            "demo",
-            "no-token",
-            "offline",
-            "timeout",
-            "refused",
             "unavailable",
             "mismatch",
             "stale"
@@ -2656,10 +2707,6 @@
         "delays": {
           "$ref": "#/$defs/DatasetStatus"
         },
-        "demo": {
-          "description": "Always false: the server never answers with demo data.",
-          "type": "boolean"
-        },
         "doorCloseLeadS": {
           "additionalProperties": {
             "type": "number"
@@ -2734,7 +2781,6 @@
         }
       },
       "required": [
-        "demo",
         "snapshotId",
         "timetable",
         "stations",
@@ -2870,9 +2916,7 @@
         },
         "source": {
           "enum": [
-            "demo",
             "network",
-            "cache",
             "missing"
           ],
           "type": "string"

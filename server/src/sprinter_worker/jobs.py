@@ -119,7 +119,7 @@ def build_daily_snapshot(
 
 
 def prune_snapshots(paths: DataPaths, *, keep: str) -> None:
-    """Keep the current snapshot and the most recent previous one (phones may still load it)."""
+    """Keep the current snapshot and the most recent previous one; delete older ones."""
     dirs = sorted(
         (p for p in paths.snapshots.iterdir() if p.is_dir() and not p.name.startswith(".")),
         key=lambda p: p.stat().st_mtime,

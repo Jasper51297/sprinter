@@ -2,7 +2,7 @@
  * Screen 3: one change in detail. Safety flags first (decision M5: warn only), then the numbers,
  * where the time goes, the path, the risk, the fallback and every assumption.
  */
-import type { TransferLeg } from '@sprinter/engine';
+import type { TransferLeg } from '@sprinter/contracts';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
 import {
   boardsAfterWhistle,
@@ -136,13 +136,11 @@ export function TransferScreen(props: {
       <section aria-labelledby="path-title">
         <h3 id="path-title">The way</h3>
         <p className="sub">
-          {app.status.demo
-            ? 'Demo: an invented path, not a real station map.'
-            : n.geometry === 'heuristic'
-              ? 'Estimated: no station map for this pair.'
-              : n.geometry === 'osm+manual'
-                ? 'From OpenStreetMap, checked by hand.'
-                : 'From OpenStreetMap.'}
+          {n.geometry === 'heuristic'
+            ? 'Estimated: no station map for this pair.'
+            : n.geometry === 'osm+manual'
+              ? 'From OpenStreetMap, checked by hand.'
+              : 'From OpenStreetMap.'}
         </p>
         {segments.length > 0 ? (
           <ol className="segments">

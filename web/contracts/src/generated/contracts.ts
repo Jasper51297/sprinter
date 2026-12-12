@@ -180,7 +180,7 @@ export interface DatasetStatus {
    * When the dataset was built; null if unknown.
    */
   builtAt: number | null;
-  source: 'demo' | 'network' | 'cache' | 'missing';
+  source: 'network' | 'missing';
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -455,6 +455,30 @@ export interface RiskDriver {
     | 'boards-after-whistle';
 }
 /**
+ * What live mode showed when the outcome was logged there.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LiveContext".
+ */
+export interface LiveContext {
+  /**
+   * Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train).
+   */
+  available_s: number | null;
+  /**
+   * Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate).
+   */
+  needed_s: number | null;
+  /**
+   * True when that platform differs from the one the search planned.
+   */
+  platform_changed: boolean;
+  /**
+   * The onward platform the live data assigned (null: it named none).
+   */
+  platform_code: string | null;
+}
+/**
  * POST body for /api/live (a POST so journeys never appear in proxy access logs).
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -646,6 +670,10 @@ export interface OutcomeRecord {
    */
   at: number;
   id: string;
+  /**
+   * Set when the outcome was logged in live mode.
+   */
+  live?: LiveContext | null;
   outcome: Outcome;
   predicted: PredictedTransfer;
   profile_id: ProfileId;
@@ -741,19 +769,7 @@ export interface RealtimeLive {
   /**
    * Set when a newer overlay could not be read and this one was used instead.
    */
-  notRefreshed:
-    | (
-        | 'not-requested'
-        | 'demo'
-        | 'no-token'
-        | 'offline'
-        | 'timeout'
-        | 'refused'
-        | 'unavailable'
-        | 'mismatch'
-        | 'stale'
-      )
-    | null;
+  notRefreshed: ('unavailable' | 'mismatch' | 'stale') | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -801,16 +817,7 @@ export interface StopUpdate {
  */
 export interface RealtimePlanned {
   kind: 'planned';
-  reason:
-    | 'not-requested'
-    | 'demo'
-    | 'no-token'
-    | 'offline'
-    | 'timeout'
-    | 'refused'
-    | 'unavailable'
-    | 'mismatch'
-    | 'stale';
+  reason: 'unavailable' | 'mismatch' | 'stale';
 }
 /**
  * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
@@ -1098,10 +1105,6 @@ export interface StatusView {
   attribution: string[];
   delays: DatasetStatus;
   /**
-   * Always false: the server never answers with demo data.
-   */
-  demo: boolean;
-  /**
    * Operator door-close lead per enabled mode. Not a profile value.
    */
   doorCloseLeadS: {
@@ -1142,7 +1145,7 @@ export interface TimetableStatus {
    * Service days covered (YYYYMMDD, Amsterdam).
    */
   serviceDates: string[];
-  source: 'demo' | 'network' | 'cache' | 'missing';
+  source: 'network' | 'missing';
   validFrom: number | null;
   validTo: number | null;
 }

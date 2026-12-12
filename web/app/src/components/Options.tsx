@@ -1,6 +1,5 @@
 /** Result cards: a bet (aggressive option) and a baseline row. */
-import type { Itinerary } from '@sprinter/engine';
-import type { SearchLookup } from '../engine/api.ts';
+import type { Itinerary, SearchLookup } from '@sprinter/contracts';
 import {
   boardsAfterWhistle,
   decisiveTransfer,

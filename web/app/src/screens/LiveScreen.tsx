@@ -1,20 +1,31 @@
 /**
  * Screen 4: live mode for one change. A huge GO / TIGHT / NO-GO / STALE, the countdown to the
  * door-close moment and the currently assigned platform, readable at arm's length in sunlight.
- * Polls /api/live every 15 s and keeps the screen on while open.
+ * Polls /api/live every 15 s and keeps the screen on while open. After a platform change it asks
+ * the server to re-estimate the walk to the new platform; when the server's timetable has changed
+ * since the search, it offers a new search instead.
  */
-import type { Itinerary, RideLeg, TransferLeg } from '@sprinter/engine';
+import type { Itinerary, RideLeg, SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
-import type { DataStatus, SearchLookup } from '../engine/api.ts';
-import { assessLive, liveRequestFor, type LiveTarget, type Verdict } from '../domain/live.ts';
+import { failureText } from '../engine/http.ts';
+import {
+  assessLive,
+  liveContextOf,
+  liveRequestFor,
+  type LiveTarget,
+  type Verdict,
+} from '../domain/live.ts';
 import { ESTIMATE_LABEL, platformLabel, tripLabel, WHISTLE_WARNING } from '../domain/present.ts';
 import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/time.ts';
 import { POLL_ERROR_TEXT, startLivePolling, type LivePollState } from '../live/poller.ts';
+import { retryText, useReestimate } from '../live/reestimate.ts';
 import { useWakeLock } from '../live/wake-lock.ts';
-import { href, type Group } from '../routes.ts';
+import { href, navigate, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
 import { NotFound } from './ItineraryScreen.tsx';
+
+const NO_LEADS: Readonly<Record<string, number | undefined>> = {};
 
 const VERDICT_CLASS: Readonly<Record<Verdict, string>> = {
   GO: 'go',
@@ -27,7 +38,7 @@ export function buildLiveTarget(
   it: Itinerary,
   leg: TransferLeg,
   lookup: SearchLookup,
-  status: DataStatus,
+  doorCloseLeadS: Readonly<Record<string, number | undefined>>,
   respectDoorCloseLead = false,
 ): LiveTarget | null {
   const rides = it.legs.filter((l): l is RideLeg => l.kind === 'ride');
@@ -57,8 +68,8 @@ export function buildLiveTarget(
     // Your own estimate with your profile as set (the leg's `needed` may be NS's official time
     // on an official-style option); older engines without it fall back to `needed`.
     neededS: (leg.personalNeeded ?? leg.needed).seconds,
-    // Operator rule from the snapshot's ModeConfig; 20 s is the documented default for every mode.
-    doorLeadS: status.doorCloseLeadS[outTrip.mode] ?? 20,
+    // Operator rule from the server's ModeConfig; 20 s is the documented default for every mode.
+    doorLeadS: doorCloseLeadS[outTrip.mode] ?? 20,
     respectDoorCloseLead,
   };
 }
@@ -108,6 +119,7 @@ export function LiveScreen(props: {
   const candidate = it?.legs[props.leg];
   const leg = candidate?.kind === 'transfer' ? candidate : null;
   const lookup = app.search?.lookup ?? null;
+  const leads = app.server.status?.doorCloseLeadS ?? NO_LEADS;
   const target = useMemo(
     () =>
       it === null || leg === null || lookup === null
@@ -116,44 +128,53 @@ export function LiveScreen(props: {
             it,
             leg,
             lookup,
-            app.status,
+            leads,
             app.search?.query.profile.respectDoorCloseLead === true,
           ),
-    [it, leg, lookup, app.status, app.search],
+    [it, leg, lookup, leads, app.search],
   );
   const poll = useLivePoll(target, app.token);
   const now = useTicker(app.now);
   const wake = useWakeLock(target !== null);
-  const [re, setRe] = useState<{ code: string; neededS: number | null } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const first = target === null ? null : assessLive({ target, response: poll.response, now });
   const changedCode = first?.platform.changed === true ? first.platform.code : null;
   const profile = app.search?.query.profile ?? null;
+  const snapshotId = app.search?.snapshotId ?? null;
   const engine = app.engine;
   const arrivalAt = target?.inbound.plannedArrival ?? null;
-  useEffect(() => {
-    if (changedCode === null || leg === null || profile === null || arrivalAt === null) {
-      return undefined;
+  const reRequest =
+    changedCode === null ||
+    leg === null ||
+    profile === null ||
+    arrivalAt === null ||
+    snapshotId === null
+      ? null
+      : {
+          complexIdx: leg.complexIdx,
+          fromPlatformIdx: leg.from.actualIdx ?? leg.from.plannedIdx,
+          toPlatformCode: changedCode,
+          inboundTripIdx: leg.inboundTripIdx,
+          onwardTripIdx: leg.onwardTripIdx,
+          at: arrivalAt,
+          profile,
+          snapshotId,
+        };
+  const re = useReestimate(engine, reRequest, app.now);
+
+  const searchAgain = async (): Promise<void> => {
+    setSearching(true);
+    try {
+      await app.refreshSearch();
+      navigate({ name: 'results' });
+    } catch (err) {
+      setSearchError(failureText(err));
+    } finally {
+      setSearching(false);
     }
-    let cancelled = false;
-    engine
-      .reestimate({
-        complexIdx: leg.complexIdx,
-        fromPlatformIdx: leg.from.actualIdx ?? leg.from.plannedIdx,
-        toPlatformCode: changedCode,
-        inboundTripIdx: leg.inboundTripIdx,
-        onwardTripIdx: leg.onwardTripIdx,
-        at: arrivalAt,
-        profile,
-      })
-      .then(
-        (est) => !cancelled && setRe({ code: changedCode, neededS: est?.seconds ?? null }),
-        () => !cancelled && setRe({ code: changedCode, neededS: null }),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [changedCode, leg, profile, engine, arrivalAt]);
+  };
 
   if (
     it === null ||
@@ -172,7 +193,9 @@ export function LiveScreen(props: {
           target,
           response: poll.response,
           now,
-          reestimatedNeededS: re !== null && re.code === changedCode ? re.neededS : undefined,
+          // While a try is planned there is no estimate yet; after the last one, none at all.
+          reestimatedNeededS:
+            re === null || re.code !== changedCode || re.retryAt !== null ? undefined : re.neededS,
         });
   const fb = leg.fallback;
   const fallbackText =
@@ -195,6 +218,26 @@ export function LiveScreen(props: {
         {a.verdict}
       </p>
       <p className="live-reason">{a.reasons[0]}</p>
+      {re !== null && re.code === changedCode && re.problem !== null && (
+        <div className="live-problem" role="alert" data-testid="reestimate-problem">
+          <p>
+            {re.retryAt === null
+              ? `New platform, but no new estimate: ${re.problem.message}`
+              : `New platform, no new estimate yet: ${re.problem.message} ${retryText(re, now) ?? ''}`}
+          </p>
+          {searchError !== null && <p>Search again failed: {searchError}</p>}
+          {re.problem.kind === 'snapshot-changed' && (
+            <button
+              type="button"
+              className="button"
+              disabled={searching}
+              onClick={() => void searchAgain()}
+            >
+              {searching ? 'Searching…' : 'Search again'}
+            </button>
+          )}
+        </div>
+      )}
       {a.afterWhistle && (
         <p className="live-whistle whistle-warning" role="alert" data-testid="whistle">
           {WHISTLE_WARNING}
@@ -253,7 +296,7 @@ export function LiveScreen(props: {
       </ul>
 
       <div className="live-actions">
-        <OutcomeLogger leg={leg} lookup={lookup} profileId={profile.id} />
+        <OutcomeLogger leg={leg} lookup={lookup} profileId={profile.id} live={liveContextOf(a)} />
         <a
           className="button"
           href={href({ name: 'itinerary', group: props.group, index: props.index })}

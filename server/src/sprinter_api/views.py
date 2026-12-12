@@ -1,6 +1,6 @@
 """JSON views the API builds around engine results: names for a result's indices, and the
-station picker list. Ports of ``web/app/src/engine/lookup.ts``; the shapes are the contracts in
-``sprinter_contracts.search`` (``SearchLookup``, ``StationOption``)."""
+station picker list. The shapes are the contracts in ``sprinter_contracts.search``
+(``SearchLookup``, ``StationOption``)."""
 
 from __future__ import annotations
 
