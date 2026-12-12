@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../contracts/schema/mode-config.schema.json
 #
 # Mode configuration. Copied into every snapshot manifest.
-# Adding tram/bus/ferry later = set enabled: true and rebuild; no code change.
+# The snapshot builder keeps only the routes of enabled modes; enabling one takes effect at the
+# next snapshot build.
 # Pass-1 (baseline) change times here apply only where NS's official per-station time (IFF) is
 # unknown. They are documented defaults, not measurements: calibrate them, don't trust them.
 format_version: 1
@@ -30,18 +31,18 @@ modes:
     conservative_change_s: 120
     door_close_lead_s: 10
     door_close_lead_verified: false
-    source_note: v2. Placeholder values.
+    source_note: Placeholder values.
   - mode: bus
     enabled: false
     gtfs_route_types: [3]
     conservative_change_s: 180
     door_close_lead_s: 10
     door_close_lead_verified: false
-    source_note: v2. Placeholder values.
+    source_note: Placeholder values.
   - mode: ferry
     enabled: false
     gtfs_route_types: [4]
     conservative_change_s: 300
     door_close_lead_s: 60
     door_close_lead_verified: false
-    source_note: v2. Placeholder values.
+    source_note: Placeholder values.

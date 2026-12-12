@@ -23,6 +23,8 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check . && uv run ruff format --check .
       - run: uv run mypy
+      - name: Generated JSON Schema is up to date
+        run: uv run python -m sprinter_contracts.export --check
       - run: make -C .. test-py
       - name: Dependency audit
         run: |

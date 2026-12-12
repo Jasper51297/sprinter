@@ -1,7 +1,7 @@
 [project]
 name = "sprinter-server"
 version = "0.1.0"
-description = "Sprinter backend: API, feed worker, and offline data builders (GTFS, IFF, OSM, delay history)."
+description = "Sprinter backend: API, feed worker, routing engine, data builders (GTFS, OSM, delay history) and verification."
 requires-python = ">=3.13,<3.14"
 license = { text = "Proprietary (personal project)" }
 dependencies = [
@@ -129,8 +129,7 @@ packages = ["sprinter_contracts", "sprinter_api", "sprinter_worker", "sprinter_d
 
 [[tool.mypy.overrides]]
 # pyarrow ships no type information (no py.typed), so mypy treats it as Any at the boundary.
-# Why numba is listed is not clear from the code: it ships a py.typed marker.
-module = ["pyarrow", "pyarrow.*", "numba", "numba.*"]
+module = ["pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

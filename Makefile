@@ -8,10 +8,6 @@ FEED_DIR  := data/raw/gtfs-nl
 FIXTURES  := data/fixtures/timetables
 SNAPSHOTS := data/runtime/snapshots
 RESOLVED  := data/runtime/verify/resolved-cases.json
-# `make check` passes this to `make verify` as VERIFY_FLAGS. Only `verify-ts` reads VERIFY_FLAGS
-# (its CLI accepts --allow-pending); the Python `verify` target takes no flags and always fails
-# on a PENDING, FAIL or ERROR result, so this variable does not change `make check`.
-CHECK_VERIFY_FLAGS ?=
 
 .PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
 .PHONY: osm-download stations station osm-survey
@@ -82,7 +78,7 @@ codegen-check: ## Fail if generated contract files are out of date
 	cd web && node contracts/scripts/codegen.ts --check
 
 check: lint typecheck codegen-check test ## Everything CI runs
-	$(MAKE) verify VERIFY_FLAGS=$(CHECK_VERIFY_FLAGS)
+	$(MAKE) verify
 	$(MAKE) engine-parity
 
 engine-parity: ## Python engine vs TypeScript engine on the same snapshots and queries (D15); SPRINTER_PARITY_SNAPSHOT=dir adds one

@@ -83,7 +83,7 @@
           0
         ],
         "mode": "tram",
-        "source_note": "v2. Placeholder values."
+        "source_note": "Placeholder values."
       },
       {
         "conservative_change_s": 180,
@@ -94,7 +94,7 @@
           3
         ],
         "mode": "bus",
-        "source_note": "v2. Placeholder values."
+        "source_note": "Placeholder values."
       },
       {
         "conservative_change_s": 300,
@@ -105,7 +105,7 @@
           4
         ],
         "mode": "ferry",
-        "source_note": "v2. Placeholder values."
+        "source_note": "Placeholder values."
       }
     ]
   },
