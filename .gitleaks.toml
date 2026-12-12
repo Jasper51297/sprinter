@@ -1,0 +1,17 @@
+# gitleaks configuration, used by scripts/secrets-scan.sh (make secrets-scan, CI, weekly scan).
+# The default rule set applies in full; this file only extends it.
+#
+# An allowlist entry is for one specific test fixture that a rule flags but that holds no real
+# secret. Name the file and the exact value pattern, and give the reason, for example:
+#
+#   [[allowlists]]
+#   description = "made-up token in the e2e stand-in server, never accepted by a real server"
+#   paths = ['''^web/app/e2e/helpers\.ts$''']
+#   regexes = ['''e2e-device-token-[0-9]+''']
+#
+# No fixture needs an allowlist entry.
+
+title = "sprinter"
+
+[extend]
+useDefault = true

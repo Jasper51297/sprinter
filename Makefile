@@ -72,7 +72,7 @@ codegen-check: ## Fail if generated contract files are out of date
 	cd server && uv run python -m sprinter_api.codegen --check
 	cd web && node contracts/scripts/codegen.ts --check
 
-check: lint typecheck codegen-check test ## Everything CI runs
+check: lint typecheck codegen-check test ## The code checks CI runs (CI adds e2e, audit, lint-ci, secrets-scan, sast-web, image checks)
 	$(MAKE) verify
 
 fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
@@ -144,10 +144,49 @@ osm-survey: ## OSM coverage survey of the target complexes (Markdown on stdout; 
 app: ## Build the PWA into web/app/dist
 	cd web && npm run build
 
+# CI sets PLAYWRIGHT_INSTALL_FLAGS=--with-deps (Chromium's system libraries, installed with apt).
+PLAYWRIGHT_INSTALL_FLAGS ?=
+
 e2e: ## Browser tests of the PWA against a stand-in server: search, realtime, no token, no connection, offline shell, outcomes, live mode (installs Chromium once)
-	cd web/app && npx playwright install chromium && npx playwright test
+	cd web/app && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium && npx playwright test
 
 # ---- Benchmarks ---------------------------------------------------------------------------------
 bench: ## Routing engine speed on ten queries (fixture; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
 	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
 	cd server && uv run python -m sprinter_data.verify.bench
+
+# ---- Supply chain and CI (docs/security.md, "Supply chain and CI") -----------------------------
+# The scripts run each tool in a container; the images are pinned in scripts/tools.Dockerfile.
+.PHONY: audit audit-py audit-web lint-ci secrets-scan sast-web image scan-image smoke-image
+
+# pip-audit runs through uvx at this version (it is not in uv.lock); Dependabot does not see it.
+PIP_AUDIT_VERSION := 2.10.1
+IMAGE ?= sprinter:local
+
+audit: audit-py audit-web ## Dependency audits: pip-audit (uv.lock) and npm audit (package-lock.json)
+
+audit-py: ## pip-audit of every locked Python dependency, hash-checked, without pip
+	set -o pipefail; cd server && uv export --frozen --no-emit-project --quiet \
+	  | uvx --python 3.13 pip-audit==$(PIP_AUDIT_VERSION) --strict --progress-spinner off \
+	      --disable-pip --require-hashes -r /dev/stdin
+
+audit-web: ## npm audit of the web workspace (fails on high or critical)
+	cd web && npm audit --audit-level=high
+
+lint-ci: ## Lint workflows (actionlint, zizmor), Dockerfiles (hadolint), shell scripts (shellcheck)
+	scripts/lint-ci.sh
+
+secrets-scan: ## gitleaks over the full git history (never the working tree, which holds .env)
+	scripts/secrets-scan.sh
+
+sast-web: ## Semgrep security rules over the TypeScript in web/, offline
+	scripts/sast-web.sh
+
+image: ## Build the image for this machine as $(IMAGE), with today's Debian security updates
+	docker buildx build --load --build-arg SECURITY_UPDATES_KEY=local-$$(date +%F) -t $(IMAGE) .
+
+scan-image: ## Trivy scan of $(IMAGE): fails on HIGH or CRITICAL with a fix (see .trivyignore)
+	scripts/scan-image.sh $(IMAGE)
+
+smoke-image: ## Run $(IMAGE) hardened like compose.yaml; check health, token, origin, uid, read-only
+	scripts/smoke-image.sh $(IMAGE)

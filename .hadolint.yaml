@@ -1,0 +1,6 @@
+# hadolint configuration (scripts/lint-ci.sh: make lint-ci, CI). Every rule applies; any finding
+# fails. Base images may come only from these registries (rule DL3026).
+failure-threshold: info
+trustedRegistries:
+  - docker.io
+  - ghcr.io
