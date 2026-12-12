@@ -6,7 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,10 @@ from sprinter_engine.types import TimetableSnapshot
 from ..snapshot.arrow_io import write_snapshot
 
 _CODES = ["1", "2", "3a", "3b", "4", "5", "1-2", "7"]
-_DATES = ["20261214", "20261215"]
+DATES = ("20261214", "20261215")
+# Saturday and Sunday of the switch to winter time (25 October 2026) and to summer time
+# (28 March 2027). Networks on these dates run most trips between 22:00 and 03:00.
+DST_DATES = (("20261024", "20261025"), ("20270327", "20270328"))
 
 
 def _hms(seconds: int) -> str:
@@ -34,13 +37,17 @@ class QueryHint:
     depart_after: int
 
 
-def random_network(seed: int) -> tuple[BuiltNetwork, list[QueryHint]]:
+def random_network(
+    seed: int, dates: tuple[str, str] = DATES
+) -> tuple[BuiltNetwork, list[QueryHint]]:
     """A random rail + metro network of trips anchored on each other's arrivals (so tight
     connections are common), with platform variants ('3a'/'3b'), walks with stairs, escalators
-    and lifts, official rules of every type, trips after midnight and on the next service date.
-    Returns the network and queries that chains of its trips answer."""
+    and lifts, official rules of every type, trips after midnight and on the next service date,
+    trips repeated every 10-30 minutes, and platforms of some stations spread out (so heuristic
+    walks vary in length). Returns the network and queries that chains of its trips answer."""
     rnd = random.Random(seed)  # noqa: S311 - test data, not security
-    n = network(_DATES[0])
+    around_midnight = dates != DATES
+    n = network(dates[0])
     stations: list[tuple[str, list[str | None]]] = []
     for st in range(rnd.randint(4, 8)):
         key = f"s{st}"
@@ -71,18 +78,27 @@ def random_network(seed: int) -> tuple[BuiltNetwork, list[QueryHint]]:
             n.walk(key, a, b, **features)
 
     built: list[tuple[str, list[tuple[int, int, int]], set[int]]] = []  # label, calls, ancestors
+    repeats: list[int] = []  # per built trip: how many copies its series has after it
+    period = rnd.choice([600, 900, 1200, 1800])
     for t in range(rnd.randint(12, 30)):
         metro = rnd.random() < 0.2
         ancestors: set[int] = set()
+        copies = rnd.randint(1, 3) if rnd.random() < 0.3 else 0
         if built and rnd.random() < 0.8:
             anchor = rnd.randrange(len(built))
             calls = built[anchor][1][1:]
             here, arrival, _ = rnd.choice(calls)
-            time = max(0, arrival + rnd.choice([-60, 0, 20, 45, 90, 150, 240, 600]))
+            time = max(0, arrival + rnd.choice([-60, 0, 20, 45, 90, 110, 130, 150, 170, 240, 600]))
             ancestors = {*built[anchor][2], anchor}
+            if repeats[anchor] and rnd.random() < 0.8:
+                copies = repeats[anchor]  # the connection repeats with its inbound train
         else:
             here = rnd.randrange(len(stations))
-            time = rnd.randint(6 * 3600, 24 * 3600 + 1800)
+            time = (
+                rnd.randint(22 * 3600, 27 * 3600)
+                if around_midnight and rnd.random() < 0.7
+                else rnd.randint(6 * 3600, 24 * 3600 + 1800)
+            )
         calls_: list[tuple[int, int, int]] = []
         visited = {here}
         for i in range(rnd.randint(2, 5)):
@@ -98,22 +114,30 @@ def random_network(seed: int) -> tuple[BuiltNetwork, list[QueryHint]]:
             time += dwell
         if len(calls_) < 2:
             continue
-        label = f"{'M' if metro else rnd.choice(['IC', 'SPR'])} {t + 1}"
+        prefix = "M" if metro else rnd.choice(["IC", "SPR"])
         next_date = calls_[0][1] >= 86400 and rnd.random() < 0.5
         shift = 86400 if next_date else 0
-        stops: list[Stop] = []
-        for i, (st, arrive, depart) in enumerate(calls_):
-            key, codes = stations[st]
-            pool = [c for c in codes if (c is None) == metro] or codes
-            code = rnd.choice(pool)
-            if i == 0 or i == len(calls_) - 1:
-                stops.append((key, code, _hms(arrive - shift)))
-            else:
-                stops.append((key, code, _hms(arrive - shift), _hms(depart - shift)))
-        n.trip(label, stops, service_date=_DATES[1] if next_date else _DATES[0])
-        built.append((label, calls_, ancestors))
+        platform_codes = []
+        for st, _, _ in calls_:
+            codes = stations[st][1]
+            platform_codes.append(rnd.choice([c for c in codes if (c is None) == metro] or codes))
+        for k in range(copies + 1):
+            offset = k * period
+            label = f"{prefix} {t + 1}" if k == 0 else f"{prefix} {(t + 1) * 100 + k}"
+            stops: list[Stop] = []
+            for i, (st, arrive, depart) in enumerate(calls_):
+                key = stations[st][0]
+                a, d = _hms(arrive + offset - shift), _hms(depart + offset - shift)
+                if i == 0 or i == len(calls_) - 1:
+                    stops.append((key, platform_codes[i], a))
+                else:
+                    stops.append((key, platform_codes[i], a, d))
+            n.trip(label, stops, service_date=dates[1] if next_date else dates[0])
+            shifted = [(st, arrive + offset, depart + offset) for st, arrive, depart in calls_]
+            built.append((label, shifted, ancestors))
+            repeats.append(copies - k)
     _random_rules(n, rnd, stations, [b[0] for b in built])
-    net = n.build()
+    net = _spread_platforms(n.build(), random.Random(seed + 7919))  # noqa: S311 - test data
     origin_day = net.time("00:00")
     hints: list[QueryHint] = []
     for i, (_, calls_, ancestors) in enumerate(built):
@@ -129,6 +153,21 @@ def random_network(seed: int) -> tuple[BuiltNetwork, list[QueryHint]]:
                 )
         del i
     return net, hints
+
+
+def _spread_platforms(net: BuiltNetwork, rnd: random.Random) -> BuiltNetwork:
+    """Spread the platforms of about two thirds of the stations over areas up to about 70 m or
+    200 m across."""
+    spread = {c: rnd.choice([0.0, 0.0003, 0.0009]) for c in range(len(net.snapshot.complexes))}
+    platforms = tuple(
+        replace(
+            p,
+            lat=p.lat + rnd.uniform(-1, 1) * spread[p.complex_idx],
+            lon=p.lon + rnd.uniform(-1, 1) * spread[p.complex_idx] * 1.6,
+        )
+        for p in net.snapshot.platforms
+    )
+    return replace(net, snapshot=replace(net.snapshot, platforms=platforms))
 
 
 def _random_rules(

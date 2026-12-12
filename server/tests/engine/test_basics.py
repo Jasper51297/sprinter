@@ -257,7 +257,7 @@ def test_the_snapshot_adapter_rejects_what_the_engine_cannot_use(tmp_path: Path)
     from sprinter_data.snapshot.arrow_io import read_snapshot
     from sprinter_engine.snapshot import SnapshotFormatError, snapshot_from_tables
 
-    snapshot_dir, _ = write_network(random_network(1)[0], tmp_path, "r1")  # with change rules
+    snapshot_dir, _ = write_network(random_network(3)[0], tmp_path, "r3")  # with change rules
     manifest, read = read_snapshot(snapshot_dir)
     tables = {name: read[name] for name in read.tables}
 

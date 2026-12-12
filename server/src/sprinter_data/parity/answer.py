@@ -8,7 +8,7 @@ from typing import Any
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.station import StationArtefact
-from sprinter_engine.engine import create_engine
+from sprinter_engine.engine import create_engine, saves_time
 from sprinter_engine.risk import create_risk_model
 from sprinter_engine.serialize import (
     calibration_from_json,
@@ -89,6 +89,48 @@ def answer_group(
             if engine is None:
                 raise ValueError(f"unknown corpus item kind {kind!r}")
             out.append(engine(item, overlay))
+    return out
+
+
+def hidden_bet_explains(
+    snap: TimetableSnapshot,
+    stations: Mapping[str, StationArtefact],
+    delay_model: DelayModel | None,
+    group: Mapping[str, Any],
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Explanations, with the same query, of the first transfer of pass-2 journeys that an
+    official journey leaving no earlier matches on arrival (decision M12 hides such journeys when
+    they are bets); at most ``limit``."""
+    searches = [i for i in group["items"] if i["kind"] == "search"]
+    if not searches or limit <= 0:
+        return []
+    calibration = calibration_from_json(group.get("calibration"))
+    engine = create_engine(
+        snap,
+        create_transfer_models(snap, stations, calibration),
+        create_risk_model(snap, delay_model, calibration),
+    )
+    overlay = (
+        None if group.get("overlay") is None else RealtimeOverlay.model_validate(group["overlay"])
+    )
+    out: list[dict[str, Any]] = []
+    for item in searches:
+        plan = engine.plan(query_from_json(item["query"]), overlay)
+        for j in plan.pass2:
+            if len(j.rides) < 2 or saves_time(plan.build, j):
+                continue
+            inbound, onward = j.rides[0], j.rides[1]
+            platform = int(plan.tt.ev.platform_idx[inbound.alight_event])
+            complex_id = snap.complexes[snap.platforms[platform].complex_idx].id
+            expected = {
+                "complexId": complex_id,
+                "arriveTripId": snap.trips[inbound.trip].id,
+                "departTripId": snap.trips[onward.trip].id,
+            }
+            out.append({"kind": "explain", "query": item["query"], "expected": expected})
+            if len(out) >= limit:
+                return out
     return out
 
 

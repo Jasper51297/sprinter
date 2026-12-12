@@ -1,11 +1,18 @@
 """``make engine-parity``: run the TypeScript and the Python engine over the same corpus and
 report every difference.
 
-    python -m sprinter_data.parity [--networks N] [--items N] [--work DIR]
+    python -m sprinter_data.parity [--networks N] [--items N] [--searches N] [--work DIR]
 
 Datasets: the fixture snapshot (built by ``make cases``), N random networks generated here and
-written as real snapshots, and optionally an extra snapshot from ``SPRINTER_PARITY_SNAPSHOT``
-(e.g. a 5-day real snapshot; not in CI). Exit code 1 on any difference.
+written as real snapshots (every eighth on the Saturday and Sunday of the October switch to
+winter time, every eighth on those of the March switch to summer time), and optionally an extra
+snapshot from ``SPRINTER_PARITY_SNAPSHOT`` (e.g. a 5-day real snapshot; not in CI). Exit code 1
+on any difference.
+
+The corpus of a dataset is built in two steps: the groups of ``build_corpus``, then, from the
+Python engine's answers to their searches, explanations of the transfers those searches showed
+(``corpus.explain_follow_ups``) and of pass-2 journeys that an official journey matches on
+arrival (``answer.hidden_bet_explains``). The TypeScript engine answers both in one run.
 """
 
 from __future__ import annotations
@@ -28,10 +35,11 @@ from sprinter_engine.snapshot import snapshot_from_tables
 from sprinter_engine.types import TimetableSnapshot
 
 from ..snapshot.arrow_io import read_snapshot
+from ..verify.bench import MONDAY_0800, PAIRS
 from . import corpus
-from .answer import answer_group
+from .answer import answer_group, hidden_bet_explains
 from .compare import differences
-from .networks import QueryHint, random_network, write_network
+from .networks import DATES, DST_DATES, QueryHint, random_network, write_network
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 WEB = REPO_ROOT / "web"
@@ -149,7 +157,27 @@ def build_corpus(
                 "items": corpus.search_items(snap, rnd, searches // 2, seen, hints),
             }
         )
+        groups.append(
+            {
+                "calibration": cal,
+                "overlay": corpus.overlay(snap, rnd, trips=max(5, len(snap.trips) // 10)),
+                "items": corpus.search_items(snap, rnd, searches // 2, seen, hints),
+            }
+        )
     return {"groups": groups}
+
+
+def bench_hints(snap: TimetableSnapshot) -> list[QueryHint]:
+    """The benchmark's station pairs on Monday morning, where bets are common, when the snapshot
+    has those stations and that morning."""
+    ids = {c.iff_code.lower(): c.id for c in snap.complexes if c.iff_code is not None}
+    return [
+        QueryHint(ids[a], ids[b], MONDAY_0800 + offset)
+        for a, b in PAIRS
+        if a in ids and b in ids
+        for offset in (-5400, -2700, -900, 0, 1200, 3600)
+        if snap.valid_from <= MONDAY_0800 + offset <= snap.valid_to
+    ]
 
 
 def _transfers_seen(snap: TimetableSnapshot) -> list[tuple[str, str, str]]:
@@ -193,25 +221,37 @@ def run_typescript(dataset: Dataset, corpus_file: Path, out_file: Path) -> dict[
 
 
 def check(
-    dataset: Dataset, work: Path, seed: int, items: int, searches: int
+    dataset: Dataset, work: Path, seed: int, items: int, searches: int, follow_ups: int
 ) -> tuple[int, list[str]]:
     manifest, tables = read_snapshot(dataset.snapshot_dir)
     snap = snapshot_from_tables(manifest, tables)
     stations = load_stations(dataset.stations_dir)
-    the_corpus = build_corpus(snap, seed, items, searches, set(stations), list(dataset.hints))
-    corpus_file = work / f"{dataset.name}.corpus.json"
-    out_file = work / f"{dataset.name}.ts.json"
-    corpus_file.write_text(json.dumps(the_corpus), encoding="utf-8")
-    ts = run_typescript(dataset, corpus_file, out_file)
+    hints = list(dataset.hints) or bench_hints(snap)
+    the_corpus = build_corpus(snap, seed, items, searches, set(stations), hints)
     delay = (
         None
         if dataset.delay_model is None or not dataset.delay_model.exists()
         else DelayModel.model_validate_json(dataset.delay_model.read_text(encoding="utf-8"))
     )
-    # Round-trip through JSON so both sides are compared in the same representation.
-    py = [
-        json.loads(json.dumps(answer_group(snap, stations, delay, g))) for g in the_corpus["groups"]
-    ]
+
+    def answer(group: dict[str, Any]) -> Any:
+        # Round-trip through JSON so both sides are compared in the same representation.
+        return json.loads(json.dumps(answer_group(snap, stations, delay, group)))
+
+    groups: list[dict[str, Any]] = the_corpus["groups"]
+    py = [answer(g) for g in groups]
+    rnd = random.Random(50_000 + seed)  # noqa: S311 - test data, not security
+    for source, answers in list(zip(groups, py, strict=True)):
+        follow = corpus.explain_follow_ups(snap, rnd, source["items"], answers, follow_ups)
+        follow += hidden_bet_explains(snap, stations, delay, source, follow_ups // 2)
+        if follow:
+            settings = {k: v for k, v in source.items() if k != "items"}
+            groups.append({**settings, "items": follow})
+            py.append(answer(groups[-1]))
+    corpus_file = work / f"{dataset.name}.corpus.json"
+    out_file = work / f"{dataset.name}.ts.json"
+    corpus_file.write_text(json.dumps(the_corpus), encoding="utf-8")
+    ts = run_typescript(dataset, corpus_file, out_file)
     diffs: list[str] = []
     count = 0
     for g, (ts_group, py_group) in enumerate(zip(ts["results"], py, strict=True)):
@@ -227,8 +267,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--networks", type=int, default=24)
     parser.add_argument("--items", type=int, default=40, help="transfer items per group")
-    parser.add_argument("--searches", type=int, default=24, help="search items per network")
-    parser.add_argument("--fixture-searches", type=int, default=40)
+    parser.add_argument("--searches", type=int, default=60, help="search items per network")
+    parser.add_argument("--fixture-searches", type=int, default=24)
+    parser.add_argument(
+        "--follow-ups",
+        type=int,
+        default=8,
+        help="explanations of shown transfers per group (and half as many of matched journeys)",
+    )
     parser.add_argument("--work", type=Path, default=REPO_ROOT / "data/runtime/parity")
     parser.add_argument(
         "--fixture", type=Path, default=REPO_ROOT / "data/runtime/snapshots/tt2027_20261214"
@@ -248,7 +294,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     ]
     for seed in range(args.networks):
-        net, hints = random_network(seed)
+        dates = DST_DATES[0] if seed % 8 == 6 else DST_DATES[1] if seed % 8 == 7 else DATES
+        net, hints = random_network(seed, dates)
         snapshot_dir, stations_dir = write_network(net, work, f"net{seed}")
         delay_file = work / f"net{seed}" / "delay-model.json"
         rnd = random.Random(10_000 + seed)  # noqa: S311 - test data, not security
@@ -272,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     all_diffs: list[str] = []
     for k, dataset in enumerate(datasets):
         searches = args.fixture_searches if dataset.name in ("fixture", "extra") else args.searches
-        count, diffs = check(dataset, work, seed=k, items=args.items, searches=searches)
+        count, diffs = check(dataset, work, k, args.items, searches, args.follow_ups)
         total += count
         all_diffs.extend(diffs)
     for d in all_diffs[:50]:

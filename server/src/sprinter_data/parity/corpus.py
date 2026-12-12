@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sprinter_contracts.realtime import RealtimeOverlay
@@ -66,8 +68,26 @@ def calibration(snap: TimetableSnapshot, rnd: random.Random, pairs: int) -> dict
     return {"version": 1, "personal": personal, "pairs": entries}
 
 
+def dst_switches(snap: TimetableSnapshot) -> list[int]:
+    """01:00 UTC on each service date, or the day after one, that is a last Sunday of March or
+    October (the moment Europe/Amsterdam switches between summer and winter time)."""
+    days: set[date] = set()
+    for d in snap.service_dates:
+        day = date(int(d[:4]), int(d[4:6]), int(d[6:]))
+        days.update((day, day + timedelta(days=1)))
+    return sorted(
+        int(datetime(day.year, day.month, day.day, 1, tzinfo=UTC).timestamp())
+        for day in days
+        if day.month in (3, 10) and day.weekday() == 6 and day.day + 7 > 31
+    )
+
+
 def interesting_times(snap: TimetableSnapshot, rnd: random.Random) -> int:
-    """A time near a bucket edge, on a weekday or at the weekend, in the snapshot's range."""
+    """A time near a bucket edge, on a weekday or at the weekend, in the snapshot's range, or
+    within 90 minutes of a switch between summer and winter time."""
+    switches = dst_switches(snap)
+    if switches and rnd.random() < 0.5:
+        return rnd.choice(switches) + rnd.randint(-5400, 5400)
     base = snap.valid_from - snap.valid_from % 86400 - 3600  # about local midnight (UTC+1)
     day = rnd.choice([0, 0, 1, 5])  # Monday, Tuesday, Saturday
     edge = rnd.choice([6 * 3600 + 1800, 9 * 3600, 16 * 3600, 18 * 3600 + 1800, 24 * 3600])
@@ -140,7 +160,7 @@ def _query(
             "departAfter": h.depart_after,
             "windowS": rnd.choice([3600, 3600, 1800, 7200, 0]),
             "profile": rnd.choice(profs),
-            "maxTransfers": rnd.choice([1, 2, 3, 4, 4]),
+            "maxTransfers": rnd.choice([0, 1, 2, 3, 4, 4]),
         }
     n = len(snap.complexes)
     a = rnd.randrange(n)
@@ -159,7 +179,7 @@ def _query(
         "departAfter": when,
         "windowS": rnd.choice([3600, 3600, 1800, 7200, 0]),
         "profile": rnd.choice(profs),
-        "maxTransfers": rnd.choice([1, 2, 3, 4, 4]),
+        "maxTransfers": rnd.choice([0, 1, 2, 3, 4, 4]),
     }
 
 
@@ -209,6 +229,50 @@ def search_items(
                 }
             )
     return items
+
+
+def explain_follow_ups(
+    snap: TimetableSnapshot,
+    rnd: random.Random,
+    items: Sequence[Mapping[str, Any]],
+    answers: Sequence[Any],
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Explanations of transfers that searches in ``items`` showed (``answers`` are the JSON
+    answers): with the same query (found), fewer transfers allowed, a later start with no
+    window, or another profile."""
+    profs = [to_json(p) for p in profiles(rnd)]
+    shown: list[tuple[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]]] = []
+    for item, answer in zip(items, answers, strict=True):
+        if item["kind"] != "search":
+            continue
+        for it in (*answer["aggressive"], *answer["baseline"]):
+            legs = [leg for leg in it["legs"] if leg["kind"] == "transfer"]
+            shown.extend((item["query"], it, leg) for leg in legs)
+    rnd.shuffle(shown)
+    out: list[dict[str, Any]] = []
+    for query, it, leg in shown[:limit]:
+        q = dict(query)
+        variant = rnd.choice(["same", "same", "fewer", "later", "profile"])
+        if variant == "fewer":
+            q["maxTransfers"] = it["transfers"] - 1
+        elif variant == "later":
+            q["departAfter"] = it["departure"] + rnd.choice([1, 60, 600])
+            q["windowS"] = 0
+        elif variant == "profile":
+            q["profile"] = rnd.choice(profs)
+        out.append(
+            {
+                "kind": "explain",
+                "query": q,
+                "expected": {
+                    "complexId": snap.complexes[leg["complexIdx"]].id,
+                    "arriveTripId": snap.trips[leg["inboundTripIdx"]].id,
+                    "departTripId": snap.trips[leg["onwardTripIdx"]].id,
+                },
+            }
+        )
+    return out
 
 
 def overlay(snap: TimetableSnapshot, rnd: random.Random, trips: int) -> dict[str, Any]:

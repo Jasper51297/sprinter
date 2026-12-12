@@ -87,9 +87,9 @@ engine-parity: ## Python engine vs TypeScript engine on the same snapshots and q
 	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
 	cd server && uv run python -m sprinter_data.parity
 
-engine-parity-full: ## The same with 200 random networks and 60 searches each (about a minute; not in make check)
+engine-parity-full: ## The same with 200 random networks (about 1.5 min; not in make check)
 	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
-	cd server && uv run python -m sprinter_data.parity --networks 200 --searches 60 --work ../data/runtime/parity-full
+	cd server && uv run python -m sprinter_data.parity --networks 200 --work ../data/runtime/parity-full
 
 fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
 	@test -f "$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip" || { echo "download the source feed first (see README)"; exit 1; }

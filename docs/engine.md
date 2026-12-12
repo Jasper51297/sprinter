@@ -447,23 +447,39 @@ engine on it (`web/verify/src/parity.ts`, `node`), answers the same corpus with 
 and compares the two JSON answers.
 
 - Datasets: the fixture snapshot with `data/stations` and the delay model; 24 random networks
-  generated in Python (trips anchored on each other's arrivals, platform variants, metro, walks
-  with stairs, escalators and lifts, official rules of every type, trips after midnight and on
-  the next service date), written as Arrow snapshots plus station JSON and a synthetic delay
-  model; and, with `SPRINTER_PARITY_SNAPSHOT=dir`, one more snapshot (e.g. 5 days).
-- Corpus per dataset (seeded): transfer estimates (both models, the fast path, the required
-  pace) and risk assessments, with and without a calibration that has time-of-day β; searches,
-  `explain_transfer` and `fallback_from` on their own, with the calibration, and with a realtime
-  overlay (delays, skipped stops, cancellations, platform changes, unknown codes). Profiles: the
-  four defaults with the whistle off and on, and two edited ones.
+  generated in Python, written as Arrow snapshots plus station JSON and a synthetic delay model;
+  and, with `SPRINTER_PARITY_SNAPSHOT=dir`, one more snapshot (e.g. 5 days).
+- Random networks (`sprinter_data/parity/networks.py`): trips anchored on each other's arrivals,
+  mostly 20 s to 3 min later (tight changes); some trips repeated every 10 to 30 minutes, with
+  the trips anchored on them; platform variants, metro, walks with stairs, escalators and lifts,
+  official rules of every type, trips after midnight and on the next service date; platforms of
+  about two thirds of the stations spread over up to 200 m (heuristic walks of varying length).
+  Every eighth network runs on the Saturday and Sunday of the October switch to winter time,
+  every eighth on those of the March switch to summer time, mostly between 22:00 and 03:00.
+- Corpus per dataset (seeded, `sprinter_data/parity/corpus.py`):
+  - transfer estimates (both models, the fast path, the required pace) and risk assessments,
+    with and without a calibration that has time-of-day β, at times near bucket edges and, for
+    the switch weekends, within 90 minutes of the switch;
+  - searches (0 to 4 transfers allowed), `explain_transfer` and `fallback_from`: on their own,
+    with the calibration, with a realtime overlay (delays, skipped stops, cancellations,
+    platform changes, unknown codes), and with both. Random networks are searched mostly along
+    chains of anchored trips, the fixture mostly between the benchmark's station pairs on
+    Monday morning;
+  - then, from the Python engine's answers: explanations of transfers the searches showed (with
+    the same query, fewer transfers, a later start without window, or another profile) and of
+    pass-2 journeys that an official journey matches on arrival (decision M12 hides such bets);
+  - Profiles: the four defaults with the whistle off and on, and two edited ones.
 - Comparison (`sprinter_data/parity/compare.py`): exact for texts, booleans, nulls, keys, list
   lengths and order, and every number that is whole on either side (times, trips, platforms,
   counts, bands). Other numbers may differ by a relative 1e-12 (1e-12 absolute near zero),
   because V8 and CPython's libm give exp, sin, cos, asin and erfc results that differ by one or
   two ulp for some inputs; `pMake` may differ by 1e-9. A ulp difference that changes a discrete
   value is reported.
-- Size: 3,232 answers over 25 snapshots, of which 1,232 are searches, explanations and
-  fallbacks; about 10 s.
+- Size: 6,761 answers over 25 snapshots, about 25 s on the development machine: 1,902
+  searches (177 with a bet, 63 with two or more, 328 allowing no transfer), 1,980
+  explanations (697 `found`, 7 `saves-no-time`, every other kind but `trip-not-in-snapshot`),
+  879 fallbacks, 1,000 estimates and 1,000 risk assessments.
+- `make engine-parity-full` runs the same with 200 random networks (not in `make check`).
 
 ### Tests and speed
 
