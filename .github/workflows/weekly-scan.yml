@@ -1,0 +1,89 @@
+# Weekly security scan: advisories published since the last push, for what is already pinned or
+# published. The dependency audits (uv.lock, package-lock.json), a Trivy scan of the image tagged
+# `main` in GHCR (both platforms), and gitleaks over the full git history. GitHub e-mails a failed
+# scheduled run to the person who last changed the cron line (docs/security.md).
+name: weekly security scan
+
+on:
+  schedule:
+    - cron: "23 5 * * 1" # Mondays 05:23 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-security-scan
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: dependency audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { enable-cache: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      # Both audits run, and the job fails if either found something.
+      - name: pip-audit
+        run: make audit-py
+      - name: npm audit
+        if: ${{ !cancelled() }}
+        run: make audit-web
+
+  image:
+    name: image scan (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # pull the private image from GHCR
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Trivy scan of the main image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          PLATFORM: ${{ matrix.platform }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          REPORT_DIR: ${{ runner.temp }}/reports
+        run: scripts/scan-image.sh --remote --platform "$PLATFORM" "ghcr.io/${OWNER,,}/sprinter:main"
+      - name: Scan report (artifact)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-scan-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/reports
+          retention-days: 30
+          if-no-files-found: ignore
+
+  secrets:
+    name: secret scan (full history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - run: scripts/secrets-scan.sh
+        env:
+          REPORT_DIR: ${{ runner.temp }}/reports
+      - name: Report (redacted)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gitleaks-report
+          path: ${{ runner.temp }}/reports
+          retention-days: 30
+          if-no-files-found: ignore
