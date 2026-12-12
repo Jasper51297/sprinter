@@ -32,7 +32,7 @@ const net = network()
 const status: DataStatus = {
   demo: false,
   snapshotId: 'dsl',
-  timetable: { source: 'network', builtAt: 0, validFrom: 0, validTo: 0 },
+  timetable: { source: 'network', builtAt: 0, validFrom: 0, validTo: 0, serviceDates: [] },
   stations: { source: 'missing', builtAt: null },
   delays: { source: 'missing', builtAt: null },
   doorCloseLeadS: { rail: 20 },

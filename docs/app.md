@@ -33,6 +33,12 @@ bottom of the screen, within reach of your thumb.
 A search covers departures in the next hour with at most three changes (`SEARCH_WINDOW_S` and
 `MAX_TRANSFERS` in `web/app/src/state.tsx`).
 
+Under the time choice the screen shows which days the timetable on this phone covers
+("Timetable on this phone: Sat 12 Dec – Wed 16 Dec."; the server's `SPRINTER_SNAPSHOT_DAYS`,
+default 5). The date picker is limited to those days, and a departure outside them is refused
+with that range instead of quietly finding nothing. With "Leave now" that only happens when the
+phone has not downloaded a timetable for days. Demo data has no such limit.
+
 ### 2. Results
 
 At the top, one line says whether live data was applied to this search:

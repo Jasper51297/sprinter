@@ -92,6 +92,10 @@ To rotate the device token: new token, new hash in `.env`, `docker compose up -d
 
 - Neither container publishes a host port; only NPM reaches the API over the proxy network.
 - The root filesystem is read-only; everything the services write goes to `/data` or `/tmp`.
+- The nightly timetable covers `SPRINTER_SNAPSHOT_DAYS` service days from today (default 5,
+  1–14). Each day adds about 0.7 MB to the phone's daily download (gzipped; 5 days ≈ 3.3 MB) and
+  about 3.5 MB once unpacked on the phone. The day count is part of the timetable's id, so a
+  changed setting is built at the worker's next start or nightly run.
 - The worker needs ~1.5 GB of memory during the nightly snapshot build and the monthly refit
   (`mem_limit: 3g`).
 - Station maps (`data/stations/stoparea_*.json`, built from OSM with `make stations` and reviewed in

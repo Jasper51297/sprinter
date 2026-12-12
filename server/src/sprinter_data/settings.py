@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     sprinter_data_dir: Path = REPO_ROOT / "data"
     sprinter_static_dir: Path | None = None  # built PWA (web/app/dist); served at / if present
     sprinter_stations_dir: Path | None = None  # station artefacts; default <data>/stations
+
+    # Service days in each nightly snapshot (today first). More days: plan further ahead and
+    # stay usable offline longer, at a larger daily download (~0.7 MB gzipped per day).
+    sprinter_snapshot_days: int = Field(default=5, ge=1, le=14)
 
     @property
     def paths(self) -> DataPaths:

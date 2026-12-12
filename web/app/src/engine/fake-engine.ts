@@ -681,7 +681,7 @@ export function createFakeEngine(builtAt: Epoch): AppEngine {
   const status: DataStatus = {
     demo: true,
     snapshotId: 'demo-fake-engine',
-    timetable: { source: 'demo', builtAt, validFrom: null, validTo: null },
+    timetable: { source: 'demo', builtAt, validFrom: null, validTo: null, serviceDates: [] },
     stations: { source: 'demo', builtAt },
     delays: { source: 'demo', builtAt },
     doorCloseLeadS: doorCloseLeads(stationsNet.snapshot),

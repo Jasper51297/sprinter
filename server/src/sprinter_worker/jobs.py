@@ -26,7 +26,7 @@ from sprinter_data.snapshot.build import build_snapshot, file_sha256
 
 GTFS_URL: Final = "https://gtfs.ovapi.nl/nl/gtfs-nl.zip"
 FEED_NAME: Final = "gtfs-nl.zip"
-SNAPSHOT_DAYS: Final = 2
+DEFAULT_SNAPSHOT_DAYS: Final = 5
 KEEP_SNAPSHOTS: Final = 2
 
 log = logging.getLogger("sprinter.worker")
@@ -87,10 +87,13 @@ def current_snapshot_dir(paths: DataPaths) -> Path | None:
     return folder if (folder / "manifest.json").is_file() else None
 
 
-def build_daily_snapshot(paths: DataPaths, feed_zip: Path, today: date) -> str:
-    """Build the snapshot for today + tomorrow (if not built yet) and make it current."""
+def build_daily_snapshot(
+    paths: DataPaths, feed_zip: Path, today: date, *, days: int = DEFAULT_SNAPSHOT_DAYS
+) -> str:
+    """Build the snapshot for ``days`` service days from today (if not built yet), make it
+    current. The day count is part of the id, so changing the setting builds a new one."""
     sha = file_sha256(feed_zip)
-    snapshot_id = f"nl-{today:%Y%m%d}-{sha[:12]}"
+    snapshot_id = f"nl-{today:%Y%m%d}-{days}d-{sha[:12]}"
     out = paths.snapshots / snapshot_id
     if not (out / "manifest.json").is_file():
         work = paths.runtime / "tmp"
@@ -101,7 +104,7 @@ def build_daily_snapshot(paths: DataPaths, feed_zip: Path, today: date) -> str:
             feed_zip,
             staging,
             modes=load_mode_config(paths.modes),
-            dates=[today + timedelta(days=i) for i in range(SNAPSHOT_DAYS)],
+            dates=[today + timedelta(days=i) for i in range(days)],
             snapshot_id=snapshot_id,
             created_at=int(time.time()),
             workdir=work,
