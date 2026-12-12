@@ -16,7 +16,8 @@ from ..time_ams import TimeBucket
 from .normal import normal_cdf
 
 MIN_SAMPLES = 30
-"""An entry is used only with at least this many samples (the global entry is the last resort)."""
+"""A specific entry is used only with at least this many samples; the global entry, the last
+resort, needs only one."""
 
 MINUTE_S = 60
 """Delays are recorded in whole minutes."""
@@ -83,7 +84,8 @@ class DelayIndex:
         return None
 
     def values(self, entry: DelayEntry) -> list[tuple[float, float]]:
-        """The histogram as whole-minute values: (delay value, probability). Cached per entry."""
+        """The histogram as whole-minute values: (delay in seconds, probability), each bin's
+        share spread evenly over the whole minutes it covers. Cached per entry."""
         cached = self._cache.get(id(entry))
         if cached is None:
             edges = self.model.bin_edges_s
@@ -104,7 +106,8 @@ class DelayIndex:
         return cached
 
     def p_make(self, entry: DelayEntry, slack_s: float, sigma_s: float) -> float:
-        """P(D + E ≤ slack): D the inbound delay in whole minutes; E ~ N(0, sigma_s)."""
+        """P(D + E ≤ slack), clamped to [0, 1]: D the inbound delay in whole minutes;
+        E ~ N(0, sigma_s²)."""
         p = 0.0
         for delay, weight in self.values(entry):
             p += weight * normal_cdf((slack_s - delay) / sigma_s)

@@ -827,6 +827,9 @@ def test_calibrated_sigma_for_the_official_time_and_the_unknown_trip_mode() -> N
 
 
 def test_bounds_the_official_change_time_unless_a_generic_rule_forbids() -> None:
+    """The bound is the largest mode default, standard change time or rule minimum. It is
+    infinite when a type-3 rule does not name the inbound trip (the ``generic`` rule here names
+    only the onward trip), and for the personal model."""
     from sprinter_engine.transfer import official_change_bound_s
 
     _net, snapshot = rotterdam()

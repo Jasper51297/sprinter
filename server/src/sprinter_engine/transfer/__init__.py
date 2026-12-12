@@ -5,7 +5,8 @@
     models.conservative.estimate(ctx)  # pass 1 and fallbacks: NS-style official change times
 
 ``stations`` maps complex id → station artefact. A missing artefact or pair means heuristic
-geometry, never an error.
+geometry, never an error. ``create_transfer_models`` raises ``TransferInputError`` for an invalid
+mode configuration or calibration.
 """
 
 from __future__ import annotations
@@ -63,8 +64,11 @@ class TransferModels:
 
 def official_change_bound_s(snapshot: TimetableSnapshot, model: TransferModel) -> float:
     """The largest time the conservative model can require for a change no rule forbids, or
-    infinity when it cannot be bounded (a rule forbidding changes without naming the inbound
-    trip, or a model not made by ``create_transfer_models``)."""
+    infinity when the snapshot has a rule forbidding changes without naming the inbound trip, or
+    when ``model`` is not a ``ConservativeModel``. The search uses the bound as its rule horizon
+    (``SearchSpec.rule_horizon_s``; docs/engine.md, "When an earlier arrival is not simply
+    better"). Neither the code nor that section says why a forbidding rule for any inbound trip
+    makes the bound infinite."""
     if not isinstance(model, ConservativeModel):
         return math.inf
     if any(r.from_trip_idx is None and r.transfer_type == 3 for r in snapshot.change_rules):

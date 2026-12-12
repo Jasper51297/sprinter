@@ -44,7 +44,7 @@ def to_json(value: Any) -> Any:
     if isinstance(value, float | np.floating):
         f = float(value)
         if not math.isfinite(f):
-            return None  # JSON.stringify writes null for Infinity and NaN
+            return None  # JSON has no Infinity or NaN
         return int(f) if f.is_integer() and abs(f) < 2**53 else f
     if isinstance(value, TransferDiagnosis):
         return _diagnosis(value)

@@ -13,12 +13,13 @@ from ..snapshot.arrow_io import read_snapshot
 
 
 def load_snapshot(directory: Path) -> TimetableSnapshot:
-    """A snapshot directory (hashes, schemas and references are checked by read_snapshot)."""
+    """The snapshot in ``directory``; read_snapshot checks its hashes, schemas and references."""
     return snapshot_from_tables(*read_snapshot(directory))
 
 
 def load_station_artefacts(directory: Path) -> dict[str, StationArtefact]:
-    """Station artefacts by complex id (data/stations/*.json); none when the directory is absent."""
+    """Station artefacts (``*.json`` in ``directory``) by complex id; empty when the directory
+    does not exist."""
     stations: dict[str, StationArtefact] = {}
     if not directory.exists():
         return stations

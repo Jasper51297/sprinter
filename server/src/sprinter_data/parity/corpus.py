@@ -17,7 +17,8 @@ _BUCKETS = ("weekday-peak", "weekday-offpeak", "weekend")
 
 
 def profiles(rnd: random.Random) -> list[MobilityProfile]:
-    """The four defaults with the whistle off and on, plus a few edited ones."""
+    """Each default profile as defined (``respect_door_close_lead`` off) and with
+    ``respect_door_close_lead`` on, plus two edited ones."""
     out: list[MobilityProfile] = []
     for pid in PROFILE_ORDER:
         base = DEFAULT_PROFILES[pid]
@@ -36,14 +37,15 @@ def profiles(rnd: random.Random) -> list[MobilityProfile]:
 
 
 def calibrated(snap: TimetableSnapshot, cal: dict[str, Any]) -> list[tuple[int, int]]:
-    """The platform pairs a calibration has entries for."""
+    """The (from, to) platform index pairs a calibration has entries for, sorted."""
     by_id = {p.id: i for i, p in enumerate(snap.platforms)}
     pairs = {(by_id[k.split("|")[1]], by_id[k.split("|")[2]]) for k in cal["pairs"]}
     return sorted(pairs)
 
 
 def calibration(snap: TimetableSnapshot, rnd: random.Random, pairs: int) -> dict[str, Any]:
-    """A calibration with per-profile α and β per platform pair and time bucket."""
+    """A random calibration in JSON form: α for some profiles, and β and σ per time bucket for
+    up to ``pairs`` random platform pairs within one complex (a platform may pair with itself)."""
     personal = {
         pid: {"alpha": rnd.choice([0.7, 0.9, 1.0, 1.15, 1.4]), "n": rnd.randint(0, 40)}
         for pid in PROFILE_ORDER
@@ -83,13 +85,15 @@ def dst_switches(snap: TimetableSnapshot) -> list[int]:
 
 
 def interesting_times(snap: TimetableSnapshot, rnd: random.Random) -> int:
-    """A time near a bucket edge, on a weekday or at the weekend, in the snapshot's range, or
-    within 90 minutes of a switch between summer and winter time."""
+    """A time (epoch seconds) within 90 minutes of a switch between summer and winter time, when
+    the snapshot spans one, or else shortly before or after a time-bucket edge (06:30, 09:00,
+    16:00, 18:30 or midnight, local winter time) on day 0, 1 or 5 counted from the snapshot's
+    first day. Day 5 and the midnight edge can lie outside the snapshot's validity."""
     switches = dst_switches(snap)
     if switches and rnd.random() < 0.5:
         return rnd.choice(switches) + rnd.randint(-5400, 5400)
     base = snap.valid_from - snap.valid_from % 86400 - 3600  # about local midnight (UTC+1)
-    day = rnd.choice([0, 0, 1, 5])  # Monday, Tuesday, Saturday
+    day = rnd.choice([0, 0, 1, 5])  # Monday, Tuesday, Saturday for a snapshot starting on Monday
     edge = rnd.choice([6 * 3600 + 1800, 9 * 3600, 16 * 3600, 18 * 3600 + 1800, 24 * 3600])
     return base + day * 86400 + edge + rnd.choice([rnd.randint(-150, 20), rnd.randint(-900, 300)])
 
@@ -101,8 +105,9 @@ def transfer_items(
     focus: list[tuple[int, int]] | None = None,
     mapped: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Transfer estimates and risk assessments on random platform pairs; half of them on the
-    ``focus`` pairs (calibrated ones) or in ``mapped`` complexes (with a station map)."""
+    """Alternating transfer estimates and risk assessments on random platform pairs within one
+    complex: about half on the ``focus`` pairs (calibrated ones) when given, and about half of the
+    rest in ``mapped`` complexes (those with a station artefact) when any."""
     profs = [to_json(p) for p in profiles(rnd)]
     by_complex: dict[int, list[int]] = {}
     for i, p in enumerate(snap.platforms):
@@ -191,8 +196,9 @@ def search_items(
     hints: list[Any] | None = None,
     explain: bool = True,
 ) -> list[dict[str, Any]]:
-    """Searches, explanations (of transfers seen in earlier answers, or random ones) and
-    fallbacks from a platform."""
+    """Searches, explanations (of a ``transfers_seen`` candidate 70 % of the time when there are
+    any, otherwise of random trips at a random complex) and fallbacks from a platform, in the
+    ratio 2:1:1. With ``explain`` false, every item is a search."""
     profs = [to_json(p) for p in profiles(rnd)]
     items: list[dict[str, Any]] = []
     for k in range(count):
@@ -238,9 +244,10 @@ def explain_follow_ups(
     answers: Sequence[Any],
     limit: int,
 ) -> list[dict[str, Any]]:
-    """Explanations of transfers that searches in ``items`` showed (``answers`` are the JSON
-    answers): with the same query (found), fewer transfers allowed, a later start with no
-    window, or another profile."""
+    """Explanations of up to ``limit`` transfers that the searches in ``items`` showed
+    (``answers`` are their JSON answers), each with the same query, with one transfer fewer
+    allowed than the itinerary uses, starting 1 s to 10 minutes after the itinerary leaves with
+    no window, or with another profile."""
     profs = [to_json(p) for p in profiles(rnd)]
     shown: list[tuple[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]]] = []
     for item, answer in zip(items, answers, strict=True):

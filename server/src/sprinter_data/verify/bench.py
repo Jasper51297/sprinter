@@ -1,11 +1,14 @@
-"""``make bench``: the Python engine's speed on ten typical one-hour, four-transfer queries
-(Monday 14 December 2026 08:00, the Running profile), as ``web/verify/src/engine.bench.test.ts``.
+"""``make bench``: the Python engine's speed on ten queries with a one-hour window and at most
+four transfers (Monday 14 December 2026 08:00, the Running profile). The queries are those of
+``web/verify/src/engine.bench.test.ts`` (``make bench-ts``), so the two engines' timings compare
+directly.
 
     python -m sprinter_data.verify.bench [--snapshot DIR] [--samples N]
 
-Defaults to the fixture snapshot; ``SPRINTER_BENCH_SNAPSHOT`` (or --snapshot) points it at
-another, e.g. a 5-day snapshot. Prints the first search (timetable index plus numba compile) and
-the median of N timings per query.
+Defaults to the fixture snapshot; ``SPRINTER_BENCH_SNAPSHOT`` or ``--snapshot`` (which wins)
+points it at another, e.g. a 5-day snapshot. Prints the snapshot load time, the first search
+(timetable index plus numba compile), the median of N timings per query (after one untimed
+search), and the median, mean and maximum of those medians.
 """
 
 from __future__ import annotations

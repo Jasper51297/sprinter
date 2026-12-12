@@ -137,7 +137,8 @@ def test_keeps_a_later_more_comfortable_connection_when_the_band_is_a_criterion(
 
 
 def test_stops_after_the_ride_limit_and_honours_excluded_and_first_round_trips() -> None:
-    """A generic official minimum of 60 s makes every change at the hub take 60 s."""
+    """The search starts at hub platform 5 with the conservative change times. A type-2 rule
+    from 5 to 14 that names no trip sets that change to 60 s; a type-3 rule forbids it."""
 
     def run(net: BuiltNetwork, **over: object) -> list[int]:
         tt = build_timetable(net.snapshot, {t.id: i for i, t in enumerate(net.snapshot.trips)})

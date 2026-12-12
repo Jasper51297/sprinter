@@ -2,7 +2,8 @@
 
 1. Official change rules for this platform pair, most specific first (rules.py).
 2. rail → rail: the complex's NS standard change time when known, else ModeConfig rail.
-3. Same other mode: that mode's conservative time; across modes: cross_mode_change_s.
+3. Same other mode: that mode's conservative time; across modes, or for a mode the
+   configuration does not list: cross_mode_change_s.
 
 NS change times already include boarding, so no door lead is added: the whole value is reported
 as ``breakdown.reserve``. The path reported is the physical path the personal model would use
@@ -47,7 +48,8 @@ class ConservativeModel:
         return str(self.snapshot.platforms[platform].mode)
 
     def needed_seconds(self, ctx: TransferContext) -> float | None:
-        """The decision without words (hot path): seconds, or None when not allowed."""
+        """The decision without words (hot path): seconds, or None when a rule forbids the
+        change or the platforms are not in one complex."""
         platforms = self.snapshot.platforms
         if not (
             0 <= ctx.from_platform_idx < len(platforms)

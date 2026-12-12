@@ -16,8 +16,13 @@ RUNNING_WITH_WHISTLE = replace(RUNNING, respect_door_close_lead=True)
 
 
 def rotterdam() -> tuple[BuiltNetwork, TimetableSnapshot]:
-    """Rotterdam-like station: rail 6 and 14 (74 m apart), 5a/5b (one physical platform), metro
-    M (deep), and a second station to test "different complexes"."""
+    """A Rotterdam-like complex with rail platforms 6 and 14 (74 m apart), 5a and 5b (one
+    physical platform, same coordinates) and an uncoded metro platform (``rtd-m``), plus
+    Schiedam Centrum (a different complex) and Metro Town (two uncoded metro platforms).
+
+    Returns the network and a copy of its snapshot in which the Rotterdam platforms carry those
+    coordinates; ``net.snapshot`` keeps the DSL default, which puts all platforms of a station
+    at one point."""
     net = (
         network()
         .station("rtd", "Rotterdam Centraal", ["6", "14", "5a", "5b", None], iff_code="rtd")
@@ -106,5 +111,6 @@ def _pair(p: dict[str, Any]) -> Any:
 
 
 def close(actual: float | None, expected: float, digits: int) -> bool:
-    """Jest's ``toBeCloseTo(expected, digits)``: |actual − expected| < 10^−digits / 2."""
+    """Whether ``actual`` equals ``expected`` to ``digits`` decimal places:
+    |actual − expected| < 10^−digits / 2. ``None`` is never close."""
     return actual is not None and abs(actual - expected) < 10.0**-digits / 2

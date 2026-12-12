@@ -1,11 +1,13 @@
 """Baseline comparison: does our pass 1 (official-style rules) give the same itineraries as NS's
 own planner?
 
-For each recording the engine searches the same station pair over the departure window NS
-answered for, keeps baseline itineraries that use trains only and leave inside that window, and
-compares the two sets by (departure, arrival, number of rides). A pair agrees when at most
-``tolerance`` itineraries differ. ``ns_faster`` means NS arrives earlier than all of ours leaving
-at the same time (a missed connection); ``ours_faster`` means we accept a change NS refuses."""
+For each recording the engine searches the same station pair (matched on IFF code) with the
+Running profile over the window from NS's first to its last departure, keeps the baseline
+itineraries that use trains only and leave inside that window, and compares the two sets by
+(departure, arrival, number of rides); train numbers are shown but not compared. A recording
+agrees when at most ``tolerance`` itineraries differ. ``ns_faster``: at some departure time both
+sides have, NS's earliest arrival is earlier than ours (we miss a connection NS makes).
+``ours_faster``: the reverse (we accept a change NS refuses)."""
 
 from __future__ import annotations
 
@@ -28,10 +30,11 @@ class BaselineComparison:
     """NS has an itinerary arriving earlier than all of ours that leave at the same time."""
     ours_faster: bool
     missing: list[str] = field(default_factory=list)
-    """NS itineraries we did not produce."""
+    """Keys of NS itineraries whose departure, arrival and number of rides none of ours has."""
     extra: list[str] = field(default_factory=list)
-    """Our itineraries NS did not produce."""
+    """Keys of our itineraries whose departure, arrival and number of rides none of NS's has."""
     detail: str | None = None
+    """Why the recording could not be compared; None when it was."""
 
 
 def itinerary_key(departure: float, arrival: float, trains: Sequence[str | None]) -> str:
@@ -119,7 +122,8 @@ def compare_recording(
 
 
 def describe_key(key: str, format_time: Callable[[float], str]) -> str:
-    """Human-readable 'HH:MM→HH:MM 3567>2818' (Europe/Amsterdam, display only)."""
+    """An itinerary key as 'HH:MM→HH:MM 3567>2818'; ``format_time`` formats the epoch seconds
+    (the command line passes Europe/Amsterdam local time)."""
     dep, arr, trains = key.split("|")
     return f"{format_time(float(dep))}→{format_time(float(arr))} {trains}"
 

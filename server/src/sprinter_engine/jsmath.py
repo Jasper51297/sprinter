@@ -23,7 +23,7 @@ def js_round(x: float) -> int:
 
 
 def num_str(x: float) -> str:
-    """Number.prototype.toString() for a finite number (ECMAScript Number::toString)."""
+    """Number.prototype.toString() (ECMAScript Number::toString), including NaN and ±Infinity."""
     if isinstance(x, int) and not isinstance(x, bool):
         return str(x)
     if math.isnan(x):

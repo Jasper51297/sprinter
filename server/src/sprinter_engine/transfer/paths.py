@@ -25,7 +25,8 @@ class PairGeometry:
     paths: tuple[PathFeatures, ...]
     """Candidate paths after the lift policy; never empty."""
     on_platform_m: float
-    """Door → access point on A plus access point → door on B (v1 "best door")."""
+    """Door → access point on A plus access point → door on B, assuming the best door (the
+    train's position along the platform is not modelled)."""
     mapped: bool
     """False when the heuristic stood in for a missing artefact or pair."""
 
@@ -84,7 +85,8 @@ class PathCatalog:
         return geometry
 
     def select(self, from_idx: int, to_idx: int, profile: MobilityProfile) -> SelectedPath | None:
-        """The fastest candidate path for this profile."""
+        """The fastest candidate path for this profile, or None when the platforms are not in
+        one complex. Raises ``TransferInputError`` for an invalid profile."""
         cache = self._selections.get(profile)
         if cache is None:
             validate_profile(profile)

@@ -1,9 +1,10 @@
 """Default mobility profiles (decisions M1, M2 and M11 in docs/decisions.md).
 
-Starting points, not truths: every value is editable in the app and is calibrated from logged
-outcomes. The operator's door-close lead (NS: 20 s, the whistle) comes from config/modes.yaml,
-not from a profile; ``respect_door_close_lead`` (off by default, M11) decides whether personal
-plans count it.
+These are starting values: the app lets the user edit them, and every request carries the
+profile to plan with. Calibration does not change these values; it scales a profile's movement
+time (``alpha``, see transfer/calibration.py). The operator's door-close lead (NS: 20 s, the
+whistle) comes from config/modes.yaml, not from a profile; ``respect_door_close_lead`` (off by
+default, M11) decides whether personal plans count it.
 """
 
 from __future__ import annotations

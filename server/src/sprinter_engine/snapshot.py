@@ -35,9 +35,10 @@ def _mode(value: str, where: str) -> str:
 
 
 def check_trip_layout(trips: Sequence[Trip], event_count: int) -> None:
-    """Trip 0 holds the first stop events, trip 1 the next ones, and so on, with no gaps and no
-    event left over. The timetable index reduces each trip's events with ``numpy.ufunc.reduceat``,
-    which needs this layout."""
+    """Trip 0 holds the first stop events, trip 1 the next ones, and so on, with no gaps, no
+    event left over and at least one event per trip; raises ``SnapshotFormatError`` otherwise.
+    The timetable index reduces each trip's events with ``numpy.ufunc.reduceat``, which needs
+    this layout."""
     first = np.fromiter((t.first_event for t in trips), dtype=np.int64, count=len(trips))
     count = np.fromiter((t.event_count for t in trips), dtype=np.int64, count=len(trips))
     ends = np.cumsum(count)

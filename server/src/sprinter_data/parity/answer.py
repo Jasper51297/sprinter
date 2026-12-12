@@ -27,6 +27,9 @@ def answer_group(
     delay_model: DelayModel | None,
     group: Mapping[str, Any],
 ) -> list[Any]:
+    """The Python engine's JSON answers to a corpus group's items, in item order. The group's
+    calibration applies to every item, its realtime overlay to searches, explanations and
+    fallbacks."""
     calibration = calibration_from_json(group.get("calibration"))
     models = create_transfer_models(snap, stations, calibration)
     personal = models.aggressive
@@ -99,9 +102,9 @@ def hidden_bet_explains(
     group: Mapping[str, Any],
     limit: int,
 ) -> list[dict[str, Any]]:
-    """Explanations, with the same query, of the first transfer of pass-2 journeys that an
-    official journey leaving no earlier matches on arrival (decision M12 hides such journeys when
-    they are bets); at most ``limit``."""
+    """Explain items, with the same query, for the first transfer of each pass-2 journey of the
+    group's searches that a pass-1 journey leaving no earlier matches or beats on arrival
+    (``engine.saves_time`` is false; decision M12 hides such bets); at most ``limit``."""
     searches = [i for i in group["items"] if i["kind"] == "search"]
     if not searches or limit <= 0:
         return []
@@ -135,7 +138,7 @@ def hidden_bet_explains(
 
 
 def _engine(snap: TimetableSnapshot, models: Any, risk: Any) -> Any:
-    """Searches, explanations and fallbacks."""
+    """A function that answers the search, explain and fallbackFrom items of a group."""
     engine = create_engine(snap, models, risk)
 
     def answer(item: Mapping[str, Any], overlay: RealtimeOverlay | None) -> Any:

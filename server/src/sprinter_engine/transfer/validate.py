@@ -1,8 +1,8 @@
 """Input checks for the transfer models.
 
 A profile, mode configuration or calibration that could make a transfer look shorter than the
-operator allows (negative reserve, zero or negative speeds, NaN, no door-close lead) is refused
-loudly instead of producing a plan that boards after the whistle (CLAUDE.md rule 7).
+operator allows (negative reserve, zero or negative speeds, NaN, a negative door-close lead) is
+refused with ``TransferInputError``, so no plan is built from it (CLAUDE.md rule 7).
 """
 
 from __future__ import annotations
@@ -31,7 +31,9 @@ _CHECKED: Lru[MobilityProfile, bool] = Lru()
 
 
 def validate_profile(profile: MobilityProfile) -> None:
-    """Raise TransferInputError unless every speed is positive and every time non-negative.
+    """Raise TransferInputError unless every speed is positive, every time non-negative, the
+    escalator mode known, ``respect_door_close_lead`` a bool and ``confidence_floor`` None or
+    between 0 and 1.
 
     Profiles are frozen, so a profile that passed is remembered by value (the most recently
     used ones).

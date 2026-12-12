@@ -98,7 +98,7 @@ _PEAKS = ((PEAK_MORNING_START, PEAK_MORNING_END), (PEAK_EVENING_START, PEAK_EVEN
 
 def time_bucket(epoch: float) -> TimeBucket:
     """Mon–Fri 06:30–09:00 and 16:00–18:30 are peak, other weekday times off-peak, Saturday and
-    Sunday weekend. Public holidays count as their weekday (v1)."""
+    Sunday weekend. Public holidays count as their weekday."""
     t = amsterdam_local(epoch)
     if t.weekday in (0, 6):
         return "weekend"

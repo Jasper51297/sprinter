@@ -20,7 +20,8 @@ from ..snapshot.arrow_io import write_snapshot
 _CODES = ["1", "2", "3a", "3b", "4", "5", "1-2", "7"]
 DATES = ("20261214", "20261215")
 # Saturday and Sunday of the switch to winter time (25 October 2026) and to summer time
-# (28 March 2027). Networks on these dates run most trips between 22:00 and 03:00.
+# (28 March 2027). On these dates, 70 % of the trips not anchored on another start between 22:00
+# and 03:00 (GTFS time of the Saturday).
 DST_DATES = (("20261024", "20261025"), ("20270327", "20270328"))
 
 
@@ -30,7 +31,9 @@ def _hms(seconds: int) -> str:
 
 @dataclass(frozen=True)
 class QueryHint:
-    """A query that a chain of anchored trips can answer (origin, destination, time)."""
+    """A search to include in a corpus: origin and destination complex ids and a departure time
+    (epoch seconds). ``random_network`` derives them from chains of anchored trips; the parity
+    command line also makes them from the benchmark's station pairs."""
 
     from_: str
     to: str
@@ -44,7 +47,9 @@ def random_network(
     connections are common), with platform variants ('3a'/'3b'), walks with stairs, escalators
     and lifts, official rules of every type, trips after midnight and on the next service date,
     trips repeated every 10-30 minutes, and platforms of some stations spread out (so heuristic
-    walks vary in length). Returns the network and queries that chains of its trips answer."""
+    walks vary in length). Returns the network and, for every trip and each trip it is anchored
+    on directly or indirectly, a query from the earlier trip's first stop to the later trip's
+    last stop (when they differ), departing around the time the earlier trip leaves."""
     rnd = random.Random(seed)  # noqa: S311 - test data, not security
     around_midnight = dates != DATES
     n = network(dates[0])
@@ -192,7 +197,8 @@ def _random_rules(
 
 def write_network(net: BuiltNetwork, out_dir: Path, name: str) -> tuple[Path, Path]:
     """Write ``net`` as an Arrow snapshot (rows sorted as the contract requires) plus its station
-    artefacts. Returns (snapshot dir, stations dir)."""
+    artefacts, replacing any station JSON already in ``out_dir/name/stations``. Returns
+    (snapshot dir, stations dir)."""
     snap = net.snapshot
     columns = _sorted_columns(snap)
     snapshot_dir = out_dir / name / "snapshot"

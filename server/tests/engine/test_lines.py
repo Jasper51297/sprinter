@@ -1,6 +1,6 @@
-"""Property test over random *lines* (several trains per platform sequence), with train-specific
-rules, calibration that changes at the 09:00 peak boundary, realtime overlays and both whistle
-settings."""
+"""Property tests over *lines* (several trains per platform sequence): random line networks with
+train-specific rules, calibration that changes at the 09:00 peak boundary, realtime overlays and
+both whistle settings; and two trains of one line around 09:00 with time-of-day calibration."""
 
 from __future__ import annotations
 

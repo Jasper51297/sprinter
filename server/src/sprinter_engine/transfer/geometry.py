@@ -34,7 +34,8 @@ def base_number(code: str | None) -> str | None:
 
 
 def same_physical_platform(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> bool:
-    """True when two platform stops are the same physical platform ('5', '5a', '5b')."""
+    """True when two platform stops count as one physical platform: the same stop, or codes with
+    the same leading number ('5', '5a', '5b'). Stops without a code match only themselves."""
     base = base_number(from_.code)
     return from_idx == to_idx or (base is not None and base == base_number(to.code))
 
