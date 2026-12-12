@@ -25,7 +25,6 @@
       "Bash(npx tsc *)",
       "Bash(npx eslint *)",
       "Bash(npx prettier *)",
-      "Bash(node verify/src/cli.ts)",
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",
