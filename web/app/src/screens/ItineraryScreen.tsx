@@ -1,7 +1,6 @@
 /** One option, leg by leg: rides and changes, with links to transfer detail and live mode. */
-import type { Itinerary } from '@sprinter/engine';
+import type { Itinerary, SearchLookup } from '@sprinter/contracts';
 import { expectedText, missText } from '../components/Options.tsx';
-import type { SearchLookup } from '../engine/api.ts';
 import {
   boardsAfterWhistle,
   decisiveTransfer,

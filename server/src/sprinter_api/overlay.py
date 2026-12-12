@@ -4,7 +4,7 @@ The worker writes ``overlay.json`` (atomically) about once a minute. ``OverlaySo
 again only when its modification time, size or inode changes, so consecutive searches share one
 parsed overlay object (the engine keeps its realtime timetable per overlay object).
 
-The rules are those of the app's overlay client (``web/app/src/data/overlay.ts``):
+Before each search the overlay is judged by these rules:
 
 - **Snapshot.** The overlay is used only when its ``snapshot_id`` is the loaded timetable's;
   otherwise planned times with reason ``mismatch``.

@@ -165,8 +165,7 @@ def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
     routes = [r for r in guard.kwargs["routes"] if isinstance(r, APIRoute)]
     covered = set()
     for n, route in enumerate(routes):
-        path = route.path.replace("{outcome_id}", "abc").replace("{complex_id}", "x")
-        path = path.replace("{snapshot_id}", "s").replace("{file_name}", "f")
+        path = route.path.replace("{outcome_id}", "abc")
         for method in sorted(route.methods):
             scope = {
                 **http_scope(method, path, {**JSON, "Content-Length": "2"}),
@@ -179,9 +178,8 @@ def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
         ("PATCH", "/api/outcomes/{outcome_id}"), ("DELETE", "/api/outcomes/{outcome_id}"),
         ("GET", "/api/outcomes/export"), ("POST", "/api/outcomes/import"),
         ("POST", "/api/search"), ("POST", "/api/reestimate"), ("GET", "/api/status"),
-        ("GET", "/api/station-options"), ("POST", "/api/live"), ("GET", "/api/overlay"),
-        ("GET", "/api/stations"), ("GET", "/api/delay-model"),
-    } <= covered  # fmt: skip
+        ("GET", "/api/station-options"), ("POST", "/api/live"),
+    } == covered  # fmt: skip
     # Paths under /api that no route serves are refused the same way.
     scope = {**http_scope("GET", "/api/nothing-here", {}), "client": ("203.0.113.250", 1)}
     assert asgi_call(app, scope, []) == (401, 0)

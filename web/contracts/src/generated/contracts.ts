@@ -180,7 +180,7 @@ export interface DatasetStatus {
    * When the dataset was built; null if unknown.
    */
   builtAt: number | null;
-  source: 'demo' | 'network' | 'cache' | 'missing';
+  source: 'network' | 'missing';
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -741,19 +741,7 @@ export interface RealtimeLive {
   /**
    * Set when a newer overlay could not be read and this one was used instead.
    */
-  notRefreshed:
-    | (
-        | 'not-requested'
-        | 'demo'
-        | 'no-token'
-        | 'offline'
-        | 'timeout'
-        | 'refused'
-        | 'unavailable'
-        | 'mismatch'
-        | 'stale'
-      )
-    | null;
+  notRefreshed: ('unavailable' | 'mismatch' | 'stale') | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -801,16 +789,7 @@ export interface StopUpdate {
  */
 export interface RealtimePlanned {
   kind: 'planned';
-  reason:
-    | 'not-requested'
-    | 'demo'
-    | 'no-token'
-    | 'offline'
-    | 'timeout'
-    | 'refused'
-    | 'unavailable'
-    | 'mismatch'
-    | 'stale';
+  reason: 'unavailable' | 'mismatch' | 'stale';
 }
 /**
  * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
@@ -1098,10 +1077,6 @@ export interface StatusView {
   attribution: string[];
   delays: DatasetStatus;
   /**
-   * Always false: the server never answers with demo data.
-   */
-  demo: boolean;
-  /**
    * Operator door-close lead per enabled mode. Not a profile value.
    */
   doorCloseLeadS: {
@@ -1142,7 +1117,7 @@ export interface TimetableStatus {
    * Service days covered (YYYYMMDD, Amsterdam).
    */
   serviceDates: string[];
-  source: 'demo' | 'network' | 'cache' | 'missing';
+  source: 'network' | 'missing';
   validFrom: number | null;
   validTo: number | null;
 }

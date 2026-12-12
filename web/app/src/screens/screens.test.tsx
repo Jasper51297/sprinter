@@ -2,16 +2,17 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { matchStations } from '../components/StationPicker.tsx';
-import { createFakeEngine } from '../engine/fake-engine.ts';
-import { renderApp, T0 } from '../test/helpers.tsx';
+import { ApiFailure } from '../engine/http.ts';
+import { STATIONS } from '../test/fixtures.ts';
+import { renderApp, SAMPLE_NOW } from '../test/helpers.tsx';
+import { memoryOutcomes } from '../test/server.ts';
 
 describe('station matching', () => {
-  it('ranks exact codes, then name prefixes, then word prefixes', async () => {
-    const stations = await createFakeEngine(T0).stations();
-    expect(matchStations(stations, 'ut')[0]?.name).toBe('Utrecht Centraal');
-    expect(matchStations(stations, 'rotterdam').map((s) => s.code)).toEqual(['rtb', 'rtd']);
-    expect(matchStations(stations, 'centraal')[0]?.name).toBe('Amsterdam Centraal');
-    expect(matchStations(stations, '')).toEqual([]);
+  it('ranks exact codes, then name prefixes, then word prefixes', () => {
+    expect(matchStations(STATIONS, 'ut')[0]?.name).toBe('Utrecht Centraal');
+    expect(matchStations(STATIONS, 'rotterdam').map((s) => s.code)).toEqual(['rtb', 'rtd']);
+    expect(matchStations(STATIONS, 'centraal')[0]?.name).toBe('Amsterdam Centraal');
+    expect(matchStations(STATIONS, '')).toEqual([]);
   });
 });
 
@@ -20,7 +21,7 @@ describe('profiles screen', () => {
     const user = userEvent.setup();
     const { store } = await renderApp({ hash: '#/profiles' });
     expect(await screen.findByRole('heading', { name: 'Profiles' })).toBeInTheDocument();
-    expect(screen.getByText(/Doors close: Train 20 s/)).toBeInTheDocument();
+    expect(await screen.findByText(/Doors close: Train 20 s/)).toBeInTheDocument();
     expect(screen.queryByRole('spinbutton', { name: /Doors close/ })).toBeNull();
 
     const pace = screen.getByRole('spinbutton', { name: /Pace on the flat/ });
@@ -75,7 +76,7 @@ describe('profiles screen', () => {
 describe('settings screen', () => {
   it('stores the device token on the phone and never shows it again', async () => {
     const user = userEvent.setup();
-    const { store } = await renderApp({ hash: '#/settings' });
+    const { store, engine } = await renderApp({ hash: '#/settings', token: null });
     expect(await screen.findByText('No token saved.')).toBeInTheDocument();
     const input = screen.getByLabelText('Device token', { selector: 'input' });
     expect(input).toHaveAttribute('type', 'password');
@@ -89,67 +90,138 @@ describe('settings screen', () => {
     expect(await store.get('deviceToken')).toBe('abcdefghijklmnopqrstuvwxyz012345');
     expect(document.body.textContent).not.toContain('abcdefghijklmnopqrstuvwxyz012345');
     expect(screen.getByLabelText('Replace device token')).toHaveValue('');
+    await waitFor(() => expect(engine.statusCalls).toBe(1)); // used at once
     await user.click(screen.getByRole('button', { name: 'Remove token' }));
     await waitFor(async () => expect(await store.get('deviceToken')).toBeUndefined());
+    expect(await screen.findByText('Not connected: no device token.')).toBeInTheDocument();
   });
 
-  it('shows data status and attribution', async () => {
+  it("shows the server's data, engine and live status, and the attribution", async () => {
     await renderApp({ hash: '#/settings' });
-    const data = await screen.findByRole('region', { name: 'Data on this phone' });
-    expect(within(data).getByText(/the real engine is not connected yet/)).toBeInTheDocument();
-    expect(screen.getByText(/GTFS-NL by OVapi/)).toBeInTheDocument();
+    const data = await screen.findByRole('region', { name: 'Your Sprinter server' });
+    expect(await within(data).findByText('ready')).toBeInTheDocument();
+    expect(within(data).getByText(/^built 14 Dec 04:55 \(3 h old\)$/)).toBeInTheDocument();
+    expect(within(data).getByText(/^built 7 Dec 07:55 \(7 days old\)$/)).toBeInTheDocument();
+    expect(within(data).getByText('loaded')).toBeInTheDocument();
+    expect(
+      within(data).getByText('Planned times only (live data unavailable)'),
+    ).toBeInTheDocument();
+    expect(within(data).getByText(/GTFS-NL by OVapi/)).toBeInTheDocument();
+    expect(screen.queryByText(/demo/i)).toBeNull();
     expect(screen.getByRole('link', { name: 'OpenStreetMap contributors' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Rijden de Treinen' })).toBeInTheDocument();
   });
 });
 
-describe('history import', () => {
-  it('imports a valid export and refuses a broken one', async () => {
-    const { store } = await renderApp({ hash: '#/history' });
+const RECORD = {
+  id: 'r1',
+  at: SAMPLE_NOW,
+  transfer: {
+    complex_id: 'stoparea:17894',
+    from_platform_id: '2993768',
+    to_platform_id: '2993758',
+    inbound_trip_id: '399185453@20261214',
+    onward_trip_id: '404002614@20261214',
+    service_date: '20261214',
+  },
+  profile_id: 'brisk',
+  predicted: { needed_s: 55, available_s: 120, breakdown: { alight: 12 } },
+  outcome: 'room',
+  spare_s: 20,
+} as const;
+
+function chooseFile(input: HTMLElement, text: string, size?: number): void {
+  const file = new File([text], 'x.json', { type: 'application/json' });
+  if (size !== undefined) {
+    Object.defineProperty(file, 'size', { value: size });
+  }
+  fireEvent.change(input, { target: { files: [file] } });
+}
+
+describe('history import (through the server)', () => {
+  it('sends a file as it is, and shows what the server added', async () => {
+    const { outcomes } = await renderApp({ hash: '#/history' });
     expect(await screen.findByText(/Nothing logged yet/)).toBeInTheDocument();
     const input = screen.getByLabelText('Import JSON');
-    const valid = {
+    const file = JSON.stringify({
       format_version: 1,
-      exported_at: T0,
+      exported_at: SAMPLE_NOW,
       app_version: '0.1.0',
-      records: [
-        {
-          id: 'r1',
-          at: T0,
-          transfer: {
-            complex_id: 'stoparea:ut',
-            from_platform_id: 'ut-18',
-            to_platform_id: 'ut-19',
-            inbound_trip_id: 'IC 2811@20261211',
-            onward_trip_id: 'IC 3511@20261211',
-            service_date: '20261211',
-          },
-          profile_id: 'brisk',
-          predicted: { needed_s: 55, available_s: 120, breakdown: { alight: 12 } },
-          outcome: 'room',
-          spare_s: 20,
-        },
-      ],
-    };
-    fireEvent.change(input, {
-      target: {
-        files: [new File([JSON.stringify(valid)], 'x.json', { type: 'application/json' })],
-      },
+      records: [RECORD],
     });
+    chooseFile(input, file);
     expect(
-      await screen.findByText('Imported 1 record(s); 0 were already here.'),
+      await screen.findByText('Imported 1 record(s); 0 were already on your server.'),
     ).toBeInTheDocument();
-    expect(await store.listOutcomes()).toHaveLength(1);
+    expect(outcomes.imports).toEqual([file]);
     expect(await screen.findByText('Room to spare (20 s)')).toBeInTheDocument();
+    // Imported records have no display names: the station name comes from the station list.
+    expect(screen.getByText(/Rotterdam Centraal: 2993768 → 2993758/)).toBeInTheDocument();
+  });
 
-    fireEvent.change(input, { target: { files: [new File(['{nope'], 'y.json')] } });
+  it("refuses files that are not JSON or too large, and shows the server's refusal", async () => {
+    const outcomes = memoryOutcomes();
+    await renderApp({ hash: '#/history', outcomes });
+    const input = await screen.findByLabelText('Import JSON');
+    chooseFile(input, '{nope');
     expect(await screen.findByText('Not imported: the file is not JSON.')).toBeInTheDocument();
-    fireEvent.change(input, {
-      target: { files: [new File([JSON.stringify({ ...valid, sneaky: true })], 'z.json')] },
-    });
+    chooseFile(input, '{}', 20 * 1024 * 1024 + 1);
     expect(
-      await screen.findByText(/Not imported: file: unknown field 'sneaky'/),
+      await screen.findByText(
+        'Not imported: the file is larger than 20 MiB, the most your server accepts.',
+      ),
     ).toBeInTheDocument();
+    outcomes.failure = new ApiFailure(
+      'invalid',
+      'Your Sprinter server refused the request: invalid request (body.records.0.id).',
+      422,
+      'invalid-request',
+    );
+    chooseFile(input, JSON.stringify({ sneaky: true }));
+    expect(
+      await screen.findByText(
+        'Not imported: Your Sprinter server refused the request: invalid request (body.records.0.id).',
+      ),
+    ).toBeInTheDocument();
+    expect(outcomes.imports).toEqual([]);
+  });
+
+  it('says when the outcome log is full', async () => {
+    const outcomes = memoryOutcomes();
+    await renderApp({ hash: '#/history', outcomes });
+    const input = await screen.findByLabelText('Import JSON');
+    outcomes.failure = new ApiFailure(
+      'log-full',
+      'The outcome log on your server is full (20,000 records).',
+      409,
+      'outcome-log-full',
+    );
+    chooseFile(input, '{"records": []}');
+    expect(
+      await screen.findByText(
+        'Not imported: The outcome log on your server is full (20,000 records).',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('shows why the list could not be loaded, and tries again', async () => {
+    const user = userEvent.setup();
+    const outcomes = memoryOutcomes([{ record: { ...RECORD }, display: null }]);
+    outcomes.failure = new ApiFailure('no-connection', 'No connection to your Sprinter server.');
+    await renderApp({ hash: '#/history', outcomes });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No connection to your Sprinter server.',
+    );
+    outcomes.failure = null;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Room to spare (20 s)')).toBeInTheDocument();
+  });
+
+  it('asks for the device token first', async () => {
+    await renderApp({ hash: '#/history', token: null });
+    expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Enter device token' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export JSON' })).toBeNull();
   });
 });
 

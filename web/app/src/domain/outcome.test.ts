@@ -1,63 +1,55 @@
-import type { TransferLeg } from '@sprinter/engine';
+import type { SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
-import { createFakeEngine } from '../engine/fake-engine.ts';
-import { DEFAULT_PROFILES } from './profiles.ts';
-import { T0 } from '../test/fixtures.ts';
+import { SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
 import {
+  acceptedRecord,
   buildOutcomeExport,
   buildOutcomeRecord,
-  parseOutcomeExport,
+  displayText,
   parseSpare,
 } from './outcome.ts';
+import { rankAggressive } from './ranking.ts';
 
-async function aTransfer() {
-  const engine = createFakeEngine(T0);
-  const view = await engine.search({
-    from: 'stoparea:sdm',
-    to: 'stoparea:asd',
-    departAfter: T0,
-    windowS: 3600,
-    profile: DEFAULT_PROFILES.brisk,
-    maxTransfers: 3,
+/** The sample's best bet: the change at Rotterdam Centraal from 6 to 14. */
+const LEG = rankAggressive(SAMPLE.result.aggressive, null).ranked[0]!.legs[1] as TransferLeg;
+
+function build(lookup: SearchLookup = SAMPLE.lookup) {
+  return buildOutcomeRecord({
+    id: '0b6f3c1e-1f7e-4d1c-9a63-2f9f3a7d5c11',
+    at: SAMPLE_NOW,
+    leg: LEG,
+    lookup,
+    profileId: 'running',
+    outcome: 'just',
   });
-  const leg = view.result.aggressive[0]!.legs[1] as TransferLeg;
-  return { leg, lookup: view.lookup };
 }
 
 describe('buildOutcomeRecord', () => {
-  it('fills the OutcomeRecord contract from a transfer', async () => {
-    const { leg, lookup } = await aTransfer();
-    const stored = buildOutcomeRecord({
-      id: 'id-1',
-      at: T0,
-      leg,
-      lookup,
-      profileId: 'brisk',
-      outcome: 'just',
-    });
+  it('fills the OutcomeRecord contract from a transfer of a server search', () => {
+    const stored = build();
     expect(stored?.record).toEqual({
-      id: 'id-1',
-      at: T0,
+      id: '0b6f3c1e-1f7e-4d1c-9a63-2f9f3a7d5c11',
+      at: SAMPLE_NOW,
       transfer: {
-        complex_id: 'stoparea:ut',
-        from_platform_id: 'ut-18',
-        to_platform_id: 'ut-19',
-        inbound_trip_id: 'IC 2811@20261211',
-        onward_trip_id: 'IC 3511@20261211',
-        service_date: '20261211',
+        complex_id: 'stoparea:17894',
+        from_platform_id: '2993768',
+        to_platform_id: '2993758',
+        inbound_trip_id: '399185453@20261214',
+        onward_trip_id: '404002614@20261214',
+        service_date: '20261214',
       },
-      profile_id: 'brisk',
+      profile_id: 'running',
       predicted: {
-        needed_s: leg.needed.seconds,
+        needed_s: LEG.needed.seconds,
         available_s: 120,
         breakdown: {
-          alight: 12,
-          on_platform: 11.1,
-          horizontal: 6.7,
-          vertical: 0,
+          alight: 8,
+          on_platform: 6.25,
+          horizontal: LEG.needed.breakdown.horizontal,
+          vertical: LEG.needed.breakdown.vertical,
           gates: 0,
-          door_lead: leg.needed.breakdown.doorLead,
-          reserve: 5,
+          door_lead: 0,
+          reserve: 3,
           calibration: 0,
         },
       },
@@ -65,12 +57,34 @@ describe('buildOutcomeRecord', () => {
       spare_s: null,
     });
     expect(stored?.display).toEqual({
-      station: 'Utrecht Centraal',
-      fromPlatform: 'platform 18',
-      toPlatform: 'platform 19',
-      inbound: 'IC 2811',
-      onward: 'IC 3511',
+      station: 'Rotterdam Centraal',
+      fromPlatform: 'platform 6',
+      toPlatform: 'platform 14',
+      inbound: 'Sprinter 5019',
+      onward: 'Intercity 28531',
     });
+    // What the app builds is what the server accepts.
+    expect(acceptedRecord(stored?.record)).toEqual(stored?.record);
+  });
+
+  it('keeps display names within the server limit (60 characters, no control characters)', () => {
+    const long = 'Station with a very long name that goes on and on\nand on and on and on';
+    const lookup: SearchLookup = {
+      ...SAMPLE.lookup,
+      complexes: {
+        ...SAMPLE.lookup.complexes,
+        [LEG.complexIdx]: { id: 'stoparea:17894', name: long, iffCode: 'rtd' },
+      },
+    };
+    const station = build(lookup)!.display!.station;
+    expect([...station]).toHaveLength(60);
+    expect(station).not.toMatch(/\n/);
+    expect(displayText('')).toBe('?');
+    expect(displayText('\u0007')).toBe('?');
+  });
+
+  it('returns null when the lookup does not name the transfer', () => {
+    expect(build({ complexes: {}, platforms: {}, trips: {} })).toBeNull();
   });
 });
 
@@ -84,53 +98,71 @@ describe('parseSpare', () => {
   });
 });
 
-describe('export / import', () => {
-  it('round-trips through JSON', async () => {
-    const { leg, lookup } = await aTransfer();
-    const stored = buildOutcomeRecord({
-      id: 'x',
-      at: T0,
-      leg,
-      lookup,
-      profileId: 'sprint',
-      outcome: 'room',
-    })!;
-    const exported = buildOutcomeExport([{ ...stored.record, spare_s: 8 }], T0, '0.1.0');
-    const parsed = parseOutcomeExport(JSON.parse(JSON.stringify(exported)));
-    expect(parsed).toEqual({ ok: true, value: exported });
+describe("acceptedRecord: the server's OutcomeRecord rules", () => {
+  const record = build()!.record;
+  const variant = (patch: (r: Record<string, unknown>) => void): unknown => {
+    const copy = JSON.parse(JSON.stringify(record)) as Record<string, unknown>;
+    patch(copy);
+    return copy;
+  };
+  const transfer = (r: Record<string, unknown>) => r['transfer'] as Record<string, unknown>;
+
+  it('accepts a record the app built and one with seconds to spare', () => {
+    expect(acceptedRecord(record)).not.toBeNull();
+    expect(acceptedRecord(variant((r) => (r['spare_s'] = -600)))).not.toBeNull();
+    expect(acceptedRecord(variant((r) => delete r['spare_s']))).not.toBeNull();
   });
 
-  it('rejects unknown fields, bad values and non-exports', async () => {
-    const { leg, lookup } = await aTransfer();
-    const record = buildOutcomeRecord({
-      id: 'x',
-      at: T0,
-      leg,
-      lookup,
-      profileId: 'sprint',
-      outcome: 'room',
-    })!.record;
-    const base = buildOutcomeExport([record], T0, '0.1.0');
-    const bad = (mutate: (o: Record<string, unknown>) => void): string => {
-      const copy = JSON.parse(JSON.stringify(base)) as Record<string, unknown>;
-      mutate(copy);
-      const result = parseOutcomeExport(copy);
-      return result.ok ? 'accepted' : result.error;
-    };
-    expect(bad((o) => (o['extra'] = 1))).toContain("unknown field 'extra'");
-    expect(bad((o) => (o['format_version'] = 2))).toContain('format_version');
-    expect(
-      bad((o) => ((o['records'] as Record<string, unknown>[])[0]!['outcome'] = 'maybe')),
-    ).toContain('records[0].outcome');
-    expect(
-      bad((o) => ((o['records'] as Record<string, unknown>[])[0]!['spare_s'] = 900)),
-    ).toContain('spare_s');
-    expect(
-      bad((o) => {
-        const r = (o['records'] as Record<string, Record<string, unknown>>[])[0]!;
-        r['transfer']!['service_date'] = '2026-12-11';
-      }),
-    ).toContain('service_date');
-    expect(parseOutcomeExport([1, 2]).ok).toBe(false);
+  it.each([
+    ['an id with a space', (r: Record<string, unknown>) => (r['id'] = 'a b')],
+    ['an id of 65 characters', (r: Record<string, unknown>) => (r['id'] = 'a'.repeat(65))],
+    [
+      'a trip id with a space (demo data)',
+      (r: Record<string, unknown>) => {
+        transfer(r)['inbound_trip_id'] = 'IC 2811@20261211';
+      },
+    ],
+    [
+      'a service date with dashes',
+      (r: Record<string, unknown>) => {
+        transfer(r)['service_date'] = '2026-12-14';
+      },
+    ],
+    [
+      'an unknown breakdown term',
+      (r: Record<string, unknown>) => {
+        (r['predicted'] as Record<string, Record<string, number>>)['breakdown']!['crowding'] = 3;
+      },
+    ],
+    [
+      'a negative time needed',
+      (r: Record<string, unknown>) => {
+        (r['predicted'] as Record<string, number>)['needed_s'] = -1;
+      },
+    ],
+    ['an unknown outcome', (r: Record<string, unknown>) => (r['outcome'] = 'maybe')],
+    ['an unknown profile', (r: Record<string, unknown>) => (r['profile_id'] = 'jog')],
+    ['spare seconds beyond 600', (r: Record<string, unknown>) => (r['spare_s'] = 601)],
+    ['a fractional time', (r: Record<string, unknown>) => (r['at'] = 1.5)],
+    ['an unknown field', (r: Record<string, unknown>) => (r['extra'] = 1)],
+  ])('refuses %s', (_, patch) => {
+    expect(acceptedRecord(variant(patch))).toBeNull();
+  });
+
+  it('refuses what is not a record at all', () => {
+    expect(acceptedRecord(null)).toBeNull();
+    expect(acceptedRecord([record])).toBeNull();
+  });
+});
+
+describe('buildOutcomeExport', () => {
+  it('writes the OutcomeExport format', () => {
+    const record = build()!.record;
+    expect(buildOutcomeExport([record], SAMPLE_NOW, '0.1.0')).toEqual({
+      format_version: 1,
+      exported_at: SAMPLE_NOW,
+      app_version: '0.1.0',
+      records: [record],
+    });
   });
 });

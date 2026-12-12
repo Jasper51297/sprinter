@@ -662,20 +662,36 @@ def test_logs_never_hold_journey_content(
         assert secret not in text, secret
 
 
-def test_old_routes_still_answer_next_to_the_engine(fixture_dir: Path) -> None:
+REMOVED_ROUTES = (
+    "/api/snapshot/manifest",
+    "/api/snapshot/tt2027_20261214/trips.arrow",
+    "/api/stations",
+    "/api/stations/stoparea:17894",
+    "/api/delay-model",
+    "/api/overlay",
+)
+"""Routes that served the phone's own search; the app plans on the server and never asks."""
+
+
+@pytest.mark.parametrize("static", [False, True], ids=["api-only", "with-static-app"])
+def test_routes_of_the_phone_search_are_gone(
+    fixture_dir: Path, tmp_path_factory: pytest.TempPathFactory, static: bool
+) -> None:
+    """With the snapshot, station maps, delay model and an overlay all on disk, the old data
+    routes answer 404 to a valid token (401 without one); the routes the app uses still answer."""
     write_overlay(fixture_dir, overlay(NOW - 10, snapshot_id="9760-20261214-20261215"))
-    with running_app(fixture_dir, sprinter_stations_dir=STATIONS) as (client, _):
-        manifest = client.get("/api/snapshot/manifest", headers=AUTH)
-        assert manifest.status_code == 200
-        entry = manifest.json()["files"][0]
-        url = f"/api/snapshot/tt2027_20261214/{entry['file']}"
-        assert client.get(url, headers=AUTH).status_code == 200
-        bundle = client.get("/api/stations", headers=AUTH)
-        assert bundle.status_code == 200 and bundle.json()
-        one = bundle.json()[0]["complex_id"]
-        assert client.get(f"/api/stations/{one}", headers=AUTH).status_code == 200
-        assert client.get("/api/delay-model", headers=AUTH).status_code == 200
-        assert client.get("/api/overlay", headers=AUTH).status_code == 200
+    extra: dict[str, Any] = {}
+    if static:
+        dist = tmp_path_factory.mktemp("dist")
+        (dist / "index.html").write_text("<!doctype html><title>Sprinter</title>", encoding="utf-8")
+        extra["sprinter_static_dir"] = dist
+    with running_app(fixture_dir, sprinter_stations_dir=STATIONS, **extra) as (client, _):
+        for path in REMOVED_ROUTES:
+            assert client.get(path, headers=AUTH).status_code == 404, path
+            assert client.get(path).status_code == 401, path
+        assert client.get("/api/status", headers=AUTH).status_code == 200
+        assert client.get("/api/station-options", headers=AUTH).status_code == 200
+        assert client.get("/healthz").status_code == 200
         live = client.post(
             "/api/live", json={"service_date": "20261214", "train_numbers": ["1"]}, headers=AUTH
         )

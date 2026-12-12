@@ -1,51 +1,61 @@
-import type { OutcomeRecord } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
-import { freshStore } from '../test/fixtures.ts';
+import { freshDbName, freshStore } from '../test/fixtures.ts';
+import { createLegacyDb, storeNames } from '../test/legacy-db.ts';
+import { openStore } from './db.ts';
 
-const record = (id: string, at: number): OutcomeRecord => ({
-  id,
-  at,
-  transfer: {
-    complex_id: 'stoparea:ut',
-    from_platform_id: 'ut-18',
-    to_platform_id: 'ut-19',
-    inbound_trip_id: 'IC 2811@20261211',
-    onward_trip_id: 'IC 3511@20261211',
-    service_date: '20261211',
-  },
-  profile_id: 'brisk',
-  predicted: { needed_s: 55, available_s: 120, breakdown: {} },
-  outcome: 'room',
-  spare_s: null,
-});
+const old = (id: string, at: number) => ({ record: { id, at }, display: null });
 
 describe('local store (IndexedDB)', () => {
-  it('keeps outcomes newest first, edits seconds, deletes', async () => {
-    const store = await freshStore();
-    await store.addOutcome({ record: record('a', 10), display: null });
-    await store.addOutcome({ record: record('b', 20), display: null });
-    expect((await store.listOutcomes()).map((o) => o.record.id)).toEqual(['b', 'a']);
-    await store.setSpare('a', 12);
-    expect((await store.listOutcomes())[1]?.record.spare_s).toBe(12);
-    await store.deleteOutcome('b');
-    expect(await store.listOutcomes()).toHaveLength(1);
-  });
-
-  it('imports only records it does not have yet', async () => {
-    const store = await freshStore();
-    await store.addOutcome({ record: record('a', 10), display: null });
-    expect(await store.importOutcomes([record('a', 10), record('c', 30)])).toEqual({
-      added: 1,
-      skipped: 1,
-    });
-  });
-
-  it('stores settings', async () => {
-    const store = await freshStore();
+  it('stores settings, and only settings, in a new database', async () => {
+    const name = freshDbName();
+    const store = await openStore(name);
     expect(await store.get('deviceToken')).toBeUndefined();
     await store.set('deviceToken', 'abc');
     expect(await store.get('deviceToken')).toBe('abc');
     await store.remove('deviceToken');
     expect(await store.get('deviceToken')).toBeUndefined();
+    expect(await store.legacyOutcomes()).toBeNull();
+    await store.dropLegacyOutcomes(); // nothing to drop
+    expect(await storeNames(name)).toEqual(['kv']);
+  });
+
+  it('reads, trims and then deletes the outcomes store of an earlier version', async () => {
+    const name = freshDbName();
+    await createLegacyDb(name, [old('a', 10), old('b', 20)], { deviceToken: 'kept' });
+    const store = await openStore(name);
+    expect(await store.legacyOutcomes()).toEqual([old('a', 10), old('b', 20)]);
+    await store.deleteLegacyOutcomes(['a']);
+    expect(await store.legacyOutcomes()).toEqual([old('b', 20)]);
+
+    // A request started before the store is dropped still finishes; later ones use the new
+    // connection.
+    const pending = store.get('deviceToken');
+    await store.dropLegacyOutcomes();
+    expect(await pending).toBe('kept');
+    expect(await store.legacyOutcomes()).toBeNull();
+    expect(await store.get('deviceToken')).toBe('kept');
+    await store.set('profiles', { x: 1 });
+    expect(await storeNames(name)).toEqual(['kv']);
+
+    // A fresh start opens the upgraded database as it is.
+    const again = await openStore(name);
+    expect(await again.get('profiles')).toEqual({ x: 1 });
+    expect(await again.legacyOutcomes()).toBeNull();
+  });
+
+  it('steps aside when another tab upgrades the database', async () => {
+    const name = freshDbName();
+    await createLegacyDb(name, [old('a', 10)]);
+    const first = await openStore(name);
+    const second = await openStore(name);
+    await second.dropLegacyOutcomes(); // would wait forever if `first` kept its connection
+    expect(await first.legacyOutcomes()).toBeNull();
+    expect(await first.get('deviceToken')).toBeUndefined();
+  });
+
+  it('works for a store opened by the test helper', async () => {
+    const store = await freshStore();
+    await store.set('activeProfile', 'sprint');
+    expect(await store.get('activeProfile')).toBe('sprint');
   });
 });

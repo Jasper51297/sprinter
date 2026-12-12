@@ -9,7 +9,7 @@
  *
  * The UI applies this itself, whatever order the engine returns, so the rule holds everywhere.
  */
-import type { Itinerary } from '@sprinter/engine';
+import type { Itinerary } from '@sprinter/contracts';
 
 export interface RankedOptions {
   readonly ranked: readonly Itinerary[];

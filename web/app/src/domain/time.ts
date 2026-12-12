@@ -2,7 +2,7 @@
  * Time helpers. Everything inside Sprinter is UTC epoch seconds; Europe/Amsterdam exists only
  * for display and for turning what you type ("leave at 14:30") into an epoch (CLAUDE.md rule 1).
  */
-import type { Epoch, Seconds } from '@sprinter/engine';
+import type { Epoch, Seconds } from '../engine/api.ts';
 
 export const TIME_ZONE = 'Europe/Amsterdam';
 

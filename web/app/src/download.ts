@@ -1,4 +1,4 @@
-/** Save a JSON file to the phone (user-triggered only; nothing is uploaded anywhere). */
+/** Save a JSON file to the phone (only when you press a button). */
 export function downloadJson(data: unknown, fileName: string): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);

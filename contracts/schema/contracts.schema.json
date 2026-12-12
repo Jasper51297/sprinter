@@ -324,9 +324,7 @@
         },
         "source": {
           "enum": [
-            "demo",
             "network",
-            "cache",
             "missing"
           ],
           "type": "string"
@@ -1636,12 +1634,6 @@
           "anyOf": [
             {
               "enum": [
-                "not-requested",
-                "demo",
-                "no-token",
-                "offline",
-                "timeout",
-                "refused",
                 "unavailable",
                 "mismatch",
                 "stale"
@@ -1714,12 +1706,6 @@
         },
         "reason": {
           "enum": [
-            "not-requested",
-            "demo",
-            "no-token",
-            "offline",
-            "timeout",
-            "refused",
             "unavailable",
             "mismatch",
             "stale"
@@ -2656,10 +2642,6 @@
         "delays": {
           "$ref": "#/$defs/DatasetStatus"
         },
-        "demo": {
-          "description": "Always false: the server never answers with demo data.",
-          "type": "boolean"
-        },
         "doorCloseLeadS": {
           "additionalProperties": {
             "type": "number"
@@ -2734,7 +2716,6 @@
         }
       },
       "required": [
-        "demo",
         "snapshotId",
         "timetable",
         "stations",
@@ -2870,9 +2851,7 @@
         },
         "source": {
           "enum": [
-            "demo",
             "network",
-            "cache",
             "missing"
           ],
           "type": "string"

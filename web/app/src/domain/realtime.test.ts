@@ -3,7 +3,7 @@ import type { RealtimeStatus } from '../engine/api.ts';
 import { formatLiveAge, plannedText, realtimeHeaderText, realtimeResultText } from './realtime.ts';
 
 const NOW = 1_797_000_000;
-const live = (ageS: number, notRefreshed: 'offline' | null = null): RealtimeStatus => ({
+const live = (ageS: number, notRefreshed: 'unavailable' | null = null): RealtimeStatus => ({
   kind: 'live',
   asOf: NOW - ageS,
   ageS,
@@ -19,44 +19,39 @@ describe('realtime status texts', () => {
     expect(formatLiveAge(185)).toBe('3 min old');
   });
 
-  it('says why a search used planned times only', () => {
-    expect(plannedText('offline')).toBe('Planned times only (offline)');
+  it("says why the server used planned times only (the server's three reasons)", () => {
     expect(plannedText('unavailable')).toBe('Planned times only (live data unavailable)');
-    expect(plannedText('timeout')).toBe('Planned times only (live data took too long)');
     expect(plannedText('mismatch')).toBe('Planned times only (live data is for another timetable)');
     expect(plannedText('stale')).toBe('Planned times only (live data too old)');
-    expect(plannedText('refused')).toBe('Planned times only (device token refused)');
-    expect(plannedText('no-token')).toBe('Planned times only (no device token)');
-    expect(plannedText('demo')).toBe('Planned times only (demo data)');
-    expect(plannedText('not-requested')).toBe('Planned times only');
+    // A reason a newer server might add still says planned times only.
+    expect(plannedText('lunar' as 'stale')).toBe('Planned times only');
   });
 
-  it('header: the live data the app holds now, its age growing until the next search', () => {
-    expect(realtimeHeaderText(null, NOW)).toBe('Live: not checked yet');
-    expect(realtimeHeaderText(live(40), NOW)).toBe('Live: 40 s old');
-    expect(realtimeHeaderText(live(40), NOW + 140)).toBe('Live: 3 min old');
-    expect(realtimeHeaderText(live(150, 'offline'), NOW)).toBe(
-      'Live: 2 min old, not refreshed (offline)',
+  it('header: the age at the answer plus the time since, never the phone clock vs the server', () => {
+    expect(realtimeHeaderText(live(40), 0)).toBe('Live: 40 s old');
+    expect(realtimeHeaderText(live(40), 140)).toBe('Live: 3 min old');
+    expect(realtimeHeaderText(live(40), -30)).toBe('Live: 40 s old');
+    expect(realtimeHeaderText(live(150, 'unavailable'), 0)).toBe(
+      'Live: 2 min old, not refreshed (live data unavailable)',
     );
-    expect(realtimeHeaderText({ kind: 'planned', reason: 'offline' }, NOW)).toBe(
-      'Planned times only (offline)',
-    );
-    expect(realtimeHeaderText({ kind: 'planned', reason: 'unavailable' }, NOW)).toBe(
-      'Planned times only (live data unavailable)',
+    expect(realtimeHeaderText({ kind: 'planned', reason: 'stale' }, 0)).toBe(
+      'Planned times only (live data too old)',
     );
   });
 
-  it('results: whether delays were applied to this search', () => {
+  it('results: whether the server applied delays to this search', () => {
     expect(realtimeResultText(live(40))).toBe(
       'Live delays applied: times include delays, cancellations and platform changes known ' +
-        'when you searched (live data 40 s old).',
+        'to your server when you searched (live data 40 s old).',
     );
-    expect(realtimeResultText(live(150, 'offline'))).toBe(
+    expect(realtimeResultText(live(150, 'unavailable'))).toBe(
       'Live delays applied: times include delays, cancellations and platform changes known ' +
-        'when you searched (live data 2 min old). It could not be refreshed (offline).',
+        'to your server when you searched (live data 2 min old). The server could not refresh ' +
+        'it (live data unavailable).',
     );
-    expect(realtimeResultText({ kind: 'planned', reason: 'offline' })).toBe(
-      'Planned times only (offline): delays, cancellations and platform changes are not included.',
+    expect(realtimeResultText({ kind: 'planned', reason: 'mismatch' })).toBe(
+      'Planned times only (live data is for another timetable): delays, cancellations and ' +
+        'platform changes are not included.',
     );
   });
 });

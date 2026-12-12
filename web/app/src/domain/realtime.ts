@@ -1,29 +1,25 @@
 /**
- * Plain-language status of the realtime overlay: in the header next to the data ages, and on
- * the results (did this search include delays?). Honesty (CLAUDE.md rule 8): a search on
+ * Plain-language status of the server's realtime overlay: in the header next to the data ages,
+ * and on the results (did this search include delays?). Honesty (CLAUDE.md rule 8): a search on
  * planned times always says so, and why.
+ *
+ * Ages come from the server (`ageS`, measured on its clock when it answered) plus the time the
+ * phone has waited since, so a phone clock that is off does not change them.
  */
-import type { Epoch, Seconds } from '@sprinter/engine';
-import type { PlannedReason, RealtimeStatus } from '../engine/api.ts';
+import type { PlannedReason, RealtimeStatus, Seconds } from '../engine/api.ts';
 import { formatAge } from './time.ts';
 
 /** Why there are no live delays, in a few words (shown in brackets). */
-export const PLANNED_REASON_TEXT: Readonly<Record<PlannedReason, string | null>> = {
-  'not-requested': null,
-  demo: 'demo data',
-  'no-token': 'no device token',
-  offline: 'offline',
-  timeout: 'live data took too long',
-  refused: 'device token refused',
+export const PLANNED_REASON_TEXT: Readonly<Record<PlannedReason, string>> = {
   unavailable: 'live data unavailable',
   mismatch: 'live data is for another timetable',
   stale: 'live data too old',
 };
 
-/** 'Planned times only (offline)'. */
+/** 'Planned times only (live data unavailable)'. */
 export function plannedText(reason: PlannedReason): string {
-  const why = PLANNED_REASON_TEXT[reason];
-  return why === null ? 'Planned times only' : `Planned times only (${why})`;
+  const why = PLANNED_REASON_TEXT[reason] as string | undefined;
+  return why === undefined ? 'Planned times only' : `Planned times only (${why})`;
 }
 
 /** '40 s old' under a minute (the 60 s freshness limit matters), else '3 min old'. */
@@ -32,21 +28,24 @@ export function formatLiveAge(ageS: Seconds): string {
   return s < 60 ? `${s} s old` : formatAge(s);
 }
 
-/**
- * Header text: the live data the app holds now. `null` = no search has asked for it yet in
- * this session. The age keeps growing until the next search refreshes it.
- */
-export function realtimeHeaderText(status: RealtimeStatus | null, now: Epoch): string {
-  if (status === null) {
-    return 'Live: not checked yet';
+function notRefreshedText(status: RealtimeStatus): string | null {
+  if (status.kind !== 'live' || status.notRefreshed === null) {
+    return null;
   }
+  return (PLANNED_REASON_TEXT[status.notRefreshed] as string | undefined) ?? 'unknown';
+}
+
+/**
+ * Header text for the live data the server had when it last answered, `elapsedS` seconds ago
+ * (the age keeps growing until the next answer).
+ */
+export function realtimeHeaderText(status: RealtimeStatus, elapsedS: Seconds): string {
   if (status.kind === 'planned') {
     return plannedText(status.reason);
   }
-  const age = formatLiveAge(now - status.asOf);
-  return status.notRefreshed === null
-    ? `Live: ${age}`
-    : `Live: ${age}, not refreshed (${PLANNED_REASON_TEXT[status.notRefreshed] ?? 'unknown'})`;
+  const age = formatLiveAge(status.ageS + Math.max(0, elapsedS));
+  const stale = notRefreshedText(status);
+  return stale === null ? `Live: ${age}` : `Live: ${age}, not refreshed (${stale})`;
 }
 
 /** Results text: whether this search applied delays, cancellations and platform changes. */
@@ -54,12 +53,10 @@ export function realtimeResultText(status: RealtimeStatus): string {
   if (status.kind === 'planned') {
     return `${plannedText(status.reason)}: delays, cancellations and platform changes are not included.`;
   }
-  const refreshed =
-    status.notRefreshed === null
-      ? ''
-      : ` It could not be refreshed (${PLANNED_REASON_TEXT[status.notRefreshed] ?? 'unknown'}).`;
+  const stale = notRefreshedText(status);
+  const refreshed = stale === null ? '' : ` The server could not refresh it (${stale}).`;
   return (
     'Live delays applied: times include delays, cancellations and platform changes known ' +
-    `when you searched (live data ${formatLiveAge(status.ageS)}).${refreshed}`
+    `to your server when you searched (live data ${formatLiveAge(status.ageS)}).${refreshed}`
   );
 }

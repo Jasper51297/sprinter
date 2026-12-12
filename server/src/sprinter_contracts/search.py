@@ -278,20 +278,10 @@ class SearchLookup(ApiContract):
 # Realtime status
 # ---------------------------------------------------------------------------------------------
 
-PlannedReason = Literal[
-    "not-requested",
-    "demo",
-    "no-token",
-    "offline",
-    "timeout",
-    "refused",
-    "unavailable",
-    "mismatch",
-    "stale",
-]
-"""Why a search used planned times. The server uses ``unavailable`` (no overlay, or one it could
-not read or use), ``mismatch`` (the overlay belongs to another snapshot) and ``stale`` (older than
-10 minutes); the other values belong to the app."""
+PlannedReason = Literal["unavailable", "mismatch", "stale"]
+"""Why a search used planned times: ``unavailable`` (no overlay, or one the server could not read
+or use), ``mismatch`` (the overlay belongs to another snapshot) or ``stale`` (older than 10
+minutes)."""
 
 
 class RealtimeLive(ApiContract):
@@ -367,8 +357,8 @@ class StationOption(ApiContract):
     code: str | None = Field(description="NS/IFF station code ('ut'), when known.")
 
 
-DataSourceKind = Literal["demo", "network", "cache", "missing"]
-"""Where a dataset came from. The server reports ``network`` (loaded) or ``missing``."""
+DataSourceKind = Literal["network", "missing"]
+"""Whether the server has loaded a dataset (``network``) or has none (``missing``)."""
 
 EngineState = Literal["no-data", "loading", "warming-up", "ready", "failed"]
 
@@ -391,7 +381,6 @@ class TimetableStatus(ApiContract):
 class StatusView(ApiContract):
     """``GET /api/status``: the data the server plans with, and whether it can search now."""
 
-    demo: bool = Field(description="Always false: the server never answers with demo data.")
     snapshot_id: str = Field(description="The current timetable snapshot; empty when none.")
     timetable: TimetableStatus
     stations: DatasetStatus

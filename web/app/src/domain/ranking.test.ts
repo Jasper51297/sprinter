@@ -1,4 +1,4 @@
-import type { Itinerary } from '@sprinter/engine';
+import type { Itinerary } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { rankAggressive, sortBaseline } from './ranking.ts';
 

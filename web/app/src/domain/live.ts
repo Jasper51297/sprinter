@@ -20,7 +20,7 @@
  * before the whistle with time to spare by Sprinter's estimate. It is never a promise.
  */
 import type { LiveRequest, LiveResponse, LiveStop, LiveTrainState } from '@sprinter/contracts';
-import type { Epoch, Seconds } from '@sprinter/engine';
+import type { Epoch, Seconds } from '../engine/api.ts';
 import { WHISTLE_WARNING } from './present.ts';
 
 export const LIVE_POLL_INTERVAL_MS = 15_000;

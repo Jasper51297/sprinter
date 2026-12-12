@@ -1,5 +1,5 @@
 /** The profile chip row: which mobility profile the search uses. */
-import type { ProfileId } from '@sprinter/engine';
+import type { ProfileId } from '@sprinter/contracts';
 import { PROFILE_ORDER, type ProfileSet } from '../domain/profiles.ts';
 
 export function ProfileChips(props: {

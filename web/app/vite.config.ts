@@ -2,7 +2,7 @@
  * Build config for the Sprinter PWA.
  *
  * - The app is served same-origin with the API (decision D4), so there is no CORS and no
- *   absolute API URL anywhere in the bundle.
+ *   absolute API URL anywhere in the bundle. It is a thin client: every search goes to the API.
  * - Nothing secret is ever read here: no `VITE_*` variables are used at all. The device token is
  *   typed into the app's settings at runtime and stored on the phone only.
  * - The production HTML carries a strict Content-Security-Policy (no inline scripts or styles,
@@ -85,19 +85,18 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The app shell (including the engine worker) is precached, so search works offline.
+        // Only the app shell is precached, so the app opens without a network (and can say it
+        // needs one). API answers are never cached: no runtime caching, and /api is never
+        // answered with the shell.
         globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
         navigateFallback: 'index.html',
-        // Live data is never cached by the service worker; timetable data is cached by the app
-        // itself (with SHA-256 checks), see src/data/loader.ts.
-        navigateFallbackDenylist: [/^\/api\//, /^\/data\//],
+        navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [],
       },
       devOptions: { enabled: false },
     }),
   ],
-  worker: { format: 'es' },
   build: {
     outDir: 'dist',
     target: 'es2022',
@@ -107,7 +106,6 @@ export default defineConfig({
     // Local development against `uv run` on the API: same-origin through the dev proxy.
     proxy: {
       '/api': 'http://127.0.0.1:8000',
-      '/data': 'http://127.0.0.1:8000',
     },
   },
 });

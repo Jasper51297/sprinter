@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Sprinter PWA: search, bets, transfer detail, live mode, outcome log.",
+  "description": "Sprinter PWA, a thin client of the Sprinter server: search, bets, transfer detail, live mode, outcome log.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -28,8 +28,6 @@
   },
   "dependencies": {
     "@sprinter/contracts": "*",
-    "@sprinter/engine": "*",
-    "comlink": "4.4.2",
     "idb": "8.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"

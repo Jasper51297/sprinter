@@ -30,7 +30,7 @@ export const POLL_ERROR_TEXT: Readonly<Record<LivePollError, string>> = {
   'no-token': 'No device token: add it in Settings to get live data.',
   unauthorized: 'The server rejected the device token. Check it in Settings.',
   'rate-limited': 'The server asked us to slow down; retrying later.',
-  offline: 'Cannot reach the server.',
+  offline: 'No connection to your Sprinter server.',
   server: 'The server had a problem; retrying.',
   'bad-response': 'The server sent something unexpected; retrying.',
 };

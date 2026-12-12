@@ -1,20 +1,26 @@
 /**
  * Outcome log: what happened when you tried a transfer (room / just / missed).
  *
- * Records follow the `OutcomeRecord` contract exactly, so an export can be read by the Python
- * side (which rejects unknown fields). They stay on the phone; export and import happen only
- * when you press the button. Calibration from these records is Phase 5.
+ * Records follow the `OutcomeRecord` contract and are stored on the server (`OutcomeLog`). The
+ * names shown in the history list (`display`) are taken from the search the transfer came from
+ * and kept within the server's limits (`OUTCOME_LIMITS`). Calibration from these records is not
+ * part of the app.
  */
-import type {
-  Outcome,
-  OutcomeExport,
-  OutcomeRecord,
-  PredictedTransfer,
-  ProfileId,
-  TransferRef,
+import {
+  OUTCOME_LIMITS,
+  type Outcome,
+  type OutcomeDisplay,
+  type OutcomeExport,
+  type OutcomeRecord,
+  type PredictedTransfer,
+  type ProfileId,
+  type SearchLookup,
+  type StoredOutcome,
+  type TransferLeg,
+  type TransferRef,
 } from '@sprinter/contracts';
-import type { Epoch, TransferLeg } from '@sprinter/engine';
-import type { SearchLookup } from '../engine/api.ts';
+import type { Epoch } from '../engine/api.ts';
+import { PROFILE_ORDER } from './profiles.ts';
 import { platformLabel, stationName, tripLabel } from './present.ts';
 
 export const OUTCOMES: readonly Outcome[] = ['room', 'just', 'missed'];
@@ -25,20 +31,14 @@ export const OUTCOME_LABEL: Readonly<Record<Outcome, string>> = {
   missed: 'Missed it',
 };
 
-export const SPARE_LIMIT_S = 600;
+export const SPARE_LIMIT_S = OUTCOME_LIMITS.spareLimitS;
 
-/** Names shown in the history list. Stored next to the record on the phone, never exported. */
-export interface OutcomeDisplay {
-  readonly station: string;
-  readonly fromPlatform: string;
-  readonly toPlatform: string;
-  readonly inbound: string;
-  readonly onward: string;
-}
-
-export interface StoredOutcome {
-  readonly record: OutcomeRecord;
-  readonly display: OutcomeDisplay | null;
+/** A display name the server accepts: no control characters, at most 60 characters. */
+export function displayText(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = value.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+  const text = clean === '' ? '?' : clean;
+  return [...text].slice(0, OUTCOME_LIMITS.displayMaxLength).join('');
 }
 
 export function buildOutcomeRecord(args: {
@@ -83,6 +83,13 @@ export function buildOutcomeRecord(args: {
       calibration: b.calibration,
     },
   };
+  const display: OutcomeDisplay = {
+    station: displayText(stationName(lookup, leg.complexIdx)),
+    fromPlatform: displayText(platformLabel(lookup, fromIdx)),
+    toPlatform: displayText(platformLabel(lookup, toIdx)),
+    inbound: displayText(tripLabel(lookup, leg.inboundTripIdx)),
+    onward: displayText(tripLabel(lookup, leg.onwardTripIdx)),
+  };
   return {
     record: {
       id: args.id,
@@ -93,13 +100,7 @@ export function buildOutcomeRecord(args: {
       outcome: args.outcome,
       spare_s: null,
     },
-    display: {
-      station: stationName(lookup, leg.complexIdx),
-      fromPlatform: platformLabel(lookup, fromIdx),
-      toPlatform: platformLabel(lookup, toIdx),
-      inbound: tripLabel(lookup, leg.inboundTripIdx),
-      onward: tripLabel(lookup, leg.onwardTripIdx),
-    },
+    display,
   };
 }
 
@@ -130,150 +131,58 @@ export function buildOutcomeExport(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Import validation: a hand-picked file is untrusted input.
+// The server's rules for a record (`OutcomeRecord` in sprinter_contracts/outcome.py), for records
+// the app did not just build: outcomes an earlier app version stored on the phone.
 // ---------------------------------------------------------------------------------------------
 
-export const MAX_IMPORT_BYTES = 5_000_000;
-const MAX_RECORDS = 20_000;
-const PROFILES: readonly ProfileId[] = ['relaxed', 'brisk', 'running', 'sprint'];
-
-class ImportError extends Error {}
+const RECORD_KEYS = ['id', 'at', 'transfer', 'profile_id', 'predicted', 'outcome', 'spare_s'];
+const TRANSFER_KEYS = [
+  'complex_id',
+  'from_platform_id',
+  'to_platform_id',
+  'inbound_trip_id',
+  'onward_trip_id',
+  'service_date',
+] as const;
+const ID = new RegExp(OUTCOME_LIMITS.idPattern);
+const REF = new RegExp(OUTCOME_LIMITS.refIdPattern);
+const TERMS: readonly string[] = OUTCOME_LIMITS.breakdownTerms;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const onlyKeys = (v: Record<string, unknown>, keys: readonly string[]): boolean =>
+  Object.keys(v).every((k) => keys.includes(k));
 
-function onlyKeys(v: Record<string, unknown>, allowed: readonly string[], where: string): void {
-  const extra = Object.keys(v).find((k) => !allowed.includes(k));
-  if (extra !== undefined) {
-    throw new ImportError(`${where}: unknown field '${extra.slice(0, 40)}'`);
+/** The record, when the server's `OutcomeRecord` contract accepts it; else null. */
+export function acceptedRecord(v: unknown): OutcomeRecord | null {
+  if (!isObj(v) || !onlyKeys(v, RECORD_KEYS)) {
+    return null;
   }
-}
-
-function str(v: unknown, where: string, pattern?: RegExp): string {
-  if (typeof v !== 'string' || v.length === 0 || v.length > 200) {
-    throw new ImportError(`${where}: expected a non-empty text`);
-  }
-  if (pattern !== undefined && !pattern.test(v)) {
-    throw new ImportError(`${where}: unexpected format`);
-  }
-  return v;
-}
-
-function epoch(v: unknown, where: string): number {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= 2 ** 32) {
-    throw new ImportError(`${where}: expected UTC epoch seconds`);
-  }
-  return v;
-}
-
-function finite(v: unknown, where: string): number {
-  if (typeof v !== 'number' || !Number.isFinite(v)) {
-    throw new ImportError(`${where}: expected a number`);
-  }
-  return v;
-}
-
-function parseRecord(v: unknown, where: string): OutcomeRecord {
-  if (!isObj(v)) {
-    throw new ImportError(`${where}: expected an object`);
-  }
-  onlyKeys(v, ['id', 'at', 'transfer', 'profile_id', 'predicted', 'outcome', 'spare_s'], where);
-  const t = v['transfer'];
-  if (!isObj(t)) {
-    throw new ImportError(`${where}.transfer: expected an object`);
-  }
-  const tKeys = [
-    'complex_id',
-    'from_platform_id',
-    'to_platform_id',
-    'inbound_trip_id',
-    'onward_trip_id',
-    'service_date',
-  ] as const;
-  onlyKeys(t, tKeys, `${where}.transfer`);
-  const p = v['predicted'];
-  if (!isObj(p)) {
-    throw new ImportError(`${where}.predicted: expected an object`);
-  }
-  onlyKeys(p, ['needed_s', 'available_s', 'breakdown'], `${where}.predicted`);
-  const b = p['breakdown'];
-  if (!isObj(b) || Object.keys(b).length > 20) {
-    throw new ImportError(`${where}.predicted.breakdown: expected an object`);
-  }
-  const breakdown: Record<string, number> = {};
-  for (const [k, n] of Object.entries(b)) {
-    breakdown[str(k, `${where}.predicted.breakdown key`)] = finite(n, `${where}.breakdown.${k}`);
-  }
-  const neededS = finite(p['needed_s'], `${where}.predicted.needed_s`);
-  if (neededS < 0) {
-    throw new ImportError(`${where}.predicted.needed_s: must not be negative`);
-  }
-  const profile = v['profile_id'];
-  if (!PROFILES.includes(profile as ProfileId)) {
-    throw new ImportError(`${where}.profile_id: unknown profile`);
-  }
-  const outcome = v['outcome'];
-  if (!OUTCOMES.includes(outcome as Outcome)) {
-    throw new ImportError(`${where}.outcome: expected room, just or missed`);
-  }
+  const { id, at, transfer: t, profile_id: profile, predicted: p, outcome } = v;
   const spare = v['spare_s'] ?? null;
-  if (
-    spare !== null &&
-    (typeof spare !== 'number' || !Number.isInteger(spare) || Math.abs(spare) > SPARE_LIMIT_S)
-  ) {
-    throw new ImportError(`${where}.spare_s: expected whole seconds between −600 and 600`);
-  }
-  return {
-    id: str(v['id'], `${where}.id`),
-    at: epoch(v['at'], `${where}.at`),
-    transfer: {
-      complex_id: str(t['complex_id'], `${where}.transfer.complex_id`),
-      from_platform_id: str(t['from_platform_id'], `${where}.transfer.from_platform_id`),
-      to_platform_id: str(t['to_platform_id'], `${where}.transfer.to_platform_id`),
-      inbound_trip_id: str(t['inbound_trip_id'], `${where}.transfer.inbound_trip_id`),
-      onward_trip_id: str(t['onward_trip_id'], `${where}.transfer.onward_trip_id`),
-      service_date: str(t['service_date'], `${where}.transfer.service_date`, /^\d{8}$/),
-    },
-    profile_id: profile as ProfileId,
-    predicted: {
-      needed_s: neededS,
-      available_s: finite(p['available_s'], `${where}.predicted.available_s`),
-      breakdown,
-    },
-    outcome: outcome as Outcome,
-    spare_s: spare,
-  };
-}
-
-/** Validate an imported OutcomeExport. Unknown fields are errors, as on the Python side. */
-export function parseOutcomeExport(
-  data: unknown,
-): { ok: true; value: OutcomeExport } | { ok: false; error: string } {
-  try {
-    if (!isObj(data)) {
-      throw new ImportError('not a Sprinter outcome export');
-    }
-    onlyKeys(data, ['format_version', 'exported_at', 'app_version', 'records'], 'file');
-    if (data['format_version'] !== undefined && data['format_version'] !== 1) {
-      throw new ImportError('unsupported format_version');
-    }
-    const records = data['records'];
-    if (!Array.isArray(records) || records.length > MAX_RECORDS) {
-      throw new ImportError('records: expected a list');
-    }
-    return {
-      ok: true,
-      value: {
-        format_version: 1,
-        exported_at: epoch(data['exported_at'], 'exported_at'),
-        app_version: str(data['app_version'], 'app_version'),
-        records: records.map((r, i) => parseRecord(r, `records[${i}]`)),
-      },
-    };
-  } catch (e) {
-    if (e instanceof ImportError) {
-      return { ok: false, error: e.message };
-    }
-    throw e;
-  }
+  const ok =
+    typeof id === 'string' &&
+    ID.test(id) &&
+    typeof at === 'number' &&
+    Number.isInteger(at) &&
+    at >= 0 &&
+    at < 2 ** 32 &&
+    isObj(t) &&
+    onlyKeys(t, TRANSFER_KEYS) &&
+    TRANSFER_KEYS.slice(0, 5).every((k) => typeof t[k] === 'string' && REF.test(t[k])) &&
+    typeof t['service_date'] === 'string' &&
+    /^\d{8}$/.test(t['service_date']) &&
+    (PROFILE_ORDER as readonly unknown[]).includes(profile) &&
+    (OUTCOMES as readonly unknown[]).includes(outcome) &&
+    isObj(p) &&
+    onlyKeys(p, ['needed_s', 'available_s', 'breakdown']) &&
+    finite(p['needed_s']) &&
+    p['needed_s'] >= 0 &&
+    finite(p['available_s']) &&
+    isObj(p['breakdown']) &&
+    Object.entries(p['breakdown']).every(([k, n]) => TERMS.includes(k) && finite(n)) &&
+    (spare === null ||
+      (typeof spare === 'number' && Number.isInteger(spare) && Math.abs(spare) <= SPARE_LIMIT_S));
+  return ok ? (v as unknown as OutcomeRecord) : null;
 }

@@ -50,6 +50,17 @@ export default tseslint.config(
           message: 'Sprinter does not use location',
         },
       ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@sprinter/engine', '@sprinter/engine/*'],
+              message: 'the app is a thin client: routing runs on the server (decision D15)',
+            },
+          ],
+        },
+      ],
     },
   },
   {

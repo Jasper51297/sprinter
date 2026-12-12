@@ -1,11 +1,12 @@
 /**
  * Screen 2: official-style options and Sprinter bets, clearly separated.
  * Bets are ranked by expected saving; unknown-risk bets come last (decision M3).
- * The top says whether live delays were applied to this search, and "Refresh" asks the same
- * question again with fresh live data.
+ * The top says whether the server applied live delays to this search, and "Refresh" asks the
+ * same question again, with the server's current live data.
  */
 import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
+import { failureText } from '../engine/http.ts';
 import { ESTIMATE_LABEL } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
 import { formatDateTime } from '../domain/time.ts';
@@ -28,16 +29,19 @@ export function ResultsScreen() {
       </section>
     );
   }
-  const name = (id: string): string => app.stations.find((s) => s.id === id)?.name ?? id;
   const { query, lookup, realtime } = view;
+  const name = (id: string): string =>
+    app.server.stations.find((s) => s.id === id)?.name ??
+    Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
+    id;
   const floor = query.profile.confidenceFloor;
   const refresh = async (): Promise<void> => {
     setRefreshing(true);
     setRefreshError(null);
     try {
       await app.refreshSearch();
-    } catch {
-      setRefreshError('Refresh failed. Try again.');
+    } catch (err) {
+      setRefreshError(failureText(err));
     } finally {
       setRefreshing(false);
     }

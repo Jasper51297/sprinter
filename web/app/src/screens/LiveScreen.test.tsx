@@ -1,41 +1,36 @@
-import type { LiveResponse } from '@sprinter/contracts';
-import type { RideLeg } from '@sprinter/engine';
+import type { LiveResponse, RideLeg, TransferLeg } from '@sprinter/contracts';
 import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PROFILES } from '../domain/profiles.ts';
 import { rankAggressive } from '../domain/ranking.ts';
-import { createFakeEngine } from '../engine/fake-engine.ts';
-import { freshStore, renderApp, T0 } from '../test/helpers.tsx';
+import { ApiFailure } from '../engine/http.ts';
+import { freshStore, renderApp, SAMPLE, saveSearch, TOKEN } from '../test/helpers.tsx';
+import { fixtureEngine } from '../test/server.ts';
+
+/**
+ * The sample's best bet: Sprinter 5019 arrives at Rotterdam Centraal 09:03 on platform 6,
+ * Intercity 28531 leaves 09:05 from 14; Sprinter needs 59 s (Running, whistle not counted).
+ */
+const BEST = rankAggressive(SAMPLE.result.aggressive, null).ranked[0]!;
+const ARR = (BEST.legs[0] as RideLeg).arrival;
+const DEP = (BEST.legs[2] as RideLeg).departure;
+const LEG = BEST.legs[1] as TransferLeg;
 
 async function setUp(token: string | null) {
   const store = await freshStore();
-  const engine = createFakeEngine(T0);
-  const view = await engine.search({
-    from: 'stoparea:sdm',
-    to: 'stoparea:asd',
-    departAfter: T0,
-    windowS: 3600,
-    profile: DEFAULT_PROFILES.brisk,
-    maxTransfers: 3,
-  });
-  await store.set('lastSearch', view);
+  await saveSearch(store);
   if (token !== null) {
     await store.set('deviceToken', token);
   }
-  const best = rankAggressive(view.result.aggressive, null).ranked[0]!;
-  const inbound = best.legs[0] as RideLeg;
-  const onward = best.legs[2] as RideLeg;
-  return { store, engine, arr: inbound.arrival, dep: onward.departure };
+  return store;
 }
 
 function liveResponse(
   fetchedAt: number,
-  arr: number,
-  dep: number,
   opts: { inDelay?: number; platform?: string } = {},
 ): LiveResponse {
   const stop = {
-    station_code: 'ut',
+    station_code: 'rtd',
     planned_arrival: null,
     actual_arrival: null,
     planned_departure: null,
@@ -47,23 +42,23 @@ function liveResponse(
   return {
     trains: [
       {
-        train_number: '2811',
-        service_date: '20261211',
+        train_number: '5019',
+        service_date: '20261214',
         fetched_at: fetchedAt,
         source: 'ns',
-        stops: [{ ...stop, planned_arrival: arr, actual_arrival: arr + (opts.inDelay ?? 0) }],
+        stops: [{ ...stop, planned_arrival: ARR, actual_arrival: ARR + (opts.inDelay ?? 0) }],
       },
       {
-        train_number: '3511',
-        service_date: '20261211',
+        train_number: '28531',
+        service_date: '20261214',
         fetched_at: fetchedAt,
         source: 'ns',
         stops: [
           {
             ...stop,
-            planned_departure: dep,
-            actual_departure: dep,
-            planned_platform: '19',
+            planned_departure: DEP,
+            actual_departure: DEP,
+            planned_platform: '14',
             actual_platform: opts.platform ?? null,
           },
         ],
@@ -85,69 +80,118 @@ describe('live mode', () => {
   });
 
   it('goes GO → NO-GO with the fallback → STALE, polling every 15 s', async () => {
-    const { store, engine, arr, dep } = await setUp('device-token-for-tests');
-    let now = arr - 120;
+    const store = await setUp(TOKEN);
+    let now = ARR - 120;
     let mode: 'on-time' | 'late' | 'down' = 'on-time';
     const fetchMock = vi.fn<typeof fetch>(() => {
       if (mode === 'down') {
         return Promise.reject(new TypeError('offline'));
       }
-      const body = liveResponse(now, arr, dep, { inDelay: mode === 'late' ? 120 : 0 });
+      const body = liveResponse(now, { inDelay: mode === 'late' ? 120 : 0 });
       return Promise.resolve(new Response(JSON.stringify(body)));
     });
     vi.stubGlobal('fetch', fetchMock);
-    await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, now: () => now, hash: '#/bet/0/live/1' });
 
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent(/^GO$/));
-    // The whistle is not counted by default (M11): 65 s + 20 s.
-    expect(screen.getByText("85 s to spare by Sprinter's estimate.")).toBeInTheDocument();
-    expect(screen.getByTestId('platform')).toHaveTextContent('19');
+    expect(screen.getByText("61 s to spare by Sprinter's estimate.")).toBeInTheDocument();
+    expect(screen.getByTestId('platform')).toHaveTextContent('14');
     expect(screen.getByTestId('countdown')).toHaveTextContent('3:40');
     const init = fetchMock.mock.calls[0]![1]!;
-    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer device-token-for-tests');
+    expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
     expect(JSON.parse(init.body as string)).toEqual({
-      service_date: '20261211',
-      train_numbers: ['2811', '3511'],
+      service_date: '20261214',
+      train_numbers: ['5019', '28531'],
     });
 
     mode = 'late';
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('NO-GO'));
     expect(screen.getByTestId('fallback')).toHaveTextContent(
-      '3513 at 14:35, arriving 15:04 (+9 min)',
+      '2531 at 09:20, arriving 09:57 (+15 min)',
     );
 
     mode = 'down';
     now += 61;
     await act(() => vi.advanceTimersByTimeAsync(15_000));
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('STALE'));
-    expect(screen.getByTestId('age')).toHaveTextContent('Cannot reach the server.');
+    expect(screen.getByTestId('age')).toHaveTextContent('No connection to your Sprinter server.');
   });
 
   it('is never GO without a device token', async () => {
-    const { store, engine, arr } = await setUp(null);
+    const store = await setUp(null);
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    await renderApp({ store, engine, now: () => arr - 120, hash: '#/bet/0/live/1' });
+    await renderApp({ store, now: () => ARR - 120, hash: '#/bet/0/live/1', token: null });
     expect(await screen.findByTestId('verdict')).toHaveTextContent('STALE');
     expect(screen.getByTestId('age')).toHaveTextContent('No device token');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('re-estimates after a platform change and says NO-GO when the new walk is too long', async () => {
-    const { store, engine, arr, dep } = await setUp('device-token-for-tests');
-    const now = arr - 120;
+  it("asks the server to re-estimate after a platform change, with the search's snapshot", async () => {
+    const store = await setUp(TOKEN);
+    const now = ARR - 120;
+    const engine = fixtureEngine({
+      reestimate: async () => ({ ...LEG.needed, seconds: 150 }),
+    });
     vi.stubGlobal(
       'fetch',
       vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify(liveResponse(now, arr, dep, { platform: '12' }))),
-        ),
+        Promise.resolve(new Response(JSON.stringify(liveResponse(now, { platform: '12' })))),
       ),
     );
     await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('NO-GO'));
     expect(screen.getByTestId('platform')).toHaveTextContent('12');
     expect(screen.getByText(/Platform \(CHANGED\)/)).toBeInTheDocument();
+    expect(engine.reestimates).toEqual([
+      {
+        complexIdx: LEG.complexIdx,
+        fromPlatformIdx: LEG.from.plannedIdx,
+        toPlatformCode: '12',
+        inboundTripIdx: LEG.inboundTripIdx,
+        onwardTripIdx: LEG.onwardTripIdx,
+        at: ARR,
+        profile: SAMPLE.query.profile,
+        snapshotId: SAMPLE.snapshotId,
+      },
+    ]);
+  });
+
+  it('offers a new search when the server has a newer timetable (409)', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const store = await setUp(TOKEN);
+    const now = ARR - 120;
+    const engine = fixtureEngine({
+      reestimate: () =>
+        Promise.reject(
+          new ApiFailure(
+            'snapshot-changed',
+            'The timetable on your server was updated after this search. Search again.',
+            409,
+            'snapshot-changed',
+          ),
+        ),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify(liveResponse(now, { platform: '12' })))),
+      ),
+    );
+    await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
+    expect(await screen.findByTestId('reestimate-problem')).toHaveTextContent(
+      'New platform, but no new estimate: The timetable on your server was updated after this search. Search again.',
+    );
+    // No estimate for the new platform: never GO.
+    expect(screen.getByTestId('verdict')).toHaveTextContent('TIGHT');
+    await user.click(screen.getByRole('button', { name: 'Search again' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/results'));
+    expect(engine.searches).toHaveLength(1);
+    expect(engine.searches[0]).toMatchObject({
+      from: SAMPLE.query.from,
+      to: SAMPLE.query.to,
+      departAfter: SAMPLE.query.departAfter,
+    });
   });
 });

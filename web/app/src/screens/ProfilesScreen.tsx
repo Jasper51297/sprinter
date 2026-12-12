@@ -3,7 +3,7 @@
  * door-close lead itself is not, but whether your plans respect it is a switch per profile, off
  * by default (decision M11, CLAUDE.md rule 7).
  */
-import type { MobilityProfile, ProfileId } from '@sprinter/engine';
+import type { MobilityProfile, ProfileId } from '@sprinter/contracts';
 import { useState, type FormEvent } from 'react';
 import { ProfileChips } from '../components/ProfileChips.tsx';
 import {
@@ -75,8 +75,9 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
       setMessage(`${props.profile.label} saved on this phone.`);
     }
   };
-  const leads = Object.entries(app.status.doorCloseLeadS);
-  const whistleS = app.status.doorCloseLeadS['rail'] ?? 20;
+  const doorCloseLeadS = app.server.status?.doorCloseLeadS ?? {};
+  const leads = Object.entries(doorCloseLeadS);
+  const whistleS = doorCloseLeadS['rail'] ?? 20;
   return (
     <form className="profile-form" onSubmit={(e) => void save(e)} noValidate>
       {PROFILE_FIELDS.map((f) => (
@@ -199,7 +200,8 @@ export function ProfilesScreen() {
     <section className="screen profiles-screen" aria-labelledby="profiles-title">
       <h2 id="profiles-title">Profiles</h2>
       <p className="sub">
-        Starting values; Sprinter will learn from your logged outcomes later. Searches use{' '}
+        Starting values; Sprinter will learn from your logged outcomes later. Your profiles are
+        stored on this phone and sent with every search. Searches use{' '}
         <strong>{app.profiles[app.activeProfileId].label}</strong>.
       </p>
       <ProfileChips
