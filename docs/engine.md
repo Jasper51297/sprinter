@@ -2,13 +2,15 @@
 
 The routing engine exists in two forms that give identical results for the same inputs:
 
-- the **Python engine**, `server/src/sprinter_engine`, which `make verify`, `make bench` and
+- the **Python engine**, `server/src/sprinter_engine`, which the API server runs for
+  `POST /api/search` and `POST /api/reestimate`, and which `make verify`, `make bench` and
   `make engine-parity` run;
 - the **TypeScript engine**, `web/engine/src`, which the app runs on the phone, which
   `make verify-ts` and `make bench-ts` run, and which is the parity reference.
 
 `make engine-parity` (part of `make check` and CI) compares the two. While `web/engine` exists,
-routing behaviour changes in both engines or in neither. The API server calls neither engine.
+routing behaviour changes in both engines or in neither. "How the API hosts the engine" below
+describes the API server's use of the Python engine.
 
 This document describes what both engines do, in plain prose, for reading alongside
 `docs/transfer-model.md`, `docs/risk-model.md` and `docs/decisions.md`. A module name without an
@@ -25,8 +27,8 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Timetable snapshot | Arrow files built by Python (`docs/snapshot-format.md`) |
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
 | Delay model (optional) | `data/models/delay-model.json` |
-| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests and `make engine-parity` pass one; the app, `make verify` and `make bench` create the engine without it. |
-| Realtime overlay (optional) | Per search. The app passes the overlay it fetched from the server (`/api/overlay`). |
+| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests and `make engine-parity` pass one; the API, the app, `make verify` and `make bench` create the engine without it. |
+| Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old; the app passes the one it fetched from the server (`/api/overlay`). |
 | Query | From, to, "depart after", window (e.g. one hour), mobility profile, max transfers |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
@@ -522,6 +524,37 @@ and compares the two JSON answers.
 - Output: the number of answers and snapshots compared, and the first 50 differences. The exit
   code is 1 on any difference.
 - `make engine-parity-full` runs the same with 200 random networks (not in `make check`).
+
+### How the API hosts the engine (`server/src/sprinter_api/engine_host.py`)
+
+The API process holds one engine, built with the public API above from the current snapshot
+(the directory named by `runtime/snapshots/current.json` in the data directory), the station
+maps (`SPRINTER_STATIONS_DIR`) and the delay model (`models/delay-model.json`), without
+calibration.
+
+- **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`)
+  and answers a `SearchView`: the query as planned, the engine's result as `to_json` writes it,
+  a lookup that names every station, platform and trip index the result uses, and whether
+  realtime data was applied. `POST /api/reestimate` answers the personal model's
+  `TransferEstimate` for one transfer to a newly assigned platform code (or `null`). The
+  profile comes with each request; `profile_from_json` reads it and `validate_profile` checks
+  it, and a refused profile is a 422 with the engine's message.
+- **Reloads.** Every 30 s the API compares the snapshot pointer, the manifest's modification
+  time and the delay model's modification time and size with those of the engine in service.
+  On a change it builds a new engine in a background thread, runs one warm-up search on it and
+  then puts it in service; searches meanwhile use the previous engine. Data that fails to load
+  leaves the previous engine in service and is not tried again until it changes.
+- **Warm-up.** The warm-up search (Schiedam Centrum → Utrecht Centraal at 08:00 on the first
+  service day when the snapshot has those stations, else one trip's first to last stop) pays
+  the numba compile of the first search in the process and builds the timetable index. Until
+  the first engine is in service, a search waits up to 20 s for it and then answers 503.
+- **Concurrency.** Searches and re-estimates run in the threadpool, two at a time; a request
+  that cannot start within 5 s answers 503. The per-profile caches (`lru.py`) are shared by
+  the threads and take a lock.
+- **Realtime.** The overlay file is read again only when its modification time, size or inode
+  changes, so successive searches pass the same overlay object and the engine reuses its
+  realtime timetable. The rules for using it are those of the app (`sprinter_api/overlay.py`).
+  When a search with the overlay raises, the API runs it again on planned times.
 
 ### Tests, coverage and speed
 

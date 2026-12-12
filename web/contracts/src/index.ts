@@ -2,3 +2,4 @@
 // server/src/sprinter_contracts by `make codegen`; edit the Python models, never these files.
 export * from './generated/contracts.ts';
 export { SNAPSHOT_TABLES } from './generated/snapshot-tables.ts';
+export { DEFAULT_PROFILES, PROFILE_ORDER } from './generated/profiles.ts';

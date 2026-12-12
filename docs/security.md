@@ -1,9 +1,9 @@
 # Security (threat model, short)
 
 Sprinter's server is a single-user, self-hosted service that is **reachable from the
-internet** through Nginx Proxy Manager (NPM). It holds one valuable secret (the NS API key) and
-stores no journey or outcome data. Decisions D3/D4 and CLAUDE.md rules 4, 9 and 10 set the
-frame.
+internet** through Nginx Proxy Manager (NPM). It holds one valuable secret (the NS API key), plans
+the journeys it is asked for, and stores one personal dataset: the outcome log. Decisions
+D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 
 ## Assets
 
@@ -14,7 +14,9 @@ frame.
 | OVapi contact string | server `.env` | Identifies the operator to OVapi; not secret, but personal. |
 | Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
 | Station maps | image (`/app/stations`) | Public data, reviewed in git. |
-| Journey history, outcomes | the phone only (IndexedDB) | Personal; never sent to the server. |
+| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. The app's own log is in IndexedDB on the phone. | Personal: which trains you took, where and when. |
+| Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
+| Mobility profiles, device token | the phone; profiles are sent with each search | The token is the only credential. |
 
 ## Threats and mitigations
 
@@ -40,11 +42,21 @@ frame.
   COOP/CORP same-origin, and HSTS. The API returns JSON or files only; inputs are validated by
   the pydantic contracts (unknown fields rejected), and validation errors name the fields but
   never echo the input.
+- **SQL injection.** The outcome store uses parameterised statements only; record contents
+  are validated by the `OutcomeRecord` contract (texts of at most 200 characters, JSON numbers,
+  known enums) before they reach it.
 - **Path traversal.** Snapshot files are served only if listed in the snapshot's manifest;
   snapshot and station ids must match a strict pattern, and station files must resolve inside
   the stations directory.
-- **Oversized requests.** A POST must declare a `Content-Length` of at most 4096 bytes;
-  otherwise it gets 413.
+- **Oversized requests.** A POST, PUT or PATCH must declare a `Content-Length` within its
+  route's limit, otherwise it gets 413 before the body is read: 64 KiB for `/api/search` and
+  `/api/reestimate`, 16 KiB for writing one outcome (`POST /api/outcomes`,
+  `PATCH /api/outcomes/{id}`), 5,000,000 bytes for `POST /api/outcomes/import` (at most 20,000
+  records), 4096 bytes for everything else.
+- **CPU exhaustion.** Search and re-estimate are rate-limited per client (the address after
+  the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
+  a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
+  most a 4-hour window and 5 transfers. The outcome log holds at most 100,000 records.
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
   image), are `SecretStr` in code, and are never logged or sent to the client. Nothing reaches
   a `VITE_*` variable. `make ns-check` prints HTTP statuses, header names, rate-limit header
@@ -60,13 +72,20 @@ frame.
 
 ## Logging and privacy
 
-- Logs are technical only: method, **route template** (`/api/stations/{complex_id}`), status,
-  duration; upstream path and status. Never request bodies, query strings, tokens or keys.
+- Logs are technical only: method, **route template** (`/api/stations/{complex_id}`,
+  `/api/outcomes/{outcome_id}`), status, duration; upstream path and status. Never request
+  bodies, query strings, tokens or keys. Errors in the engine or the outcome store are logged
+  by exception type only, because exception messages can name stations or trips; error
+  answers name the failing field or reason, never the submitted value.
 - uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore` and
   `uvicorn.access` loggers are capped at WARNING because httpx logs full upstream URLs (NS
   query strings name trains and dates).
-- Anything that identifies a journey travels in a POST body (`/api/live`), never in a URL, so
-  it does not show up in NPM's access log either.
+- Anything that identifies a journey travels in a POST body (`/api/search`,
+  `/api/reestimate`, `/api/live`, `/api/outcomes`), never in a URL, so it does not show up in
+  NPM's access log either. The only identifier in a URL is an outcome record's random id
+  (`PATCH`/`DELETE /api/outcomes/{id}`).
+- The server keeps search requests and results in memory only while answering. Every `/api`
+  answer without its own caching rule carries `Cache-Control: no-store`.
 - The realtime overlay is fetched whole before searches (`GET /api/overlay`, no parameters), so
   that request says nothing about the journey. It is sent with `Cache-Control: no-store` and the
   app keeps it in memory only. After a 401 the app stops asking for it until it restarts, so a
@@ -75,8 +94,12 @@ frame.
 
 ## Residual risks
 
-- A stolen phone (or token) grants API access until the hash in `.env` is replaced. Rotate by
-  generating a new token, updating the hash and restarting the API.
+- A stolen phone (or token) grants API access until the hash in `.env` is replaced, including
+  reading, exporting and deleting the outcome log. Rotate by generating a new token, updating
+  the hash and restarting the API.
+- The outcome log is not encrypted at rest: anyone who can read the `sprinter-data` volume
+  (or a backup of it) can read `sprinter.db`. Deleted records are overwritten
+  (`secure_delete`).
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
 - The NS quota is not published; a bug that loops on `/api/live` is bounded by the 15 s cache
   per train, and there is no global request budget.

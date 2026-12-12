@@ -1,9 +1,9 @@
 # Deploying behind Nginx Proxy Manager
 
-Sprinter runs as two containers from one image (`compose.yaml`): **api** (FastAPI + the built
-PWA) and **worker** (realtime poller every minute, nightly snapshot at 04:30 Amsterdam time,
-delay-model refit on the 5th of each month at 05:30). Both share the `sprinter-data` volume.
-Threat model: `docs/security.md`.
+Sprinter runs as two containers from one image (`compose.yaml`): **api** (FastAPI, the routing
+engine and the built PWA) and **worker** (realtime poller every minute, nightly snapshot at 04:30
+Amsterdam time, delay-model refit on the 5th of each month at 05:30). Both share the
+`sprinter-data` volume. Threat model: `docs/security.md`.
 
 ## 1. Prepare `.env`
 
@@ -38,9 +38,13 @@ docker compose logs -f worker   # first start downloads GTFS-NL and the delay ar
 ```
 
 On first start, when there is no current snapshot, the worker builds today's snapshot, and when
-there is no delay model it fits one. Until then the API answers 503 on `/api/snapshot/manifest`
-and `/api/delay-model`, and on `/api/overlay` until the first overlay is written. Health:
-`docker compose ps` (the api container has a healthcheck on `/healthz`; the worker has none).
+there is no delay model it fits one. Until then the API answers 503 on `/api/search`,
+`/api/reestimate`, `/api/station-options`, `/api/snapshot/manifest` and `/api/delay-model`
+(error code `no-data` on the routing routes), and on `/api/overlay` until the first overlay is
+written. `GET /api/status` reports `engineState`: `no-data`, `loading`, `warming-up`, `ready`
+or `failed`. The API looks for a new snapshot every 30 s, so it starts planning within about
+30 s of the worker's first build, plus the load and warm-up. Health: `docker compose ps` (the api
+container has a healthcheck on `/healthz`; the worker has none).
 
 ## Testing locally (before or next to the real deployment)
 
@@ -78,8 +82,10 @@ In NPM, *Hosts -> Proxy Hosts -> Add Proxy Host*:
 - **Block common exploits:** on. **Websockets support:** off (not used).
 - **SSL tab:** request a Let's Encrypt certificate; enable **Force SSL**, **HTTP/2** and
   **HSTS** (the app also sends HSTS).
-- **Advanced tab** (optional): `client_max_body_size 16k;` and `proxy_hide_header X-Powered-By;`.
-  Keep NPM's access log in mind: journeys never appear in URLs, but it records client IPs.
+- **Advanced tab** (optional): `client_max_body_size 5m;` (the largest body the API accepts is
+  an outcome import of 5,000,000 bytes; it checks the limit of each route itself) and
+  `proxy_hide_header X-Powered-By;`. Keep NPM's access log in mind: journeys never appear in
+  URLs, but it records client IPs.
 
 NPM must forward `X-Forwarded-For`.
 
@@ -92,13 +98,36 @@ docker compose up -d
 ```
 
 Data in the `sprinter-data` volume (GTFS download, snapshots, overlay, realtime archive, delay
-history, delay model) survives updates. To rotate the device token: new token, new hash in
+history, delay model, the outcome log `sprinter.db`) survives updates. To rotate the device token: new token, new hash in
 `.env`, `docker compose up -d api`.
+
+## The API's limits and its database
+
+| What | Value | Where it is set |
+|---|---|---|
+| Request body | 64 KiB for `/api/search` and `/api/reestimate`; 16 KiB for `POST /api/outcomes` and `PATCH /api/outcomes/{id}`; 5,000,000 bytes for `POST /api/outcomes/import`; 4096 bytes for other POSTs (413 beyond) | `sprinter_api/limits.py` |
+| Rate limit | 30 searches and re-estimates per client in any 60 s (429 with `Retry-After`) | `sprinter_api/limits.py` |
+| Concurrency | 2 searches or re-estimates at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
+| Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
+| Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
+| Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
+| Outcome log | at most 100,000 records (409 `outcome-log-full` beyond) | `sprinter_api/outcomes.py` |
+
+- **Engine.** The api container loads the current snapshot into memory and runs one warm-up
+  search before it plans (numba compiles the search at that point; about 4 s on the development
+  machine). While a new snapshot loads, the previous engine keeps answering, so for a few
+  seconds after the nightly build the api holds two.
+- **Outcome log.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
+  container user (uid 10001). Its schema version is in `PRAGMA user_version`; an API that finds
+  a newer version than it knows answers 503 on `/api/outcomes` instead of changing the file.
+  It is backed up with the volume; `GET /api/outcomes/export` returns its records in the
+  app's export format.
 
 ## Notes
 
 - Neither container publishes a host port; only NPM reaches the API over the proxy network.
 - The root filesystem is read-only; everything the services write goes to `/data` or `/tmp`.
+  numba keeps its compiled code in memory only, so the API needs no writable cache directory.
 - The nightly timetable covers `SPRINTER_SNAPSHOT_DAYS` service days from today (default 5,
   1–14). More days let the phone plan further ahead and stay usable offline longer, and make
   each snapshot larger. The day count is part of the snapshot id, so a changed setting takes

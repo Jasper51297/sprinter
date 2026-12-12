@@ -68,6 +68,7 @@ class DataPaths:
         self.archive = data_dir / "archive" / "realtime"
         self.rdt = data_dir / "raw" / "rdt"
         self.delay_model = data_dir / "models" / "delay-model.json"
+        self.database = data_dir / "sprinter.db"  # the outcome log (sprinter_api/outcomes.py)
         self.stations = stations_dir if stations_dir is not None else data_dir / "stations"
         self.modes = REPO_ROOT / "config" / "modes.yaml"
 

@@ -28,8 +28,17 @@ from .baseline import BaselineRecording
 from .cases import GoldenCase, NegativeCase, ResolvedCaseSet
 from .delay_model import DelayModel
 from .modes import ModeConfig
-from .outcome import OutcomeExport
+from .outcome import ImportResult, OutcomeExport, SpareUpdate, StoredOutcome
 from .realtime import LiveRequest, LiveResponse, RealtimeOverlay
+from .search import (
+    ApiError,
+    ReestimateRequest,
+    SearchRequest,
+    SearchView,
+    StationOption,
+    StatusView,
+    TransferEstimate,
+)
 from .snapshot import SNAPSHOT_TABLES, SnapshotManifest
 from .station import StationArtefact
 
@@ -50,6 +59,17 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (BaselineRecording, "serialization"),
     (OutcomeExport, "validation"),
     (ModeConfig, "serialization"),
+    (SearchRequest, "validation"),
+    (SearchView, "serialization"),
+    (ReestimateRequest, "validation"),
+    (TransferEstimate, "serialization"),
+    (StationOption, "serialization"),
+    (StatusView, "serialization"),
+    # The outcome log: the app writes and reads the same records, so one (validation) shape.
+    (StoredOutcome, "validation"),
+    (SpareUpdate, "validation"),
+    (ImportResult, "serialization"),
+    (ApiError, "validation"),
 )
 
 # Hand-written YAML files get their own standalone schema for editor support.
