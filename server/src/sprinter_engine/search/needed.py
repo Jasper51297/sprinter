@@ -6,9 +6,9 @@ two for pass 2), with the same floating-point operations in the same order; NaN 
 allowed / no path". The property tests and ``make engine-parity`` check the result.
 
 ``NeededTables`` holds, per engine: the official rules (grouped by inbound trip, then those for
-any trip) and the modes. Per profile (cached by value): the movement time of every platform
-pair within a complex. Per calibration: α, and β per time bucket for the pairs whose walk
-depends on the time of day.
+any trip) and the modes. Per profile (cached by value for the 32 most recently used): the
+movement time of every platform pair within a complex. Per calibration: α, and β per time
+bucket for the pairs whose walk depends on the time of day.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ..lru import Lru
 from ..transfer.calibration import pair_key_prefix
 from ..transfer.conservative import ConservativeModel
 from ..transfer.modes import door_lead_s
@@ -135,8 +136,8 @@ class NeededTables:
             dtype=np.float64,
         )
         self._rules()
-        self._movement: dict[MobilityProfile, F64] = {}
-        self._calibration: dict[str, tuple[float, U8, F64]] = {}
+        self._movement: Lru[MobilityProfile, F64] = Lru()
+        self._calibration: Lru[str, tuple[float, U8, F64]] = Lru()
 
     def _rules(self) -> None:
         rules = self.snapshot.change_rules
@@ -168,7 +169,8 @@ class NeededTables:
         )
 
     def movement(self, profile: MobilityProfile) -> F64:
-        """Movement seconds of every pair within a complex for this profile (cached by value)."""
+        """Movement seconds of every pair within a complex for this profile (cached by value for
+        the most recently used profiles)."""
         cached = self._movement.get(profile)
         if cached is None:
             cached = np.zeros(self.pair_count, dtype=np.float64)
@@ -186,7 +188,7 @@ class NeededTables:
                         cached[base + a_local * size + b_local] = (
                             selected.on_platform_s + selected.horizontal_s + selected.vertical_s
                         )
-            self._movement[profile] = cached
+            self._movement.put(profile, cached)
         return cached
 
     def _calibrated(self, profile_id: str) -> tuple[float, U8, F64]:
@@ -210,7 +212,7 @@ class NeededTables:
                     entry = cal.pairs.get(prefix + bucket)
                     beta[pair * 3 + k] = 0 if entry is None else entry.beta_s
             cached = (alpha, timed, beta)
-            self._calibration[profile_id] = cached
+            self._calibration.put(profile_id, cached)
         return cached
 
     def pair_id(self, a: int, b: int) -> int:

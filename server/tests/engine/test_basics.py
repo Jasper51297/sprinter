@@ -7,10 +7,12 @@ import itertools
 import json
 from dataclasses import fields
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from sprinter_engine.jsmath import js_round, num_str
+from sprinter_engine.lru import Lru
 from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
 from sprinter_engine.serialize import (
     calibration_from_json,
@@ -170,15 +172,54 @@ def test_diagnoses_serialise_in_the_typescript_shape(
 
 
 BANNED_CALLS = {"open", "input", "print", "exec", "eval", "__import__", "breakpoint"}
+# Methods that write files (ndarray.tofile, json.dump); datetime64("now") reads the clock.
+BANNED_METHODS = {"tofile", "dump"}
+CLOCK_STRINGS = {"now", "today"}
+
+
+def _purity_problems(source: str) -> list[str]:
+    problems: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else None
+        attr = func.attr if isinstance(func, ast.Attribute) else None
+        if name in BANNED_CALLS:
+            problems.append(f"{name}()")
+        if attr in BANNED_METHODS:
+            problems.append(f".{attr}()")
+        if (name or attr) in ("datetime64", "timedelta64") and any(
+            isinstance(a, ast.Constant) and str(a.value).lower() in CLOCK_STRINGS for a in node.args
+        ):
+            problems.append(f"{name or attr}(clock)")
+    return problems
 
 
 def test_the_engine_source_does_no_io_and_reads_no_clock() -> None:
-    """Complements ruff's banned-api list (CLAUDE.md rule 6): builtins it cannot ban."""
+    """Complements ruff's banned-api list (CLAUDE.md rule 6): builtins and methods it cannot ban."""
     for file in ENGINE_SRC.rglob("*.py"):
-        tree = ast.parse(file.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                assert node.func.id not in BANNED_CALLS, f"{file.name}: {node.func.id}()"
+        problems = _purity_problems(file.read_text(encoding="utf-8"))
+        assert problems == [], f"{file.relative_to(ENGINE_SRC)}: {problems}"
+
+
+def test_the_purity_check_finds_io_and_clock_reads() -> None:
+    source = (
+        "import numpy as np\n"
+        "open('x')\n"
+        "a.tofile('x')\n"
+        "np.datetime64('now')\n"
+        "np.datetime64('TODAY', 's')\n"
+        "datetime64('now')\n"
+        "np.datetime64('2026-12-14')\n"
+    )
+    assert _purity_problems(source) == [
+        "open()",
+        ".tofile()",
+        "datetime64(clock)",
+        "datetime64(clock)",
+        "datetime64(clock)",
+    ]
 
 
 def test_number_strings_for_zero_and_bools_in_json() -> None:
@@ -209,6 +250,61 @@ def test_a_written_snapshot_reads_back_as_the_same_network(tmp_path: Path) -> No
     }
 
 
+def test_the_snapshot_adapter_rejects_what_the_engine_cannot_use(tmp_path: Path) -> None:
+    import pyarrow as pa
+
+    from sprinter_data.parity.networks import random_network, write_network
+    from sprinter_data.snapshot.arrow_io import read_snapshot
+    from sprinter_engine.snapshot import SnapshotFormatError, snapshot_from_tables
+
+    snapshot_dir, _ = write_network(random_network(1)[0], tmp_path, "r1")  # with change rules
+    manifest, read = read_snapshot(snapshot_dir)
+    tables = {name: read[name] for name in read.tables}
+
+    def with_column(table: str, column: str, change: Any) -> dict[str, Any]:
+        t = tables[table]
+        values = change(t.column(column).to_pylist())
+        i = t.column_names.index(column)
+        return {**tables, table: t.set_column(i, column, pa.array(values, t.schema.field(i).type))}
+
+    def first(value: Any) -> Any:
+        return lambda values: [value, *values[1:]]
+
+    cases = [
+        (with_column("platforms", "mode", first("hovercraft")), "platforms row 0: unknown mode"),
+        (with_column("routes", "mode", first("zeppelin")), "routes row 0: unknown mode"),
+        (with_column("change_rules", "transfer_type", first(7)), "transfer_type 7 is not 0-3"),
+        (with_column("trips", "first_event", first(1)), "consecutive runs"),
+        (with_column("trips", "event_count", first(1)), "consecutive runs"),
+        (with_column("trips", "first_event", lambda v: v[::-1]), "consecutive runs"),
+    ]
+    for changed, message in cases:
+        with pytest.raises(SnapshotFormatError, match=message):
+            snapshot_from_tables(manifest, changed)
+    with pytest.raises(SnapshotFormatError, match="unsupported snapshot format 2"):
+        snapshot_from_tables(manifest.model_copy(update={"format_version": 2}), tables)
+
+
+def test_the_timetable_index_rejects_trips_out_of_event_order() -> None:
+    from dataclasses import replace
+
+    from sprinter_engine.search.timetable import build_timetable
+    from sprinter_engine.snapshot import SnapshotFormatError
+    from sprinter_engine.testing import network
+
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("b", "B", ["1"])
+        .trip("X 1", [("a", "1", "08:00"), ("b", "1", "08:10")])
+        .trip("X 2", [("a", "1", "09:00"), ("b", "1", "09:10")])
+        .build()
+    )
+    swapped = replace(net.snapshot, trips=net.snapshot.trips[::-1])
+    with pytest.raises(SnapshotFormatError, match="consecutive runs"):
+        build_timetable(swapped, {t.id: i for i, t in enumerate(swapped.trips)})
+
+
 def test_the_compiled_search_uses_the_same_buckets_and_marks_as_time_ams() -> None:
     """search/raptor.py computes time buckets and bucket marks on floats for the compiled search;
     they must agree with time_ams, including on both DST switch days."""
@@ -220,3 +316,18 @@ def test_the_compiled_search_uses_the_same_buckets_and_marks_as_time_ams() -> No
         for t in range(start, start + 3 * 86400, 7 * 60 + 13):
             assert buckets[bucket_index(float(t))] == time_bucket(t)
             assert next_mark(float(t)) == next_bucket_mark(t)
+
+
+def test_an_lru_keeps_the_most_recently_used_entries() -> None:
+    lru: Lru[str, int] = Lru(2)
+    lru.put("a", 1)
+    lru.put("b", 2)
+    assert lru.get("a") == 1  # a is now the most recently used
+    lru.put("c", 3)
+    assert ("a" in lru, "b" in lru, "c" in lru, len(lru)) == (True, False, True, 2)
+    assert lru.get("b") is None
+    lru.put("a", 4)
+    lru.put("d", 5)
+    assert (lru.get("a"), lru.get("c"), lru.get("d")) == (4, None, 5)
+    with pytest.raises(ValueError):
+        Lru(0)

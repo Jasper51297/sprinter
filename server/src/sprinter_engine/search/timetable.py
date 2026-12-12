@@ -19,6 +19,7 @@ from numba import njit
 from sprinter_contracts.realtime import RealtimeOverlay
 
 from ..realtime.overlay import EffectiveEvents, apply_overlay, planned_events
+from ..snapshot import check_trip_layout
 from ..types import F64, I32, U8, TimetableSnapshot
 
 RULE_FAV = 1
@@ -137,6 +138,7 @@ def build_timetable(
     trips = snapshot.trips
     n_trips = len(trips)
     n_events = snapshot.events.length
+    check_trip_layout(trips, n_events)
     trip_first = np.fromiter((t.first_event for t in trips), dtype=np.int32, count=n_trips)
     trip_count = np.fromiter((t.event_count for t in trips), dtype=np.int32, count=n_trips)
     trip_mode = tuple(str(snapshot.routes[t.route_idx].mode) for t in trips)
@@ -149,7 +151,7 @@ def build_timetable(
         len(snapshot.complexes),
     )
 
-    # Earliest and latest departure of each trip (trips are contiguous rows of the events).
+    # Earliest and latest departure of each trip (check_trip_layout: consecutive runs in order).
     if n_trips:
         trip_min_dep = np.minimum.reduceat(ev.departure, trip_first).astype(np.float64)
         trip_max_dep = np.maximum.reduceat(ev.departure, trip_first).astype(np.float64)

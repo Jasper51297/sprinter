@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from sprinter_contracts.station import PathFeatures, PlatformPair, StationArtefact
 
+from ..lru import Lru
 from ..types import MobilityProfile, TimetableSnapshot
 from .constants import ESCALATOR_BELT_MPS, ESCALATOR_ENTRY_S, HEURISTIC_ON_PLATFORM_M, LIFT_COST_S
 from .geometry import heuristic_path
@@ -61,7 +62,8 @@ def path_times(path: PathFeatures, profile: MobilityProfile) -> tuple[float, flo
 
 
 class PathCatalog:
-    """Pair geometry (cached per pair) and the fastest path per profile (cached per profile)."""
+    """Pair geometry (cached per pair) and the fastest path per profile (cached for the most
+    recently used profiles)."""
 
     def __init__(
         self, snapshot: TimetableSnapshot, stations: Mapping[str, StationArtefact]
@@ -70,7 +72,7 @@ class PathCatalog:
         self._stations = stations
         self._pairs: dict[int, PairGeometry | None] = {}
         self._artefact_pairs: dict[str, dict[str, PlatformPair]] = {}
-        self._selections: dict[MobilityProfile, dict[int, SelectedPath | None]] = {}
+        self._selections: Lru[MobilityProfile, dict[int, SelectedPath | None]] = Lru()
 
     def pair(self, from_idx: int, to_idx: int) -> PairGeometry | None:
         """Geometry of a platform pair, or None when the platforms are not in one complex."""
@@ -82,12 +84,12 @@ class PathCatalog:
         return geometry
 
     def select(self, from_idx: int, to_idx: int, profile: MobilityProfile) -> SelectedPath | None:
-        """The fastest candidate path for this profile (cached per profile)."""
+        """The fastest candidate path for this profile."""
         cache = self._selections.get(profile)
         if cache is None:
             validate_profile(profile)
             cache = {}
-            self._selections[profile] = cache
+            self._selections.put(profile, cache)
         key = from_idx * len(self._snapshot.platforms) + to_idx
         if key in cache:
             return cache[key]

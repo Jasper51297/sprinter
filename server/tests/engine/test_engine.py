@@ -10,13 +10,14 @@ import pytest
 
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_engine.engine import SprinterEngine, bet_of, create_engine, rank
+from sprinter_engine.lru import PROFILE_CACHE_SIZE
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.risk import create_risk_model
 from sprinter_engine.search import raptor
 from sprinter_engine.serialize import to_json
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, NetworkBuilder
-from sprinter_engine.transfer import TransferModels, create_transfer_models
+from sprinter_engine.transfer import TransferModels, create_transfer_models, validate
 from sprinter_engine.types import (
     Bet,
     CalibrationState,
@@ -276,6 +277,22 @@ def test_runs_the_search_again_with_more_room_when_its_state_fills_up(
     monkeypatch.setattr(raptor, "new_state", cramped)
     assert to_json(engine_for(NET).search(q)) == normal
     assert 32 in rooms
+
+
+def test_keeps_per_profile_caches_bounded_without_changing_answers() -> None:
+    """Profiles come with each request; the engine keeps work for the 32 most recently used."""
+    engine = engine_for(NET)
+    q = query(NET, "a", "b", "07:59")
+    first = to_json(engine.search(q))
+    for i in range(40):
+        profile = replace(RUNNING, id=f"edited-{i}", flat_pace_mps=3 + i / 100)
+        engine.search(replace(q, profile=profile))
+    assert len(engine.needed._movement) == PROFILE_CACHE_SIZE
+    assert len(engine.personal.catalog._selections) == PROFILE_CACHE_SIZE
+    assert len(engine.personal._alphas) == PROFILE_CACHE_SIZE
+    assert len(validate._CHECKED) == PROFILE_CACHE_SIZE
+    assert RUNNING not in engine.needed._movement
+    assert to_json(engine.search(q)) == first
 
 
 # -- bets with known risk ---------------------------------------------------------------------

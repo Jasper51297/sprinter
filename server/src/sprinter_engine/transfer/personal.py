@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ..jsmath import js_round, num_str
+from ..lru import Lru
 from ..time_ams import format_local_time, next_bucket_mark
 from ..types import (
     CalibrationState,
@@ -110,7 +111,7 @@ class PersonalModel:
             frozenset() if calibration is None else calibrated_pairs(snapshot, calibration)
         )
         self._platform_count = len(snapshot.platforms)
-        self._alphas: dict[str, PairCalibration] = {}
+        self._alphas: Lru[str, PairCalibration] = Lru()
 
     # -- pieces ------------------------------------------------------------------------------
 
@@ -140,7 +141,7 @@ class PersonalModel:
                 None if self.calibration is None else self.calibration.personal.get(ctx.profile.id)
             )
             cal = PairCalibration(alpha=1 if personal is None else personal.alpha, beta_s=0, n=0)
-            self._alphas[ctx.profile.id] = cal
+            self._alphas.put(ctx.profile.id, cal)
         return cal
 
     def calibration_at(self, ctx: TransferContext, at: float) -> PairCalibration:

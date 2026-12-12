@@ -1,17 +1,23 @@
 """Turn a snapshot read by ``sprinter_data.snapshot.arrow_io.read_snapshot`` (which verifies hashes,
 schemas and references) into the engine's ``TimetableSnapshot``. No I/O here: the caller reads.
 Sentinel -1 values (unknown standard change time, any trip, no minimum) become None; stop event
-times become int64 epochs."""
+times become int64 epochs. Modes must be one of ``sprinter_contracts.common.Mode``, and trips
+must hold consecutive runs of stop events in trip order (``check_trip_layout``).
+"""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Literal, cast
 
 import numpy as np
 
+from sprinter_contracts.common import Mode
 from sprinter_contracts.snapshot import SnapshotManifest
 
 from .types import ChangeRule, Complex, Platform, Route, StopEvents, TimetableSnapshot, Trip
+
+_MODES = frozenset(m.value for m in Mode)
 
 
 class SnapshotFormatError(ValueError):
@@ -20,6 +26,30 @@ class SnapshotFormatError(ValueError):
 
 def _or_none(v: int) -> int | None:
     return None if v == -1 else v
+
+
+def _mode(value: str, where: str) -> str:
+    if value not in _MODES:
+        raise SnapshotFormatError(f"{where}: unknown mode '{value}'")
+    return value
+
+
+def check_trip_layout(trips: Sequence[Trip], event_count: int) -> None:
+    """Trip 0 holds the first stop events, trip 1 the next ones, and so on, with no gaps and no
+    event left over. The timetable index reduces each trip's events with ``numpy.ufunc.reduceat``,
+    which needs this layout."""
+    first = np.fromiter((t.first_event for t in trips), dtype=np.int64, count=len(trips))
+    count = np.fromiter((t.event_count for t in trips), dtype=np.int64, count=len(trips))
+    ends = np.cumsum(count)
+    if (
+        np.any(count < 1)
+        or (len(trips) > 0 and first[0] != 0)
+        or np.any(first[1:] != ends[:-1])
+        or (int(ends[-1]) if len(trips) else 0) != event_count
+    ):
+        raise SnapshotFormatError(
+            "trips must hold consecutive runs of stop events, in trip order, covering every event"
+        )
 
 
 def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSnapshot:
@@ -52,7 +82,7 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
             id=p["platform_id"][i],
             complex_idx=p["complex_idx"][i],
             code=p["code"][i],
-            mode=p["mode"][i],
+            mode=_mode(p["mode"][i], f"platforms row {i}"),
             lat=p["lat"][i],
             lon=p["lon"][i],
         )
@@ -65,7 +95,7 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
             agency_id=r["agency_id"][i],
             short_name=r["short_name"][i],
             long_name=r["long_name"][i],
-            mode=r["mode"][i],
+            mode=_mode(r["mode"][i], f"routes row {i}"),
         )
         for i in range(len(r["route_id"]))
     )
@@ -85,6 +115,7 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
         )
         for i in range(len(t["trip_id"]))
     )
+    check_trip_layout(trips, tables["stop_events"].num_rows)
     events = StopEvents(
         trip_idx=np_col("stop_events", "trip_idx", np.int32),
         seq=np_col("stop_events", "seq", np.int32),

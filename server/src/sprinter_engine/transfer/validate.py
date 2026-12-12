@@ -11,6 +11,7 @@ import math
 
 from sprinter_contracts.modes import ModeConfig
 
+from ..lru import Lru
 from ..types import CalibrationState, MobilityProfile
 
 
@@ -26,15 +27,16 @@ def _is_positive(v: object) -> bool:
     return _is_non_negative(v) and v > 0  # type: ignore[operator]
 
 
-_CHECKED: set[MobilityProfile] = set()
+_CHECKED: Lru[MobilityProfile, bool] = Lru()
 
 
 def validate_profile(profile: MobilityProfile) -> None:
     """Raise TransferInputError unless every speed is positive and every time non-negative.
 
-    Profiles are frozen, so a profile that passed once is remembered by value.
+    Profiles are frozen, so a profile that passed is remembered by value (the most recently
+    used ones).
     """
-    if profile in _CHECKED:
+    if _CHECKED.get(profile):
         return
     problems = [
         None if _is_positive(profile.flat_pace_mps) else "flatPaceMps must be a positive number",
@@ -58,7 +60,7 @@ def validate_profile(profile: MobilityProfile) -> None:
     found = [p for p in problems if p is not None]
     if found:
         raise TransferInputError(f"invalid profile '{profile.id}': {'; '.join(found)}")
-    _CHECKED.add(profile)
+    _CHECKED.put(profile, True)
 
 
 def validate_modes(modes: ModeConfig) -> None:

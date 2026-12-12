@@ -375,6 +375,7 @@ or in neither, and `make engine-parity` (part of `make check` and CI) compares t
 |---|---|
 | `types.py` | Frozen slotted dataclasses for the snapshot, profiles, estimates, risk, queries, results |
 | `profiles.py`, `time_ams.py` | Default profiles; Europe/Amsterdam local time, time buckets, bucket marks |
+| `lru.py` | The bounded per-profile caches |
 | `jsmath.py` | `Math.round` and number-to-text formatting with JavaScript semantics (used in every text) |
 | `transfer/` | Path catalog, heuristic geometry, rules, calibration, validation, the personal and conservative models |
 | `risk/` | Normal distribution, delay histograms, the risk model |
@@ -384,7 +385,7 @@ or in neither, and `make engine-parity` (part of `make check` and CI) compares t
 | `search/raptor.py` | The compiled McRAPTOR search |
 | `search/journey.py` | Journeys from destination labels, Pareto filtering |
 | `engine.py` | Two passes, the diff, bets, fallbacks, ranking, `explain_transfer`, `fallback_from` |
-| `snapshot.py` | `TimetableSnapshot` from the tables `sprinter_data.snapshot.arrow_io.read_snapshot` returns |
+| `snapshot.py` | `TimetableSnapshot` from the tables `sprinter_data.snapshot.arrow_io.read_snapshot` returns; rejects unknown modes and trips that are not consecutive runs of stop events in trip order |
 | `serialize.py` | Results as camelCase JSON; profiles, calibration and queries from it |
 | `testing/` | The network DSL and the exhaustive reference search used by the tests |
 
@@ -407,12 +408,18 @@ search reads their tables (`NeededTables`), not their methods.
 
 ### Purity
 
-`sprinter_engine` does no I/O and reads no clock or randomness (CLAUDE.md rule 6). Ruff's
-banned-api list (`time`, `datetime.now`/`utcnow`/`today`, `random`, `secrets`, `numpy.random`,
-`os`, `pathlib`, `io`, `shutil`, `subprocess`, `socket`, `urllib`, `httpx`) applies to
-`src/sprinter_engine/**` only; a test (`tests/engine/test_basics.py`) rejects calls to `open`,
-`input`, `print`, `exec`, `eval`, `__import__` and `breakpoint` in its source. The callers in
-`sprinter_data` load the files.
+`sprinter_engine` does no I/O and reads no clock or randomness (CLAUDE.md rule 6). The callers
+in `sprinter_data` load the files.
+
+- Ruff's banned-api list applies to `src/sprinter_engine/**` only: `time`,
+  `datetime.now`/`utcnow`/`today`, `random`, `secrets`, `numpy.random`; `os`, `pathlib`, `io`,
+  `shutil`, `subprocess`, `socket`, `urllib`, `httpx`, `glob`, `fileinput`, `mmap`, `pickle`,
+  `tempfile`, `logging`, `sys.stdin`/`stdout`/`stderr`; and numpy's file functions (`load`,
+  `save`, `savez`, `savez_compressed`, `fromfile`, `memmap`, `loadtxt`, `savetxt`, `genfromtxt`,
+  `fromregex`, `numpy.lib.npyio`, `numpy.lib.format`).
+- A test (`tests/engine/test_basics.py`) parses the source and rejects calls to `open`, `input`,
+  `print`, `exec`, `eval`, `__import__` and `breakpoint`, the methods `tofile` and `dump`, and
+  `datetime64`/`timedelta64` with `"now"` or `"today"`.
 
 ### The compiled search
 
@@ -426,7 +433,9 @@ and patterns decides ties, and must stay as it is for the results to match.
   overflow code and runs again with four times the room; the search is deterministic, so the
   answer is the same.
 - Movement times per platform pair are computed once per profile value (profiles are frozen
-  dataclasses, so equal profiles share the cache) for every pair within a complex.
+  dataclasses, so equal profiles share the cache) for every pair within a complex. This cache,
+  the path choices, the calibration tables and the validated profiles keep the 32 most recently
+  used profiles (`sprinter_engine/lru.py`).
 - numba compiles the kernel in each process on first use and keeps nothing on disk: the first
   search of a process takes about 4 s on the development machine (compiling plus the timetable
   index), later ones the times below.
