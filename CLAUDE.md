@@ -16,6 +16,32 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
 - `data/fixtures/`: frozen timetable fixtures. Golden cases are pinned to them, so **never regenerate them silently**.
 - `docs/`: decisions, data sources, models, verification, deployment.
 
+## Documentation style
+
+Documentation describes the code as it currently is, not how it came to be.
+
+Write for a reader who has never seen this project, is not in this
+conversation, and does not care what changed. Assume they are reading the
+document a year from now to understand how the system works.
+
+- Present tense, descriptive. "The loader reads X and returns Y."
+- No history, no decisions, no comparisons: never "now", "previously",
+  "we switched to", "instead of", "this was added because", "note that
+  we chose".
+- Describe behaviour and structure: what each module is responsible for,
+  what goes in and comes out, how the parts connect, how to run it,
+  what the configuration means.
+- Document only what you verified by reading the code. If something is
+  unclear from the code, say so explicitly rather than inferring it from
+  our discussion.
+- Rationale belongs in commit messages and ADRs, not in README or module
+  docs. The one exception: a constraint that limits how the code may be
+  changed — state it as a current property ("Input files must be read
+  in a single pass; the parser does not support seeking"), not as a story.
+
+Test every sentence: if it only makes sense to someone who watched the
+code being written, delete it.
+
 ## Commands
 
 `make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make cases` · `make lookup` · `make codegen` · `make bench` · `make e2e` · `make local-up` / `make local-down` · `make check` (everything CI runs)
