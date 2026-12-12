@@ -123,7 +123,9 @@ describe('live mode', () => {
     vi.stubGlobal('fetch', fetchMock);
     await renderApp({ store, now: () => ARR - 120, hash: '#/bet/0/live/1', token: null });
     expect(await screen.findByTestId('verdict')).toHaveTextContent('STALE');
-    expect(screen.getByTestId('age')).toHaveTextContent('No device token');
+    // The poller reports the missing token from an effect, one render after the first verdict.
+    await waitFor(() => expect(screen.getByTestId('age')).toHaveTextContent('No device token'));
+    expect(screen.getByTestId('verdict')).toHaveTextContent('STALE');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

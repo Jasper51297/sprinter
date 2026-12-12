@@ -1,21 +1,13 @@
 # The routing engine
 
-The routing engine exists in two forms that give identical results for the same inputs:
+The routing engine, `server/src/sprinter_engine` (Python, numpy, numba), plans every journey.
+The API server runs it for `POST /api/search` and `POST /api/reestimate`; `make verify` and
+`make bench` run it too. The app does not plan: it asks the API. "How the API hosts the engine"
+below describes the API server's use of it.
 
-- the **Python engine**, `server/src/sprinter_engine`, which the API server runs for
-  `POST /api/search` and `POST /api/reestimate`, and which `make verify`, `make bench` and
-  `make engine-parity` run;
-- the **TypeScript engine**, `web/engine/src`, which `make verify-ts` and `make bench-ts` run,
-  and which is the parity reference. The app does not run it: it asks the API.
-
-`make engine-parity` (part of `make check` and CI) compares the two. While `web/engine` exists,
-routing behaviour changes in both engines or in neither. "How the API hosts the engine" below
-describes the API server's use of the Python engine.
-
-This document describes what both engines do, in plain prose, for reading alongside
-`docs/transfer-model.md`, `docs/risk-model.md` and `docs/decisions.md`. A module name without an
-extension, such as `search/raptor`, means `search/raptor.py` in the Python engine and
-`search/raptor.ts` in the TypeScript engine; a name with an extension exists in that engine only.
+This document describes what the engine does, in plain prose, for reading alongside
+`docs/transfer-model.md`, `docs/risk-model.md` and `docs/decisions.md`. A module name such as
+`search/raptor` means `server/src/sprinter_engine/search/raptor.py`.
 
 ## What goes in and what comes out
 
@@ -24,10 +16,10 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 
 | Input | Where it comes from |
 |---|---|
-| Timetable snapshot | Arrow files built by Python (`docs/snapshot-format.md`) |
+| Timetable snapshot | Arrow files from the snapshot builder (`docs/snapshot-format.md`) |
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
 | Delay model (optional) | `data/models/delay-model.json` |
-| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests and `make engine-parity` pass one; the API, `make verify` and `make bench` create the engine without it. |
+| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests pass one; the API, `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
 | Query | From, to, "depart after", window (e.g. one hour), mobility profile, max transfers |
 
@@ -38,16 +30,7 @@ option is a bet: chance of making it, time saved if you do, and where you end up
 Without station artefacts every platform pair uses the heuristic geometry; without a delay model
 every risk is `unknown`. Neither is an error.
 
-Building it in TypeScript (`web/engine/src/index.ts`):
-
-```ts
-const models = createTransferModels(snapshot, stations, calibration);
-const risk = createRiskModel(snapshot, delayModel, calibration);
-const engine = createEngine(snapshot, models, risk);
-const result = engine.search(query, overlay);
-```
-
-Building it in Python:
+Building it:
 
 ```python
 from sprinter_data.verify.load import load_delay_model, load_snapshot, load_station_artefacts
@@ -61,11 +44,9 @@ engine = create_engine(snapshot, models, risk)
 result = engine.search(query, overlay)               # overlay optional
 ```
 
-Calibration reaches the engine only through the transfer and risk models. The TypeScript
-`createEngine` ignores a fourth `calibration` argument, which its `EngineFactory` type allows; the
-Python `create_engine` takes none. The Python `create_engine` accepts only the transfer models
-made by `create_transfer_models`, because the compiled search reads their tables
-(`NeededTables`), not their methods.
+Calibration reaches the engine only through the transfer and risk models: `create_engine` takes
+none. It accepts only the transfer models made by `create_transfer_models`, because the compiled
+search reads their tables (`NeededTables`), not their methods.
 
 ## The timetable as the search sees it (`search/timetable`, `realtime/overlay`)
 
@@ -96,8 +77,7 @@ times. The search needs two more views of it.
     time order. Each trip also records its earliest and latest departure. Both serve the time
     range below.
 
-Everything is stored in flat arrays: typed arrays in TypeScript, numpy arrays in Python
-(`TTArrays`, read by the compiled search).
+Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled search).
 
 ## Transfer times (`transfer/`)
 
@@ -123,8 +103,9 @@ Everything is stored in flat arrays: typed arrays in TypeScript, numpy arrays in
     are refused with an error
     (`TransferInputError`), never turned into a plan. A transfer time that is not a number is
     never accepted by the search.
-- **The whistle is a profile option (decision M11).** `respectDoorCloseLead` is off in all four
-  default profiles; a profile without the field counts as off.
+- **The whistle is a profile option (decision M11).** `respectDoorCloseLead`
+  (`respect_door_close_lead` in the engine) is off in all four default profiles; a profile
+  without the field counts as off.
   - Off: your personal plans do not count the 20 s door-close lead. A transfer with less slack
     than that lead only works by boarding after the whistle, and always carries the risk driver
     `boards-after-whistle` ("boarding N s into the last 20 s before departure…"). Its chance is
@@ -184,7 +165,7 @@ arriving later on another. Not always:
   minimums; 300 s with the fixture snapshots) can make every change a designated connection
   allows, with at least as much slack. So a privileged arrival is only kept next to arrivals
   less than that much earlier. The engine assumes this bound only for the conservative model of
-  `createTransferModels`, and only when no rule forbids changes without naming the inbound
+  `create_transfer_models`, and only when no rule forbids changes without naming the inbound
   train; otherwise the protection has no time limit.
 - **Mode.** Default change times and the ticket gates depend on the mode you arrive by, so
   labels of different modes are not compared.
@@ -325,7 +306,7 @@ Every transfer in every itinerary carries:
   uncertainty (the one with the larger variance first); then platform-change likelihood,
   unconfirmed platform, stale realtime, and the official rule (not allowed / onward may wait).
 
-## Why wasn't my connection found? (`explainTransfer`, Python `explain_transfer`)
+## Why wasn't my connection found? (`explain_transfer`)
 
 `make verify` asks the engine to explain each golden case. The possible answers:
 
@@ -359,36 +340,34 @@ searches with the same pass-2 rules:
   makes you ready sooner); σ shrinks with the logged outcomes of the pair in that bucket. A
   pair's own `sigmaS` in the calibration is not used. The 10 s ticket gates (M7) are not
   calibrated, so a negative β can shrink the walk but never the gates.
-- **Fallbacks without a known inbound train.** `fallbackFrom` (Python `fallback_from`) searches
-  the best conservative continuation from a platform and time, excluding the given trips, with up
-  to four transfers. Rules that name an inbound trip do not apply; rules for any inbound trip and
-  the mode defaults do. The relaxed profile is used only to pick the walking path shown.
+- **Fallbacks without a known inbound train.** `fallback_from` searches the best conservative
+  continuation from a platform and time, excluding the given trips, with up to four transfers.
+  Rules that name an inbound trip do not apply; rules for any inbound trip and the mode defaults
+  do. The relaxed profile is used only to pick the walking path shown.
 - **Staying seated.** The snapshot has no block ids, so a train that continues under another
   trip id is treated as a transfer.
-- **Validated profiles.** The TypeScript engine freezes a profile (and its escalator settings)
-  once it has passed the checks, so a later change cannot skip them; changing a profile means
-  making a new object. Python profiles are frozen dataclasses, and validated ones are remembered
-  by value.
+- **Validated profiles.** Profiles are frozen dataclasses, so one that passed the checks cannot
+  change afterwards; validated profiles are remembered by value.
 
 ## How correctness is checked
 
-- **Unit and regression tests**, built with the network DSL (`testing/dsl`):
-  `web/engine/src/**/*.test.ts` and `server/tests/engine/`. They cover every diagnosis, every
-  change-rule type, overnight trips and trips across service dates, cancellations, delays,
-  skipped stops and platform changes, live risk, the bet formula and the whistle option
-  (`whistle.test.ts`, `test_whistle.py`). `review.test.ts` and `review2.test.ts` (`test_review.py`,
-  `test_review2.py`) hold one regression group per reported defect.
+- **Unit and regression tests**, built with the network DSL (`testing/dsl`), in
+  `server/tests/engine/`. They cover every diagnosis, every change-rule type, overnight trips and
+  trips across service dates, cancellations, delays, skipped stops and platform changes, live
+  risk, the bet formula and the whistle option (`test_whistle.py`). `test_search_invariants.py`
+  and `test_lines_and_profiles.py` hold the properties the search keeps around calibration,
+  official rules, realtime, the window and lines of several trains.
 - **A brute-force reference** (`testing/reference`) answers the same question by plain recursion
   over stop events:
   - "from every departure in the window, what is the earliest arrival with 1, 2, … trains,
     changing only where the official rules allow?";
   - no RAPTOR, no labels, no patterns.
 
-  Property tests (fast-check in `engine.property.test.ts`, hypothesis in `test_properties.py`)
-  build 1,000 random networks per run, with trips anchored to each other's arrivals (so tight
-  connections are common). They include trip-specific official rules, realtime overlays (delays,
-  skipped stops, cancellations, platform changes), calibration, trips after midnight and on the
-  next service date, and both whistle settings. The tests check that:
+  Property tests (hypothesis, `test_properties.py`) build 1,000 random networks per run, with
+  trips anchored to each other's arrivals (so tight connections are common). They include
+  trip-specific official rules, realtime overlays (delays, skipped stops, cancellations, platform
+  changes), calibration, trips after midnight and on the next service date, and both whistle
+  settings. The tests check that:
   - pass 1 finds **exactly** the reference's best journeys (departure, arrival, trains);
   - pass 2 finds every best journey of a second reference that changes wherever your personal
     model *or* the official rules allow (the exhaustive pass-2 reference);
@@ -400,12 +379,11 @@ searches with the same pass-2 rules:
     where they happen;
   - the fast path of each transfer model equals its full estimate (300 networks).
 
-  `lines.property.test.ts` and `test_lines.py` do the same on 1,500 networks built from **lines**
-  (several trains of one line a few minutes apart, so "the first catchable train" matters), with
-  calibration whose β differs between peak and off-peak around 09:00. A second property there
-  (1,500 runs) builds two trains of one line around that peak boundary.
-- **More days, same work** (`days.test.ts`, `test_days.py`): one network replicated on 1 to 5
-  service dates.
+  `test_lines.py` does the same on 1,500 networks built from **lines** (several trains of one line
+  a few minutes apart, so "the first catchable train" matters), with calibration whose β differs
+  between peak and off-peak around 09:00. A second property there (1,500 runs) builds two trains
+  of one line around that peak boundary.
+- **More days, same work** (`test_days.py`): one network replicated on 1 to 5 service dates.
   - A Monday query gives identical results with 1, 2, 3 or 5 days.
   - Its work counters (`diagnostics`: runs, rounds, labels and `boardings`, the trips the
     search tried to board) are identical with 2, 3 or 5 days. Tuesday lies inside the horizon,
@@ -414,20 +392,14 @@ searches with the same pass-2 rules:
     alone.
   - Just after midnight, the previous service date's last train is used.
   - The horizon edge: a train 24 h after the window is boarded, a later one is not.
-- **Coverage gates.** TypeScript (`npm run test:coverage`, part of `make test`): 100 % of
-  `web/engine/src/transfer/**`, ≥ 90 % of `web/engine/src/**`. Python (`make test-py`, see below).
-- **`make verify`** runs the golden and negative cases on the frozen fixture timetables through
-  the Python engine; `make verify-ts` does the same through the TypeScript engine (`web/verify`).
-- **Benchmarks.** `make bench` (Python) and `make bench-ts` (TypeScript, in Node) time the same ten
-  one-hour, four-transfer queries (Monday 14 December 2026 08:00, Running profile) on the fixture
-  snapshot `tt2027_20261214`, five runs each. `make bench` loads `data/stations` and the delay
-  model; `make bench-ts` uses neither (heuristic geometry, unknown risk). Both print the times.
-  Neither enforces the 300 ms per-query target that `web/verify/src/engine.bench.test.ts` names:
-  `make bench-ts` fails only when the slowest query's median reaches 3 s. On the development
-  machine `make bench-ts` measured a median of 149–154 ms per query and 222–243 ms for the
-  slowest (Delft → Leeuwarden).
+- **Coverage gates** (`make test-py`, part of `make test`; see "Tests, coverage and speed").
+- **`make verify`** runs the golden and negative cases on the frozen fixture timetables
+  (`docs/verification.md`).
+- **Benchmark.** `make bench` times ten one-hour, four-transfer queries (Monday 14 December 2026
+  08:00, Running profile) on the fixture snapshot `tt2027_20261214` with `data/stations` and the
+  delay model, five runs each. It prints the times and enforces no limit.
 
-## The Python engine (`server/src/sprinter_engine`)
+## The code (`server/src/sprinter_engine`)
 
 ### Where the code lives
 
@@ -436,7 +408,7 @@ searches with the same pass-2 rules:
 | `types.py` | Frozen slotted dataclasses for the snapshot, profiles, estimates, risk, queries, results |
 | `profiles.py`, `time_ams.py` | Default profiles; Europe/Amsterdam local time, time buckets, bucket marks |
 | `lru.py` | The bounded per-profile caches |
-| `jsmath.py` | `Math.round` and number-to-text formatting with JavaScript semantics (used in every text) |
+| `jsmath.py` | Rounding (halves towards +infinity) and number-to-text formatting (the shortest decimal that reads back as the same number, no trailing `.0`) for every number in a text |
 | `transfer/` | Path catalog, heuristic geometry, rules, calibration, validation, the personal and conservative models |
 | `risk/` | Normal distribution, delay histograms, the risk model |
 | `realtime/overlay.py` | Delays, cancellations, skipped stops and platform changes on the stop events |
@@ -446,13 +418,13 @@ searches with the same pass-2 rules:
 | `search/journey.py` | Journeys from destination labels, Pareto filtering |
 | `engine.py` | Two passes, the diff, bets, fallbacks, ranking, `explain_transfer`, `fallback_from` |
 | `snapshot.py` | `TimetableSnapshot` from the tables `sprinter_data.snapshot.arrow_io.read_snapshot` returns; rejects unknown modes and trips that are not consecutive runs of stop events in trip order (the timetable index requires that layout) |
-| `serialize.py` | Results as camelCase JSON; profiles, calibration and queries from it |
+| `serialize.py` | Results as camelCase JSON; profiles read back from it |
 | `testing/` | The network DSL and the exhaustive reference search used by the tests |
 
 ### Purity
 
 `sprinter_engine` does no I/O and reads no clock or randomness (CLAUDE.md rule 6). The callers
-in `sprinter_data` load the files.
+(`sprinter_api`, `sprinter_data`) load the files.
 
 - Ruff's banned-api list applies to `src/sprinter_engine/**` only: `time`,
   `datetime.datetime.now`/`utcnow`/`today`, `datetime.date.today`, `random`, `secrets`,
@@ -464,16 +436,14 @@ in `sprinter_data` load the files.
   `print`, `exec`, `eval`, `__import__` and `breakpoint`, the methods `tofile` and `dump`, and
   `datetime64`/`timedelta64` with `"now"` or `"today"`.
 
-The TypeScript engine's purity is enforced by its `tsconfig.json` (no Node or DOM types) and by
-eslint, which forbids `fetch`, `Date` and `Math.random` in `web/engine/src`.
-
 ### The compiled search
 
 `search/raptor.py` holds the whole search in one numba function (`_kernel`) with every array
 bound to a local variable once; the sections inside it are: a run from a seed, a round, scanning
 a pattern, boarding, the change time of the pass's transfer model, adding a route entry,
 alighting, creating a label and marking a station. The visiting order of labels, route entries
-and patterns decides ties, and must stay as it is for the results to match `web/engine`.
+and patterns decides ties, so changing it changes which of two equally good journeys a search
+returns.
 
 - Search state lives in preallocated arrays. When one fills up, the search stops with an
   overflow code and runs again with four times the room; the search is deterministic, so the
@@ -485,47 +455,6 @@ and patterns decides ties, and must stay as it is for the results to match `web/
 - numba compiles the kernel in each process on first use and keeps nothing on disk, so the first
   search of a process also builds the timetable index and compiles. `make bench` prints its
   time separately; on the development machine it was about 4 s.
-
-### Parity (`make engine-parity`)
-
-`sprinter_data.parity` builds the datasets, writes a corpus per dataset, runs the TypeScript
-engine on it (`web/verify/src/parity.ts`, `node`), answers the same corpus with the Python engine
-and compares the two JSON answers.
-
-- Datasets: the fixture snapshot `tt2027_20261214` with `data/stations` and the delay model; 24
-  random networks generated in Python, written as Arrow snapshots plus station JSON and a
-  synthetic delay model; and, with `SPRINTER_PARITY_SNAPSHOT=dir`, one more snapshot (e.g. 5
-  days).
-- Random networks (`sprinter_data/parity/networks.py`): trips anchored on each other's arrivals,
-  mostly 20 s to 3 min later (tight changes); some trips repeated every 10 to 30 minutes, with
-  the trips anchored on them; platform variants, metro, walks with stairs, escalators and lifts,
-  official rules of every type, trips after midnight and on the next service date; platforms of
-  about two thirds of the stations spread over up to 200 m (heuristic walks of varying length).
-  Every eighth network runs on the Saturday and Sunday of the October switch to winter time,
-  every eighth on those of the March switch to summer time, mostly between 22:00 and 03:00.
-- Corpus per dataset (seeded, `sprinter_data/parity/corpus.py`):
-  - transfer estimates (both models, the fast path, the required pace) and risk assessments,
-    with and without a calibration that has time-of-day β, at times near bucket edges and, for
-    the switch weekends, within 90 minutes of the switch;
-  - searches (0 to 4 transfers allowed), `explain_transfer` and `fallback_from`: on their own,
-    with the calibration, with a realtime overlay (delays, skipped stops, cancellations,
-    platform changes, unknown codes), and with both. Random networks are searched mostly along
-    chains of anchored trips, the fixture mostly between the benchmark's station pairs on
-    Monday morning;
-  - then, from the Python engine's answers: explanations of transfers the searches showed (with
-    the same query, fewer transfers, a later start without window, another profile, or a
-    confidence floor above the bet's chance) and of pass-2 journeys the results do not show
-    (bets that save no time or fall below the confidence floor, journeys another option beats);
-  - profiles: the four defaults with the whistle off and on, and two edited ones.
-- Comparison (`sprinter_data/parity/compare.py`): exact for texts, booleans, nulls, keys, list
-  lengths and order, and every number that is whole on either side (times, trips, platforms,
-  counts, bands). Other numbers may differ by a relative 1e-12 (1e-12 absolute near zero),
-  because V8 and CPython's libm give exp, sin, cos, asin and erfc results that differ by one or
-  two ulp for some inputs; `pMake` may differ by 1e-9. A ulp difference that changes a discrete
-  value is reported.
-- Output: the number of answers and snapshots compared, and the first 50 differences. The exit
-  code is 1 on any difference.
-- `make engine-parity-full` runs the same with 200 random networks (not in `make check`).
 
 ### How the API hosts the engine (`server/src/sprinter_api/engine_host.py`)
 
@@ -574,7 +503,7 @@ calibration.
   `NUMBA_DISABLE_JIT=1`, which runs the kernel as plain Python, and add to the same data. Branch
   coverage is on. The gates are 85 % for `server/src`, 90 % for `sprinter_engine` and 100 % for
   `sprinter_engine/transfer`.
-- `make bench` (Python), ten queries, median of five runs each, measured on the development
+- `make bench`, ten queries, median of five runs each, measured on the development
   machine:
 
   | Snapshot | Median | Slowest (Delft → Leeuwarden) |

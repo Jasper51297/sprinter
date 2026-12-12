@@ -8,14 +8,14 @@ for an average traveller. Sprinter models *your* transfer time between *these tw
 It shows the itineraries the official planners throw away, each one as a bet: slack in
 seconds, the chance you make it, and what missing it costs you.
 
-All routing runs on the Sprinter server. Its API plans every search with the Python engine
-(`server/src/sprinter_engine`) on the current timetable snapshot, the station maps, the delay
-model and the realtime overlay its worker keeps up to date (`POST /api/search`,
+All routing runs on the Sprinter server. Its API plans every search with the routing engine
+(`server/src/sprinter_engine`, Python) on the current timetable snapshot, the station maps, the
+delay model and the realtime overlay its worker keeps up to date (`POST /api/search`,
 `POST /api/reestimate`), reports its data and status (`GET /api/status`), keeps your outcome log
 (`/api/outcomes`) and asks NS for live train state (`POST /api/live`). The phone app (a PWA) is a
 thin client of that API: it sends each question with your device token and profile and shows
 the answer, so it needs a connection to your server. The same engine runs the verification
-harness, the benchmarks and the parity check against the TypeScript engine (`web/engine`).
+harness (`make verify`) and the benchmark (`make bench`).
 
 Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The app:
 `docs/app.md`.
@@ -26,8 +26,6 @@ Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The 
 |---|---|---|
 | `server/` | Python 3.13 (uv) | API, realtime feed worker, data builders (GTFS, OSM, delay history, NS baseline recordings), routing engine (`sprinter_engine`), verification harness (`sprinter_data.verify`) |
 | `web/app` | TypeScript | The PWA, a thin client of the API |
-| `web/engine` | TypeScript | Routing engine kept as the parity reference for `sprinter_engine` (`make engine-parity`); the app does not use it |
-| `web/verify` | TypeScript | Verification on `web/engine` (`make verify-ts`) and the TypeScript side of `make engine-parity` |
 | `web/contracts` | TypeScript (generated) | Types, default profiles and API limits generated from the Python boundary contracts (`make codegen`) |
 | `contracts/schema` | JSON Schema (generated) | Language-neutral contracts; also gives editor validation for YAML cases |
 | `config/modes.yaml` | config | Which modes are enabled and their defaults (door-close lead, change times) |
@@ -41,7 +39,7 @@ Requires [uv](https://docs.astral.sh/uv/), Node ≥ 22 and Docker.
 
 ```bash
 make setup      # install pinned Python + Node dependencies
-make check      # lint, typecheck, generated-file check, tests, verify, engine parity (what CI runs)
+make check      # lint, typecheck, generated-file check, tests, verify (what CI runs)
 ```
 
 ### Secrets

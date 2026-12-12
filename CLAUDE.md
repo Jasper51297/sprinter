@@ -4,17 +4,10 @@ A Dutch train + metro journey planner for people willing to run between platform
 the tight connections official planners discard, each presented as a *bet* (slack, chance of
 making it, cost of missing it). Read `docs/decisions.md` before changing anything structural.
 
-> **Two engines (decision D15):** the routing engine exists twice, with identical results: Python
-> `server/src/sprinter_engine` (used by the API, `make verify` and `make bench`) and TypeScript
-> `web/engine` (used only by `make verify-ts` and `make engine-parity`). The app does not use
-> `web/engine`; it remains only as the parity reference until it is deleted. Change routing
-> behaviour in both or in neither; `make engine-parity` checks that they agree. Remove this note
-> when `web/engine` is deleted.
-
 ## Layout
 
-- `server/`: **Python 3.13** (uv), the default language for new code. API (FastAPI), the routing engine (`sprinter_engine`, pure), feed worker, data builders, verification and parity harnesses. All routing runs here: the API plans every search.
-- `web/`: **TypeScript** (npm workspaces): `app/` (the PWA, a thin client of the API with no offline search), `engine/` (the TypeScript routing engine, kept as the parity reference), `verify/` (its verification harness and the parity CLI) and `contracts/` (generated types and limits). New TypeScript goes only into the phone app.
+- `server/`: **Python 3.13** (uv), the default language for new code. API (FastAPI), the routing engine (`sprinter_engine`, pure), feed worker, data builders, the verification harness and the benchmark. All routing is Python and runs here: the API plans every search.
+- `web/`: **TypeScript** (npm workspaces), only the phone app and what it imports: `app/` (the PWA, a thin client of the API with no offline search) and `contracts/` (types, default profiles and limits generated from the Python contracts). New TypeScript goes only into the phone app.
 - `data/fixtures/`: frozen timetable fixtures. Golden cases are pinned to them, so **never regenerate them silently**.
 - `docs/`: decisions (the ADR log), engine, models, app, data sources, verification, security, deployment.
 
@@ -46,11 +39,11 @@ code being written, delete it.
 
 ## Commands
 
-`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make verify-ts` · `make engine-parity` · `make cases` · `make lookup` · `make codegen` · `make bench` · `make e2e` · `make local-up` / `make local-down` · `make check` (everything CI runs)
+`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make cases` · `make lookup` · `make codegen` · `make bench` · `make e2e` · `make local-up` / `make local-down` · `make check` (everything CI runs)
 
-**Verification:** `make verify` resolves `data/golden` + `data/negative` and runs them through the Python engine. Statuses: PASS / FAIL / ERROR (case can't be resolved); any FAIL or ERROR fails the run. It also replays 50 recorded NS planner answers against pass 1; that comparison is reported, never enforced (decision D13). Use the `/sprint-case` skill to add cases. A Claude Code `Stop` hook runs `make verify` when a turn changed routing inputs.
+**Verification:** `make verify` resolves `data/golden` + `data/negative` and runs them through the routing engine. Statuses: PASS / FAIL / ERROR (case can't be resolved); any FAIL or ERROR fails the run. It also replays 50 recorded NS planner answers against pass 1; that comparison is reported, never enforced (decision D13). Use the `/sprint-case` skill to add cases. A Claude Code `Stop` hook runs `make verify` when a turn changed routing inputs.
 
-**Contracts:** Python pydantic models in `server/src/sprinter_contracts/` are the single source of truth for the data files (snapshot, station artefacts, delay model, realtime overlay, cases, baseline recordings) and for everything the API exchanges with the app: search and re-estimate (`search.py`: requests, `SearchView`, profile ranges), status, station options, the outcome log (`outcome.py`), live state and error bodies (`ApiError`). `make codegen` also writes the engine's default profiles (`web/contracts/src/generated/profiles.ts`) and a recorded search (`data/fixtures/snapshots/sample-search.json`). Change them there, run `make codegen`, commit the generated files. Never hand-edit `contracts/schema/` or `web/contracts/src/generated/`. The engines' own types live in `server/src/sprinter_engine/types.py` and `web/engine/src/contracts.ts`; the API's JSON is what `sprinter_engine/serialize.py` writes from them.
+**Contracts:** Python pydantic models in `server/src/sprinter_contracts/` are the single source of truth for the data files (snapshot, station artefacts, delay model, realtime overlay, cases, baseline recordings) and for everything the API exchanges with the app: search and re-estimate (`search.py`: requests, `SearchView`, profile ranges), status, station options, the outcome log (`outcome.py`), live state and error bodies (`ApiError`). `make codegen` also writes the engine's default profiles (`web/contracts/src/generated/profiles.ts`) and a recorded search (`data/fixtures/snapshots/sample-search.json`). Change them there, run `make codegen`, commit the generated files. Never hand-edit `contracts/schema/` or `web/contracts/src/generated/`. The engine's own types live in `server/src/sprinter_engine/types.py`; the API's JSON is what `sprinter_engine/serialize.py` writes from them.
 
 ## Rules (keep all of them)
 
@@ -63,7 +56,7 @@ code being written, delete it.
    - The NS key lives only in the server's `.env` (gitignored; `.env.example` is the template).
    - The phone authenticates with a device token whose *hash* is in `.env`.
 5. **Never widen the transfer model to make a failing golden case pass.** Fix the model or fix the case, and say which and why.
-6. **The engines are pure:** `sprinter_engine` and `web/engine` do no I/O and never read the clock or randomness themselves (no `time.time`, `datetime.now`, `random`, `Date`, `Math.random`). Time and randomness are arguments; the caller loads the data and passes it in. Enforced by ruff's banned-api list and an AST test (`server/tests/engine/test_basics.py`) in Python, and by ESLint rules (`web/eslint.config.js`) in TypeScript.
+6. **The engine is pure:** `sprinter_engine` does no I/O and never reads the clock or randomness itself (no `time.time`, `datetime.now`, `random`). Time and randomness are arguments; the caller loads the data and passes it in. Enforced by ruff's banned-api list and an AST test (`server/tests/engine/test_basics.py`).
 7. **Boarding after the whistle is a profile choice, off by default (decision M11).** The NS door-close lead (20 s before the published departure) applies to the personal model only when the profile's `respectDoorCloseLead` is on. Pass 1 and fallbacks always keep it. A transfer that needs boarding after the whistle always shows the *boards after the whistle* risk driver.
 8. **Honesty.**
    - Aggressive options always carry their fallback and risk.

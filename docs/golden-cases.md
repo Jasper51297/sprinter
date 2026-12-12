@@ -102,9 +102,8 @@ squiggles for mistakes while you type.
 
 1. Python validates the file and looks every train, platform and station up in the fixture.
    Anything it can't resolve unambiguously is reported with the file name. It is not skipped.
-2. The Python harness (`make verify`) runs the Python engine on the resolved case;
-   `make verify-ts` runs the TypeScript engine on it. A golden case is searched from its query
-   with a one-hour window and up to four transfers.
+2. The harness (`make verify`) runs the routing engine on the resolved case. A golden case is
+   searched from its query with a one-hour window and up to four transfers.
 3. For a golden case that is not found, the harness says why: the trip is missing, there is no
    legal path, it is outside the search window, too many transfers, the transfer was judged
    infeasible (with the time breakdown), a better itinerary dominated it, or the bet saves no

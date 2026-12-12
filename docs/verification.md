@@ -11,15 +11,13 @@
    - Looks up stations, trains and platforms.
    - Writes `data/runtime/verify/resolved-cases.json`.
 2. **Run** (Python, `sprinter_data.verify`).
-   - Loads the snapshots (checking SHA-256 first) and runs each case through the Python engine
+   - Loads the snapshots (checking SHA-256 first) and runs each case through the routing engine
      (`sprinter_engine`).
    - Golden case: `explain_transfer` for the expected transfer, on the case's query with a
      one-hour window and up to four transfers.
    - Negative case: for each of the case's profiles, a search from the inbound train's previous
      stop to the onward train's next stop, leaving when the inbound train leaves that stop, with
      no window and at most one transfer.
-   - `make verify-ts` runs the same cases through the TypeScript engine (`web/verify`) and prints
-     a report in the same format. No target compares the two reports.
 
 | Status | Golden case | Negative case |
 |---|---|---|
@@ -30,19 +28,16 @@
 The exit code of `make verify` is 1 on any FAIL or ERROR. `make check` and CI run it
 (decision D14).
 
-The report also counts a fourth status, PENDING, which the Python harness never produces. The
-TypeScript harness (`make verify-ts`) gives PENDING only with an engine that reports itself as
-not implemented (the stub in `web/engine/src/stub.ts`, used in tests), and fails on it unless
-`--allow-pending` is passed (`make verify-ts VERIFY_FLAGS=--allow-pending`).
+The report also counts a fourth status, PENDING, which would fail the run too; the harness never
+produces it.
 
 **Claude Code `Stop` hook** (`.claude/hooks/verify-on-stop.sh`, set in `.claude/settings.json`):
-when a Claude turn ends with uncommitted or untracked changes under `web/engine`, `web/verify`,
-`web/contracts`, `server/src/sprinter_engine`, `server/src/sprinter_data/{verify,cases,snapshot}`,
-`server/src/sprinter_contracts`, `data/{golden,negative,fixtures,stations,baseline-recordings,models}`
-or `config/modes.yaml`, it runs `make verify`. On failure the summary goes back to Claude, which
-keeps working instead of stopping. It blocks once per turn at most, so an unfixable failure is
-reported, not looped on. Turns that touch none of those paths skip it. Review or disable it with
-`/hooks`.
+when a Claude turn ends with uncommitted or untracked changes under `server/src/sprinter_engine`,
+`server/src/sprinter_data/{verify,cases,snapshot}`, `server/src/sprinter_contracts`,
+`data/{golden,negative,fixtures,stations,baseline-recordings,models}` or `config/modes.yaml`, it
+runs `make verify`. On failure the summary goes back to Claude, which keeps working instead of
+stopping. It blocks once per turn at most, so an unfixable failure is reported, not looped on.
+Turns that touch none of those paths skip it. Review or disable it with `/hooks`.
 
 ## Writing cases
 
@@ -82,14 +77,8 @@ How the engine works is in `docs/engine.md`.
 - `make verify` uses station artefacts from `data/stations/*.json` and the delay model from
   `data/models/delay-model.json` when they exist. Without them it uses heuristic geometry and
   reports risk as unknown, and says so in its last line.
-- Coverage gates: `make test-py` requires 100 % of `sprinter_engine/transfer`, 90 % of
-  `sprinter_engine` and 85 % of `server/src`; `npm run test:coverage` (part of `make test`)
-  requires 100 % of `web/engine/src/transfer/**` and 90 % of `web/engine/src/**`.
-- Property tests (hypothesis in `server/tests/engine`, fast-check in `web/engine/src`; random
-  networks): no emitted transfer needs more time than is available, and pass 2 is never worse
-  than pass 1.
-- `make engine-parity` compares the Python and the TypeScript engine on the fixture and on random
-  networks (`docs/engine.md`, "Parity").
-- Performance: `make bench` times ten typical queries on the Python engine and `make bench-ts` on
-  the TypeScript engine. Both print the times; `make bench-ts` fails only when the slowest query
-  takes 3 s or more.
+- Coverage gates: `make test-py` (part of `make test`) requires 100 % of
+  `sprinter_engine/transfer`, 90 % of `sprinter_engine` and 85 % of `server/src`.
+- Property tests (hypothesis in `server/tests/engine`; random networks): no emitted transfer
+  needs more time than is available, and pass 2 is never worse than pass 1.
+- Performance: `make bench` times ten typical queries and prints the times; no time fails it.
