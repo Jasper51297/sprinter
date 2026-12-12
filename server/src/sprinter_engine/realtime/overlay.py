@@ -32,8 +32,10 @@ class EffectiveEvents:
     departure: F64
     platform_idx: I32
     pickup: U8
-    """1 = cannot board (planned pickup = 1, skipped, or cancelled)."""
+    """Non-zero = cannot board: the planned GTFS pickup_type, set to 1 for a skipped stop or a
+    cancelled trip."""
     drop_off: U8
+    """Non-zero = cannot alight; set the same way as ``pickup``."""
     trip_cancelled: U8
     trip_realtime: U8
     """1 when the overlay has an update for the trip (its platforms are confirmed)."""

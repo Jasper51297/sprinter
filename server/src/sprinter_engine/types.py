@@ -425,6 +425,7 @@ class TransferDiagnosis:
     trip_id: str | None = None
     detail: str | None = None
     needed_transfers: int | None = None
-    """``needed`` of the max-transfers variant."""
+    """Transfers a journey through the expected transfer needs at least (max-transfers); the
+    JSON key is ``needed``."""
     available_s: float | None = None
     needed: TransferEstimate | None = None

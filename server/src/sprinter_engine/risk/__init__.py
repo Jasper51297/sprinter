@@ -1,13 +1,17 @@
 """Risk: the chance of making a transfer (docs/risk-model.md, decisions R1–R4 and M4).
 
-Order of evaluation:
-1. No delay model, or a metro inbound trip → unknown (``no-delay-history``).
-2. Heuristic geometry and no logged outcome for the pair → unknown (``heuristic-geometry``).
-   A path that needs a lift → unknown (``lift-required``, decision M4).
-3. Otherwise p_make = P(D + E ≤ slack), D the inbound delay in whole minutes from the most
-   specific histogram, E ~ N(0, σ_model² + 300 s²). Live mode (realtime covering the inbound
-   arrival here, at most 60 s old): p_make = Φ(slack / √(σ_model² + 30²)).
-Unknown is ``p_make = None``, never a guess. Drivers are listed most important first.
+Unknown (``p_make = None``, never a guess), with every reason that applies as a driver:
+- no delay model, or a metro inbound trip (``no-delay-history``);
+- heuristic geometry and no logged outcome for the pair (``heuristic-geometry``);
+- a path that needs a lift (``lift-required``, decision M4);
+- when none of these applies but no histogram entry is usable for the train and station
+  (``no-delay-history``).
+This holds in live mode too: a known probability always needs a usable histogram entry.
+
+Otherwise, in live mode (``RiskInput.live`` set and at most ``REALTIME_STALE_S`` old):
+p_make = Φ(slack / √(σ_model² + 30²)). Without live data: p_make = P(D + E ≤ slack), D the
+inbound delay in whole minutes from the most specific histogram, E ~ N(0, σ_model² + 300 s²).
+Drivers are listed most important first.
 """
 
 from __future__ import annotations

@@ -1,6 +1,7 @@
 """Test helper: an exhaustive reference for the search, by plain recursion over stop events (no
-RAPTOR, no labels, no patterns). The property tests check pass 1 exactly and pass 2's earliest
-arrivals against it."""
+RAPTOR, no labels, no patterns). The property tests check that pass 1 finds exactly its Pareto
+front and that pass 2 matches or beats every point of the front computed with the pass-2 change
+times."""
 
 from __future__ import annotations
 

@@ -72,7 +72,7 @@ TEST_MODE_CONFIG = ModeConfig.model_validate(
         ],
     }
 )
-"""Mirrors config/modes.yaml (rail + metro enabled)."""
+"""The rail and metro entries of config/modes.yaml; the modes that file disables are left out."""
 
 _TIME = re.compile(r"(\d{1,2}):([0-5]\d)(?::([0-5]\d))?")
 _DATE = re.compile(r"(\d{4})(\d{2})(\d{2})")
@@ -216,7 +216,9 @@ class NetworkBuilder:
         service_date: str | None = None,
         headsign: str | None = None,
     ) -> NetworkBuilder:
-        """A trip. The label's last number becomes the train number ('IC 3567' → '3567')."""
+        """A trip. For a rail trip the label's last number becomes the train number
+        ('IC 3567' → '3567'); other trips have none. The first stop does not let passengers off
+        and the last does not let them board."""
         if len(stops) < 2:
             raise ValueError(f"trip '{label}' needs at least 2 stops")
         if any(t.label == label for t in self._trips):

@@ -3,8 +3,9 @@
 RAPTOR scans *patterns*: trips with the same mode, the same sequence of platforms and the same
 boarding/alighting availability at every stop (after realtime), sorted by time. Within one
 pattern no trip may overtake another, so a group whose trips overtake is split into several
-patterns. Patterns are numbered by their first departure, so every platform's list of patterns
-is in time order. Everything is in flat numpy arrays (``TTArrays``, read by the numba search).
+patterns. Cancelled trips are in no pattern. Patterns are numbered by their first departure, so
+every platform's list of patterns is ordered by the patterns' first departures. Everything is in
+flat numpy arrays (``TTArrays``, read by the numba search).
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from ..realtime.overlay import EffectiveEvents, apply_overlay, planned_events
 from ..snapshot import check_trip_layout
 from ..types import F64, I32, U8, TimetableSnapshot
 
+# Bits of ``event_rule_flags``: a change rule that names the trip arriving at this stop can make
+# a change easier (FAV: types 0, 1 and 2) or harder (UNFAV: types 2 and 3) than the defaults.
 RULE_FAV = 1
 RULE_UNFAV = 2
 

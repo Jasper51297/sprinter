@@ -6,9 +6,10 @@ two for pass 2), with the same floating-point operations in the same order; NaN 
 allowed / no path". The property tests and ``make engine-parity`` check the result.
 
 ``NeededTables`` holds, per engine: the official rules (grouped by inbound trip, then those for
-any trip) and the modes. Per profile (cached by value for the 32 most recently used): the
-movement time of every platform pair within a complex. Per calibration: α, and β per time
-bucket for the pairs whose walk depends on the time of day.
+any trip) and the modes. Per profile (cached by value for the ``PROFILE_CACHE_SIZE`` most
+recently used): the movement time of every platform pair within a complex. Per profile id
+(same cache size), when the engine has a calibration: the profile's α, and β per time bucket
+for the pairs whose walk depends on the time of day.
 """
 
 from __future__ import annotations
@@ -169,8 +170,8 @@ class NeededTables:
         )
 
     def movement(self, profile: MobilityProfile) -> F64:
-        """Movement seconds of every pair within a complex for this profile (cached by value for
-        the most recently used profiles)."""
+        """Movement seconds of every pair within a complex for this profile, indexed by pair id
+        (cached by value for the most recently used profiles)."""
         cached = self._movement.get(profile)
         if cached is None:
             cached = np.zeros(self.pair_count, dtype=np.float64)

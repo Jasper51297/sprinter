@@ -4,7 +4,8 @@ docs/engine.md describes the engine in full:
 1. Pass 1 (baseline): the conservative model, like an official planner.
 2. Pass 2: personal-or-official, with the slack band as a criterion.
 3. The diff: pass-2 journeys leaving inside the window with a tight transfer that no pass-1
-   journey beats are the aggressive options, each a bet with its fallbacks.
+   journey beats, and that arrive before their pass-1 reference (decision M12), are the
+   aggressive options, each a bet with its fallbacks.
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ ENGINE_IMPLEMENTED = True
 DIAGNOSIS_MAX_TRIPS = 8
 """Ride limit for the diagnosis searches (enough to say how many transfers a journey needs)."""
 DEFAULT_MAX_TRIPS = 5
-"""Ride limit for ``fallback_from`` when no query says otherwise (4 transfers)."""
+"""Ride limit of ``fallback_from``, which takes no query (4 transfers)."""
 JOURNEY_HORIZON_S = 24 * 3600
 """A search never boards a train that leaves more than this after the end of the query's window
 (for a fallback: after the missed connection's arrival). It keeps a search's cost independent of
@@ -227,7 +228,8 @@ class SprinterEngine:
     def _origin_departures(
         self, tt: Timetable, from_: int, depart_after: float, window_s: float
     ) -> list[float]:
-        """Distinct departure times from the origin within the window, latest first."""
+        """Distinct departure times from the origin within the window, latest first; just
+        ``depart_after`` when there are none."""
         a = tt.a
         times: dict[float, None] = {}
         end_time = depart_after + window_s
@@ -948,7 +950,7 @@ def rank(items: list[Itinerary], floor: float | None) -> list[Itinerary]:
 
 
 def _sign(x: float) -> int:
-    """A sort comparator's verdict, as JavaScript's sort reads it (only the sign counts)."""
+    """The sign of a comparison as -1, 0 or 1 (a sort comparator's result)."""
     return (x > 0) - (x < 0)
 
 

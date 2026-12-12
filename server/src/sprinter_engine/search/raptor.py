@@ -15,7 +15,7 @@
   between the run's start and ``board_until``; patterns without such trips are skipped, and a
   platform's patterns (numbered by first departure) are not scanned past the first that starts
   after ``board_until``.
-- Destination pruning: a label is dropped when a destination label with no fewer trains and no
+- Destination pruning: a label is dropped when a destination label with no more trains and no
   worse band arrives no later.
 The order in which labels, route entries and patterns are visited decides ties; it must stay as
 it is for results to match ``web/engine`` (``make engine-parity``).
@@ -294,10 +294,10 @@ def next_mark(epoch: float) -> float:
 #
 # One function holds the whole search, with every array bound to a local variable once: numba
 # reference-counts arrays it takes out of tuples or passes to functions, and in the inner loops
-# would cost more than the search itself. The sections below are, in order: a run from a seed,
-# a round, scanning a pattern, boarding (three phases around one try), the change time of the
-# pass's transfer model, adding a route entry, alighting, creating a label and marking a station.
-# Small scalar-only helpers are separate functions.
+# that would cost more than the search itself. The sections below are, in order: a run from a
+# seed, a round, scanning a pattern, alighting, creating a label, marking a station, boarding
+# (three phases around one try), the change time of the pass's transfer model and adding a
+# route entry. Small scalar-only helpers are separate functions.
 # ---------------------------------------------------------------------------------------------
 
 
@@ -306,8 +306,9 @@ def _comparable(
     a_cls: int, a_trip: int, a_flags: int, a_arr: float,
     b_cls: int, b_trip: int, b_flags: int, b_arr: float, horizon: float,
 ) -> bool:  # fmt: skip
-    """A label (a) may replace another (b) at a platform: same class, and the arriving trip
-    cannot matter for a rule (raptor.ts ``comparable``)."""
+    """A label (a) may dominate another (b) at a platform: same class (inbound mode), and the
+    arriving trip cannot matter for a rule: the same trip, or a has no unfavourable rule and b
+    either has no favourable rule or arrives at least ``horizon`` later."""
     return a_cls == b_cls and (
         a_trip == b_trip
         or ((a_flags & RULE_UNFAV) == 0 and ((b_flags & RULE_FAV) == 0 or b_arr - a_arr >= horizon))
@@ -440,7 +441,7 @@ def _kernel(
     ints[_MCOUNT0 + 1] = 0
 
     for run_i in range(len(seed_time)):
-        # ---- runFrom: one run from one seed ------------------------------------------------
+        # ---- a run from one seed ------------------------------------------------------------
         ints[_RUN] += 1
         run = ints[_RUN]
         ints[_ST_RUNS] += 1
@@ -525,7 +526,9 @@ def _kernel(
                             break
                         # Only patterns with a trip in this run's time range (computed once per
                         # run: the trips from the first that still leaves at or after the run's
-                        # start somewhere, to the last that leaves before the horizon somewhere).
+                        # start somewhere, to the last that leaves at or before board_until
+                        # somewhere; trips within a pattern never overtake, so both bounds are
+                        # found by binary search).
                         if pat_run[pat] != run:
                             pat_run[pat] = run
                             lo = pat_trip_start[pat]
@@ -559,7 +562,7 @@ def _kernel(
                             queue_last[pat] = max(queue_last[pat], pos)
             for qi in range(n_queue):
                 pat = queue[qi]
-                # ---- scanPattern -----------------------------------------------------------
+                # ---- scan the pattern ------------------------------------------------------
                 s0 = pat_stop_start[pat]
                 n_stops = pat_stop_start[pat + 1] - s0
                 n_route = 0
@@ -714,7 +717,7 @@ def _kernel(
                         node = node_next[node]
                         if lab_dead[label] == 1:
                             continue
-                        # ---- board: three phases with one tryBoard (raptor.ts board) -------
+                        # ---- board: three phases around one try ------------------------------
                         end = pat_hi[pat]
                         lo = pat_lo[pat]
                         hi = end
@@ -790,7 +793,8 @@ def _kernel(
                                                 bound = lab_arr[t]
                                 if departure[trip_first[later] + pos] >= bound:
                                     break
-                            # ---- tryBoard (pattern trip i): band, -1 no, -2 past the horizon --
+                            # ---- try pattern trip i: the band, -1 (cannot board) or -2 (leaves
+                            # after board_until, or at the origin after last_origin_departure)
                             result = -1
                             trip = pat_trips[i]
                             ok = trip != ltrip
@@ -936,7 +940,7 @@ def _kernel(
                                         elif use_band:
                                             band = max(band, _slack_band(slack))
                                     if band >= 0:
-                                        # ---- addRoute ------------------------------------------
+                                        # ---- add a route entry ---------------------------------
                                         origin = (
                                             lab_round[label] == 0
                                             and lab_via[label] == 0
@@ -946,7 +950,8 @@ def _kernel(
                                         covered = False
                                         for e in range(n_route):
                                             if rb_trip_pos[e] <= i and rb_band[e] <= band:
-                                                # covers(rb_trip[e], trip, pos)
+                                                # Does entry e's trip make `trip` redundant from
+                                                # this stop on?
                                                 earlier = rb_trip[e]
                                                 cov = earlier == trip
                                                 if not cov:
@@ -982,7 +987,8 @@ def _kernel(
                                             for e in range(n_route):
                                                 replaced = False
                                                 if i <= rb_trip_pos[e] and band <= rb_band[e]:
-                                                    # covers(trip, rb_trip[e], pos)
+                                                    # Does `trip` make entry e's trip redundant
+                                                    # from this stop on?
                                                     later = rb_trip[e]
                                                     replaced = trip == later
                                                     if not replaced:
@@ -1029,7 +1035,7 @@ def _kernel(
                                             rb_dep[w] = rdep
                                             n_route = w + 1
                                         result = band
-                            # ---- what tryBoard's result means in each phase --------------------
+                            # ---- what the try's result means in each phase --------------------
                             if phase == 1:
                                 if result == -2:
                                     break
@@ -1128,7 +1134,8 @@ class SearchSpec:
 def search(
     tt: TTArrays, n: NeedArrays, n_complexes: int, spec: SearchSpec, seeds: list[Seed]
 ) -> SearchOutcome:
-    """One search instance (``new McRaptor``) with one run per seed, in order."""
+    """One search instance with one run per seed, in order. On an overflow code the search is
+    rerun from scratch with four times the room."""
     skip = np.zeros(n_complexes, dtype=np.uint8)
     for c in spec.skip_complexes:
         skip[c] = 1
