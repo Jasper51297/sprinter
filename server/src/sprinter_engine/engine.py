@@ -1,0 +1,959 @@
+"""The engine: two passes, the diff, bets, fallbacks and ``explain_transfer``.
+
+docs/engine.md describes the engine in full:
+1. Pass 1 (baseline): the conservative model, like an official planner.
+2. Pass 2: personal-or-official, with the slack band as a criterion.
+3. The diff: pass-2 journeys leaving inside the window with a tight transfer that no pass-1
+   journey beats are the aggressive options, each a bet with its fallbacks.
+"""
+
+from __future__ import annotations
+
+import functools
+import math
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Any, Literal
+
+from sprinter_contracts.realtime import RealtimeOverlay
+
+from .jsmath import js_round, num_str
+from .profiles import DEFAULT_PROFILES
+from .risk import RiskModel
+from .search.journey import Journey, Ride, dominates, journey_of, pareto
+from .search.needed import KIND_COMBINED, KIND_CONSERVATIVE, NeededTables
+from .search.raptor import Label, SearchSpec, Seed, search, slack_band
+from .search.timetable import Timetable, build_timetable
+from .time_ams import format_local_time
+from .transfer import ConservativeModel, PersonalModel, TransferModels, official_change_bound_s
+from .transfer.modes import door_lead_s
+from .transfer.validate import validate_profile
+from .types import (
+    Bet,
+    Epoch,
+    ExpectedTransfer,
+    Fallback,
+    Itinerary,
+    ItinerarySummary,
+    Leg,
+    LiveInput,
+    MobilityProfile,
+    PlatformState,
+    Query,
+    RideLeg,
+    Risk,
+    RiskDriver,
+    RiskInput,
+    SearchDiagnostics,
+    SearchResult,
+    TimetableSnapshot,
+    TransferContext,
+    TransferDiagnosis,
+    TransferEstimate,
+    TransferLeg,
+)
+
+ENGINE_IMPLEMENTED = True
+DIAGNOSIS_MAX_TRIPS = 8
+"""Ride limit for the diagnosis searches (enough to say how many transfers a journey needs)."""
+DEFAULT_MAX_TRIPS = 5
+"""Ride limit for ``fallback_from`` when no query says otherwise (4 transfers)."""
+JOURNEY_HORIZON_S = 24 * 3600
+"""A search never boards a train that leaves more than this after the end of the query's window
+(for a fallback: after the missed connection's arrival). It keeps a search's cost independent of
+how many days the snapshot holds (docs/engine.md)."""
+
+Pass = Literal["baseline", "aggressive"]
+
+
+@dataclass
+class Stats:
+    runs: int = 0
+    rounds: int = 0
+    labels: int = 0
+    boardings: int = 0
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Plan:
+    tt: Timetable
+    query: Query
+    from_: int
+    to: int
+    departures: tuple[float, ...]
+    result: SearchResult
+    pass1: tuple[Journey, ...]
+    pass2: tuple[Journey, ...]
+    build: Builder
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Builder:
+    """Builds the itineraries of one plan."""
+
+    itinerary: Callable[[Journey, Pass], Itinerary]
+    reference: Callable[[float], Journey | None]
+    """The pass-1 journey leaving no earlier than a departure that arrives first."""
+
+
+def saves_time(build: Builder, j: Journey) -> bool:
+    """Decision M12: an aggressive journey is shown only when it arrives before its reference."""
+    reference = build.reference(j.dep)
+    return reference is None or reference.arr - j.arr > 0
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Found:
+    """A destination label and the search state that holds its chain."""
+
+    label: Label
+    journey: Callable[[], Journey]
+
+
+class SprinterEngine:
+    def __init__(
+        self, snapshot: TimetableSnapshot, models: TransferModels, risk: RiskModel
+    ) -> None:
+        """Calibration reaches the engine only through the transfer and risk models."""
+        self.snapshot = snapshot
+        self.models = models
+        self.risk = risk
+        self.trip_index = {t.id: i for i, t in enumerate(snapshot.trips)}
+        self.complex_index = {c.id: i for i, c in enumerate(snapshot.complexes)}
+        self.platform_index = {p.id: i for i, p in enumerate(snapshot.platforms)}
+        personal = models.aggressive
+        conservative = models.conservative
+        if not isinstance(personal, PersonalModel) or not isinstance(
+            conservative, ConservativeModel
+        ):
+            raise TypeError("the engine needs the transfer models of create_transfer_models")
+        self.personal: PersonalModel = personal
+        self.conservative: ConservativeModel = conservative
+        self.rule_horizon_s = official_change_bound_s(snapshot, conservative)
+        self.needed = NeededTables(snapshot, personal, conservative)
+        self._base: Timetable | None = None
+        self._overlays: dict[int, tuple[RealtimeOverlay, Timetable]] = {}
+
+    # -- public API ---------------------------------------------------------------------------
+
+    def search(self, query: Query, overlay: RealtimeOverlay | None = None) -> SearchResult:
+        return self.plan(query, overlay).result
+
+    def fallback_from(
+        self,
+        complex_id: str,
+        platform_id: str,
+        time: Epoch,
+        to: str,
+        exclude_trip_ids: list[str],
+        overlay: RealtimeOverlay | None = None,
+    ) -> Itinerary | None:
+        """Best conservative continuation if you miss a connection at ``platform_id``."""
+        tt = self.timetable(overlay)
+        complex_ = self.complex_index.get(complex_id)
+        platform = self.platform_index.get(platform_id)
+        target = self.complex_index.get(to)
+        if (
+            complex_ is None
+            or platform is None
+            or target is None
+            or int(tt.platform_complex[platform]) != complex_
+        ):
+            return None
+        exclude = tuple(
+            dict.fromkeys(t for i in exclude_trip_ids if (t := self.trip_index.get(i)) is not None)
+        )
+        profile = DEFAULT_PROFILES["relaxed"]
+        stats = Stats()
+        best = self._continuation(
+            tt, platform, time, -1, exclude, target, DEFAULT_MAX_TRIPS, profile, stats
+        )
+        if best is None:
+            return None
+        query = Query(
+            from_=complex_id,
+            to=to,
+            depart_after=time,
+            window_s=0,
+            profile=profile,
+            max_transfers=DEFAULT_MAX_TRIPS - 1,
+        )
+        return self._builder(tt, query, target, (), stats).itinerary(best, "baseline")
+
+    def explain_transfer(
+        self, query: Query, expected: ExpectedTransfer, overlay: RealtimeOverlay | None = None
+    ) -> TransferDiagnosis:
+        in_trip = self.trip_index.get(expected.arrive_trip_id)
+        if in_trip is None:
+            return TransferDiagnosis("trip-not-in-snapshot", trip_id=expected.arrive_trip_id)
+        out_trip = self.trip_index.get(expected.depart_trip_id)
+        if out_trip is None:
+            return TransferDiagnosis("trip-not-in-snapshot", trip_id=expected.depart_trip_id)
+        for cid in (expected.complex_id, query.from_, query.to):
+            if cid not in self.complex_index:
+                return TransferDiagnosis("no-path", detail=f"station {cid} is not in the snapshot")
+        cx = self.complex_index[expected.complex_id]
+        plan = self.plan(query, overlay)
+        for it in (*plan.result.aggressive, *plan.result.baseline):
+            if any(
+                isinstance(leg, TransferLeg)
+                and leg.complex_idx == cx
+                and leg.inbound_trip_idx == in_trip
+                and leg.onward_trip_idx == out_trip
+                for leg in it.legs
+            ):
+                return TransferDiagnosis("found", itinerary=it)
+        return self._why_not(plan, cx, in_trip, out_trip)
+
+    # -- planning -----------------------------------------------------------------------------
+
+    def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
+        if overlay is None:
+            if self._base is None:
+                self._base = build_timetable(self.snapshot, self.trip_index)
+            return self._base
+        cached = self._overlays.get(id(overlay))
+        if cached is None or cached[0] is not overlay:
+            cached = (overlay, build_timetable(self.snapshot, self.trip_index, overlay))
+            self._overlays = {id(overlay): cached}  # the latest overlay only
+        return cached[1]
+
+    def _complex_of(self, cid: str) -> int:
+        idx = self.complex_index.get(cid)
+        if idx is None:
+            raise KeyError(f"unknown station complex '{cid}'")
+        return idx
+
+    def _origin_departures(
+        self, tt: Timetable, from_: int, depart_after: float, window_s: float
+    ) -> list[float]:
+        """Distinct departure times from the origin within the window, latest first."""
+        a = tt.a
+        times: dict[float, None] = {}
+        end_time = depart_after + window_s
+        for i in range(int(a.complex_plat_start[from_]), int(a.complex_plat_start[from_ + 1])):
+            q = int(a.complex_plats[i])
+            for j in range(int(a.plat_pat_start[q]), int(a.plat_pat_start[q + 1])):
+                pat = int(a.plat_pat_pattern[j])
+                if a.pat_start[pat] > end_time:
+                    break
+                pos = int(a.plat_pat_pos[j])
+                lo = int(a.pat_trip_start[pat])
+                hi = int(a.pat_trip_start[pat + 1])
+                end = hi
+                while lo < hi:
+                    mid = (lo + hi) >> 1
+                    if a.departure[a.trip_first[a.pat_trips[mid]] + pos] < depart_after:
+                        lo = mid + 1
+                    else:
+                        hi = mid
+                t = lo
+                while t < end:
+                    ev = int(a.trip_first[a.pat_trips[t]]) + pos
+                    dep = float(a.departure[ev])
+                    if dep > end_time:
+                        break
+                    if a.pickup[ev] == 0:
+                        times[dep] = None
+                    t += 1
+        ordered = sorted(times, reverse=True)
+        return ordered if ordered else [float(depart_after)]
+
+    def _range(
+        self,
+        tt: Timetable,
+        from_: int,
+        departures: list[float],
+        *,
+        kind: int,
+        profile: MobilityProfile,
+        use_band: bool,
+        max_trips: int,
+        window_end: float,
+        to: int = -1,
+        target_event: int = -1,
+        after_window: bool = False,
+        keep_trips: tuple[int, ...] = (),
+        stats: Stats,
+    ) -> list[_Found]:
+        """One McRAPTOR range search from ``from_``; destination labels of all runs, in order.
+        The window's runs board origin trains only inside it; with ``after_window``, a separate
+        run from just after the window finds references for "time saved" (never shown)."""
+        start = int(tt.a.complex_plat_start[from_])
+        if start == int(tt.a.complex_plat_start[from_ + 1]):
+            return []
+        seed_platform = int(tt.a.complex_plats[start])
+        arrays = self.needed.arrays(kind, profile)
+        spec = SearchSpec(
+            use_band=use_band,
+            max_trips=max_trips,
+            target_complex=to,
+            target_event=target_event,
+            skip_complexes=(from_,),
+            keep_trips=keep_trips,
+            last_origin_departure=window_end,
+            rule_horizon_s=self.rule_horizon_s,
+            board_until=window_end + JOURNEY_HORIZON_S,
+        )
+        n_complexes = len(self.snapshot.complexes)
+        seeds = [Seed(seed_platform, t, -1, False) for t in departures]
+        found: list[_Found] = []
+        outcome = search(tt.a, arrays, n_complexes, spec, seeds)
+        _add(stats, outcome)
+        found.extend(_found(outcome, tt))
+        if after_window:
+            after = search(
+                tt.a,
+                arrays,
+                n_complexes,
+                replace(spec, last_origin_departure=math.inf),
+                [Seed(seed_platform, window_end + 1, -1, False)],
+            )
+            _add(stats, after)
+            found.extend(_found(after, tt))
+        return found
+
+    def plan(self, query: Query, overlay: RealtimeOverlay | None = None) -> Plan:
+        validate_profile(query.profile)
+        tt = self.timetable(overlay)
+        from_ = self._complex_of(query.from_)
+        to = self._complex_of(query.to)
+        stats = Stats()
+        max_trips = max(1, query.max_transfers + 1)
+        window_end = query.depart_after + query.window_s
+        departures = (
+            []
+            if from_ == to
+            else self._origin_departures(tt, from_, query.depart_after, query.window_s)
+        )
+
+        def run(kind: int) -> list[Journey]:
+            found = self._range(
+                tt,
+                from_,
+                departures,
+                kind=kind,
+                profile=query.profile,
+                use_band=kind == KIND_COMBINED,
+                max_trips=max_trips,
+                window_end=window_end,
+                to=to,
+                after_window=True,
+                stats=stats,
+            )
+            return [f.journey() for f in found]
+
+        pass1 = pareto(run(KIND_CONSERVATIVE), False, window_end)
+        pass2 = pareto(run(KIND_COMBINED), True, window_end)
+
+        def in_window(j: Journey) -> bool:
+            return query.depart_after <= j.dep <= window_end
+
+        build = self._builder(tt, query, to, tuple(pass1), stats)
+        baseline = sorted(
+            (build.itinerary(j, "baseline") for j in pass1 if in_window(j)),
+            key=lambda it: (it.departure, it.arrival, it.transfers),
+        )
+        # Decision M12: a bet that saves no time against an official option is not shown (and
+        # its fallbacks are not searched).
+        aggressive = rank(
+            [
+                build.itinerary(j, "aggressive")
+                for j in pass2
+                if in_window(j)
+                and self._has_tight_transfer(tt, j, query.profile)
+                and not any(dominates(b, j, False, window_end) for b in pass1)
+                and saves_time(build, j)
+            ],
+            query.profile.confidence_floor,
+        )
+        diagnostics = SearchDiagnostics(stats.runs, stats.rounds, stats.labels, stats.boardings)
+        return Plan(
+            tt=tt,
+            query=query,
+            from_=from_,
+            to=to,
+            departures=tuple(departures),
+            result=SearchResult(tuple(baseline), tuple(aggressive), diagnostics),
+            pass1=tuple(pass1),
+            pass2=tuple(pass2),
+            build=build,
+        )
+
+    def _context(
+        self, tt: Timetable, in_ride: Ride, out_ride: Ride, profile: MobilityProfile
+    ) -> TransferContext:
+        from_ = int(tt.platform_idx[in_ride.alight_event])
+        return TransferContext(
+            complex_idx=int(tt.platform_complex[from_]),
+            from_platform_idx=from_,
+            to_platform_idx=int(tt.platform_idx[out_ride.board_event]),
+            profile=profile,
+            at=_num(tt.arrival[in_ride.alight_event]),
+            inbound_trip_idx=in_ride.trip,
+            onward_trip_idx=out_ride.trip,
+        )
+
+    def _has_tight_transfer(self, tt: Timetable, j: Journey, profile: MobilityProfile) -> bool:
+        """True when some transfer of the journey is one the official rules would not offer."""
+        for i in range(1, len(j.rides)):
+            in_ride, out_ride = j.rides[i - 1], j.rides[i]
+            official = self.conservative.needed_seconds(
+                self._context(tt, in_ride, out_ride, profile)
+            )
+            available = float(tt.departure[out_ride.board_event]) - float(
+                tt.arrival[in_ride.alight_event]
+            )
+            if official is None or available < official:
+                return True
+        return False
+
+    def _continuation(
+        self,
+        tt: Timetable,
+        platform: int,
+        time: float,
+        inbound_trip: int,
+        exclude: tuple[int, ...],
+        target: int,
+        max_trips: int,
+        profile: MobilityProfile,
+        stats: Stats,
+    ) -> Journey | None:
+        """Best conservative continuation after arriving at ``platform`` at ``time`` (D9)."""
+        spec = SearchSpec(
+            use_band=False,
+            max_trips=max_trips,
+            target_complex=target,
+            skip_complexes=(int(tt.platform_complex[platform]),),
+            exclude_trips=exclude,
+            rule_horizon_s=self.rule_horizon_s,
+            board_until=time + JOURNEY_HORIZON_S,
+        )
+        outcome = search(
+            tt.a,
+            self.needed.arrays(KIND_CONSERVATIVE, profile),
+            len(self.snapshot.complexes),
+            spec,
+            [Seed(platform, time, inbound_trip, True)],
+        )
+        _add(stats, outcome)
+        best: Label | None = None
+        for lab in outcome.found:
+            if (
+                best is None
+                or lab.arr < best.arr
+                or (lab.arr == best.arr and lab.round < best.round)
+            ):
+                best = lab
+        return None if best is None else journey_of(best, outcome.state, tt)
+
+    # -- building itineraries -----------------------------------------------------------------
+
+    def _builder(
+        self,
+        tt: Timetable,
+        query: Query,
+        target: int,
+        pass1: tuple[Journey, ...],
+        stats: Stats,
+    ) -> Builder:
+        snapshot = self.snapshot
+        events = snapshot.events
+        fallbacks: dict[tuple[int, int], Journey | None] = {}
+        live_age_s = 0 if tt.overlay is None else max(0, query.depart_after - tt.overlay.as_of)
+        max_trips = max(1, query.max_transfers + 1)
+        whistle_on = (
+            query.profile
+            if query.profile.respect_door_close_lead
+            else replace(query.profile, respect_door_close_lead=True)
+        )
+
+        def reference(dep: float) -> Journey | None:
+            best: Journey | None = None
+            for b in pass1:
+                if b.dep >= dep and (best is None or b.arr < best.arr):
+                    best = b
+            return best
+
+        def baseline_ref(dep: float) -> float | None:
+            best = reference(dep)
+            return None if best is None else best.arr
+
+        def platform_state(ev: int) -> PlatformState:
+            confirmed = tt.ev.trip_realtime[int(events.trip_idx[ev])] == 1
+            ok = bool(confirmed and tt.ev.platform_unresolved[ev] == 0)
+            return PlatformState(
+                planned_idx=int(events.platform_idx[ev]),
+                actual_idx=int(tt.platform_idx[ev]) if ok else None,
+                confirmed=ok,
+            )
+
+        def ride_leg(r: Ride) -> RideLeg:
+            trip = snapshot.trips[r.trip]
+            return RideLeg(
+                trip_idx=r.trip,
+                trip_id=trip.id,
+                train_number=trip.train_number,
+                mode=tt.trip_mode[r.trip],
+                from_=platform_state(r.board_event),
+                to=platform_state(r.alight_event),
+                departure=_num(tt.departure[r.board_event]),
+                arrival=_num(tt.arrival[r.alight_event]),
+            )
+
+        def summary(j: Journey) -> ItinerarySummary:
+            return ItinerarySummary(
+                departure=_num(j.dep),
+                arrival=_num(j.arr),
+                transfers=j.transfers,
+                train_numbers=tuple(snapshot.trips[r.trip].train_number for r in j.rides),
+            )
+
+        def fallback_for(
+            in_ride: Ride, out_ride: Ride, plan_arrival: float, reference: float | None
+        ) -> Fallback:
+            key = (in_ride.alight_event, out_ride.trip)
+            if key in fallbacks:
+                j = fallbacks[key]
+            else:
+                j = self._continuation(
+                    tt,
+                    int(tt.platform_idx[in_ride.alight_event]),
+                    float(tt.arrival[in_ride.alight_event]),
+                    in_ride.trip,
+                    tuple(dict.fromkeys((in_ride.trip, out_ride.trip))),
+                    target,
+                    max_trips,
+                    query.profile,
+                    stats,
+                )
+                fallbacks[key] = j
+            return Fallback(
+                itinerary=None if j is None else summary(j),
+                arrival=None if j is None else _num(j.arr),
+                cost_vs_plan_s=None if j is None else _num(j.arr - plan_arrival),
+                cost_vs_baseline_s=None
+                if j is None or reference is None
+                else _num(j.arr - reference),
+            )
+
+        def transfer_leg(
+            in_ride: Ride, out_ride: Ride, stage: Pass, plan_arrival: float, reference: float | None
+        ) -> TransferLeg:
+            ctx = self._context(tt, in_ride, out_ride, query.profile)
+            available = _num(float(tt.departure[out_ride.board_event]) - ctx.at)
+            personal = self.personal.estimate(ctx)
+            judge_ctx = replace(ctx, profile=whistle_on) if stage == "baseline" else ctx
+            judged = self.personal.estimate(judge_ctx) if stage == "baseline" else personal
+            conservative = self.conservative.estimate(ctx)
+            tight = conservative is None or available < conservative.seconds
+            official_only = judged is None or judged.seconds > available
+            needed = _choose_needed(
+                [conservative] if stage == "baseline" else [personal, conservative], available
+            )
+            slack = available - needed.seconds
+            from_ = platform_state(in_ride.alight_event)
+            to = platform_state(out_ride.board_event)
+            live = (
+                LiveInput(
+                    inbound_delay_s=_num(ctx.at - int(events.arrival[in_ride.alight_event])),
+                    age_s=live_age_s,
+                )
+                if tt.ev.arrival_known[in_ride.alight_event] == 1
+                else None
+            )
+            assessed = self.risk.assess(
+                RiskInput(
+                    slack_s=slack,
+                    needed=needed,
+                    complex_idx=ctx.complex_idx,
+                    inbound_trip_idx=in_ride.trip,
+                    onward_trip_idx=out_ride.trip,
+                    at=int(events.arrival[in_ride.alight_event]),
+                    live=live,
+                    from_platform_idx=ctx.from_platform_idx,
+                    to_platform_idx=ctx.to_platform_idx,
+                    platform_confirmed=None
+                    if tt.overlay is None
+                    else (from_.confirmed and to.confirmed),
+                )
+            )
+            # Decision M11: say so when this change only works by boarding after the whistle;
+            # only for changes your estimate made possible. p_make is kept.
+            whistle_s = door_lead_s(snapshot.modes, tt.trip_mode[out_ride.trip])
+            after_whistle: tuple[RiskDriver, ...] = (
+                (
+                    RiskDriver(
+                        "boards-after-whistle",
+                        f"boarding {num_str(math.ceil(whistle_s - slack))} s into the last "
+                        f"{num_str(whistle_s)} s before departure: the operator does not allow it "
+                        "and the doors may already be closing",
+                    ),
+                )
+                if stage == "aggressive"
+                and tight
+                and not query.profile.respect_door_close_lead
+                and slack < whistle_s
+                else ()
+            )
+            with_driver = Risk(assessed.p_make, assessed.band, (*after_whistle, *assessed.drivers))
+            risk = (
+                Risk(
+                    p_make=None,
+                    band="unknown",
+                    drivers=(
+                        RiskDriver(
+                            "official-only", _official_only_text(conservative, judged, available)
+                        ),
+                        *with_driver.drivers,
+                    ),
+                )
+                if official_only
+                else with_driver
+            )
+            return TransferLeg(
+                complex_idx=ctx.complex_idx,
+                inbound_trip_idx=in_ride.trip,
+                onward_trip_idx=out_ride.trip,
+                from_=from_,
+                to=to,
+                available_s=available,
+                needed=needed,
+                conservative_needed_s=None if conservative is None else conservative.seconds,
+                slack_s=slack,
+                required_pace_mps=self.personal.required_pace_mps(judge_ctx, available),
+                tight=tight,
+                risk=risk,
+                fallback=fallback_for(in_ride, out_ride, plan_arrival, reference)
+                if stage == "aggressive" and (tight or official_only)
+                else None,
+                personal_needed=personal,
+            )
+
+        def itinerary(j: Journey, stage: Pass) -> Itinerary:
+            reference = baseline_ref(j.dep) if stage == "aggressive" else None
+            legs: list[Leg] = []
+            for i, r in enumerate(j.rides):
+                if i > 0:
+                    legs.append(transfer_leg(j.rides[i - 1], r, stage, j.arr, reference))
+                legs.append(ride_leg(r))
+            transfers = [leg for leg in legs if isinstance(leg, TransferLeg)]
+            worst = 0
+            for leg in transfers:
+                worst = max(worst, slack_band(leg.slack_s))
+            return Itinerary(
+                kind=stage,
+                legs=tuple(legs),
+                departure=_num(j.dep),
+                arrival=_num(j.arr),
+                transfers=j.transfers,
+                worst_slack_band=worst,
+                saving_s=_num(reference - j.arr)
+                if stage == "aggressive" and reference is not None
+                else None,
+                bet=bet_of(j.arr, transfers, reference) if stage == "aggressive" else None,
+                label="sprinter-estimate" if stage == "aggressive" else "baseline",
+            )
+
+        return Builder(itinerary=itinerary, reference=reference)
+
+    # -- diagnosis ----------------------------------------------------------------------------
+
+    def _why_not(self, plan: Plan, cx: int, in_trip: int, out_trip: int) -> TransferDiagnosis:
+        tt, query = plan.tt, plan.query
+        snapshot = self.snapshot
+
+        def name(t: int) -> str:
+            trip = snapshot.trips[t]
+            return f"trip {trip.id}" if trip.train_number is None else f"train {trip.train_number}"
+
+        station = snapshot.complexes[cx].name
+        for t in (in_trip, out_trip):
+            if tt.ev.trip_cancelled[t] == 1:
+                return TransferDiagnosis("no-path", detail=f"{name(t)} is cancelled (realtime)")
+        in_row = snapshot.trips[in_trip]
+        out_row = snapshot.trips[out_trip]
+        alight = -1
+        for ev in range(in_row.first_event + 1, in_row.first_event + in_row.event_count):
+            if tt.platform_complex[tt.platform_idx[ev]] == cx:
+                alight = ev
+        board = -1
+        for ev in range(out_row.first_event + out_row.event_count - 2, out_row.first_event - 1, -1):
+            if tt.platform_complex[tt.platform_idx[ev]] == cx:
+                board = ev
+        if alight == -1 or board == -1:
+            missing = in_trip if alight == -1 else out_trip
+            return TransferDiagnosis(
+                "no-path", detail=f"{name(missing)} does not call at {station} (there)"
+            )
+        if tt.drop_off[alight] != 0:
+            return TransferDiagnosis(
+                "no-path", detail=f"{name(in_trip)} does not let passengers off at {station}"
+            )
+        if tt.pickup[board] != 0:
+            return TransferDiagnosis(
+                "no-path", detail=f"{name(out_trip)} does not take passengers at {station}"
+            )
+        in_ride = Ride(in_trip, -1, alight)
+        out_ride = Ride(out_trip, board, -1)
+        ctx = self._context(tt, in_ride, out_ride, query.profile)
+        available = _num(float(tt.departure[board]) - ctx.at)
+        personal = self.personal.estimate(ctx)
+        conservative = self.conservative.estimate(ctx)
+        if personal is None and conservative is None:
+            return TransferDiagnosis(
+                "no-path", detail=f"no legal walking path between these platforms at {station}"
+            )
+        if not any(e is not None and e.seconds <= available for e in (personal, conservative)):
+            return TransferDiagnosis(
+                "infeasible", available_s=available, needed=personal or conservative
+            )
+
+        # Can the inbound train be reached from the origin in the window, and the destination
+        # from the onward train? Searched with the same pass-2 model, with a generous ride limit.
+        stats = Stats()
+        window_end = query.depart_after + query.window_s
+        prefixes = [
+            f
+            for f in self._range(
+                tt,
+                plan.from_,
+                list(plan.departures),
+                kind=KIND_COMBINED,
+                profile=query.profile,
+                use_band=True,
+                max_trips=DIAGNOSIS_MAX_TRIPS,
+                window_end=window_end,
+                target_event=alight,
+                keep_trips=(in_trip,),
+                stats=stats,
+            )
+            if query.depart_after <= f.label.dep <= window_end
+        ]
+        window = f"{format_local_time(query.depart_after)}–{format_local_time(window_end)}"
+        if not prefixes:
+            return TransferDiagnosis(
+                "outside-window",
+                detail=f"{name(in_trip)} (arrives {station} {format_local_time(ctx.at)}) cannot be "
+                f"reached leaving between {window}",
+            )
+        suffix_outcome = search(
+            tt.a,
+            self.needed.arrays(KIND_COMBINED, query.profile),
+            len(snapshot.complexes),
+            SearchSpec(
+                use_band=True,
+                max_trips=DIAGNOSIS_MAX_TRIPS,
+                target_complex=plan.to,
+                skip_complexes=(cx,),
+                first_round_trips=(out_trip,),
+                rule_horizon_s=self.rule_horizon_s,
+                board_until=window_end + JOURNEY_HORIZON_S,
+            ),
+            [Seed(ctx.from_platform_idx, ctx.at, in_trip, True)],
+        )
+        suffixes = list(suffix_outcome.found)
+        if not suffixes:
+            return TransferDiagnosis(
+                "outside-window",
+                detail=f"the destination cannot be reached after {name(out_trip)} within "
+                f"{DIAGNOSIS_MAX_TRIPS - 1} transfers",
+            )
+        k1 = min(f.label.round for f in prefixes)
+        k2 = min(s.round for s in suffixes)
+        if k1 + k2 - 1 > query.max_transfers:
+            return TransferDiagnosis("max-transfers", needed_transfers=k1 + k2 - 1)
+        prefix = prefixes[0].label
+        first = True
+        for f in prefixes:
+            if f.label.round != k1:
+                continue
+            if first:
+                prefix, first = f.label, False
+            elif f.label.dep > prefix.dep:
+                prefix = f.label
+        budget = query.max_transfers + 1 - k1
+        suffix: Label | None = None
+        for s in suffixes:
+            if s.round > budget:
+                continue
+            if (
+                suffix is None
+                or s.arr < suffix.arr
+                or (s.arr == suffix.arr and s.round < suffix.round)
+            ):
+                suffix = s
+        assert suffix is not None  # k2 ≤ budget, so one suffix qualifies
+        through = Journey(
+            (), prefix.dep, suffix.arr, k1 + suffix.round - 1, max(prefix.band, suffix.band)
+        )
+
+        def as_journey(it: Itinerary) -> Journey:
+            return Journey((), it.departure, it.arrival, it.transfers, 0)
+
+        for it in (*plan.result.aggressive, *plan.result.baseline):
+            if dominates(as_journey(it), through, False):
+                return TransferDiagnosis("dominated-by", itinerary=it)
+        raw = next(
+            (j for j in plan.pass2 if dominates(j, through, True, window_end)), None
+        ) or next((j for j in plan.pass2 if dominates(j, through, False, window_end)), None)
+        if raw is not None:
+            stage: Pass = (
+                "aggressive" if self._has_tight_transfer(tt, raw, query.profile) else "baseline"
+            )
+            ref = plan.build.reference(raw.dep)
+            if stage == "aggressive" and ref is not None and not saves_time(plan.build, raw):
+                # Decision M12: the bet through this transfer is not shown because this official
+                # itinerary, leaving no earlier, arrives as early.
+                return TransferDiagnosis(
+                    "saves-no-time", itinerary=plan.build.itinerary(ref, "baseline")
+                )
+            return TransferDiagnosis("dominated-by", itinerary=plan.build.itinerary(raw, stage))
+        return TransferDiagnosis(  # pragma: no cover - pass 2 always holds a journey this good
+            "outside-window",
+            detail=f"a journey through this transfer exists (leaving "
+            f"{format_local_time(through.dep)}) but was not returned",
+        )
+
+
+def _num(x: float) -> Any:
+    """An epoch or duration as a plain number: an int when integral, else the float."""
+    f = float(x)
+    return int(f) if f.is_integer() else f
+
+
+def _add(stats: Stats, outcome: object) -> None:
+    stats.runs += outcome.runs  # type: ignore[attr-defined]
+    stats.rounds += outcome.rounds  # type: ignore[attr-defined]
+    stats.labels += outcome.labels  # type: ignore[attr-defined]
+    stats.boardings += outcome.boardings  # type: ignore[attr-defined]
+
+
+def _found(outcome: object, tt: Timetable) -> list[_Found]:
+    state = outcome.state  # type: ignore[attr-defined]
+    return [
+        _Found(lab, functools.partial(journey_of, lab, state, tt))
+        for lab in outcome.found  # type: ignore[attr-defined]
+    ]
+
+
+def _official_only_text(
+    official: TransferEstimate | None, personal: TransferEstimate | None, available: float
+) -> str:
+    """Why a change only the official rules allow is shown with unknown risk."""
+    why = official.assumptions[0] if official is not None and official.assumptions else ""
+    basis = (
+        "allowed by an NS-designated connection"
+        if "designated" in why or "timed connection" in why
+        else f"meets NS's change time ({num_str(js_round(official.seconds if official else 0))} s)"
+    )
+    if personal is None:
+        return f"{basis}; your model has no walking path"
+    return (
+        f"{basis}, but your profile needs {num_str(js_round(personal.seconds))} s for the "
+        f"{num_str(available)} s available"
+    )
+
+
+def _choose_needed(candidates: list[TransferEstimate | None], available: float) -> TransferEstimate:
+    """The estimate that makes the transfer feasible with the least time."""
+    best: TransferEstimate | None = None
+    for e in candidates:
+        if e is not None and e.seconds <= available and (best is None or e.seconds < best.seconds):
+            best = e
+    if best is None:
+        raise RuntimeError("internal: a transfer the search accepted has no feasible estimate")
+    return best
+
+
+def _in_bet(leg: TransferLeg) -> bool:
+    """Transfers the bet depends on: tight ones, and those only an official rule allows."""
+    return leg.tight or any(d.kind == "official-only" for d in leg.risk.drivers)
+
+
+def _product(values: list[float]) -> float:
+    p: float = 1
+    for v in values:
+        p = p * v
+    return p
+
+
+def bet_of(arrival: float, legs: list[TransferLeg], reference: float | None) -> Bet | None:
+    """The bet of docs/risk-model.md for an aggressive itinerary."""
+    if reference is None:
+        return None
+    tight = [leg for leg in legs if _in_bet(leg)]
+    ps = [leg.risk.p_make for leg in tight]
+    fs = [None if leg.fallback is None else leg.fallback.arrival for leg in tight]
+    p_make = _product([p for p in ps if p is not None]) if all(p is not None for p in ps) else None
+    fallbacks = [f for f in fs if f is not None] if all(f is not None for f in fs) else None
+    expected: float | None = None
+    if p_make is not None and fallbacks is not None:
+        # E[arrival] − reference, summed as differences (epochs are large numbers).
+        reach: float = 1
+        lateness: float = 0
+        for leg, f in zip(tight, fallbacks, strict=True):
+            p = leg.risk.p_make
+            assert p is not None
+            lateness += reach * (1 - p) * (f - reference)
+            reach *= p
+        lateness += reach * (arrival - reference)
+        expected = -lateness
+    return Bet(
+        p_make=p_make,
+        saving_if_made_s=_num(reference - arrival),
+        cost_if_missed_vs_baseline_s=None
+        if fallbacks is None
+        else (max(f - reference for f in fallbacks) if fallbacks else -math.inf),
+        expected_saving_s=expected,
+        free_bet=fallbacks is not None and all(f <= reference for f in fallbacks),
+    )
+
+
+def _chance_of(it: Itinerary) -> float | None:
+    ps = [leg.risk.p_make for leg in it.legs if isinstance(leg, TransferLeg) and _in_bet(leg)]
+    return _product([p for p in ps if p is not None]) if all(p is not None for p in ps) else None
+
+
+def rank(items: list[Itinerary], floor: float | None) -> list[Itinerary]:
+    """Decision M3: rank by expected time saved; unknown risk after known (by saving if made).
+    A profile's confidence floor hides known options below it."""
+
+    def key(it: Itinerary) -> float | None:
+        return None if it.bet is None else it.bet.expected_saving_s
+
+    def by_nullable_desc(a: float | None, b: float | None) -> float:
+        if a is None:
+            return 0 if b is None else 1
+        return -1 if b is None else b - a
+
+    def order(a: Itinerary, b: Itinerary) -> int:
+        ka = 1 if _chance_of(a) is None else 0
+        kb = 1 if _chance_of(b) is None else 0
+        return _sign(
+            (ka - kb)
+            or (by_nullable_desc(key(a), key(b)) if ka == 0 else 0)
+            or by_nullable_desc(a.saving_s, b.saving_s)
+            or (a.arrival - b.arrival)
+            or (b.departure - a.departure)
+        )
+
+    kept: list[Itinerary] = []
+    for it in items:
+        p = _chance_of(it)
+        if floor is None or p is None or p >= floor:
+            kept.append(it)
+    return sorted(kept, key=functools.cmp_to_key(order))
+
+
+def _sign(x: float) -> int:
+    """A sort comparator's verdict, as JavaScript's sort reads it (only the sign counts)."""
+    return (x > 0) - (x < 0)
+
+
+def create_engine(
+    snapshot: TimetableSnapshot, transfer_models: TransferModels, risk: RiskModel
+) -> SprinterEngine:
+    """Calibration is read only by the transfer and risk models."""
+    return SprinterEngine(snapshot, transfer_models, risk)

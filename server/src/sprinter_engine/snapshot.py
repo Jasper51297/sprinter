@@ -1,0 +1,158 @@
+"""Turn a snapshot read by ``sprinter_data.snapshot.arrow_io.read_snapshot`` (which verifies hashes,
+schemas and references) into the engine's ``TimetableSnapshot``. No I/O here: the caller reads.
+Sentinel -1 values (unknown standard change time, any trip, no minimum) become None; stop event
+times become int64 epochs. Modes must be one of ``sprinter_contracts.common.Mode``, and trips
+must hold consecutive runs of stop events in trip order (``check_trip_layout``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any, Literal, cast
+
+import numpy as np
+
+from sprinter_contracts.common import Mode
+from sprinter_contracts.snapshot import SnapshotManifest
+
+from .types import ChangeRule, Complex, Platform, Route, StopEvents, TimetableSnapshot, Trip
+
+_MODES = frozenset(m.value for m in Mode)
+
+
+class SnapshotFormatError(ValueError):
+    """The snapshot does not match what the engine needs."""
+
+
+def _or_none(v: int) -> int | None:
+    return None if v == -1 else v
+
+
+def _mode(value: str, where: str) -> str:
+    if value not in _MODES:
+        raise SnapshotFormatError(f"{where}: unknown mode '{value}'")
+    return value
+
+
+def check_trip_layout(trips: Sequence[Trip], event_count: int) -> None:
+    """Trip 0 holds the first stop events, trip 1 the next ones, and so on, with no gaps and no
+    event left over. The timetable index reduces each trip's events with ``numpy.ufunc.reduceat``,
+    which needs this layout."""
+    first = np.fromiter((t.first_event for t in trips), dtype=np.int64, count=len(trips))
+    count = np.fromiter((t.event_count for t in trips), dtype=np.int64, count=len(trips))
+    ends = np.cumsum(count)
+    if (
+        np.any(count < 1)
+        or (len(trips) > 0 and first[0] != 0)
+        or np.any(first[1:] != ends[:-1])
+        or (int(ends[-1]) if len(trips) else 0) != event_count
+    ):
+        raise SnapshotFormatError(
+            "trips must hold consecutive runs of stop events, in trip order, covering every event"
+        )
+
+
+def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSnapshot:
+    """``tables`` is ``SnapshotTables`` (name → pyarrow.Table)."""
+    if manifest.format_version != 1:
+        raise SnapshotFormatError(f"unsupported snapshot format {manifest.format_version}")
+
+    def cols(name: str) -> dict[str, list[Any]]:
+        table = tables[name]
+        return {c: table.column(c).to_pylist() for c in table.column_names}
+
+    def np_col(name: str, column: str, dtype: Any) -> Any:
+        return np.asarray(tables[name].column(column).to_numpy(), dtype=dtype)
+
+    c = cols("complexes")
+    complexes = tuple(
+        Complex(
+            id=c["complex_id"][i],
+            name=c["name"][i],
+            lat=c["lat"][i],
+            lon=c["lon"][i],
+            iff_code=c["iff_code"][i],
+            standard_change_s=_or_none(c["standard_change_s"][i]),
+        )
+        for i in range(len(c["complex_id"]))
+    )
+    p = cols("platforms")
+    platforms = tuple(
+        Platform(
+            id=p["platform_id"][i],
+            complex_idx=p["complex_idx"][i],
+            code=p["code"][i],
+            mode=_mode(p["mode"][i], f"platforms row {i}"),
+            lat=p["lat"][i],
+            lon=p["lon"][i],
+        )
+        for i in range(len(p["platform_id"]))
+    )
+    r = cols("routes")
+    routes = tuple(
+        Route(
+            id=r["route_id"][i],
+            agency_id=r["agency_id"][i],
+            short_name=r["short_name"][i],
+            long_name=r["long_name"][i],
+            mode=_mode(r["mode"][i], f"routes row {i}"),
+        )
+        for i in range(len(r["route_id"]))
+    )
+    t = cols("trips")
+    trips = tuple(
+        Trip(
+            id=t["trip_id"][i],
+            gtfs_trip_id=t["gtfs_trip_id"][i],
+            route_idx=t["route_idx"][i],
+            service_date=t["service_date"][i],
+            train_number=t["train_number"][i],
+            realtime_trip_id=t["realtime_trip_id"][i],
+            headsign=t["headsign"][i],
+            product=t["product"][i],
+            first_event=t["first_event"][i],
+            event_count=t["event_count"][i],
+        )
+        for i in range(len(t["trip_id"]))
+    )
+    check_trip_layout(trips, tables["stop_events"].num_rows)
+    events = StopEvents(
+        trip_idx=np_col("stop_events", "trip_idx", np.int32),
+        seq=np_col("stop_events", "seq", np.int32),
+        platform_idx=np_col("stop_events", "platform_idx", np.int32),
+        arrival=np_col("stop_events", "arrival", np.int64),
+        departure=np_col("stop_events", "departure", np.int64),
+        pickup=np_col("stop_events", "pickup", np.uint8),
+        drop_off=np_col("stop_events", "drop_off", np.uint8),
+    )
+    k = cols("change_rules")
+    rules = []
+    for i in range(len(k["from_platform_idx"])):
+        transfer_type = k["transfer_type"][i]
+        if transfer_type not in (0, 1, 2, 3):
+            raise SnapshotFormatError(
+                f"change_rules row {i}: transfer_type {transfer_type} is not 0-3"
+            )
+        rules.append(
+            ChangeRule(
+                from_platform_idx=k["from_platform_idx"][i],
+                to_platform_idx=k["to_platform_idx"][i],
+                from_trip_idx=_or_none(k["from_trip_idx"][i]),
+                to_trip_idx=_or_none(k["to_trip_idx"][i]),
+                transfer_type=cast(Literal[0, 1, 2, 3], transfer_type),
+                min_transfer_time_s=_or_none(k["min_transfer_time_s"][i]),
+            )
+        )
+    return TimetableSnapshot(
+        id=manifest.snapshot_id,
+        service_dates=tuple(manifest.service_dates),
+        valid_from=manifest.valid_from,
+        valid_to=manifest.valid_to,
+        modes=manifest.modes,
+        complexes=complexes,
+        platforms=platforms,
+        routes=routes,
+        trips=trips,
+        events=events,
+        change_rules=tuple(rules),
+    )

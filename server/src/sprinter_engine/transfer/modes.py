@@ -1,0 +1,75 @@
+"""Mode look-ups shared by the transfer models: a trip's mode, door-close lead, NS defaults."""
+
+from __future__ import annotations
+
+import weakref
+
+from sprinter_contracts.modes import ModeConfig
+
+from ..types import Complex, Mode, TimetableSnapshot
+from .constants import GATE_S
+
+_TRIP_MODES: weakref.WeakKeyDictionary[TimetableSnapshot, tuple[Mode, ...]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def trip_modes_of(snapshot: TimetableSnapshot) -> tuple[Mode, ...]:
+    """Every trip's mode, computed once per snapshot."""
+    modes = _TRIP_MODES.get(snapshot)
+    if modes is None:
+        modes = tuple(str(snapshot.routes[t.route_idx].mode) for t in snapshot.trips)
+        _TRIP_MODES[snapshot] = modes
+    return modes
+
+
+def trip_mode(snapshot: TimetableSnapshot, trip_idx: int, platform_idx: int) -> Mode:
+    """The mode of a trip; for "no trip" (index -1) the mode of the platform instead."""
+    modes = trip_modes_of(snapshot)
+    if 0 <= trip_idx < len(modes):
+        return modes[trip_idx]
+    return str(snapshot.platforms[platform_idx].mode)
+
+
+def door_lead_s(modes: ModeConfig, mode: Mode) -> float:
+    """Seconds before the published departure after which boarding is no longer allowed, for the
+    onward trip's mode (NS: 20 s, the whistle). A mode missing from the config gets the largest
+    configured lead: never plan boarding after the whistle (CLAUDE.md rule 7)."""
+    for m in modes.modes:
+        if m.mode == mode:
+            return m.door_close_lead_s
+    return max(m.door_close_lead_s for m in modes.modes)
+
+
+def gates_s(in_mode: Mode, out_mode: Mode) -> float:
+    """Ticket gates between rail and metro (decision M7); none within one mode."""
+    if (in_mode == "rail" and out_mode == "metro") or (in_mode == "metro" and out_mode == "rail"):
+        return GATE_S
+    return 0
+
+
+def default_change_s(modes: ModeConfig, complex_: Complex, in_mode: Mode, out_mode: Mode) -> float:
+    """Steps 2–3 of the conservative model: the change time when no official rule applies."""
+    if in_mode == out_mode:
+        if in_mode == "rail" and complex_.standard_change_s is not None:
+            return complex_.standard_change_s
+        for settings in modes.modes:
+            if settings.mode == in_mode:
+                return settings.conservative_change_s
+    return modes.cross_mode_change_s
+
+
+def describe_default_change(
+    modes: ModeConfig, complex_: Complex, in_mode: Mode, out_mode: Mode
+) -> str:
+    """Where ``default_change_s`` took its time from, in words (for the estimate's assumptions)."""
+    from ..jsmath import num_str
+
+    seconds = default_change_s(modes, complex_, in_mode, out_mode)
+    if in_mode != out_mode or not any(m.mode == in_mode for m in modes.modes):
+        source = f"change between {in_mode} and {out_mode}"
+    elif in_mode == "rail" and complex_.standard_change_s is not None:
+        source = f"NS standard change time at {complex_.name}"
+    else:
+        source = f"default for {in_mode} without an official station time"
+    return f"official NS-style change time: {num_str(seconds)} s ({source})"

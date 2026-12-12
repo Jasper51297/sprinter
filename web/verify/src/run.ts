@@ -95,6 +95,11 @@ export function describeDiagnosis(d: TransferDiagnosis): string {
     }
     case 'dominated-by':
       return `dominated by an itinerary arriving ${d.itinerary.arrival} with ${d.itinerary.transfers} transfers`;
+    case 'saves-no-time':
+      return (
+        `saves no time: an official itinerary leaving ${d.itinerary.departure} arrives ` +
+        `${d.itinerary.arrival} with ${d.itinerary.transfers} transfers, so the bet is not shown`
+      );
   }
 }
 

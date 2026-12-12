@@ -457,6 +457,11 @@ export type TransferDiagnosis =
       readonly needed: TransferEstimate;
     }
   | { readonly kind: 'dominated-by'; readonly itinerary: Itinerary }
+  /**
+   * A journey through the transfer exists, but its bet is not shown (decision M12): this
+   * official itinerary, leaving no earlier, arrives as early.
+   */
+  | { readonly kind: 'saves-no-time'; readonly itinerary: Itinerary }
   | { readonly kind: 'not-implemented' };
 
 export interface Engine {

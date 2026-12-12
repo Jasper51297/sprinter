@@ -14,9 +14,9 @@ Status: **Phase 1 (contracts).** See `docs/decisions.md` for decisions, `docs/go
 
 | Path | Language | What |
 |---|---|---|
-| `server/` | Python 3.13 (uv) | API, realtime feed worker, data builders (GTFS, IFF, OSM, delay history) |
-| `web/engine` | TypeScript | Pure routing engine (runs on the phone for offline search, and in Node for tests) |
-| `web/verify` | TypeScript | Golden / negative / baseline verification harness |
+| `server/` | Python 3.13 (uv) | API, realtime feed worker, data builders (GTFS, IFF, OSM, delay history), routing engine (`sprinter_engine`), verification harness (`sprinter_data.verify`) |
+| `web/engine` | TypeScript | Routing engine run on the phone; the reference `sprinter_engine` must match (`make engine-parity`) |
+| `web/verify` | TypeScript | Verification on `web/engine` (`make verify-ts`) and the TypeScript side of `make engine-parity` |
 | `web/contracts` | TypeScript (generated) | Types generated from the Python boundary contracts (`make codegen`) |
 | `contracts/schema` | JSON Schema (generated) | Language-neutral contracts; also gives editor validation for YAML cases |
 | `config/modes.yaml` | config | Which modes are enabled and their defaults (door-close lead, change times) |

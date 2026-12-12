@@ -28,6 +28,8 @@ dependencies = [
     # OpenStreetMap PBF reading for the station builder (pyosmium, osmcode.org). Exact pin:
     # 4.4.0 was one day old when this was added.
     "osmium==4.3.2",
+    "numba>=0.61",
+    "numpy>=2.1",
 ]
 
 [dependency-groups]
@@ -55,6 +57,7 @@ packages = [
     "src/sprinter_api",
     "src/sprinter_worker",
     "src/sprinter_data",
+    "src/sprinter_engine",
 ]
 
 [tool.ruff]
@@ -67,21 +70,66 @@ extend-exclude = ["src/sprinter_data/realtime/proto/*_pb2.py", "src/sprinter_dat
 [tool.ruff.lint]
 # E/F/W: pycodestyle + pyflakes; I: isort; B: bugbear; UP: pyupgrade; S: bandit (security);
 # DTZ: forbid naive datetimes (this project lives and dies by timezone correctness).
-select = ["E", "F", "W", "I", "B", "UP", "S", "DTZ", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DTZ", "RUF", "TID251"]
+# Maths notation in the engine's docstrings (α, σ, ×, −, en dash), as in docs/transfer-model.md.
+allowed-confusables = ["α", "σ", "×", "−", "–"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # assert is how pytest works
+# The routing engine is pure (CLAUDE.md rule 6): the banned APIs below apply only there.
+"!src/sprinter_engine/**" = ["TID251"]
+# The engine's internal invariants are asserts (as the TypeScript engine's non-null casts).
+"src/sprinter_engine/**" = ["S101"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"time".msg = "the engine never reads the clock: pass time in (CLAUDE.md rule 6)"
+"datetime.datetime.now".msg = "the engine never reads the clock (CLAUDE.md rule 6)"
+"datetime.datetime.utcnow".msg = "the engine never reads the clock (CLAUDE.md rule 6)"
+"datetime.datetime.today".msg = "the engine never reads the clock (CLAUDE.md rule 6)"
+"datetime.date.today".msg = "the engine never reads the clock (CLAUDE.md rule 6)"
+"random".msg = "the engine takes randomness as an argument (CLAUDE.md rule 6)"
+"secrets".msg = "the engine takes randomness as an argument (CLAUDE.md rule 6)"
+"numpy.random".msg = "the engine takes randomness as an argument (CLAUDE.md rule 6)"
+"os".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"pathlib".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"io".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"shutil".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"subprocess".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"socket".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"urllib".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"httpx".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"glob".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"fileinput".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"mmap".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"pickle".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"tempfile".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"logging".msg = "the engine does no I/O and logs nothing: results carry what callers need (CLAUDE.md rules 6 and 9)"
+"sys.stdin".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"sys.stdout".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"sys.stderr".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"numpy.load".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"numpy.save".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"numpy.savez".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"numpy.savez_compressed".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"numpy.fromfile".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"numpy.memmap".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"numpy.loadtxt".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"numpy.savetxt".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"numpy.genfromtxt".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"numpy.fromregex".msg = "the engine does no I/O: the caller loads data (CLAUDE.md rule 6)"
+"numpy.lib.npyio".msg = "the engine does no I/O (CLAUDE.md rule 6)"
+"numpy.lib.format".msg = "the engine does no I/O (CLAUDE.md rule 6)"
 
 [tool.mypy]
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
-packages = ["sprinter_contracts", "sprinter_api", "sprinter_worker", "sprinter_data"]
+packages = ["sprinter_contracts", "sprinter_api", "sprinter_worker", "sprinter_data", "sprinter_engine"]
 
 [[tool.mypy.overrides]]
 # pyarrow ships no type information (no py.typed); treat it as Any at the boundary.
-module = ["pyarrow", "pyarrow.*"]
+module = ["pyarrow", "pyarrow.*", "numba", "numba.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

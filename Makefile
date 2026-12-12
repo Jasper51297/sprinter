@@ -15,7 +15,7 @@ CHECK_VERIFY_FLAGS ?=
 .PHONY: osm-download stations station osm-survey
 
 # ---- Phase 3 (engine stream) --------------------------------------------------------------------
-.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench
+.PHONY: help setup lint format typecheck test verify verify-py verify-ts cases lookup check fixtures codegen codegen-check bench bench-py bench-ts engine-parity engine-parity-full test-py
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -36,11 +36,29 @@ typecheck: ## Static types (mypy --strict, tsc strict)
 	cd server && uv run mypy
 	cd web && npm run typecheck
 
-test: ## Unit + property tests with coverage gates
-	cd server && uv run pytest --cov
+test: test-py ## Unit + property tests with coverage gates
 	cd web && npm run test:coverage
 
-verify: ## Golden / negative / baseline verification (the correctness oracle)
+# Coverage does not see inside numba-compiled code, so the example engine tests run a second time
+# with the JIT off (the kernel as plain Python) and add to the same coverage data.
+ENGINE_EXAMPLE_TESTS := tests/engine --ignore=tests/engine/test_properties.py --ignore=tests/engine/test_lines.py
+
+test-py: ## Python tests; coverage ≥85 % overall, ≥90 % sprinter_engine, 100 % sprinter_engine/transfer
+	cd server && uv run coverage erase
+	cd server && uv run pytest --cov --cov-report= --cov-fail-under=0
+	cd server && NUMBA_DISABLE_JIT=1 uv run pytest $(ENGINE_EXAMPLE_TESTS) --cov --cov-append --cov-report= --cov-fail-under=0
+	cd server && uv run coverage report
+	@cd server && printf 'sprinter_engine: ' && uv run coverage report --include='src/sprinter_engine/*' --fail-under=90 --format=total
+	@cd server && printf 'sprinter_engine/transfer: ' && uv run coverage report --include='src/sprinter_engine/transfer/*' --fail-under=100 --format=total
+
+verify: ## Golden / negative / baseline verification (the correctness oracle), on the Python engine
+	cd server && uv run python -m sprinter_data.cases.resolve
+	cd server && uv run python -m sprinter_data.verify --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
+	  --recordings ../data/baseline-recordings
+
+verify-py: verify ## Same as `make verify` (the Python engine)
+
+verify-ts: ## The same verification on the TypeScript engine (the parity reference until it is removed, D15)
 	cd server && uv run python -m sprinter_data.cases.resolve
 	cd web && node verify/src/cli.ts --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
 	  --recordings ../data/baseline-recordings $(VERIFY_FLAGS)
@@ -63,6 +81,15 @@ codegen-check: ## Fail if generated contract files are out of date
 
 check: lint typecheck codegen-check test ## Everything CI runs
 	$(MAKE) verify VERIFY_FLAGS=$(CHECK_VERIFY_FLAGS)
+	$(MAKE) engine-parity
+
+engine-parity: ## Python engine vs TypeScript engine on the same snapshots and queries (D15); SPRINTER_PARITY_SNAPSHOT=dir adds one
+	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
+	cd server && uv run python -m sprinter_data.parity
+
+engine-parity-full: ## The same with 200 random networks (about 1.5 min; not in make check)
+	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
+	cd server && uv run python -m sprinter_data.parity --networks 200 --work ../data/runtime/parity-full
 
 fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
 	@test -f "$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip" || { echo "download the source feed first (see README)"; exit 1; }
@@ -137,5 +164,11 @@ e2e: ## Browser tests of the PWA: offline search, live mode (installs Playwright
 	cd web/app && npx playwright install chromium && npx playwright test
 
 # ---- Phase 3 (engine stream) --------------------------------------------------------------------
-bench: ## Engine speed on the fixture snapshot (build it first with `make cases`)
+bench: ## Python engine speed on ten queries (fixture; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
+	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
+	cd server && uv run python -m sprinter_data.verify.bench
+
+bench-py: bench ## Same as `make bench` (the Python engine)
+
+bench-ts: ## TypeScript engine speed on the fixture snapshot (build it first with `make cases`)
 	cd web && SPRINTER_BENCH_SAMPLES=5 npx vitest run verify/src/engine.bench.test.ts --reporter=verbose

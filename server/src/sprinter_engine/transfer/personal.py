@@ -1,0 +1,268 @@
+"""The personal transfer model (pass 2), docs/transfer-model.md:
+
+    t_needed = alight + movement' + gates + doorLead + reserve
+    movement  = onPlatform + path            (walking on the platforms, the fastest path)
+    movement' = max(0, α × movement + β)     (calibration; zero correction without it)
+
+doorLead counts only when the profile respects the whistle (decision M11). Calibration only
+rescales the movement and never makes it negative. Where β depends on the time of day, the
+model is FIFO-consistent: ready = min over start ≥ arrival of (start + walk(start)).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Protocol
+
+from ..jsmath import js_round, num_str
+from ..lru import Lru
+from ..time_ams import format_local_time, next_bucket_mark
+from ..types import (
+    CalibrationState,
+    Mode,
+    TimetableSnapshot,
+    TransferBreakdown,
+    TransferContext,
+    TransferEstimate,
+)
+from .calibration import NO_CALIBRATION, PairCalibration, calibrated_pairs, pair_calibration
+from .constants import (
+    BEST_DOOR_ASSUMPTION,
+    CALIBRATION_SHRINK_N,
+    GATES_ASSUMPTION,
+    HEURISTIC_ASSUMPTION,
+    LIFT_ASSUMPTION,
+    SIGMA_BY_GEOMETRY_S,
+)
+from .modes import door_lead_s, gates_s, trip_modes_of
+from .paths import PathCatalog, SelectedPath
+
+
+class TransferModel(Protocol):
+    kind: str
+
+    def estimate(self, ctx: TransferContext) -> TransferEstimate | None: ...
+
+
+class FastTransferModel(TransferModel, Protocol):
+    def needed_seconds(self, ctx: TransferContext) -> float | None:
+        """Equal to ``estimate(ctx).seconds`` (None when no estimate), without the breakdown."""
+        ...
+
+
+def sigma_s(selected: SelectedPath, calibration: PairCalibration) -> float:
+    """σ of an estimate: by geometry source, shrinking with logged outcomes for the pair."""
+    return SIGMA_BY_GEOMETRY_S[str(selected.path.geometry)] / math.sqrt(
+        1 + calibration.n / CALIBRATION_SHRINK_N
+    )
+
+
+def calibration_for(
+    snapshot: TimetableSnapshot, calibration: CalibrationState | None, ctx: TransferContext
+) -> PairCalibration:
+    if calibration is None:
+        return NO_CALIBRATION
+    return pair_calibration(
+        snapshot,
+        calibration,
+        ctx.profile.id,
+        ctx.from_platform_idx,
+        ctx.to_platform_idx,
+        ctx.at,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Start:
+    wait_s: float
+    calibrated: float
+    cal: PairCalibration
+
+
+@dataclass(frozen=True, slots=True)
+class _Parts:
+    selected: SelectedPath
+    cal: PairCalibration
+    wait_s: float
+    door_lead: float
+    gates: float
+    fixed: float
+    calibration_s: float
+    seconds: float
+
+
+class PersonalModel:
+    """The personal model; also knows the flat pace that would use up the available time."""
+
+    kind = "aggressive"
+
+    def __init__(
+        self,
+        snapshot: TimetableSnapshot,
+        catalog: PathCatalog,
+        calibration: CalibrationState | None = None,
+    ) -> None:
+        self.snapshot = snapshot
+        self.catalog = catalog
+        self.calibration = calibration
+        self._trip_modes = trip_modes_of(snapshot)
+        self.timed: frozenset[int] = (
+            frozenset() if calibration is None else calibrated_pairs(snapshot, calibration)
+        )
+        self._platform_count = len(snapshot.platforms)
+        self._alphas: Lru[str, PairCalibration] = Lru()
+
+    # -- pieces ------------------------------------------------------------------------------
+
+    def mode_of(self, trip: int, platform: int) -> Mode:
+        if 0 <= trip < len(self._trip_modes):
+            return self._trip_modes[trip]
+        return str(self.snapshot.platforms[platform].mode)
+
+    def door_lead_of(self, ctx: TransferContext, out_mode: Mode) -> float:
+        """The operator's door-close lead, when the profile respects it (decision M11)."""
+        return (
+            door_lead_s(self.snapshot.modes, out_mode) if ctx.profile.respect_door_close_lead else 0
+        )
+
+    def gates_of(self, ctx: TransferContext, out_mode: Mode) -> float:
+        return gates_s(self.mode_of(ctx.inbound_trip_idx, ctx.from_platform_idx), out_mode)
+
+    @staticmethod
+    def calibrated_of(movement: float, cal: PairCalibration) -> float:
+        """Movement after calibration: rescaled, never below zero."""
+        return max(0, cal.alpha * movement + cal.beta_s)
+
+    def alpha_only(self, ctx: TransferContext) -> PairCalibration:
+        cal = self._alphas.get(ctx.profile.id)
+        if cal is None:
+            personal = (
+                None if self.calibration is None else self.calibration.personal.get(ctx.profile.id)
+            )
+            cal = PairCalibration(alpha=1 if personal is None else personal.alpha, beta_s=0, n=0)
+            self._alphas.put(ctx.profile.id, cal)
+        return cal
+
+    def calibration_at(self, ctx: TransferContext, at: float) -> PairCalibration:
+        # Only called for timed pairs, which exist only when calibration does.
+        assert self.calibration is not None
+        return pair_calibration(
+            self.snapshot,
+            self.calibration,
+            ctx.profile.id,
+            ctx.from_platform_idx,
+            ctx.to_platform_idx,
+            at,
+        )
+
+    def best_start(self, ctx: TransferContext, movement: float) -> _Start:
+        """When to start walking: at once, or at a coming bucket mark if that is sooner ready."""
+        if (ctx.from_platform_idx * self._platform_count + ctx.to_platform_idx) not in self.timed:
+            # No entry for this pair: only the profile's α applies, the same at every time.
+            cal = self.alpha_only(ctx)
+            return _Start(0, self.calibrated_of(movement, cal), cal)
+        cal = self.calibration_at(ctx, ctx.at)
+        best = _Start(0, self.calibrated_of(movement, cal), cal)
+        t = next_bucket_mark(ctx.at)
+        while t - ctx.at < best.wait_s + best.calibrated:
+            c = self.calibration_at(ctx, t)
+            walk = self.calibrated_of(movement, c)
+            if t - ctx.at + walk < best.wait_s + best.calibrated:
+                best = _Start(t - ctx.at, walk, c)
+            t = next_bucket_mark(t)
+        return best
+
+    def parts(self, ctx: TransferContext) -> _Parts | None:
+        selected = self.catalog.select(ctx.from_platform_idx, ctx.to_platform_idx, ctx.profile)
+        if selected is None:
+            return None
+        movement = selected.on_platform_s + selected.horizontal_s + selected.vertical_s
+        start = self.best_start(ctx, movement)
+        out_mode = self.mode_of(ctx.onward_trip_idx, ctx.to_platform_idx)
+        door_lead = self.door_lead_of(ctx, out_mode)
+        gates = self.gates_of(ctx, out_mode)
+        # Fixed terms: never reduced by calibration (CLAUDE.md rule 7).
+        fixed = ctx.profile.alight_s + gates + door_lead + ctx.profile.personal_reserve_s
+        return _Parts(
+            selected=selected,
+            cal=start.cal,
+            wait_s=start.wait_s,
+            door_lead=door_lead,
+            gates=gates,
+            fixed=fixed,
+            # The calibration term includes any wait for a quicker walk.
+            calibration_s=start.wait_s + start.calibrated - movement,
+            seconds=fixed + start.wait_s + start.calibrated,
+        )
+
+    # -- the model ---------------------------------------------------------------------------
+
+    def needed_seconds(self, ctx: TransferContext) -> float | None:
+        """Same number as ``parts(ctx).seconds``, without building anything."""
+        selected = self.catalog.select(ctx.from_platform_idx, ctx.to_platform_idx, ctx.profile)
+        if selected is None:
+            return None
+        movement = selected.on_platform_s + selected.horizontal_s + selected.vertical_s
+        out_mode = self.mode_of(ctx.onward_trip_idx, ctx.to_platform_idx)
+        fixed = (
+            ctx.profile.alight_s
+            + self.gates_of(ctx, out_mode)
+            + self.door_lead_of(ctx, out_mode)
+            + ctx.profile.personal_reserve_s
+        )
+        if self.calibration is None:
+            return fixed + movement
+        start = self.best_start(ctx, movement)
+        return fixed + start.wait_s + start.calibrated
+
+    def required_pace_mps(self, ctx: TransferContext, available_s: float) -> float | None:
+        p = self.parts(ctx)
+        if p is None:
+            return None
+        # Solve fixed + wait + α × (flatMetres / v + vertical) + β = available for v.
+        flat_m = p.selected.pair.on_platform_m + p.selected.path.horizontal_m
+        budget = available_s - p.fixed - p.wait_s
+        denominator = budget - p.cal.beta_s - p.cal.alpha * p.selected.vertical_s
+        if flat_m > 0 and budget >= 0 and denominator > 0:
+            return (p.cal.alpha * flat_m) / denominator
+        return None
+
+    def estimate(self, ctx: TransferContext) -> TransferEstimate | None:
+        p = self.parts(ctx)
+        if p is None:
+            return None
+        selected, cal = p.selected, p.cal
+        assumptions = [BEST_DOOR_ASSUMPTION]
+        if selected.path.geometry == "heuristic":
+            assumptions.append(HEURISTIC_ASSUMPTION)
+        if selected.path.lifts > 0:
+            assumptions.append(LIFT_ASSUMPTION)
+        if p.gates > 0:
+            assumptions.append(GATES_ASSUMPTION)
+        if cal.alpha != 1 or cal.n > 0:
+            assumptions.append("corrected with your logged outcomes (calibration)")
+        if p.wait_s > 0:
+            assumptions.append(
+                f"includes {num_str(js_round(p.wait_s))} s waiting until "
+                f"{format_local_time(ctx.at + p.wait_s)}: "
+                "your logged walk here is quicker from then (counted in the correction)"
+            )
+        return TransferEstimate(
+            seconds=p.seconds,
+            sigma_s=sigma_s(selected, cal),
+            breakdown=TransferBreakdown(
+                alight=ctx.profile.alight_s,
+                on_platform=selected.on_platform_s,
+                horizontal=selected.horizontal_s,
+                vertical=selected.vertical_s,
+                gates=p.gates,
+                door_lead=p.door_lead,
+                reserve=ctx.profile.personal_reserve_s,
+                calibration=p.calibration_s,
+            ),
+            path=selected.path,
+            geometry=str(selected.path.geometry),
+            assumptions=tuple(assumptions),
+            safety_flags=tuple(str(f) for f in selected.path.safety_flags),
+        )
