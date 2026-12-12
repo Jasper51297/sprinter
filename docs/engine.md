@@ -496,8 +496,8 @@ and compares the two JSON answers.
 
   | Snapshot | Median | Slowest (Delft → Leeuwarden) |
   |---|---|---|
-  | Fixture (2 days) | 75 ms | 106 ms |
-  | 5 days (`SPRINTER_BENCH_SNAPSHOT=dir`) | 74 ms | 110 ms |
+  | Fixture (2 days) | 68 ms | 100 ms |
+  | 5 days (`SPRINTER_BENCH_SNAPSHOT=dir`) | 72 ms | 101 ms |
 
 ## Choices that are the owner's to revisit
 
