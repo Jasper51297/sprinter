@@ -31,7 +31,7 @@ from ..snapshot.arrow_io import read_snapshot
 from . import corpus
 from .answer import answer_group
 from .compare import differences
-from .networks import random_network, write_network
+from .networks import QueryHint, random_network, write_network
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 WEB = REPO_ROOT / "web"
@@ -44,6 +44,7 @@ class Dataset:
     snapshot_dir: Path
     stations_dir: Path | None
     delay_model: Path | None
+    hints: tuple[QueryHint, ...] = ()
 
 
 def load_stations(directory: Path | None) -> dict[str, StationArtefact]:
@@ -115,7 +116,12 @@ def synthetic_delay_model(snap: TimetableSnapshot, rnd: random.Random) -> dict[s
 
 
 def build_corpus(
-    snap: TimetableSnapshot, seed: int, items: int, mapped: set[str]
+    snap: TimetableSnapshot,
+    seed: int,
+    items: int,
+    searches: int,
+    mapped: set[str],
+    hints: list[QueryHint],
 ) -> dict[str, Any]:
     rnd = random.Random(seed)  # noqa: S311 - test data, not security
     groups: list[dict[str, Any]] = [
@@ -128,7 +134,41 @@ def build_corpus(
             "items": corpus.transfer_items(snap, rnd, items, corpus.calibrated(snap, cal), mapped),
         }
     )
+    if searches > 0:
+        seen = _transfers_seen(snap)
+        groups.append({"items": corpus.search_items(snap, rnd, searches, seen, hints)})
+        groups.append(
+            {
+                "calibration": cal,
+                "items": corpus.search_items(snap, rnd, searches // 2, seen, hints),
+            }
+        )
+        groups.append(
+            {
+                "overlay": corpus.overlay(snap, rnd, trips=max(5, len(snap.trips) // 10)),
+                "items": corpus.search_items(snap, rnd, searches // 2, seen, hints),
+            }
+        )
     return {"groups": groups}
+
+
+def _transfers_seen(snap: TimetableSnapshot) -> list[tuple[str, str, str]]:
+    """(complex, inbound trip, onward trip) a pair of trips could change between: candidates
+    for explain_transfer that are often found."""
+    at: dict[int, list[int]] = {}
+    for t in snap.trips:
+        for e in range(t.first_event, t.first_event + t.event_count):
+            c = snap.platforms[int(snap.events.platform_idx[e])].complex_idx
+            at.setdefault(c, []).append(e)
+    out: list[tuple[str, str, str]] = []
+    for c, evs in at.items():
+        for a in evs[:40]:
+            for b in evs[:40]:
+                ta = int(snap.events.trip_idx[a])
+                tb = int(snap.events.trip_idx[b])
+                if ta != tb and 0 < snap.events.departure[b] - snap.events.arrival[a] < 900:
+                    out.append((snap.complexes[c].id, snap.trips[ta].id, snap.trips[tb].id))
+    return out[:400]
 
 
 def run_typescript(dataset: Dataset, corpus_file: Path, out_file: Path) -> dict[str, Any]:
@@ -152,11 +192,13 @@ def run_typescript(dataset: Dataset, corpus_file: Path, out_file: Path) -> dict[
     return result
 
 
-def check(dataset: Dataset, work: Path, seed: int, items: int) -> tuple[int, list[str]]:
+def check(
+    dataset: Dataset, work: Path, seed: int, items: int, searches: int
+) -> tuple[int, list[str]]:
     manifest, tables = read_snapshot(dataset.snapshot_dir)
     snap = snapshot_from_tables(manifest, tables)
     stations = load_stations(dataset.stations_dir)
-    the_corpus = build_corpus(snap, seed, items, set(stations))
+    the_corpus = build_corpus(snap, seed, items, searches, set(stations), list(dataset.hints))
     corpus_file = work / f"{dataset.name}.corpus.json"
     out_file = work / f"{dataset.name}.ts.json"
     corpus_file.write_text(json.dumps(the_corpus), encoding="utf-8")
@@ -184,7 +226,9 @@ def check(dataset: Dataset, work: Path, seed: int, items: int) -> tuple[int, lis
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--networks", type=int, default=24)
-    parser.add_argument("--items", type=int, default=40, help="items per group")
+    parser.add_argument("--items", type=int, default=40, help="transfer items per group")
+    parser.add_argument("--searches", type=int, default=24, help="search items per network")
+    parser.add_argument("--fixture-searches", type=int, default=40)
     parser.add_argument("--work", type=Path, default=REPO_ROOT / "data/runtime/parity")
     parser.add_argument(
         "--fixture", type=Path, default=REPO_ROOT / "data/runtime/snapshots/tt2027_20261214"
@@ -204,14 +248,14 @@ def main(argv: list[str] | None = None) -> int:
         )
     ]
     for seed in range(args.networks):
-        net = random_network(seed)
+        net, hints = random_network(seed)
         snapshot_dir, stations_dir = write_network(net, work, f"net{seed}")
         delay_file = work / f"net{seed}" / "delay-model.json"
         rnd = random.Random(10_000 + seed)  # noqa: S311 - test data, not security
         delay_file.write_text(
             json.dumps(synthetic_delay_model(net.snapshot, rnd)), encoding="utf-8"
         )
-        datasets.append(Dataset(f"net{seed}", snapshot_dir, stations_dir, delay_file))
+        datasets.append(Dataset(f"net{seed}", snapshot_dir, stations_dir, delay_file, tuple(hints)))
     extra = os.environ.get("SPRINTER_PARITY_SNAPSHOT")
     if extra:
         datasets.append(
@@ -227,7 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     total = 0
     all_diffs: list[str] = []
     for k, dataset in enumerate(datasets):
-        count, diffs = check(dataset, work, seed=k, items=args.items)
+        searches = args.fixture_searches if dataset.name in ("fixture", "extra") else args.searches
+        count, diffs = check(dataset, work, seed=k, items=args.items, searches=searches)
         total += count
         all_diffs.extend(diffs)
     for d in all_diffs[:50]:

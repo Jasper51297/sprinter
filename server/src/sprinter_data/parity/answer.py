@@ -8,8 +8,15 @@ from typing import Any
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.station import StationArtefact
+from sprinter_engine.engine import create_engine
 from sprinter_engine.risk import create_risk_model
-from sprinter_engine.serialize import calibration_from_json, context_from_json, to_json
+from sprinter_engine.serialize import (
+    calibration_from_json,
+    context_from_json,
+    expected_from_json,
+    query_from_json,
+    to_json,
+)
 from sprinter_engine.transfer import ConservativeModel, PersonalModel, create_transfer_models
 from sprinter_engine.types import LiveInput, RiskInput, TimetableSnapshot
 
@@ -86,5 +93,29 @@ def answer_group(
 
 
 def _engine(snap: TimetableSnapshot, models: Any, risk: Any) -> Any:
-    """Searches, explanations and fallbacks (added with the search port)."""
-    raise NotImplementedError("search parity needs the search port")
+    """Searches, explanations and fallbacks."""
+    engine = create_engine(snap, models, risk)
+
+    def answer(item: Mapping[str, Any], overlay: RealtimeOverlay | None) -> Any:
+        kind = item["kind"]
+        if kind == "search":
+            return to_json(engine.search(query_from_json(item["query"]), overlay))
+        if kind == "explain":
+            return to_json(
+                engine.explain_transfer(
+                    query_from_json(item["query"]), expected_from_json(item["expected"]), overlay
+                )
+            )
+        f = item["from"]
+        return to_json(
+            engine.fallback_from(
+                f["complexId"],
+                f["platformId"],
+                f["time"],
+                item["to"],
+                list(item["exclude"]),
+                overlay,
+            )
+        )
+
+    return answer

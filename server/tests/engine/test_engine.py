@@ -1,0 +1,548 @@
+"""Engine tests: a port of web/engine/src/engine.test.ts."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+import pytest
+
+from sprinter_contracts.delay_model import DelayModel
+from sprinter_engine.engine import SprinterEngine, bet_of, create_engine, rank
+from sprinter_engine.profiles import DEFAULT_PROFILES
+from sprinter_engine.risk import create_risk_model
+from sprinter_engine.testing import network
+from sprinter_engine.testing.dsl import BuiltNetwork, NetworkBuilder
+from sprinter_engine.transfer import TransferModels, create_transfer_models
+from sprinter_engine.types import (
+    Bet,
+    CalibrationState,
+    ExpectedTransfer,
+    Fallback,
+    Itinerary,
+    PersonalCalibration,
+    Query,
+    Risk,
+    TransferLeg,
+)
+
+RUNNING = DEFAULT_PROFILES["running"]
+HEURISTIC_RUNNING_S = 8 + 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55 + 3
+
+
+def engine_for(
+    net: BuiltNetwork,
+    *,
+    stations: Any = None,
+    delay_model: DelayModel | None = None,
+    calibration: CalibrationState | None = None,
+    snapshot: Any = None,
+) -> SprinterEngine:
+    snap = snapshot or net.snapshot
+    return SprinterEngine(
+        snap,
+        create_transfer_models(snap, net.stations if stations is None else stations, calibration),
+        create_risk_model(snap, delay_model, calibration),
+    )
+
+
+def query(net: BuiltNetwork, from_: str, to: str, time: str, **over: Any) -> Query:
+    q = Query(
+        from_=f"stoparea:{from_}",
+        to=f"stoparea:{to}",
+        depart_after=net.time(time),
+        window_s=3600,
+        profile=RUNNING,
+        max_transfers=4,
+    )
+    return replace(q, **over)
+
+
+def expected(net: BuiltNetwork, at: str, inbound: str, onward: str) -> ExpectedTransfer:
+    trips = net.snapshot.trips
+    return ExpectedTransfer(
+        f"stoparea:{at}", trips[net.trip_idx(inbound)].id, trips[net.trip_idx(onward)].id
+    )
+
+
+def transfers(it: Itinerary) -> list[TransferLeg]:
+    return [leg for leg in it.legs if isinstance(leg, TransferLeg)]
+
+
+def trains(it: Itinerary) -> list[str | None]:
+    return [leg.train_number for leg in it.legs if not isinstance(leg, TransferLeg)]
+
+
+def hub() -> NetworkBuilder:
+    """a ─IC 1 07:59─▶ hub 5 08:03 ─▶ c      hub 14 08:05 ─IC 2─▶ b 08:40 (tight: 2 min)
+    a ─IC 4 08:10─▶ hub 5 08:14 ─▶ c      hub 14 08:20 ─IC 3─▶ b 08:55 (baseline)"""
+    return (
+        network()
+        .station("a", "A", ["1"])
+        .station("hub", "Hub", ["5", "5a", "14"])
+        .station("b", "B", ["1"])
+        .station("c", "C", ["1"])
+        .trip("IC 1", [("a", "1", "07:59"), ("hub", "5", "08:03"), ("c", "1", "08:30")])
+        .trip("IC 2", [("hub", "14", "08:05"), ("b", "1", "08:40")])
+        .trip("IC 3", [("hub", "14", "08:20"), ("b", "1", "08:55")])
+        .trip("IC 4", [("a", "1", "08:10"), ("hub", "5", "08:14"), ("c", "1", "08:40")])
+    )
+
+
+NET = hub().build()
+ENGINE = engine_for(NET)
+RESULT = ENGINE.search(query(NET, "a", "b", "07:59"))
+
+
+# -- two passes and the diff ------------------------------------------------------------------
+
+
+def test_returns_the_official_style_baseline() -> None:
+    assert [(b.departure, b.arrival, b.transfers) for b in RESULT.baseline] == [
+        (NET.time("08:10"), NET.time("08:55"), 1)
+    ]
+    leg = transfers(RESULT.baseline[0])[0]
+    assert (leg.available_s, leg.conservative_needed_s, leg.slack_s, leg.tight) == (
+        360,
+        180,
+        180,
+        False,
+    )
+    assert leg.needed.breakdown.reserve == 180
+    assert leg.fallback is None
+    b = RESULT.baseline[0]
+    assert (b.kind, b.label, b.saving_s, b.bet) == ("baseline", "baseline", None, None)
+
+
+def test_offers_the_tight_connection_as_a_labelled_bet_with_its_fallback() -> None:
+    assert len(RESULT.aggressive) == 1
+    it = RESULT.aggressive[0]
+    assert (it.kind, it.label, it.departure, it.arrival) == (
+        "aggressive",
+        "sprinter-estimate",
+        NET.time("07:59"),
+        NET.time("08:40"),
+    )
+    assert (it.transfers, it.worst_slack_band, it.saving_s) == (1, 2, 900)
+    assert trains(it) == ["1", "2"]
+    leg = transfers(it)[0]
+    assert leg.available_s == 120
+    assert leg.needed.seconds == pytest.approx(HEURISTIC_RUNNING_S, abs=1e-9)
+    assert leg.slack_s == pytest.approx(120 - HEURISTIC_RUNNING_S, abs=1e-9)
+    assert (leg.conservative_needed_s, leg.tight) == (180, True)
+    assert leg.required_pace_mps == pytest.approx(
+        170 / (120 - 8 - 3 - (6 / 0.6 + 6 / 0.55)), abs=1e-9
+    )
+    assert (leg.risk.p_make, leg.risk.band) == (None, "unknown")
+    assert [d.kind for d in leg.risk.drivers] == [
+        "no-delay-history",
+        "heuristic-geometry",
+        "platform-not-confirmed",
+    ]
+    fb = leg.fallback
+    assert fb is not None and fb.itinerary is not None
+    assert (fb.arrival, fb.cost_vs_plan_s, fb.cost_vs_baseline_s) == (NET.time("08:55"), 900, 0)
+    assert (fb.itinerary.departure, fb.itinerary.arrival, fb.itinerary.transfers) == (
+        NET.time("08:20"),
+        NET.time("08:55"),
+        0,
+    )
+    assert fb.itinerary.train_numbers == ("3",)
+    assert it.bet == Bet(None, 900, 0, None, True)
+    assert RESULT.diagnostics.runs > 2
+    assert RESULT.diagnostics.labels > 0
+
+
+def test_keeps_pass_2_at_least_as_good_as_pass_1() -> None:
+    plan = ENGINE.plan(query(NET, "a", "b", "07:59"))
+    assert min(j.arr for j in plan.pass2) <= min(j.arr for j in plan.pass1)
+
+
+def test_is_pure_the_same_query_gives_the_same_answer() -> None:
+    assert ENGINE.search(query(NET, "a", "b", "07:59")) == RESULT
+
+
+def test_rejects_unknown_stations_and_answers_nothing_for_from_equal_to() -> None:
+    with pytest.raises(KeyError):
+        ENGINE.search(query(NET, "zz", "b", "07:59"))
+    same = ENGINE.search(query(NET, "a", "a", "07:59"))
+    assert (same.baseline, same.aggressive) == ((), ())
+
+
+def test_respects_the_window_and_a_zero_window() -> None:
+    exact = ENGINE.search(query(NET, "a", "b", "07:59", window_s=0))
+    assert [i.departure for i in exact.aggressive] == [NET.time("07:59")]
+    assert [trains(b) for b in exact.baseline] == [["1", "3"]]
+    assert exact.aggressive[0].saving_s == 900
+    between = ENGINE.search(query(NET, "a", "b", "08:00", window_s=0))
+    assert (*between.baseline, *between.aggressive) == ()
+
+
+def test_never_calls_a_ride_on_the_same_trip_a_transfer() -> None:
+    direct = ENGINE.search(query(NET, "a", "c", "07:59"))
+    assert all(not transfers(it) for it in direct.baseline)
+    assert [trains(it) for it in direct.baseline] == [["1"], ["4"]]
+
+
+def test_needs_the_engines_own_transfer_models() -> None:
+    """The TypeScript engine accepted any TransferModels; the compiled search reads the models'
+    tables, so the Python engine needs the ones made by create_transfer_models."""
+    models = create_transfer_models(NET.snapshot)
+
+    class Plain:
+        kind = "aggressive"
+
+        def estimate(self, ctx: Any) -> Any:
+            return models.aggressive.estimate(ctx)
+
+    with pytest.raises(TypeError):
+        create_engine(
+            NET.snapshot,
+            TransferModels(models.conservative, Plain()),
+            create_risk_model(NET.snapshot),
+        )
+
+
+# -- bets with known risk ---------------------------------------------------------------------
+
+KNOWN = (
+    hub()
+    .walk(
+        "hub", "5", "14", horizontal_m=150, stairs_down_rise_m=6, stairs_up_rise_m=6, geometry="osm"
+    )
+    .build()
+)
+PUNCTUAL = DelayModel.model_validate(
+    {
+        "format_version": 1,
+        "built_at": 0,
+        "source": "test",
+        "months": [],
+        "bin_edges_s": [-300, -60, 0, 60, 7200],
+        "entries": [
+            {
+                "level": "global",
+                "n": 100,
+                "arrival_delay_counts": [0, 100, 0, 0],
+            }
+        ],
+    }
+)
+
+
+def test_gives_p_make_band_and_the_expected_saving() -> None:
+    it = (
+        engine_for(KNOWN, delay_model=PUNCTUAL)
+        .search(query(KNOWN, "a", "b", "07:59"))
+        .aggressive[0]
+    )
+    leg = transfers(it)[0]
+    assert leg.needed.geometry == "osm"
+    p = leg.risk.p_make
+    assert p is not None and p > 0.9
+    assert leg.risk.band == "high"
+    assert it.bet is not None
+    assert it.bet.expected_saving_s == pytest.approx(p * 900, abs=1e-9)
+    assert it.bet.p_make == p
+
+
+def test_hides_known_options_below_the_confidence_floor() -> None:
+    strict = replace(RUNNING, confidence_floor=1)
+    engine = engine_for(KNOWN, delay_model=PUNCTUAL)
+    assert engine.search(query(KNOWN, "a", "b", "07:59", profile=strict)).aggressive == ()
+    unknown = engine_for(KNOWN).search(query(KNOWN, "a", "b", "07:59", profile=strict))
+    assert len(unknown.aggressive) == 1
+
+
+def test_uses_calibration_alpha_for_the_required_pace() -> None:
+    cal = CalibrationState(personal={"running": PersonalCalibration(0.9, 30)})
+    result = engine_for(KNOWN, calibration=cal).search(query(KNOWN, "a", "b", "07:59"))
+    leg = transfers(result.aggressive[0])[0]
+    vertical = 6 / 0.6 + 6 / 0.55
+    assert leg.required_pace_mps == pytest.approx(
+        (0.9 * 170) / (120 - 8 - 3 - 0.9 * vertical), abs=1e-9
+    )
+
+
+# -- bet_of and rank --------------------------------------------------------------------------
+
+
+def _leg(p: float | None, fallback: float | None, tight: bool = True) -> TransferLeg:
+    # A minimal leg: only what bets and ranking read.
+    return TransferLeg(
+        complex_idx=0,
+        inbound_trip_idx=0,
+        onward_trip_idx=0,
+        from_=None,  # type: ignore[arg-type]
+        to=None,  # type: ignore[arg-type]
+        available_s=0,
+        needed=None,  # type: ignore[arg-type]
+        conservative_needed_s=None,
+        slack_s=0,
+        required_pace_mps=None,
+        tight=tight,
+        risk=Risk(p, "unknown" if p is None else "high", ()),
+        fallback=None if fallback is None else Fallback(None, fallback, None, None),  # type: ignore[arg-type]
+        personal_needed=None,
+    )
+
+
+def test_chains_several_tight_transfers() -> None:
+    bet = bet_of(1000, [_leg(0.8, 1300), _leg(1, None, False), _leg(0.5, 1500)], 1200)
+    assert bet is not None
+    expected_arrival = 0.2 * 1300 + 0.8 * 0.5 * 1500 + 0.8 * 0.5 * 1000
+    assert bet.expected_saving_s == pytest.approx(1200 - expected_arrival, abs=1e-9)
+    assert (bet.p_make, bet.saving_if_made_s, bet.cost_if_missed_vs_baseline_s, bet.free_bet) == (
+        0.4,
+        200,
+        300,
+        False,
+    )
+
+
+def test_bets_unknown_without_probability_or_fallback_and_absent_without_baseline() -> None:
+    a = bet_of(1000, [_leg(None, 1100)], 1200)
+    assert a is not None and (a.p_make, a.expected_saving_s, a.free_bet) == (None, None, True)
+    b = bet_of(1000, [_leg(0.9, None)], 1200)
+    assert b is not None
+    assert (b.p_make, b.expected_saving_s, b.cost_if_missed_vs_baseline_s, b.free_bet) == (
+        0.9,
+        None,
+        None,
+        False,
+    )
+    assert bet_of(1000, [_leg(0.9, 1100)], None) is None
+
+
+def test_ranks_known_risk_by_expected_saving_then_unknown_by_saving_if_made() -> None:
+    def item(
+        name: str, p: float | None, expected_s: float | None, saving: float | None
+    ) -> Itinerary:
+        return Itinerary(
+            kind="aggressive",
+            legs=(_leg(p, 0),),
+            departure=0,
+            arrival=0,
+            transfers=1,
+            worst_slack_band=0,
+            saving_s=saving,
+            bet=None if saving is None else Bet(p, saving, None, expected_s, False),
+            label=name,  # type: ignore[arg-type]
+        )
+
+    ranked = rank(
+        [
+            item("unknown-small", None, None, 100),
+            item("known-low", 0.6, 50, 600),
+            item("unknown-big", None, None, 900),
+            item("known-high", 0.95, 400, 420),
+            item("known-no-fallback", 0.9, None, 300),
+            item("no-baseline", None, None, None),
+        ],
+        None,
+    )
+    assert [i.label for i in ranked] == [
+        "known-high",
+        "known-low",
+        "known-no-fallback",
+        "unknown-big",
+        "unknown-small",
+        "no-baseline",
+    ]
+    assert len(rank([item("a", 0.5, 1, 1), item("b", 0.8, 1, 1)], 0.7)) == 1
+
+
+# -- official change rules --------------------------------------------------------------------
+
+
+def _first(result: Any, train: str) -> Itinerary:
+    return next(b for b in result.baseline if trains(b)[0] == train)
+
+
+def test_type_0_makes_the_two_minute_change_official() -> None:
+    net = hub().rule("hub", "5", "14", 0, from_trip="IC 1", to_trip="IC 2").build()
+    engine = engine_for(net)
+    r = engine.search(query(net, "a", "b", "07:59"))
+    assert ["1", "2"] in [trains(b) for b in r.baseline]
+    assert r.aggressive == ()
+    leg = transfers(_first(r, "1"))[0]
+    assert (leg.conservative_needed_s, leg.tight, leg.slack_s) == (0, False, 120)
+    d = engine.explain_transfer(query(net, "a", "b", "07:59"), expected(net, "hub", "IC 1", "IC 2"))
+    assert d.kind == "found"
+
+
+def test_type_1_is_official_and_flagged_onward_may_wait() -> None:
+    net = hub().rule("hub", "5", "14", 1, from_trip="IC 1", to_trip="IC 2").build()
+    r = engine_for(net).search(query(net, "a", "b", "07:59"))
+    assert "onward-may-wait" in [d.kind for d in transfers(_first(r, "1"))[0].risk.drivers]
+
+
+def test_type_2_sets_the_official_minimum() -> None:
+    tight = hub().rule("hub", "5", "14", 2, min_s=150, from_trip="IC 1").build()
+    assert len(engine_for(tight).search(query(tight, "a", "b", "07:59")).aggressive) == 1
+    official = hub().rule("hub", "5", "14", 2, min_s=100, from_trip="IC 1").build()
+    r = engine_for(official).search(query(official, "a", "b", "07:59"))
+    assert r.aggressive == ()
+    assert transfers(_first(r, "1"))[0].conservative_needed_s == 100
+
+
+def test_type_3_leaves_the_change_to_pass_2_as_a_bet() -> None:
+    net = hub().rule("hub", "5", "14", 3, from_trip="IC 4", to_trip="IC 3").build()
+    r = engine_for(net).search(query(net, "a", "b", "07:59"))
+    assert [trains(b) for b in r.baseline] == [["1", "3"]]
+    forbidden = next(it for it in r.aggressive if trains(it)[0] == "4")
+    leg = transfers(forbidden)[0]
+    assert (leg.conservative_needed_s, leg.tight) == (None, True)
+    assert "official-change-not-allowed" in [d.kind for d in leg.risk.drivers]
+    assert (forbidden.saving_s, forbidden.bet) == (None, None)
+
+
+def test_a_designated_connection_too_short_for_anyone_has_no_required_pace() -> None:
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("hub", "Hub", ["5", "14"])
+        .station("b", "B", ["1"])
+        .trip("IC 1", [("a", "1", "07:59"), ("hub", "5", "08:03")])
+        .trip("IC 2", [("hub", "14", "08:03:30"), ("b", "1", "08:40")])
+        .rule("hub", "5", "14", 0, from_trip="IC 1", to_trip="IC 2")
+        .build()
+    )
+    leg = transfers(engine_for(net).search(query(net, "a", "b", "07:59")).baseline[0])[0]
+    assert (leg.available_s, leg.required_pace_mps, leg.tight) == (30, None, False)
+
+
+# -- explain_transfer -------------------------------------------------------------------------
+
+Q = query(NET, "a", "b", "07:59")
+
+
+def test_finds_the_expected_transfer() -> None:
+    d = ENGINE.explain_transfer(Q, expected(NET, "hub", "IC 1", "IC 2"))
+    assert d.kind == "found" and d.itinerary is not None
+    assert trains(d.itinerary) == ["1", "2"]
+
+
+def test_names_a_trip_that_is_not_in_the_snapshot() -> None:
+    e = expected(NET, "hub", "IC 1", "IC 2")
+    a = ENGINE.explain_transfer(Q, replace(e, arrive_trip_id="x@1"))
+    assert (a.kind, a.trip_id) == ("trip-not-in-snapshot", "x@1")
+    b = ENGINE.explain_transfer(Q, replace(e, depart_trip_id="y@1"))
+    assert (b.kind, b.trip_id) == ("trip-not-in-snapshot", "y@1")
+
+
+def test_gives_the_time_breakdown_when_infeasible() -> None:
+    d = ENGINE.explain_transfer(
+        replace(Q, profile=DEFAULT_PROFILES["relaxed"]), expected(NET, "hub", "IC 1", "IC 2")
+    )
+    assert d.kind == "infeasible" and d.needed is not None
+    assert d.available_s == 120
+    assert d.needed.seconds == pytest.approx(
+        20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.3 + 6 / 0.25 + 10, abs=1e-9
+    )
+
+
+def test_says_when_the_inbound_train_cannot_be_reached_in_the_window() -> None:
+    d = ENGINE.explain_transfer(query(NET, "a", "b", "08:00"), expected(NET, "hub", "IC 1", "IC 2"))
+    assert d.kind == "outside-window" and "train 1" in (d.detail or "")
+
+
+def test_says_how_many_transfers_it_would_need() -> None:
+    d = ENGINE.explain_transfer(replace(Q, max_transfers=0), expected(NET, "hub", "IC 1", "IC 2"))
+    assert (d.kind, d.needed_transfers) == ("max-transfers", 1)
+
+
+def test_names_the_itinerary_that_beats_it() -> None:
+    better = hub().trip("IC 5", [("a", "1", "07:59"), ("b", "1", "08:35")]).build()
+    d = engine_for(better).explain_transfer(
+        query(better, "a", "b", "07:59"), expected(better, "hub", "IC 1", "IC 2")
+    )
+    assert d.kind == "dominated-by" and d.itinerary is not None
+    assert (d.itinerary.arrival, d.itinerary.transfers) == (better.time("08:35"), 0)
+
+
+def test_is_not_hidden_by_a_better_journey_leaving_after_the_window() -> None:
+    net2 = hub().trip("IC 7", [("a", "1", "08:05"), ("b", "1", "08:38")]).build()
+    q2 = query(net2, "a", "b", "07:59", window_s=0)
+    engine2 = engine_for(net2)
+    shown = engine2.search(q2).aggressive
+    assert [trains(it) for it in shown] == [["1", "2"]]
+    assert shown[0].saving_s == -120
+    assert engine2.explain_transfer(q2, expected(net2, "hub", "IC 1", "IC 2")).kind == "found"
+
+
+def test_says_when_the_destination_cannot_be_reached_after_the_onward_train() -> None:
+    dead = hub().trip("IC 6", [("hub", "14", "08:06"), ("c", "1", "08:30")]).build()
+    d = engine_for(dead).explain_transfer(
+        query(dead, "a", "b", "07:59"), expected(dead, "hub", "IC 1", "IC 6")
+    )
+    assert d.kind == "outside-window" and "destination" in (d.detail or "")
+
+
+def test_reports_stations_calls_and_boarding_rules_that_make_it_impossible() -> None:
+    e = expected(NET, "hub", "IC 1", "IC 2")
+    zz = ENGINE.explain_transfer(Q, replace(e, complex_id="stoparea:zz"))
+    assert zz.kind == "no-path" and "stoparea:zz" in (zz.detail or "")
+    c = ENGINE.explain_transfer(Q, expected(NET, "c", "IC 1", "IC 2"))
+    assert c.kind == "no-path" and "does not call" in (c.detail or "")
+    ev = NET.snapshot.events
+    ic1_hub = NET.snapshot.trips[NET.trip_idx("IC 1")].first_event + 1
+    ic2_hub = NET.snapshot.trips[NET.trip_idx("IC 2")].first_event
+    drop = ev.drop_off.copy()
+    drop[ic1_hub] = 1
+    no_alight = replace(NET.snapshot, events=replace(ev, drop_off=drop))
+    d1 = engine_for(NET, snapshot=no_alight).explain_transfer(Q, e)
+    assert d1.kind == "no-path" and "does not let passengers off" in (d1.detail or "")
+    pick = ev.pickup.copy()
+    pick[ic2_hub] = 1
+    blocked = engine_for(NET, snapshot=replace(NET.snapshot, events=replace(ev, pickup=pick)))
+    assert blocked.search(Q).aggressive == ()
+    d2 = blocked.explain_transfer(Q, e)
+    assert d2.kind == "no-path" and "does not take passengers" in (d2.detail or "")
+
+
+# -- overnight and across service dates -------------------------------------------------------
+
+
+def test_plans_through_midnight_with_absolute_times() -> None:
+    net = (
+        network("20261211")
+        .station("a", "A", ["1"])
+        .station("hub", "Hub", ["5", "14"])
+        .station("b", "B", ["1"])
+        .trip("IC 9", [("a", "1", "23:50"), ("hub", "5", "24:10")])
+        .trip("IC 10", [("hub", "14", "00:12"), ("b", "1", "00:40")], service_date="20261212")
+        .trip("IC 11", [("hub", "14", "00:30"), ("b", "1", "01:00")], service_date="20261212")
+        .build()
+    )
+    r = engine_for(net).search(query(net, "a", "b", "23:45"))
+    assert net.time("24:10") == net.time("00:10", "20261212")
+    it = r.aggressive[0]
+    assert it.arrival == net.time("00:40", "20261212")
+    assert trains(it) == ["9", "10"]
+    fb = transfers(it)[0].fallback
+    assert fb is not None and fb.arrival == net.time("01:00", "20261212")
+    assert [b.arrival for b in r.baseline] == [net.time("01:00", "20261212")]
+
+
+# -- fallback_from ----------------------------------------------------------------------------
+
+
+def test_finds_the_best_conservative_continuation_skipping_excluded_trips() -> None:
+    ic2 = NET.snapshot.trips[NET.trip_idx("IC 2")].id
+    it = ENGINE.fallback_from(
+        "stoparea:hub", "hub-5", NET.time("08:03"), "stoparea:b", [ic2, "unknown@1"]
+    )
+    assert it is not None and (it.kind, it.arrival) == ("baseline", NET.time("08:55"))
+    assert trains(it) == ["3"]
+    again = ENGINE.fallback_from("stoparea:hub", "hub-5", NET.time("08:03"), "stoparea:b", [])
+    assert again is not None and again.arrival == NET.time("08:55")
+
+
+def test_fallback_from_returns_none_when_nothing_or_wrong_input() -> None:
+    t = NET.time("09:00")
+    assert ENGINE.fallback_from("stoparea:hub", "hub-5", t, "stoparea:b", []) is None
+    assert ENGINE.fallback_from("stoparea:zz", "hub-5", t, "stoparea:b", []) is None
+    assert ENGINE.fallback_from("stoparea:hub", "zz", t, "stoparea:b", []) is None
+    assert ENGINE.fallback_from("stoparea:hub", "a-1", t, "stoparea:b", []) is None
+    assert ENGINE.fallback_from("stoparea:hub", "hub-5", t, "stoparea:zz", []) is None

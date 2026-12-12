@@ -192,7 +192,7 @@ def test_a_written_snapshot_reads_back_as_the_same_network(tmp_path: Path) -> No
     from sprinter_data.snapshot.arrow_io import read_snapshot
     from sprinter_engine.snapshot import snapshot_from_tables
 
-    net = random_network(3)
+    net, _ = random_network(3)
     snapshot_dir, stations_dir = write_network(net, tmp_path, "r3")
     snap = snapshot_from_tables(*read_snapshot(snapshot_dir))
     original = net.snapshot

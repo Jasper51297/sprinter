@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,24 +21,33 @@ _CODES = ["1", "2", "3a", "3b", "4", "5", "1-2", "7"]
 _DATES = ["20261214", "20261215"]
 
 
-def _hhmm(minutes: int) -> str:
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+def _hms(seconds: int) -> str:
+    return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
-def random_network(seed: int) -> BuiltNetwork:
-    """A random rail + metro network: lines with several trains, platform variants ('3a'/'3b'),
-    walks with stairs, escalators and lifts, official rules of every type, trips after midnight
-    and on the next service date."""
+@dataclass(frozen=True)
+class QueryHint:
+    """A query that a chain of anchored trips can answer (origin, destination, time)."""
+
+    from_: str
+    to: str
+    depart_after: int
+
+
+def random_network(seed: int) -> tuple[BuiltNetwork, list[QueryHint]]:
+    """A random rail + metro network of trips anchored on each other's arrivals (so tight
+    connections are common), with platform variants ('3a'/'3b'), walks with stairs, escalators
+    and lifts, official rules of every type, trips after midnight and on the next service date.
+    Returns the network and queries that chains of its trips answer."""
     rnd = random.Random(seed)  # noqa: S311 - test data, not security
     n = network(_DATES[0])
     stations: list[tuple[str, list[str | None]]] = []
-    for s in range(rnd.randint(4, 7)):
-        key = f"s{s}"
+    for st in range(rnd.randint(4, 8)):
+        key = f"s{st}"
         codes: list[str | None] = rnd.sample(_CODES, rnd.randint(1, 4))
         if rnd.random() < 0.35:
             codes.append(None)  # a metro platform in the same complex
-        standard = rnd.choice([None, None, 120, 240])
-        n.station(key, f"Station {s}", codes, standard_change_s=standard)
+        n.station(key, f"Station {st}", codes, standard_change_s=rnd.choice([None, None, 120, 240]))
         stations.append((key, codes))
         walked: set[tuple[str | None, str | None]] = set()
         for _ in range(rnd.randint(0, 5)):
@@ -59,36 +69,66 @@ def random_network(seed: int) -> BuiltNetwork:
             if rnd.random() < 0.15:
                 features["safety_flags"] = ["level_crossing"]
             n.walk(key, a, b, **features)
-    labels: list[str] = []
-    for line in range(rnd.randint(4, 9)):
-        route = rnd.sample(stations, rnd.randint(2, min(4, len(stations))))
-        metro = rnd.random() < 0.25
-        stops: list[tuple[str, str | None]] = []
-        for key, codes in route:
+
+    built: list[tuple[str, list[tuple[int, int, int]], set[int]]] = []  # label, calls, ancestors
+    for t in range(rnd.randint(12, 30)):
+        metro = rnd.random() < 0.2
+        ancestors: set[int] = set()
+        if built and rnd.random() < 0.8:
+            anchor = rnd.randrange(len(built))
+            calls = built[anchor][1][1:]
+            here, arrival, _ = rnd.choice(calls)
+            time = max(0, arrival + rnd.choice([-60, 0, 20, 45, 90, 150, 240, 600]))
+            ancestors = {*built[anchor][2], anchor}
+        else:
+            here = rnd.randrange(len(stations))
+            time = rnd.randint(6 * 3600, 24 * 3600 + 1800)
+        calls_: list[tuple[int, int, int]] = []
+        visited = {here}
+        for i in range(rnd.randint(2, 5)):
+            if i > 0:
+                time += rnd.randint(180, 900)
+                options = [x for x in range(len(stations)) if x not in visited]
+                if not options:
+                    break
+                here = rnd.choice(options)
+                visited.add(here)
+            dwell = rnd.choice([0, 30, 60, 120])
+            calls_.append((here, time, time + dwell))
+            time += dwell
+        if len(calls_) < 2:
+            continue
+        label = f"{'M' if metro else rnd.choice(['IC', 'SPR'])} {t + 1}"
+        next_date = calls_[0][1] >= 86400 and rnd.random() < 0.5
+        shift = 86400 if next_date else 0
+        stops: list[Stop] = []
+        for i, (st, arrive, depart) in enumerate(calls_):
+            key, codes = stations[st]
             pool = [c for c in codes if (c is None) == metro] or codes
-            stops.append((key, rnd.choice(pool)))
-        product = "M" if metro else rnd.choice(["IC", "SPR"])
-        start = rnd.randint(6 * 60, 23 * 60 + 40)
-        headway = rnd.choice([5, 10, 15, 30])
-        date = _DATES[1] if rnd.random() < 0.2 else _DATES[0]
-        runs = [rnd.randint(4, 9) for _ in stops]
-        for k in range(rnd.randint(1, 5)):
-            t = start + k * headway + rnd.randint(0, 2)
-            trip_stops: list[Stop] = []
-            for i, (key, code) in enumerate(stops):
-                if i > 0:
-                    t += runs[i] + rnd.choice([0, 0, 1])
-                dwell = rnd.choice([0, 1, 2])
-                if i == 0 or i == len(stops) - 1:
-                    trip_stops.append((key, code, _hhmm(t)))
-                else:
-                    trip_stops.append((key, code, _hhmm(t), _hhmm(t + dwell)))
-                    t += dwell
-            label = f"{product} {100 * (line + 1) + k}"
-            n.trip(label, trip_stops, service_date=date)
-            labels.append(label)
-    _random_rules(n, rnd, stations, labels)
-    return n.build()
+            code = rnd.choice(pool)
+            if i == 0 or i == len(calls_) - 1:
+                stops.append((key, code, _hms(arrive - shift)))
+            else:
+                stops.append((key, code, _hms(arrive - shift), _hms(depart - shift)))
+        n.trip(label, stops, service_date=_DATES[1] if next_date else _DATES[0])
+        built.append((label, calls_, ancestors))
+    _random_rules(n, rnd, stations, [b[0] for b in built])
+    net = n.build()
+    origin_day = net.time("00:00")
+    hints: list[QueryHint] = []
+    for i, (_, calls_, ancestors) in enumerate(built):
+        for anc in sorted(ancestors):
+            first = built[anc][1][0]
+            if first[0] != calls_[-1][0]:
+                hints.append(
+                    QueryHint(
+                        from_=f"stoparea:{stations[first[0]][0]}",
+                        to=f"stoparea:{stations[calls_[-1][0]][0]}",
+                        depart_after=origin_day + first[2] - rnd.choice([0, 60, 600, 1800]),
+                    )
+                )
+        del i
+    return net, hints
 
 
 def _random_rules(

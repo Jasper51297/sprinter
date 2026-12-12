@@ -6,6 +6,7 @@ import random
 from dataclasses import replace
 from typing import Any
 
+from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
 from sprinter_engine.serialize import to_json
 from sprinter_engine.types import EscalatorUse, MobilityProfile, TimetableSnapshot
@@ -123,3 +124,128 @@ def transfer_items(
                 item["platformConfirmed"] = rnd.random() < 0.5
             items.append(item)
     return items
+
+
+def _query(
+    snap: TimetableSnapshot,
+    rnd: random.Random,
+    profs: list[dict[str, Any]],
+    hints: list[Any] | None = None,
+) -> dict[str, Any]:
+    if hints and rnd.random() < 0.75:
+        h = rnd.choice(hints)
+        return {
+            "from": h.from_,
+            "to": h.to,
+            "departAfter": h.depart_after,
+            "windowS": rnd.choice([3600, 3600, 1800, 7200, 0]),
+            "profile": rnd.choice(profs),
+            "maxTransfers": rnd.choice([1, 2, 3, 4, 4]),
+        }
+    n = len(snap.complexes)
+    a = rnd.randrange(n)
+    b = rnd.randrange(n) if rnd.random() < 0.05 else (a + rnd.randrange(1, n)) % n if n > 1 else a
+    base = snap.valid_from - snap.valid_from % 86400 - 3600  # about local midnight (UTC+1)
+    when = (
+        base
+        + rnd.choice([0, 0, 0, 1]) * 86400
+        + rnd.choice(
+            [rnd.randint(5 * 3600, 23 * 3600), rnd.randint(22 * 3600, 25 * 3600), 8 * 3600]
+        )
+    )
+    return {
+        "from": snap.complexes[a].id,
+        "to": snap.complexes[b].id,
+        "departAfter": when,
+        "windowS": rnd.choice([3600, 3600, 1800, 7200, 0]),
+        "profile": rnd.choice(profs),
+        "maxTransfers": rnd.choice([1, 2, 3, 4, 4]),
+    }
+
+
+def search_items(
+    snap: TimetableSnapshot,
+    rnd: random.Random,
+    count: int,
+    transfers_seen: list[tuple[str, str, str]],
+    hints: list[Any] | None = None,
+    explain: bool = True,
+) -> list[dict[str, Any]]:
+    """Searches, explanations (of transfers seen in earlier answers, or random ones) and
+    fallbacks from a platform."""
+    profs = [to_json(p) for p in profiles(rnd)]
+    items: list[dict[str, Any]] = []
+    for k in range(count):
+        roll = k % 4
+        query = _query(snap, rnd, profs, hints)
+        if roll in (0, 1) or not explain:
+            items.append({"kind": "search", "query": query})
+        elif roll == 2:
+            if transfers_seen and rnd.random() < 0.7:
+                cx, arrive, depart = rnd.choice(transfers_seen)
+            else:
+                cx = rnd.choice(snap.complexes).id
+                arrive = rnd.choice(snap.trips).id
+                depart = rnd.choice(snap.trips).id
+            items.append(
+                {
+                    "kind": "explain",
+                    "query": query,
+                    "expected": {"complexId": cx, "arriveTripId": arrive, "departTripId": depart},
+                }
+            )
+        else:
+            p = rnd.randrange(len(snap.platforms))
+            items.append(
+                {
+                    "kind": "fallbackFrom",
+                    "from": {
+                        "complexId": snap.complexes[snap.platforms[p].complex_idx].id,
+                        "platformId": snap.platforms[p].id,
+                        "time": query["departAfter"],
+                    },
+                    "to": query["to"],
+                    "exclude": [rnd.choice(snap.trips).id for _ in range(rnd.randint(0, 2))],
+                }
+            )
+    return items
+
+
+def overlay(snap: TimetableSnapshot, rnd: random.Random, trips: int) -> dict[str, Any]:
+    """Delays, skipped stops, cancellations and platform changes on random trips."""
+    codes_by_complex: dict[int, list[str]] = {}
+    for p in snap.platforms:
+        if p.code is not None:
+            codes_by_complex.setdefault(p.complex_idx, []).append(p.code)
+    updates: list[dict[str, Any]] = []
+    for t in rnd.sample(range(len(snap.trips)), min(trips, len(snap.trips))):
+        trip = snap.trips[t]
+        if rnd.random() < 0.1:
+            updates.append({"trip_id": trip.id, "cancelled": True, "stops": []})
+            continue
+        stops: list[dict[str, Any]] = []
+        for e in range(trip.first_event, trip.first_event + trip.event_count):
+            if rnd.random() < 0.5:
+                continue
+            stop: dict[str, Any] = {"seq": int(snap.events.seq[e])}
+            if rnd.random() < 0.7:
+                stop["arrival_delay_s"] = rnd.choice([0, 30, 60, 120, 300, -30])
+            if rnd.random() < 0.3:
+                stop["departure_delay_s"] = rnd.choice([0, 60, 180])
+            if rnd.random() < 0.1:
+                stop["skipped"] = True
+            if rnd.random() < 0.15:
+                c = snap.platforms[int(snap.events.platform_idx[e])].complex_idx
+                stop["actual_platform_code"] = rnd.choice([*codes_by_complex.get(c, []), "99x"])
+            stops.append(stop)
+        updates.append({"trip_id": trip.id, "cancelled": False, "stops": stops})
+    as_of = snap.valid_from + rnd.randint(0, 20 * 3600)
+    raw = {
+        "format_version": 1,
+        "as_of": as_of,
+        "snapshot_id": snap.id,
+        "sources": [{"name": "parity", "fetched_at": as_of}],
+        "trips": updates,
+    }
+    # Complete, as the worker writes it (every optional field present, as null).
+    return RealtimeOverlay.model_validate(raw).model_dump(mode="json")
