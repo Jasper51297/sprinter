@@ -535,12 +535,15 @@ maps (`SPRINTER_STATIONS_DIR`) and the delay model (`models/delay-model.json`), 
 calibration.
 
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`)
-  and answers a `SearchView`: the query as planned, the engine's result as `to_json` writes it,
-  a lookup that names every station, platform and trip index the result uses, and whether
-  realtime data was applied. `POST /api/reestimate` answers the personal model's
-  `TransferEstimate` for one transfer to a newly assigned platform code (or `null`). The
-  profile comes with each request; `profile_from_json` reads it and `validate_profile` checks
-  it, and a refused profile is a 422 with the engine's message.
+  and answers a `SearchView`: the id of the snapshot the engine searched, the query as planned,
+  the engine's result as `to_json` writes it, a lookup that names every station, platform and
+  trip index the result uses, and whether realtime data was applied. `POST /api/reestimate`
+  answers the personal model's `TransferEstimate` for one transfer to a newly assigned
+  platform code (or `null`); it carries the `snapshotId` of the search its indices come from,
+  and the API answers 409 when the engine in service has another. The profile comes with each
+  request: the contract bounds every number (`MobilityProfile`), `profile_from_json` reads it
+  and `validate_profile` checks it again (a refusal is a 422 with the engine's message). Any
+  other exception from the engine is a contentless 500.
 - **Reloads.** Every 30 s the API compares the snapshot pointer, the manifest's modification
   time and the delay model's modification time and size with those of the engine in service.
   On a change it builds a new engine in a background thread, runs one warm-up search on it and

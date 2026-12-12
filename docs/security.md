@@ -20,9 +20,11 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 
 ## Threats and mitigations
 
-- **Unauthenticated use of the API / NS quota.** Every `/api` route requires
+- **Unauthenticated use of the API / NS quota.** Every `/api` request needs
   `Authorization: Bearer <device token>`; the server hashes it and compares digests with
-  `hmac.compare_digest`. Five failures from one client within 10 minutes lock that client out
+  `hmac.compare_digest`. The check runs in the outermost middleware (`sprinter_api/guard.py`),
+  before routing and before a single body byte is read, so an unauthenticated or locked-out
+  request costs neither parsing nor memory. Five failures from one client within 10 minutes lock that client out
   for 15 minutes (429 with `Retry-After`). Without a valid configured hash the API answers 503
   to everything (fail closed). `/api/live` is cached for 15 s per train and makes one NS call at
   a time, so even a valid client cannot hammer NS.
@@ -40,23 +42,32 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
   a `Permissions-Policy` that turns off geolocation, camera, microphone, payment and USB,
   COOP/CORP same-origin, and HSTS. The API returns JSON or files only; inputs are validated by
-  the pydantic contracts (unknown fields rejected), and validation errors name the fields but
-  never echo the input.
+  the pydantic contracts (unknown fields rejected; JSON numbers only, within ranges: a profile's
+  speeds and times have physically sensible bounds, so extreme values never reach the engine).
+  A 422 names the failing fields by their schema names; the path is cut at the first segment
+  the schema does not define, so neither submitted values nor caller-chosen keys are echoed.
 - **SQL injection.** The outcome store uses parameterised statements only; record contents
-  are validated by the `OutcomeRecord` contract (texts of at most 200 characters, JSON numbers,
-  known enums) before they reach it.
+  are validated by the `OutcomeRecord` contract before they reach it: record ids of 1–64
+  characters `A–Z a–z 0–9 _ -` (so every stored id can be addressed in a URL), station,
+  platform and trip ids of 1–64 characters from a fixed ASCII set, display names of at most 60
+  characters without control characters, finite JSON numbers, known enums and breakdown terms.
 - **Path traversal.** Snapshot files are served only if listed in the snapshot's manifest;
   snapshot and station ids must match a strict pattern, and station files must resolve inside
   the stations directory.
-- **Oversized requests.** A POST, PUT or PATCH must declare a `Content-Length` within its
-  route's limit, otherwise it gets 413 before the body is read: 64 KiB for `/api/search` and
-  `/api/reestimate`, 16 KiB for writing one outcome (`POST /api/outcomes`,
-  `PATCH /api/outcomes/{id}`), 5,000,000 bytes for `POST /api/outcomes/import` (at most 20,000
-  records), 4096 bytes for everything else.
+- **Oversized requests.** Each method and route has a body limit: 64 KiB for
+  `POST /api/search` and `POST /api/reestimate`, 16 KiB for `POST /api/outcomes` and
+  `PATCH /api/outcomes/{id}`, 20 MiB for `POST /api/outcomes/import`, 4096 bytes for every
+  other request. A `Content-Length` above the limit gets 413 before the body is read. The guard
+  also counts the bytes the app actually reads, whatever the headers say (a chunked body
+  included), and the read that passes the limit ends the request with 413.
 - **CPU exhaustion.** Search and re-estimate are rate-limited per client (the address after
   the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
   a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
-  most a 4-hour window and 5 transfers. The outcome log holds at most 100,000 records.
+  most a 4-hour window and 5 transfers. The outcome log holds at most 20,000 records, the most
+  an export or import file holds; an export at that cap stays within the import limit (19.04
+  MiB for records of the largest allowed size), so every export can be imported again.
+- **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`); the measured
+  peak is 571 MiB (`docs/deploy.md`).
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
   image), are `SecretStr` in code, and are never logged or sent to the client. Nothing reaches
   a `VITE_*` variable. `make ns-check` prints HTTP statuses, header names, rate-limit header
@@ -74,9 +85,11 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 
 - Logs are technical only: method, **route template** (`/api/stations/{complex_id}`,
   `/api/outcomes/{outcome_id}`), status, duration; upstream path and status. Never request
-  bodies, query strings, tokens or keys. Errors in the engine or the outcome store are logged
-  by exception type only, because exception messages can name stations or trips; error
-  answers name the failing field or reason, never the submitted value.
+  bodies, query strings, tokens or keys. An error no route handles becomes a 500 `ApiError`
+  (`{"detail": "internal error", "code": "failed"}`); the log line names the exception class
+  and the route template only, with no traceback, because exception messages (pydantic's
+  included) can hold stations, trips or record contents. No exception reaches uvicorn, so it
+  logs none either. Errors in the engine or the outcome store are logged the same way.
 - uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore` and
   `uvicorn.access` loggers are capped at WARNING because httpx logs full upstream URLs (NS
   query strings name trains and dates).

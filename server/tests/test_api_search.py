@@ -33,14 +33,16 @@ from sprinter_api.engine_host import (
     EngineHost,
     HostOptions,
     Loaded,
+    engine_profile,
     warmup_query,
 )
 from sprinter_api.errors import ApiProblem
-from sprinter_api.limits import RateLimiter, body_limit
+from sprinter_api.limits import RateLimiter
 from sprinter_api.overlay import MAX_AGE_S, OverlaySource
 from sprinter_api.views import collation_key
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.realtime import FeedSource, RealtimeOverlay, StopUpdate, TripUpdate
+from sprinter_contracts.search import MobilityProfile as MobilityProfileContract
 from sprinter_contracts.search import SearchView, StationOption, StatusView, TransferEstimate
 from sprinter_data.settings import DataPaths
 from sprinter_data.snapshot.build import ensure_snapshot
@@ -125,11 +127,29 @@ def test_sample_search_and_profiles_are_up_to_date() -> None:
 def test_search_requests_are_validated(fixture_dir: Path, fixture_snapshot: Path) -> None:
     ids = ids_by_code(fixture_snapshot)
     with running_app(fixture_dir) as (client, _):
-        bad_pace = search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "flatPaceMps": 0})
-        r = client.post("/api/search", json=bad_pace, headers=AUTH)
+        # Every profile number has a physically sensible range: out of it is a 422 naming the
+        # field (an extreme value never reaches the engine, where it could overflow).
+        for pace in (0, 5e-324, 0.49, 8.01, 1e6):
+            bad = search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "flatPaceMps": pace})
+            r = client.post("/api/search", json=bad, headers=AUTH)
+            assert r.status_code == 422, pace
+            assert r.json()["fields"] == ["body.profile.flatPaceMps"]
+        nan = json.dumps(search_body(ids["sdm"], ids["ut"])).replace(
+            '"flatPaceMps": 3.2', '"flatPaceMps": NaN'
+        )
+        r = client.post(
+            "/api/search", content=nan, headers={**AUTH, "Content-Type": "application/json"}
+        )
         assert r.status_code == 422
-        assert r.json()["code"] == "invalid-profile"
-        assert "flatPaceMps must be a positive number" in r.json()["detail"]
+        edges = {
+            **RUNNING, "flatPaceMps": 8, "stairUpMps": 0.1, "stairDownMps": 2, "alightS": 120,
+            "personalReserveS": 0, "escalator": {"mode": "run", "addedSpeedMps": 3},
+            "confidenceFloor": 1,
+        }  # fmt: skip
+        r = client.post(
+            "/api/search", json=search_body(ids["sdm"], ids["ut"], profile=edges), headers=AUTH
+        )
+        assert r.status_code == 200
 
         text_pace = search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "flatPaceMps": "3"})
         r = client.post("/api/search", json=text_pace, headers=AUTH)
@@ -172,7 +192,6 @@ def test_reestimate_matches_the_search_and_checks_its_input(
         view = client.post(
             "/api/search", json=search_body(ids["sdm"], ids["ut"]), headers=AUTH
         ).json()
-        status = client.get("/api/status", headers=AUTH).json()
         leg = next(
             leg
             for it in view["result"]["aggressive"]
@@ -194,7 +213,7 @@ def test_reestimate_matches_the_search_and_checks_its_input(
             "onwardTripIdx": leg["onwardTripIdx"],
             "at": inbound["arrival"],
             "profile": RUNNING,
-            "snapshotId": status["snapshotId"],
+            "snapshotId": view["snapshotId"],  # the search's own snapshot, never /api/status
         }
         r = client.post("/api/reestimate", json=body, headers=AUTH)
         assert r.status_code == 200, r.text
@@ -212,6 +231,9 @@ def test_reestimate_matches_the_search_and_checks_its_input(
         )
         assert changed.status_code == 409
         assert changed.json()["code"] == "snapshot-changed"
+        without = {k: v for k, v in body.items() if k != "snapshotId"}
+        r = client.post("/api/reestimate", json=without, headers=AUTH)
+        assert (r.status_code, r.json()["fields"]) == (422, ["body.snapshotId"])
         for bad in ({"complexIdx": 10**6}, {"onwardTripIdx": 10**7}, {"fromPlatformIdx": 0}):
             r = client.post("/api/reestimate", json={**body, **bad}, headers=AUTH)
             assert r.status_code == 422, bad
@@ -220,8 +242,7 @@ def test_reestimate_matches_the_search_and_checks_its_input(
             json={**body, "profile": {**RUNNING, "alightS": -1}},
             headers=AUTH,
         )
-        assert r.status_code == 422
-        assert r.json()["code"] == "invalid-profile"
+        assert (r.status_code, r.json()["fields"]) == (422, ["body.profile.alightS"])
 
 
 # ---- status and station options -----------------------------------------------------------------
@@ -276,7 +297,7 @@ def test_no_snapshot_yet(tmp_path: Path) -> None:
         assert client.get("/api/station-options", headers=AUTH).status_code == 503
         body = {
             "complexIdx": 0, "fromPlatformIdx": 0, "toPlatformCode": "1", "inboundTripIdx": 0,
-            "onwardTripIdx": 0, "at": NOW, "profile": RUNNING,
+            "onwardTripIdx": 0, "at": NOW, "profile": RUNNING, "snapshotId": "any",
         }  # fmt: skip
         assert client.post("/api/reestimate", json=body, headers=AUTH).status_code == 503
 
@@ -325,10 +346,20 @@ def test_engine_reloads_when_pointer_or_delay_model_changes(tmp_path: Path) -> N
     install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
     install_snapshot(tmp_path, SAMPLE, "b", snapshot_id="sample-b")
     install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
+    body = search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400)
     with running_app(tmp_path) as (client, host):
         assert client.get("/api/status", headers=AUTH).json()["snapshotId"] == "sample-a"
         assert host.check() is False  # checked at most every 30 s
         assert host.check(force=True) is False  # nothing changed
+        view = client.post("/api/search", json=body, headers=AUTH).json()
+        assert view["snapshotId"] == "sample-a"
+        leg = view["result"]["baseline"][0]["legs"][0]
+        estimate = {
+            "complexIdx": 2, "fromPlatformIdx": leg["from"]["plannedIdx"], "toPlatformCode": "5a",
+            "inboundTripIdx": leg["tripIdx"], "onwardTripIdx": leg["tripIdx"], "at": SAMPLE_1400,
+            "profile": RUNNING, "snapshotId": view["snapshotId"],
+        }  # fmt: skip
+        assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 200
 
         install_snapshot(tmp_path, SAMPLE, "b", snapshot_id="sample-b")
         assert host.check(force=True) is True
@@ -336,6 +367,11 @@ def test_engine_reloads_when_pointer_or_delay_model_changes(tmp_path: Path) -> N
         status = client.get("/api/status", headers=AUTH).json()
         assert status["snapshotId"] == "sample-b"
         assert status["delays"]["source"] == "missing"
+        # The indices of the earlier result belong to sample-a: refused, never re-read.
+        r = client.post("/api/reestimate", json=estimate, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (409, "snapshot-changed")
+        again = client.post("/api/search", json=body, headers=AUTH).json()
+        assert again["snapshotId"] == "sample-b"
 
         install_delay_model(tmp_path)
         assert host.check(force=True) is True
@@ -384,6 +420,20 @@ def test_slots_bound_concurrency_and_answer_busy(tmp_path: Path) -> None:
         return await first, code
 
     assert asyncio.run(scenario()) == ("done", 503)
+
+
+def test_engine_profile_check_answers_422() -> None:
+    """The contract's ranges come first; the engine's own check still guards the engine."""
+    profile = MobilityProfileContract.model_construct(
+        **{
+            **MobilityProfileContract.model_validate(RUNNING).__dict__,
+            "flat_pace_mps": -1.0,
+        }
+    )
+    with pytest.raises(ApiProblem) as caught:
+        engine_profile(profile)
+    assert (caught.value.status, caught.value.code) == (422, "invalid-profile")
+    assert "flatPaceMps must be a positive number" in caught.value.detail
 
 
 def test_warmup_query_falls_back_to_a_trip(fixture_snapshot: Path) -> None:
@@ -541,7 +591,7 @@ def test_rate_limit_on_search_and_reestimate(tmp_path: Path) -> None:
             assert client.post("/api/search", json=body, headers=AUTH).status_code == 200
         estimate = {
             "complexIdx": 2, "fromPlatformIdx": 3, "toPlatformCode": "5a", "inboundTripIdx": 1,
-            "onwardTripIdx": 0, "at": SAMPLE_1400, "profile": RUNNING,
+            "onwardTripIdx": 0, "at": SAMPLE_1400, "profile": RUNNING, "snapshotId": SAMPLE_ID,
         }  # fmt: skip
         assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 200
         r = client.post("/api/search", json=body, headers=AUTH)
@@ -564,24 +614,6 @@ def test_rate_limiter_window() -> None:
     assert limiter.hit("a") is None  # the first one left the window
     with pytest.raises(ValueError, match="positive"):
         RateLimiter(limit=0)
-
-
-def test_body_limits(tmp_path: Path) -> None:
-    install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
-    with running_app(tmp_path) as (client, _):
-        body = json.dumps(search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400))
-        json_headers = {**AUTH, "Content-Type": "application/json"}
-        padded = body[:-1] + " " * 20_000 + "}"  # 20 KB: over the old 4 KB, within 64 KiB
-        assert client.post("/api/search", content=padded, headers=json_headers).status_code == 200
-        too_big = body[:-1] + " " * (64 * 1024) + "}"
-        r = client.post("/api/search", content=too_big, headers=json_headers)
-        assert (r.status_code, r.json()["code"]) == (413, "body-too-large")
-        r = client.post("/api/reestimate", content=too_big, headers=json_headers)
-        assert r.status_code == 413
-    assert body_limit("POST", "/api/live") == 4096
-    assert body_limit("POST", "/api/outcomes/import") == 5_000_000
-    assert body_limit("PATCH", "/api/outcomes/x") == 16 * 1024
-    assert body_limit("POST", "/api/outcomes") == 16 * 1024
 
 
 def test_logs_never_hold_journey_content(

@@ -22,12 +22,11 @@ Journey details travel in POST bodies, never in URLs. ``engine_host.py`` describ
 engine is loaded, warmed up and shared; ``limits.py`` the body sizes and the rate limit of
 search and re-estimate; ``outcomes.py`` the outcome database.
 
-Same-origin only: there is no CORS, and an ``/api/`` request with a cross-origin ``Origin`` or
-``Sec-Fetch-Site: cross-site`` is refused (403). A POST, PUT or PATCH needs a
-``Content-Length`` within its route's limit (else 413). ``/api`` answers carry
-``Cache-Control: no-store`` unless the route sets its own. Logs are technical: method, route
-*template*, status and duration; never bodies, query strings or tokens. Error answers are
-``ApiError`` JSON.
+``guard.py`` runs before every route: same-origin check (403), device token and failed-login
+lockout (401/429), body size (413), security headers, ``Cache-Control: no-store`` on ``/api``
+answers, a contentless 500 for unhandled errors, and the access log (method, route *template*,
+status, duration; never bodies, query strings or tokens). Error answers are ``ApiError`` JSON;
+a 422 names the failing fields by schema names only.
 
 Run: ``uvicorn --factory sprinter_api.app:create_app``.
 """
@@ -41,7 +40,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -53,11 +52,12 @@ from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 
 from sprinter_contracts.outcome import (
-    MAX_TEXT,
+    OUTCOME_ID,
     OutcomeExport,
     SpareUpdate,
     StoredOutcome,
@@ -72,17 +72,26 @@ from sprinter_data.settings import Settings, load_settings
 
 from .auth import DeviceAuth
 from .engine_host import EngineHost, current_snapshot_dir
-from .errors import ApiProblem, error_response, problem_response
-from .limits import BODY_METHODS, RateLimiter, body_limit
+from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
+from .guard import BodyTooLarge, Guard, client_of
+from .limits import RateLimiter
 from .live import LiveService
 from .outcomes import LogFull, OutcomeStore, StoreError
 
 log = logging.getLogger("sprinter.api")
-access_log = logging.getLogger("sprinter.access")
 
 T = TypeVar("T")
 _STORED_LIST: TypeAdapter[list[StoredOutcome]] = TypeAdapter(list[StoredOutcome])
-OutcomeId = Annotated[str, PathParam(min_length=1, max_length=MAX_TEXT)]
+OutcomeId = Annotated[str, PathParam(pattern=OUTCOME_ID)]
+REQUEST_MODELS = (
+    SearchRequest,
+    ReestimateRequest,
+    StoredOutcome,
+    SpareUpdate,
+    OutcomeExport,
+    LiveRequest,
+)
+PATH_PARAMS = ("outcome_id", "complex_id", "snapshot_id", "file_name")
 _COMPLEX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$")
 _SNAPSHOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
@@ -185,22 +194,6 @@ def _file(
     return FileResponse(path, media_type=media_type, headers=headers)
 
 
-def _client(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
-
-
-def _origin_allowed(request: Request, public_origin: str | None) -> bool:
-    if request.headers.get("sec-fetch-site") == "cross-site":
-        return False
-    origin = request.headers.get("origin")
-    if origin is None:
-        return True
-    if public_origin:
-        return origin.rstrip("/") == public_origin.rstrip("/")
-    host = request.headers.get("host", "")
-    return origin.split("://", 1)[-1] == host
-
-
 async def _watch(host: EngineHost) -> None:
     """Look for a new snapshot or delay model every ``check_every_s`` seconds."""
     while True:
@@ -261,66 +254,31 @@ def create_app(
         lifespan=lifespan,
     )
 
-    @app.middleware("http")
-    async def guard(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        start = time.perf_counter()
-        path = request.url.path
-        response: Response
-        if path.startswith("/api/") and not _origin_allowed(
-            request, settings.sprinter_public_origin
-        ):
-            response = JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
-        elif request.method in BODY_METHODS and (
-            "content-length" not in request.headers
-            or not request.headers["content-length"].isdigit()
-            or int(request.headers["content-length"]) > body_limit(request.method, path)
-        ):
-            response = error_response(413, "body missing or too large", code="body-too-large")
-        else:
-            response = await call_next(request)
-        for name, value in SECURITY_HEADERS.items():
-            response.headers.setdefault(name, value)
-        if path.startswith("/api/"):
-            response.headers.setdefault("Cache-Control", "no-store")
-        route = request.scope.get("route")
-        template = getattr(route, "path", None) or ("/api/*" if path.startswith("/api/") else "/*")
-        access_log.info(
-            "%s %s %d %.0fms",
-            request.method,
-            template,
-            response.status_code,
-            (time.perf_counter() - start) * 1000,
-        )
-        return response
-
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+    known_fields = schema_names(REQUEST_MODELS, PATH_PARAMS)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
-        # Field locations only: never echo the submitted values back.
-        where = sorted({".".join(str(p) for p in e.get("loc", ())) for e in exc.errors()})
+        # Field locations by schema names only: never the submitted values or keys.
+        where = sorted({field_path(e.get("loc", ()), known_fields) for e in exc.errors()})
         return error_response(422, "invalid request", code="invalid-request", fields=where)
+
+    @app.exception_handler(BodyTooLarge)
+    async def too_large(_: Request, exc: BodyTooLarge) -> JSONResponse:
+        return error_response(413, "body too large", code="body-too-large")
 
     @app.exception_handler(ApiProblem)
     async def problem(_: Request, exc: ApiProblem) -> JSONResponse:
         return problem_response(exc)
 
     def require_device(request: Request) -> None:
-        decision = auth.check(_client(request), request.headers.get("authorization"))
-        if decision.status == 200:
-            return
-        headers: dict[str, str] = {}
-        if decision.status == 401:
-            headers["WWW-Authenticate"] = "Bearer"
-        if decision.retry_after_s is not None:
-            headers["Retry-After"] = str(decision.retry_after_s)
-        detail = {401: "unauthorised", 429: "too many failed attempts", 503: "not configured"}
-        raise HTTPException(decision.status, detail[decision.status], headers=headers)
+        """The guard checked the token before the body was read; this only refuses a request
+        that did not pass through it."""
+        if request.scope.get("sprinter.device") is not True:
+            raise HTTPException(401, "unauthorised", headers={"WWW-Authenticate": "Bearer"})
 
     def rate_limited(request: Request) -> None:
-        retry_after = limiter.hit(_client(request))
+        retry_after = limiter.hit(client_of(request.scope))
         if retry_after is not None:
             raise ApiProblem(
                 429, "rate-limited", "too many searches; wait a moment", retry_after_s=retry_after
@@ -402,11 +360,23 @@ def create_app(
         )
         return json_bytes(export.model_dump_json().encode())
 
+    def import_file(raw: bytes) -> bytes:
+        try:
+            export = OutcomeExport.model_validate_json(raw)
+        except ValidationError as exc:
+            errors = exc.errors(include_url=False, include_context=False, include_input=False)
+            raise RequestValidationError(
+                [{**e, "loc": ("body", *e["loc"])} for e in errors]
+            ) from None
+        return store_call(outcomes.import_records, export.records).model_dump_json().encode()
+
     @api.post("/outcomes/import")
-    def import_outcomes(body: OutcomeExport) -> Response:
-        """Adds the records whose id is new; importing the same file twice adds nothing."""
-        result = store_call(outcomes.import_records, body.records)
-        return json_bytes(result.model_dump_json().encode())
+    async def import_outcomes(request: Request) -> Response:
+        """An ``OutcomeExport``. Adds the records whose id is new; importing the same file twice
+        adds nothing. The body is parsed straight into the contract (no intermediate JSON
+        objects), within the guard's 20 MiB limit."""
+        raw = await request.body()
+        return json_bytes(await run_in_threadpool(import_file, raw))
 
     @api.patch("/outcomes/{outcome_id}")
     def set_spare(outcome_id: OutcomeId, body: SpareUpdate) -> Response:
@@ -508,6 +478,14 @@ def create_app(
         return _file(request, path, digests.etag(path), media_type="application/json")
 
     app.include_router(api)
+    # Added last, so it is the outermost user middleware: it sees every request first.
+    app.add_middleware(
+        Guard,
+        auth=auth,
+        public_origin=settings.sprinter_public_origin,
+        routes=api.routes,
+        headers=SECURITY_HEADERS,
+    )
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:

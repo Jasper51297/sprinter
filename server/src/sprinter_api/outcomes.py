@@ -9,7 +9,8 @@ a newer version than this code knows is refused rather than changed.
   ``secure_delete`` overwrites deleted records.
 - Every statement is parameterised.
 - One connection serves the process, behind a lock; it opens on first use.
-- At most ``MAX_STORED`` records are kept; adding beyond that is refused.
+- At most ``MAX_STORED`` records are kept, the contract's ``MAX_RECORDS`` (20,000): the most
+  one export or import file holds. Adding beyond that is refused (``LogFull``).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from sprinter_contracts.outcome import (
+    MAX_RECORDS,
     ImportResult,
     OutcomeDisplay,
     OutcomeRecord,
@@ -31,7 +33,7 @@ from sprinter_contracts.outcome import (
 )
 
 SCHEMA_VERSION = 1
-MAX_STORED = 100_000
+MAX_STORED = MAX_RECORDS
 
 log = logging.getLogger("sprinter.outcomes")
 

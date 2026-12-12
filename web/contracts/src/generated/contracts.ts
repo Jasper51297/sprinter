@@ -236,7 +236,7 @@ export interface Escalator {
  */
 export interface EscalatorUse {
   /**
-   * Your own speed on top of the belt, m/s.
+   * Your own speed on top of the belt, 0–3 m/s.
    */
   addedSpeedMps: number;
   mode: 'stand' | 'walk' | 'run';
@@ -510,39 +510,43 @@ export interface LiveStop {
   station_code: string;
 }
 /**
- * A mobility profile as the app edits it. The engine validates the values.
+ * A mobility profile as the app edits it. Every number has a physically sensible range
+ * (the app's profile editor offers the same); the engine checks the profile again.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "MobilityProfile".
  */
 export interface MobilityProfile {
   /**
-   * From the train stopping to standing on the platform.
+   * From the train stopping to standing on the platform, 0–120 s.
    */
   alightS: number;
   /**
-   * Hide aggressive options below this chance of making it (null: show all).
+   * Hide aggressive options below this chance of making it, 0–1 (null: show all).
    */
   confidenceFloor: number | null;
   escalator: EscalatorUse;
   /**
-   * Horizontal pace on the flat, m/s.
+   * Horizontal pace on the flat, 0.5–8 m/s.
    */
   flatPaceMps: number;
   id: ProfileId;
   label: string;
   liftPolicy: 'only-if-no-alternative';
+  /**
+   * Your own margin, 0–120 s.
+   */
   personalReserveS: number;
   /**
    * Plan with the operator's door-close lead (decision M11).
    */
   respectDoorCloseLead: boolean;
   /**
-   * Stairs: vertical metres per second going down.
+   * Stairs: vertical metres per second going down, 0.1–2.
    */
   stairDownMps: number;
   /**
-   * Stairs: vertical metres per second going up.
+   * Stairs: vertical metres per second going up, 0.1–2.
    */
   stairUpMps: number;
 }
@@ -655,7 +659,7 @@ export interface OutcomeRecord {
 export interface PredictedTransfer {
   available_s: number;
   /**
-   * alight, on_platform, horizontal, vertical, gates, door_lead, reserve, calibration.
+   * Seconds per term of the estimate (TransferBreakdown, snake_case).
    */
   breakdown: {
     [k: string]: number | undefined;
@@ -810,8 +814,8 @@ export interface RealtimePlanned {
 }
 /**
  * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
- * Indices are those of a search result. With ``snapshotId`` the server refuses (409) when its
- * timetable is no longer the one the indices came from.
+ * Indices are those of a search result, and ``snapshotId`` is that result's: the server
+ * refuses (409) when its timetable is no longer the one the indices came from.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "ReestimateRequest".
@@ -823,7 +827,7 @@ export interface ReestimateRequest {
   inboundTripIdx: number;
   onwardTripIdx: number;
   profile: MobilityProfile;
-  snapshotId?: string | null;
+  snapshotId: string;
   /**
    * The newly assigned platform code of the onward train ('7a').
    */
@@ -973,6 +977,10 @@ export interface SearchView {
   query: Query;
   realtime: RealtimeLive | RealtimePlanned;
   result: SearchResult;
+  /**
+   * The timetable snapshot the result's indices belong to; a re-estimate sends it back.
+   */
+  snapshotId: string;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema

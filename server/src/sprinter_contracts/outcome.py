@@ -7,36 +7,61 @@
 - ``OutcomeExport``: the export and import file format (``GET /api/outcomes/export``,
   ``POST /api/outcomes/import``, and the app's own export).
 
-The limits match the app's import checks: texts of at most 200 characters, finite numbers (JSON
-numbers, never text), at most 20 breakdown terms and 20,000 records per file.
+Limits:
+
+- Record ids (``OUTCOME_ID``): 1–64 characters ``A–Z a–z 0–9 _ -`` (the app's
+  ``crypto.randomUUID()`` ids fit), so every id can be used in a URL.
+- Station, platform and trip ids (``REF_ID``): 1–64 characters ``A–Z a–z 0–9`` and
+  ``: @ . _ ~ + / -``, starting with a letter or digit (the snapshot's ids look like
+  ``stoparea:17894``, ``2860697``, ``399185453@20261214``).
+- Display names: 1–60 characters, no control characters.
+- Numbers are JSON numbers (never text), finite; the breakdown holds only the eight terms of a
+  ``TransferBreakdown`` (``BREAKDOWN_TERMS``).
+- ``MAX_RECORDS`` (20,000) bounds an export file, an import file and the server's store alike,
+  so everything the server stores can be exported, and every export can be imported again.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal, get_args
 
 from pydantic import ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
 from .common import FORMAT_VERSION, Contract, Epoch, Outcome, ProfileId, ServiceDate
 
-MAX_TEXT = 200
-MAX_IMPORT_RECORDS = 20_000
-SPARE_LIMIT_S = 600
-
-Text = Annotated[str, StringConstraints(min_length=1, max_length=MAX_TEXT)]
+MAX_RECORDS: Final = 20_000
+SPARE_LIMIT_S: Final = 600
+OUTCOME_ID: Final = r"^[A-Za-z0-9_-]{1,64}$"
+REF_ID: Final = r"^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$"
+OutcomeId = Annotated[str, StringConstraints(pattern=OUTCOME_ID)]
+RefId = Annotated[str, StringConstraints(pattern=REF_ID)]
+DisplayText = Annotated[
+    str, StringConstraints(min_length=1, max_length=60, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
 Finite = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 """A finite JSON number (never text)."""
 SpareSeconds = Annotated[int, Field(strict=True, ge=-SPARE_LIMIT_S, le=SPARE_LIMIT_S)]
 StrictEpoch = Annotated[Epoch, Field(strict=True)]
+BreakdownTerm = Literal[
+    "alight",
+    "on_platform",
+    "horizontal",
+    "vertical",
+    "gates",
+    "door_lead",
+    "reserve",
+    "calibration",
+]
+BREAKDOWN_TERMS: Final = get_args(BreakdownTerm)
 
 
 class TransferRef(Contract):
-    complex_id: Text
-    from_platform_id: Text
-    to_platform_id: Text
-    inbound_trip_id: Text
-    onward_trip_id: Text
+    complex_id: RefId
+    from_platform_id: RefId
+    to_platform_id: RefId
+    inbound_trip_id: RefId
+    onward_trip_id: RefId
     service_date: ServiceDate
 
 
@@ -44,18 +69,13 @@ class PredictedTransfer(Contract):
     needed_s: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
     available_s: Finite
     breakdown: Annotated[
-        dict[Text, Finite],
-        Field(
-            max_length=20,
-            description=(
-                "alight, on_platform, horizontal, vertical, gates, door_lead, reserve, calibration."
-            ),
-        ),
+        dict[BreakdownTerm, Finite],
+        Field(description="Seconds per term of the estimate (TransferBreakdown, snake_case)."),
     ]
 
 
 class OutcomeRecord(Contract):
-    id: Text
+    id: OutcomeId
     at: StrictEpoch
     transfer: TransferRef
     profile_id: ProfileId
@@ -69,11 +89,11 @@ class OutcomeDisplay(Contract):
 
     model_config = ConfigDict(alias_generator=to_camel, serialize_by_alias=True)
 
-    station: Text
-    from_platform: Text
-    to_platform: Text
-    inbound: Text
-    onward: Text
+    station: DisplayText
+    from_platform: DisplayText
+    to_platform: DisplayText
+    inbound: DisplayText
+    onward: DisplayText
 
 
 class StoredOutcome(Contract):
@@ -92,8 +112,8 @@ class SpareUpdate(Contract):
 class OutcomeExport(Contract):
     format_version: Literal[1] = FORMAT_VERSION
     exported_at: StrictEpoch
-    app_version: Text
-    records: Annotated[list[OutcomeRecord], Field(max_length=MAX_IMPORT_RECORDS)]
+    app_version: Annotated[str, StringConstraints(pattern=r"^[ -~]{1,64}$")]
+    records: Annotated[list[OutcomeRecord], Field(max_length=MAX_RECORDS)]
 
 
 class ImportResult(Contract):

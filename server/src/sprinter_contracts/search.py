@@ -7,9 +7,9 @@ indices into the server's current timetable snapshot; ``SearchView.lookup`` name
 result uses. Boundary types written by the Python builders keep their snake_case keys
 (``PathFeatures`` inside a ``TransferEstimate``).
 
-Request models check JSON types strictly (no numbers as text, no 0/1 as booleans). The engine
-itself checks a profile's values (positive speeds, non-negative times); the API answers 422
-with the engine's message when it refuses one.
+Request models check JSON types strictly (no numbers as text, no 0/1 as booleans). A profile's
+numbers must lie in the ranges ``MobilityProfile`` declares (the app's profile editor offers the
+same ranges); the engine then checks the profile again with its own rules.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ from pydantic.alias_generators import to_camel
 from .common import Contract, Epoch, Mode, PlatformCode, ProfileId
 from .station import GeometrySource, PathFeatures, SafetyFlag
 
-Num = Annotated[float, Field(strict=True)]
-"""A JSON number (integer or not); never text or a boolean."""
+Num = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+"""A finite JSON number (integer or not); never text or a boolean."""
 StrictEpoch = Annotated[int, Field(strict=True, ge=0, le=2**32 - 1)]
 Index = Annotated[int, Field(strict=True, ge=0)]
 """A row index into the server's current timetable snapshot."""
@@ -49,26 +49,39 @@ class ApiContract(Contract):
 
 class EscalatorUse(ApiContract):
     mode: Literal["stand", "walk", "run"]
-    added_speed_mps: Num = Field(description="Your own speed on top of the belt, m/s.")
+    added_speed_mps: Annotated[Num, Field(ge=0, le=3)] = Field(
+        description="Your own speed on top of the belt, 0–3 m/s."
+    )
 
 
 class MobilityProfile(ApiContract):
-    """A mobility profile as the app edits it. The engine validates the values."""
+    """A mobility profile as the app edits it. Every number has a physically sensible range
+    (the app's profile editor offers the same); the engine checks the profile again."""
 
     id: ProfileId
     label: Annotated[str, StringConstraints(min_length=1, max_length=60)]
-    flat_pace_mps: Num = Field(description="Horizontal pace on the flat, m/s.")
-    stair_up_mps: Num = Field(description="Stairs: vertical metres per second going up.")
-    stair_down_mps: Num = Field(description="Stairs: vertical metres per second going down.")
+    flat_pace_mps: Annotated[Num, Field(ge=0.5, le=8)] = Field(
+        description="Horizontal pace on the flat, 0.5–8 m/s."
+    )
+    stair_up_mps: Annotated[Num, Field(ge=0.1, le=2)] = Field(
+        description="Stairs: vertical metres per second going up, 0.1–2."
+    )
+    stair_down_mps: Annotated[Num, Field(ge=0.1, le=2)] = Field(
+        description="Stairs: vertical metres per second going down, 0.1–2."
+    )
     escalator: EscalatorUse
-    alight_s: Num = Field(description="From the train stopping to standing on the platform.")
-    personal_reserve_s: Num
+    alight_s: Annotated[Num, Field(ge=0, le=120)] = Field(
+        description="From the train stopping to standing on the platform, 0–120 s."
+    )
+    personal_reserve_s: Annotated[Num, Field(ge=0, le=120)] = Field(
+        description="Your own margin, 0–120 s."
+    )
     respect_door_close_lead: StrictBool = Field(
         description="Plan with the operator's door-close lead (decision M11)."
     )
     lift_policy: Literal["only-if-no-alternative"]
-    confidence_floor: Num | None = Field(
-        description="Hide aggressive options below this chance of making it (null: show all)."
+    confidence_floor: Annotated[Num, Field(ge=0, le=1)] | None = Field(
+        description="Hide aggressive options below this chance of making it, 0–1 (null: show all)."
     )
 
 
@@ -319,6 +332,10 @@ class SearchRequest(ApiContract):
 class SearchView(ApiContract):
     """``POST /api/search``: the query as planned, the result, names, and realtime use."""
 
+    snapshot_id: str = Field(
+        description="The timetable snapshot the result's indices belong to; a re-estimate "
+        "sends it back."
+    )
     query: Query
     result: SearchResult
     lookup: SearchLookup
@@ -327,8 +344,8 @@ class SearchView(ApiContract):
 
 class ReestimateRequest(ApiContract):
     """``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
-    Indices are those of a search result. With ``snapshotId`` the server refuses (409) when its
-    timetable is no longer the one the indices came from."""
+    Indices are those of a search result, and ``snapshotId`` is that result's: the server
+    refuses (409) when its timetable is no longer the one the indices came from."""
 
     complex_idx: Index
     from_platform_idx: Index
@@ -339,7 +356,7 @@ class ReestimateRequest(ApiContract):
     onward_trip_idx: Index
     at: StrictEpoch
     profile: MobilityProfile
-    snapshot_id: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+    snapshot_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
 
 
 class StationOption(ApiContract):

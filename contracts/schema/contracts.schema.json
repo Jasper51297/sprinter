@@ -512,7 +512,9 @@
       "additionalProperties": false,
       "properties": {
         "addedSpeedMps": {
-          "description": "Your own speed on top of the belt, m/s.",
+          "description": "Your own speed on top of the belt, 0–3 m/s.",
+          "maximum": 3,
+          "minimum": 0,
           "type": "number"
         },
         "mode": {
@@ -977,28 +979,34 @@
     },
     "MobilityProfile": {
       "additionalProperties": false,
-      "description": "A mobility profile as the app edits it. The engine validates the values.",
+      "description": "A mobility profile as the app edits it. Every number has a physically sensible range\n(the app's profile editor offers the same); the engine checks the profile again.",
       "properties": {
         "alightS": {
-          "description": "From the train stopping to standing on the platform.",
+          "description": "From the train stopping to standing on the platform, 0–120 s.",
+          "maximum": 120,
+          "minimum": 0,
           "type": "number"
         },
         "confidenceFloor": {
           "anyOf": [
             {
+              "maximum": 1,
+              "minimum": 0,
               "type": "number"
             },
             {
               "type": "null"
             }
           ],
-          "description": "Hide aggressive options below this chance of making it (null: show all)."
+          "description": "Hide aggressive options below this chance of making it, 0–1 (null: show all)."
         },
         "escalator": {
           "$ref": "#/$defs/EscalatorUse"
         },
         "flatPaceMps": {
-          "description": "Horizontal pace on the flat, m/s.",
+          "description": "Horizontal pace on the flat, 0.5–8 m/s.",
+          "maximum": 8,
+          "minimum": 0.5,
           "type": "number"
         },
         "id": {
@@ -1014,6 +1022,9 @@
           "type": "string"
         },
         "personalReserveS": {
+          "description": "Your own margin, 0–120 s.",
+          "maximum": 120,
+          "minimum": 0,
           "type": "number"
         },
         "respectDoorCloseLead": {
@@ -1021,11 +1032,15 @@
           "type": "boolean"
         },
         "stairDownMps": {
-          "description": "Stairs: vertical metres per second going down.",
+          "description": "Stairs: vertical metres per second going down, 0.1–2.",
+          "maximum": 2,
+          "minimum": 0.1,
           "type": "number"
         },
         "stairUpMps": {
-          "description": "Stairs: vertical metres per second going up.",
+          "description": "Stairs: vertical metres per second going up, 0.1–2.",
+          "maximum": 2,
+          "minimum": 0.1,
           "type": "number"
         }
       },
@@ -1194,28 +1209,33 @@
       "description": "Names shown in the history list, taken from the search the transfer came from.",
       "properties": {
         "fromPlatform": {
-          "maxLength": 200,
+          "maxLength": 60,
           "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
           "type": "string"
         },
         "inbound": {
-          "maxLength": 200,
+          "maxLength": 60,
           "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
           "type": "string"
         },
         "onward": {
-          "maxLength": 200,
+          "maxLength": 60,
           "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
           "type": "string"
         },
         "station": {
-          "maxLength": 200,
+          "maxLength": 60,
           "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
           "type": "string"
         },
         "toPlatform": {
-          "maxLength": 200,
+          "maxLength": 60,
           "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
           "type": "string"
         }
       },
@@ -1233,8 +1253,7 @@
       "additionalProperties": false,
       "properties": {
         "app_version": {
-          "maxLength": 200,
-          "minLength": 1,
+          "pattern": "^[ -~]{1,64}$",
           "type": "string"
         },
         "exported_at": {
@@ -1274,8 +1293,7 @@
           "type": "integer"
         },
         "id": {
-          "maxLength": 200,
-          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
         },
         "outcome": {
@@ -1517,11 +1535,18 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "alight, on_platform, horizontal, vertical, gates, door_lead, reserve, calibration.",
-          "maxProperties": 20,
+          "description": "Seconds per term of the estimate (TransferBreakdown, snake_case).",
           "propertyNames": {
-            "maxLength": 200,
-            "minLength": 1
+            "enum": [
+              "alight",
+              "on_platform",
+              "horizontal",
+              "vertical",
+              "gates",
+              "door_lead",
+              "reserve",
+              "calibration"
+            ]
           },
           "type": "object"
         },
@@ -1711,7 +1736,7 @@
     },
     "ReestimateRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change.\nIndices are those of a search result. With ``snapshotId`` the server refuses (409) when its\ntimetable is no longer the one the indices came from.",
+      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change.\nIndices are those of a search result, and ``snapshotId`` is that result's: the server\nrefuses (409) when its timetable is no longer the one the indices came from.",
       "properties": {
         "at": {
           "maximum": 4294967295,
@@ -1738,17 +1763,9 @@
           "$ref": "#/$defs/MobilityProfile"
         },
         "snapshotId": {
-          "anyOf": [
-            {
-              "maxLength": 100,
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
         },
         "toPlatformCode": {
           "description": "The newly assigned platform code of the onward train ('7a').",
@@ -1764,7 +1781,8 @@
         "inboundTripIdx",
         "onwardTripIdx",
         "at",
-        "profile"
+        "profile",
+        "snapshotId"
       ],
       "title": "ReestimateRequest",
       "type": "object"
@@ -2256,9 +2274,14 @@
         },
         "result": {
           "$ref": "#/$defs/SearchResult"
+        },
+        "snapshotId": {
+          "description": "The timetable snapshot the result's indices belong to; a re-estimate sends it back.",
+          "type": "string"
         }
       },
       "required": [
+        "snapshotId",
         "query",
         "result",
         "lookup",
@@ -3079,23 +3102,19 @@
       "additionalProperties": false,
       "properties": {
         "complex_id": {
-          "maxLength": 200,
-          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
           "type": "string"
         },
         "from_platform_id": {
-          "maxLength": 200,
-          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
           "type": "string"
         },
         "inbound_trip_id": {
-          "maxLength": 200,
-          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
           "type": "string"
         },
         "onward_trip_id": {
-          "maxLength": 200,
-          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
           "type": "string"
         },
         "service_date": {
@@ -3104,8 +3123,7 @@
           "type": "string"
         },
         "to_platform_id": {
-          "maxLength": 200,
-          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
           "type": "string"
         }
       },

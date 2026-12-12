@@ -1,14 +1,19 @@
 """Request limits: body sizes per route and the per-client rate limit of the routing routes.
 
-Body sizes (``body_limit``): a POST, PUT or PATCH must declare a ``Content-Length`` of at most
-the limit of its route, otherwise 413 before the body is read.
+Body sizes (``body_limit``, by method and route). The guard (``guard.py``) answers 413 before
+reading when ``Content-Length`` declares more, and counts the bytes actually read, so a chunked
+body is stopped at the limit too.
 
 | Route | Limit |
 |---|---|
 | ``POST /api/search``, ``POST /api/reestimate`` | 64 KiB |
 | ``POST /api/outcomes``, ``PATCH /api/outcomes/{id}`` | 16 KiB |
-| ``POST /api/outcomes/import`` | 5,000,000 bytes (the app's import limit) |
-| any other | 4 KiB |
+| ``POST /api/outcomes/import`` | 20 MiB |
+| any other request | 4 KiB |
+
+The import limit holds an export of ``MAX_RECORDS`` (20,000) records of the largest size the
+``OutcomeRecord`` contract allows (about 1 KB each, 19.04 MiB in all), so every export the server
+writes can be imported again. A typical record is about 550 bytes (10.5 MiB at the cap).
 
 Rate limit (``RateLimiter``): at most ``limit`` requests per client within any ``window_s``
 seconds (a sliding window); the next one gets 429 with ``Retry-After``. The client is the
@@ -19,6 +24,7 @@ throttle. At most ``MAX_TRACKED_CLIENTS`` clients are remembered (least recently
 from __future__ import annotations
 
 import math
+import re
 import threading
 import time
 from collections import OrderedDict, deque
@@ -27,21 +33,23 @@ from collections.abc import Callable
 DEFAULT_BODY_BYTES = 4096
 ROUTING_BODY_BYTES = 64 * 1024
 OUTCOME_BODY_BYTES = 16 * 1024
-IMPORT_BODY_BYTES = 5_000_000
+IMPORT_BODY_BYTES = 20 * 1024 * 1024
 MAX_TRACKED_CLIENTS = 10_000
 
-BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
+_OUTCOME_ITEM = re.compile(r"^/api/outcomes/[^/]+$")
+_POST_LIMITS = {
+    "/api/search": ROUTING_BODY_BYTES,
+    "/api/reestimate": ROUTING_BODY_BYTES,
+    "/api/outcomes": OUTCOME_BODY_BYTES,
+    "/api/outcomes/import": IMPORT_BODY_BYTES,
+}
 
 
 def body_limit(method: str, path: str) -> int:
     """The largest request body accepted for ``method`` on ``path`` (a concrete URL path)."""
-    if path in ("/api/search", "/api/reestimate"):
-        return ROUTING_BODY_BYTES
-    if path == "/api/outcomes/import":
-        return IMPORT_BODY_BYTES
-    if (method == "POST" and path == "/api/outcomes") or (
-        method == "PATCH" and path.startswith("/api/outcomes/")
-    ):
+    if method == "POST":
+        return _POST_LIMITS.get(path, DEFAULT_BODY_BYTES)
+    if method == "PATCH" and _OUTCOME_ITEM.match(path):
         return OUTCOME_BODY_BYTES
     return DEFAULT_BODY_BYTES
 

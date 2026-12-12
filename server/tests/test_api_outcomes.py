@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from api_helpers import AUTH, NOW, running_app
+from sprinter_api.limits import IMPORT_BODY_BYTES
 from sprinter_api.outcomes import SCHEMA_VERSION, LogFull, OutcomeStore, StoreError
 from sprinter_contracts.outcome import OutcomeExport, OutcomeRecord, StoredOutcome
 
@@ -160,12 +161,12 @@ def test_export_import_round_trip_is_idempotent(tmp_path: Path) -> None:
             == 422
         )
 
-        # Larger than the 16 KiB of a single outcome, within the 5 MB import limit.
+        # Larger than the 16 KiB of a single outcome, within the 20 MiB import limit.
         many = {**file, "records": [record(f"bulk{i}") for i in range(400)]}
         assert len(json.dumps(many)) > 64 * 1024
         r = client.post("/api/outcomes/import", json=many, headers=AUTH)
         assert r.json() == {"added": 400, "skipped": 0}
-        huge = json.dumps(file)[:-1] + " " * 5_000_000 + "}"
+        huge = json.dumps(file)[:-1] + " " * IMPORT_BODY_BYTES + "}"
         r = client.post(
             "/api/outcomes/import",
             content=huge,

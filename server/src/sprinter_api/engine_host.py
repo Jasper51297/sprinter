@@ -393,7 +393,8 @@ class EngineHost:
             slots.release()
 
     def search(self, loaded: Loaded, request: SearchRequest) -> bytes:
-        """A ``SearchView`` as JSON."""
+        """A ``SearchView`` as JSON; its ``snapshotId`` is the snapshot of ``loaded``, the
+        engine that computed it."""
         engine = loaded.engine
         for station in (request.from_, request.to):
             if station not in engine.complex_index:
@@ -423,6 +424,7 @@ class EngineHost:
                 realtime = planned("unavailable").status
         return dumps(
             {
+                "snapshotId": loaded.manifest.snapshot_id,
                 "query": to_json(query),
                 "result": to_json(result),
                 "lookup": build_lookup(loaded.snapshot, result),
@@ -434,7 +436,7 @@ class EngineHost:
         """The personal ``TransferEstimate`` to the platform now assigned, or null when the
         complex has no platform with that code or no legal path leads there."""
         snapshot = loaded.snapshot
-        if request.snapshot_id is not None and request.snapshot_id != loaded.manifest.snapshot_id:
+        if request.snapshot_id != loaded.manifest.snapshot_id:
             raise ApiProblem(409, "snapshot-changed", "the timetable has changed; search again")
         n_trips = len(snapshot.trips)
         if (
