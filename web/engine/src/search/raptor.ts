@@ -103,11 +103,10 @@ export interface SearchOptions {
    */
   readonly keepTrips?: ReadonlySet<number>;
   /**
-   * Journey horizon: no train is boarded that leaves more than this after the latest start time
-   * of the search (its seeds). Patterns with no trip between the run's start and that limit are
-   * not scanned at all. Infinity (the default) = no horizon.
+   * Journey horizon: no train is boarded that leaves after this time (epoch). Patterns with no
+   * trip between a run's start and this limit are not scanned at all. Default: no limit.
    */
-  readonly horizonS?: number;
+  readonly boardUntil?: number;
 }
 
 export interface SearchStats {
@@ -177,9 +176,8 @@ export class McRaptor {
   private found: Label[] = [];
   private readonly lastOriginDeparture: number;
   private readonly horizon: number;
-  /** Journey horizon (horizonS) and the resulting latest boarding time; see SearchOptions. */
-  private readonly horizonS: number;
-  private boardUntil = -Infinity;
+  /** The latest boarding time (SearchOptions.boardUntil). */
+  private readonly boardUntil: number;
   /** The earliest seed time of the current run: nothing earlier can be boarded in it. */
   private runStart = -Infinity;
   /** Some trips may not be boarded (excluded, or only some in round 1). */
@@ -225,7 +223,7 @@ export class McRaptor {
     this.queueLast = new Int32Array(tt.patternCount);
     this.lastOriginDeparture = o.lastOriginDeparture ?? Infinity;
     this.horizon = o.ruleHorizonS ?? Infinity;
-    this.horizonS = o.horizonS ?? Infinity;
+    this.boardUntil = o.boardUntil ?? Infinity;
     this.restricted = o.excludeTrips !== undefined || o.firstRoundTrips !== undefined;
   }
 
@@ -239,14 +237,7 @@ export class McRaptor {
       bags0[p] = undefined;
     }
     this.seedPlatforms = [];
-    let first = Infinity;
-    let last = -Infinity;
-    for (const s of seeds) {
-      first = Math.min(first, s.time);
-      last = Math.max(last, s.time);
-    }
-    this.runStart = first;
-    this.boardUntil = Math.max(this.boardUntil, last + this.horizonS);
+    this.runStart = Math.min(...seeds.map((s) => s.time));
     for (const s of seeds) {
       const label: Label = {
         arr: s.time,
