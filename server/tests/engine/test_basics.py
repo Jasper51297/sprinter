@@ -134,6 +134,10 @@ def test_json_both_ways() -> None:
             {"availableS": 5, "needed": None},
         ),
         (TransferDiagnosis("found"), {"itinerary": None}),
+        (
+            TransferDiagnosis("below-confidence-floor", p_make=0.5, floor=0.7),
+            {"itinerary": None, "pMake": 0.5, "floor": 0.7},
+        ),
     ],
 )
 def test_each_diagnosis_serialises_with_only_its_own_fields(

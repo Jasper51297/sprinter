@@ -67,6 +67,8 @@ export interface LiveAssessment {
   readonly reasons: readonly string[];
   /** Age of the oldest live train state used; null when there is none. */
   readonly ageS: Seconds | null;
+  /** When the oldest live train state used was fetched (`fetched_at`); null when there is none. */
+  readonly fetchedAt: Epoch | null;
   readonly inboundArrival: Epoch;
   readonly onwardDeparture: Epoch;
   readonly boardingClosesAt: Epoch;
@@ -140,7 +142,8 @@ export function assessLive(input: {
   const boardingClosesAt = onwardDeparture - t.doorLeadS;
   const lastBoarding = t.respectDoorCloseLead ? boardingClosesAt : onwardDeparture;
   const used = [inState, outState].filter((s): s is LiveTrainState => s !== undefined);
-  const ageS = used.length === 0 ? null : now - Math.min(...used.map((s) => s.fetched_at));
+  const fetchedAt = used.length === 0 ? null : Math.min(...used.map((s) => s.fetched_at));
+  const ageS = fetchedAt === null ? null : now - fetchedAt;
   const fresh = ageS !== null && ageS <= STALE_AFTER_S;
 
   const liveCode = outStop?.actual_platform ?? outStop?.planned_platform ?? null;
@@ -158,6 +161,7 @@ export function assessLive(input: {
 
   const base = {
     ageS,
+    fetchedAt,
     inboundArrival,
     onwardDeparture,
     boardingClosesAt,
@@ -345,16 +349,26 @@ export function parseLiveResponse(data: unknown): LiveResponse | null {
 const PLATFORM_CODE = new RegExp(OUTCOME_LIMITS.platformCodePattern);
 
 /**
- * What an outcome logged in live mode records about live data (`OutcomeRecord.live`): the
- * platform the live data names, whether it differs from the plan, the live available time, and
- * the server's re-estimate of the time needed after a change (null without one).
+ * What live mode shows for an outcome logged there. `context` is `OutcomeRecord.live` without
+ * the data's age: the platform the live data names, whether it differs from the plan, the live
+ * available time, and the server's re-estimate of the time needed after a change (null without
+ * one). `fetchedAt` is when the oldest live train state used was fetched (null without live
+ * data); `buildOutcomeRecord` turns it into the age at the moment the outcome is logged.
  */
-export function liveContextOf(a: LiveAssessment): LiveContext {
+export interface LiveObservation {
+  readonly context: Omit<LiveContext, 'age_s'>;
+  readonly fetchedAt: Epoch | null;
+}
+
+export function liveObservationOf(a: LiveAssessment): LiveObservation {
   const code = a.platform.liveCode;
   return {
-    platform_code: code !== null && PLATFORM_CODE.test(code) ? code : null,
-    platform_changed: a.platform.changed,
-    available_s: a.liveAvailableS,
-    needed_s: a.platform.changed ? a.neededS : null,
+    context: {
+      platform_code: code !== null && PLATFORM_CODE.test(code) ? code : null,
+      platform_changed: a.platform.changed,
+      available_s: a.liveAvailableS,
+      needed_s: a.platform.changed ? a.neededS : null,
+    },
+    fetchedAt: a.fetchedAt,
   };
 }

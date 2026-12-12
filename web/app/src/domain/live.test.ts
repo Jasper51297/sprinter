@@ -2,7 +2,7 @@ import type { LiveResponse, LiveTrainState } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   assessLive,
-  liveContextOf,
+  liveObservationOf,
   liveRequestFor,
   parseLiveResponse,
   type LiveTarget,
@@ -201,39 +201,57 @@ describe('assessLive', () => {
   });
 });
 
-describe('liveContextOf (what an outcome logged in live mode records)', () => {
+describe('liveObservationOf (what an outcome logged in live mode records)', () => {
   it('records the live platform, the live available time and the re-estimate after a change', () => {
     const r = response(NOW, { platform: '5a', inDelay: 30 });
     const a = assessLive({ target, response: r, now: NOW, reestimatedNeededS: 80 });
-    expect(liveContextOf(a)).toEqual({
-      platform_code: '5a',
-      platform_changed: true,
-      available_s: 90,
-      needed_s: 80,
+    expect(liveObservationOf(a)).toEqual({
+      context: {
+        platform_code: '5a',
+        platform_changed: true,
+        available_s: 90,
+        needed_s: 80,
+      },
+      fetchedAt: NOW - 5,
     });
   });
 
   it('records no re-estimate without a change, and nothing live without live data', () => {
     const a = assessLive({ target, response: response(NOW), now: NOW });
-    expect(liveContextOf(a)).toEqual({
-      platform_code: '19',
-      platform_changed: false,
-      available_s: 120,
-      needed_s: null,
+    expect(liveObservationOf(a)).toEqual({
+      context: {
+        platform_code: '19',
+        platform_changed: false,
+        available_s: 120,
+        needed_s: null,
+      },
+      fetchedAt: NOW - 5,
     });
     const none = assessLive({ target, response: null, now: NOW });
-    expect(liveContextOf(none)).toEqual({
-      platform_code: null,
-      platform_changed: false,
-      available_s: null,
-      needed_s: null,
+    expect(liveObservationOf(none)).toEqual({
+      context: {
+        platform_code: null,
+        platform_changed: false,
+        available_s: null,
+        needed_s: null,
+      },
+      fetchedAt: null,
     });
+  });
+
+  it('keeps the fetch time of the oldest train state used, also behind a STALE verdict', () => {
+    const r = response(NOW, { age: 90 });
+    const older = { trains: [r.trains[0]!, { ...r.trains[1]!, fetched_at: NOW - 130 }] };
+    const a = assessLive({ target, response: older, now: NOW });
+    expect(a.verdict).toBe('STALE');
+    expect(a.ageS).toBe(130);
+    expect(liveObservationOf(a).fetchedAt).toBe(NOW - 130);
   });
 
   it('leaves out a platform code the server would refuse', () => {
     const a = assessLive({ target, response: response(NOW, { platform: '5 a' }), now: NOW });
-    expect(liveContextOf(a).platform_code).toBeNull();
-    expect(liveContextOf(a).platform_changed).toBe(true);
+    expect(liveObservationOf(a).context.platform_code).toBeNull();
+    expect(liveObservationOf(a).context.platform_changed).toBe(true);
   });
 });
 

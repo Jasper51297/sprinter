@@ -8,11 +8,10 @@ import type { SearchView, TransferLeg } from '@sprinter/contracts';
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { boardsAfterWhistle, driverText, WHISTLE_WARNING } from '../domain/present.ts';
-import { rankAggressive } from '../domain/ranking.ts';
 import { freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
 import { buildLiveTarget } from './LiveScreen.tsx';
 
-const RANKED = rankAggressive(SAMPLE.result.aggressive);
+const RANKED = SAMPLE.result.aggressive;
 const WHISTLE_BET = 3;
 
 async function withSearch(view: SearchView = SAMPLE) {

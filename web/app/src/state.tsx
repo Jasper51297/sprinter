@@ -42,9 +42,10 @@ import {
   sanitizeProfiles,
   type ProfileSet,
 } from './domain/profiles.ts';
-import { rankAggressive, sortBaseline } from './domain/ranking.ts';
 import type { Store } from './storage/db.ts';
 import type { Group } from './routes.ts';
+
+const NO_OPTIONS: readonly Itinerary[] = [];
 
 /** What the server told the app, and whether it could be asked. */
 export interface ServerState {
@@ -81,8 +82,9 @@ export interface AppValue {
   readonly searchAt: Epoch | null;
   /** The newest realtime status: of the latest search, or of the latest status answer. */
   readonly live: LiveNow | null;
-  /** The bets of the current search, ranked (decision M3). */
+  /** The bets of the current search, in the server's order (ranked, decision M3). */
   readonly ranked: readonly Itinerary[];
+  /** The official-style options of the current search, in the server's order (by departure). */
   readonly baseline: readonly Itinerary[];
   /** Outcomes from an earlier app version on this phone (see legacy-outcomes.ts). */
   readonly legacy: LegacyState;
@@ -397,14 +399,8 @@ export function useAppState(
 
   const search = local?.search ?? null;
   const searchAt = local?.searchAt ?? null;
-  const ranked = useMemo(
-    () => (search === null ? [] : rankAggressive(search.result.aggressive)),
-    [search],
-  );
-  const baseline = useMemo(
-    () => (search === null ? [] : sortBaseline(search.result.baseline)),
-    [search],
-  );
+  const ranked = search?.result.aggressive ?? NO_OPTIONS;
+  const baseline = search?.result.baseline ?? NO_OPTIONS;
   const live = useMemo((): LiveNow | null => {
     const { status, statusAt } = server;
     if (search !== null && searchAt !== null && (statusAt === null || searchAt >= statusAt)) {
@@ -447,7 +443,7 @@ export function useAppState(
   };
 }
 
-/** The itinerary a route points at, from the current (ranked) search. */
+/** The itinerary a route points at, from the current search (in the server's order). */
 export function pickItinerary(app: AppValue, group: Group, index: number): Itinerary | null {
   return (group === 'bet' ? app.ranked[index] : app.baseline[index]) ?? null;
 }

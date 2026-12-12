@@ -161,7 +161,7 @@ def test_export_import_round_trip_is_idempotent(tmp_path: Path) -> None:
             == 422
         )
 
-        # Larger than the 16 KiB of a single outcome, within the 22 MiB import limit.
+        # Larger than the 16 KiB of a single outcome, within the 23 MiB import limit.
         many = {**file, "records": [record(f"bulk{i}") for i in range(400)]}
         assert len(json.dumps(many)) > 64 * 1024
         r = client.post("/api/outcomes/import", json=many, headers=AUTH)
@@ -175,7 +175,13 @@ def test_export_import_round_trip_is_idempotent(tmp_path: Path) -> None:
         assert r.status_code == 413
 
 
-LIVE = {"platform_code": "12", "platform_changed": True, "available_s": 95, "needed_s": 68.4}
+LIVE = {
+    "platform_code": "12",
+    "platform_changed": True,
+    "available_s": 95,
+    "needed_s": 68.4,
+    "age_s": 75,
+}
 
 
 def test_live_context_is_stored_exported_and_imported(tmp_path: Path) -> None:
@@ -209,6 +215,10 @@ def test_live_context_is_stored_exported_and_imported(tmp_path: Path) -> None:
         ({**LIVE, "platform_changed": 1}, "body.record.live.platform_changed"),
         ({k: v for k, v in LIVE.items() if k != "needed_s"}, "body.record.live.needed_s"),
         ({**LIVE, "extra": 1}, "body.record.live"),
+        ({**LIVE, "age_s": -1}, "body.record.live.age_s"),
+        ({**LIVE, "age_s": 7.5}, "body.record.live.age_s"),
+        ({**LIVE, "age_s": "75"}, "body.record.live.age_s"),
+        ({**LIVE, "age_s": 2**32}, "body.record.live.age_s"),
     ],
 )
 def test_live_context_is_validated(tmp_path: Path, live: dict[str, Any], field: str) -> None:
@@ -217,6 +227,24 @@ def test_live_context_is_validated(tmp_path: Path, live: dict[str, Any], field: 
         r = client.post("/api/outcomes", json=body, headers=AUTH)
         assert r.status_code == 422
         assert r.json()["fields"] == [field]
+
+
+def test_a_live_context_without_its_age_is_kept_with_age_null(tmp_path: Path) -> None:
+    """``age_s`` is optional: a live context without it is accepted and reads back, exports and
+    imports with ``age_s`` null; one with it keeps its value."""
+    ageless = {k: v for k, v in LIVE.items() if k != "age_s"}
+    with running_app(tmp_path) as (client, _):
+        for outcome_id, live in (("ageless", ageless), ("aged", LIVE)):
+            body = {"record": record(outcome_id, live=live), "display": None}
+            assert client.post("/api/outcomes", json=body, headers=AUTH).status_code == 201
+        export = client.get("/api/outcomes/export", headers=AUTH).json()
+    ages = {x["id"]: x["live"]["age_s"] for x in export["records"]}
+    assert ages == {"ageless": None, "aged": 75}
+    with running_app(tmp_path / "other") as (client, _):
+        r = client.post("/api/outcomes/import", json=export, headers=AUTH)
+        assert r.json() == {"added": 2, "skipped": 0}
+        listed = client.get("/api/outcomes", headers=AUTH).json()
+        assert {o["record"]["id"]: o["record"]["live"]["age_s"] for o in listed} == ages
 
 
 def test_records_stored_without_the_live_field_still_read(tmp_path: Path) -> None:

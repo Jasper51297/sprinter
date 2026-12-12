@@ -1,6 +1,7 @@
 import type { SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
+import type { LiveObservation } from './live.ts';
 import {
   acceptedRecord,
   buildOutcomeExport,
@@ -9,10 +10,9 @@ import {
   legacyDisplay,
   parseSpare,
 } from './outcome.ts';
-import { rankAggressive } from './ranking.ts';
 
 /** The sample's best bet: the change at Rotterdam Centraal from 6 to 14. */
-const LEG = rankAggressive(SAMPLE.result.aggressive)[0]!.legs[1] as TransferLeg;
+const LEG = SAMPLE.result.aggressive[0]!.legs[1] as TransferLeg;
 
 function build(lookup: SearchLookup = SAMPLE.lookup) {
   return buildOutcomeRecord({
@@ -170,23 +170,40 @@ describe('buildOutcomeExport', () => {
 });
 
 describe('live context (OutcomeRecord.live)', () => {
-  const LIVE = { platform_code: '12', platform_changed: true, available_s: 95, needed_s: 68.4 };
+  const CONTEXT = { platform_code: '12', platform_changed: true, available_s: 95, needed_s: 68.4 };
+  const LIVE = { ...CONTEXT, age_s: 75 };
 
-  it('is recorded when the outcome is logged in live mode, and accepted by the server rules', () => {
-    const stored = buildOutcomeRecord({
+  function logged(live: LiveObservation | null, at: number = SAMPLE_NOW) {
+    return buildOutcomeRecord({
       id: 'live-1',
-      at: SAMPLE_NOW,
+      at,
       leg: LEG,
       lookup: SAMPLE.lookup,
       profileId: 'running',
       outcome: 'missed',
-      live: LIVE,
+      live,
     });
+  }
+
+  it('is recorded when the outcome is logged in live mode, and accepted by the server rules', () => {
+    const stored = logged({ context: CONTEXT, fetchedAt: SAMPLE_NOW - 75 });
     expect(stored?.record.live).toEqual(LIVE);
     // The transfer and prediction stay those of the search.
     expect(stored?.record.transfer.to_platform_id).toBe('2993758');
     expect(stored?.record.predicted.available_s).toBe(120);
     expect(acceptedRecord(stored?.record)).not.toBeNull();
+  });
+
+  it("records the data's age at the moment the outcome is logged", () => {
+    const observed = { context: CONTEXT, fetchedAt: SAMPLE_NOW - 10 };
+    // Logged 50 s after the screen last showed it: data behind a STALE verdict.
+    expect(logged(observed, SAMPLE_NOW + 50)?.record.live?.age_s).toBe(60);
+    // A phone clock behind the server's: the data counts as fresh, never as negative age.
+    expect(logged(observed, SAMPLE_NOW - 30)?.record.live?.age_s).toBe(0);
+    // No live data: no age.
+    expect(logged({ context: CONTEXT, fetchedAt: null })?.record.live?.age_s).toBeNull();
+    // Logged from a search, not in live mode: no live context at all.
+    expect(logged(null)?.record.live).toBeNull();
   });
 
   it.each([
@@ -195,6 +212,10 @@ describe('live context (OutcomeRecord.live)', () => {
     ['a missing field', { platform_code: '12', platform_changed: true, available_s: 95 }],
     ['an unknown field', { ...LIVE, extra: 1 }],
     ['a changed flag that is not a boolean', { ...LIVE, platform_changed: 1 }],
+    ['a negative age', { ...LIVE, age_s: -1 }],
+    ['an age that is not whole seconds', { ...LIVE, age_s: 7.5 }],
+    ['an age given as text', { ...LIVE, age_s: '75' }],
+    ['an age beyond 2^32 - 1', { ...LIVE, age_s: 2 ** 32 }],
   ])('is refused with %s', (_, live) => {
     expect(acceptedRecord({ ...build()!.record, live })).toBeNull();
   });
@@ -204,6 +225,18 @@ describe('live context (OutcomeRecord.live)', () => {
     delete record['live'];
     expect(acceptedRecord(record)).not.toBeNull();
     expect(acceptedRecord({ ...record, live: null })).not.toBeNull();
+  });
+
+  it('may have no age, or a null one', () => {
+    expect(acceptedRecord({ ...build()!.record, live: CONTEXT })).not.toBeNull();
+    expect(
+      acceptedRecord({ ...build()!.record, live: { ...CONTEXT, age_s: null } }),
+    ).not.toBeNull();
+  });
+
+  it('keeps its age in the export', () => {
+    const record = logged({ context: CONTEXT, fetchedAt: SAMPLE_NOW - 75 })!.record;
+    expect(buildOutcomeExport([record], SAMPLE_NOW, '0.1.0').records[0]?.live).toEqual(LIVE);
   });
 });
 

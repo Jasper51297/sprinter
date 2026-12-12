@@ -462,6 +462,10 @@ export interface RiskDriver {
  */
 export interface LiveContext {
   /**
+   * How old the live data was when the outcome was logged, in whole seconds: the logging time minus the fetch time of the oldest live train state used (null or absent: no live data, or not recorded).
+   */
+  age_s?: number | null;
+  /**
    * Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train).
    */
   available_s: number | null;

@@ -3,7 +3,8 @@
  *
  * Records follow the `OutcomeRecord` contract and are stored on the server (`OutcomeLog`). The
  * transfer and the prediction are those of the search the transfer came from; an outcome logged
- * in live mode also records what live data showed (`live`, see `liveContextOf` in live.ts). The
+ * in live mode also records what live data showed and how old it was then (`live`, see
+ * `liveObservationOf` in live.ts). The
  * names shown in the history list (`display`) come from the same search and are kept within the
  * server's limits (`OUTCOME_LIMITS`). Calibration from these records is not part of the app.
  */
@@ -22,6 +23,7 @@ import {
   type TransferRef,
 } from '@sprinter/contracts';
 import type { Epoch } from '../engine/api.ts';
+import type { LiveObservation } from './live.ts';
 import { PROFILE_ORDER } from './profiles.ts';
 import { platformLabel, stationName, tripLabel } from './present.ts';
 
@@ -50,8 +52,8 @@ export function buildOutcomeRecord(args: {
   readonly lookup: SearchLookup;
   readonly profileId: ProfileId;
   readonly outcome: Outcome;
-  /** Set when logged in live mode. */
-  readonly live?: LiveContext | null;
+  /** Set when logged in live mode: what live data showed (see `liveObservationOf`). */
+  readonly live?: LiveObservation | null;
 }): StoredOutcome | null {
   const { leg, lookup } = args;
   const complex = lookup.complexes[leg.complexIdx];
@@ -103,9 +105,18 @@ export function buildOutcomeRecord(args: {
       predicted,
       outcome: args.outcome,
       spare_s: null,
-      live: args.live ?? null,
+      live: args.live == null ? null : liveContextAt(args.live, args.at),
     },
     display,
+  };
+}
+
+/** The live context of an outcome logged at `at`: what live data showed, and its age then. */
+function liveContextAt(live: LiveObservation, at: Epoch): LiveContext {
+  return {
+    ...live.context,
+    // A phone clock behind the server's would give a negative age: the data is then fresh.
+    age_s: live.fetchedAt === null ? null : Math.max(0, at - live.fetchedAt),
   };
 }
 
@@ -172,6 +183,8 @@ const RECORD_KEYS = [
   'live',
 ];
 const LIVE_KEYS = ['platform_code', 'platform_changed', 'available_s', 'needed_s'];
+/** Optional in the contract: records without it stay valid. */
+const LIVE_OPTIONAL_KEYS = ['age_s'];
 const TRANSFER_KEYS = [
   'complex_id',
   'from_platform_id',
@@ -188,6 +201,8 @@ const TERMS: readonly string[] = OUTCOME_LIMITS.breakdownTerms;
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const wholeSeconds = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 2 ** 32;
 const onlyKeys = (v: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(v).every((k) => keys.includes(k));
 
@@ -195,16 +210,22 @@ function acceptedLive(v: unknown): boolean {
   if (v === undefined || v === null) {
     return true;
   }
-  if (!isObj(v) || Object.keys(v).length !== LIVE_KEYS.length || !onlyKeys(v, LIVE_KEYS)) {
+  if (
+    !isObj(v) ||
+    !LIVE_KEYS.every((k) => Object.hasOwn(v, k)) ||
+    !onlyKeys(v, [...LIVE_KEYS, ...LIVE_OPTIONAL_KEYS])
+  ) {
     return false;
   }
   const code = v['platform_code'];
   const needed = v['needed_s'];
+  const age = v['age_s'] ?? null;
   return (
     (code === null || (typeof code === 'string' && PLATFORM_CODE.test(code))) &&
     typeof v['platform_changed'] === 'boolean' &&
     (v['available_s'] === null || finite(v['available_s'])) &&
-    (needed === null || (finite(needed) && needed >= 0))
+    (needed === null || (finite(needed) && needed >= 0)) &&
+    (age === null || wholeSeconds(age))
   );
 }
 

@@ -56,7 +56,7 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   `SPRINTER_STATIC_DIR`.
 - **Oversized requests.** Each method and route has a body limit: 64 KiB for
   `POST /api/search` and `POST /api/reestimate`, 16 KiB for `POST /api/outcomes` and
-  `PATCH /api/outcomes/{id}`, 22 MiB for `POST /api/outcomes/import`, 4096 bytes for every
+  `PATCH /api/outcomes/{id}`, 23 MiB for `POST /api/outcomes/import`, 4096 bytes for every
   other request. A `Content-Length` above the limit gets 413 before the body is read. The guard
   also counts the bytes the app actually reads, whatever the headers say (a chunked body
   included), and the read that passes the limit ends the request with 413.
@@ -64,7 +64,7 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
   a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
   most a 4-hour window and 5 transfers. The outcome log holds at most 20,000 records, the most
-  an export or import file holds; an export at that cap stays within the import limit (21.76
+  an export or import file holds; an export at that cap stays within the import limit (22.13
   MiB for records of the largest allowed size), so every export can be imported again.
 - **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`); the measured
   peak is 571 MiB (`docs/deploy.md`).

@@ -1,11 +1,11 @@
 /**
  * Log how a transfer went in two taps: "Log outcome", then Room / Just / Missed. The outcome is
- * stored on your Sprinter server, in live mode with what live data shows at that moment; seconds to spare can be added afterwards (optional), or the
- * outcome undone. When the server cannot be reached, nothing is stored and the screen says why,
- * so you can try again.
+ * stored on your Sprinter server; in live mode with what live data shows at that moment and how
+ * old that data is. Seconds to spare can be added afterwards (optional), or the outcome undone.
+ * When the server cannot be reached, nothing is stored and the screen says why, so you can try
+ * again.
  */
 import type {
-  LiveContext,
   Outcome,
   ProfileId,
   SearchLookup,
@@ -14,6 +14,7 @@ import type {
 } from '@sprinter/contracts';
 import { useState, type FormEvent } from 'react';
 import { ApiFailure, failureText } from '../engine/http.ts';
+import type { LiveObservation } from '../domain/live.ts';
 import { buildOutcomeRecord, OUTCOME_LABEL, OUTCOMES, parseSpare } from '../domain/outcome.ts';
 import { useApp } from '../state.tsx';
 
@@ -21,8 +22,8 @@ export function OutcomeLogger(props: {
   readonly leg: TransferLeg;
   readonly lookup: SearchLookup;
   readonly profileId: ProfileId;
-  /** In live mode: what live data shows now, recorded with the outcome. */
-  readonly live?: LiveContext;
+  /** In live mode: what live data shows now, recorded with the outcome and the data's age. */
+  readonly live?: LiveObservation;
 }) {
   const app = useApp();
   const [phase, setPhase] = useState<'idle' | 'choose' | 'saved'>('idle');

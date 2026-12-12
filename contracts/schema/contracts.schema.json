@@ -792,6 +792,20 @@
       "additionalProperties": false,
       "description": "What live mode showed when the outcome was logged there.",
       "properties": {
+        "age_s": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How old the live data was when the outcome was logged, in whole seconds: the logging time minus the fetch time of the oldest live train state used (null or absent: no live data, or not recorded)."
+        },
         "available_s": {
           "anyOf": [
             {

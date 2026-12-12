@@ -2,7 +2,8 @@
 
 - ``OutcomeRecord``: one logged transfer (what was predicted, what happened). ``transfer`` and
   ``predicted`` are those of the search the transfer came from; ``live`` (``LiveContext``) is set
-  when the outcome was logged in live mode and says what live data showed then.
+  when the outcome was logged in live mode and says what live data showed then, and how old that
+  data was.
 - ``StoredOutcome``: a record plus the names the history list shows (``display``; null for
   imported records). The server stores these (``/api/outcomes``).
 - ``OutcomeExport``: the export and import file format (``GET /api/outcomes/export``,
@@ -19,7 +20,8 @@ Limits:
 - Platform codes (``PLATFORM_CODE``): 1–16 characters ``A–Z a–z 0–9`` and ``. _ / -``,
   starting with a letter or digit (``5a``, ``1-2``).
 - Numbers are JSON numbers (never text), finite; the breakdown holds only the eight terms of a
-  ``TransferBreakdown`` (``BREAKDOWN_TERMS``).
+  ``TransferBreakdown`` (``BREAKDOWN_TERMS``). The age of live data is a whole number of seconds
+  from 0 to 2^32 - 1.
 - ``MAX_RECORDS`` (20,000) bounds an export file, an import file and the server's store alike,
   so everything the server stores can be exported, and every export can be imported again.
 """
@@ -49,6 +51,7 @@ NonNegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 PlatformCodeText = Annotated[str, StringConstraints(pattern=PLATFORM_CODE)]
 SpareSeconds = Annotated[int, Field(strict=True, ge=-SPARE_LIMIT_S, le=SPARE_LIMIT_S)]
 StrictEpoch = Annotated[Epoch, Field(strict=True)]
+AgeSeconds = Annotated[int, Field(strict=True, ge=0, le=2**32 - 1)]
 BreakdownTerm = Literal[
     "alight",
     "on_platform",
@@ -96,6 +99,12 @@ class LiveContext(Contract):
     needed_s: NonNegative | None = Field(
         description="Your time needed to the changed platform as the server re-estimated it "
         "(null: no platform change, or no estimate)."
+    )
+    age_s: AgeSeconds | None = Field(
+        default=None,
+        description="How old the live data was when the outcome was logged, in whole seconds: "
+        "the logging time minus the fetch time of the oldest live train state used (null or "
+        "absent: no live data, or not recorded).",
     )
 
 

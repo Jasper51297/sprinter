@@ -8,13 +8,13 @@ body is stopped at the limit too.
 |---|---|
 | ``POST /api/search``, ``POST /api/reestimate`` | 64 KiB |
 | ``POST /api/outcomes``, ``PATCH /api/outcomes/{id}`` | 16 KiB |
-| ``POST /api/outcomes/import`` | 22 MiB |
+| ``POST /api/outcomes/import`` | 23 MiB |
 | any other request | 4 KiB |
 
 The import limit holds an export of ``MAX_RECORDS`` (20,000) records of the largest size the
-``OutcomeRecord`` contract allows, live context included (about 1.1 KB each, 21.76 MiB in all), so
-every export the server writes can be imported again. A typical record without live context is
-about 530 bytes (10.1 MiB at the cap).
+``OutcomeRecord`` contract allows, live context included (1,159 bytes each, 22.13 MiB in all),
+so every export the server writes can be imported again. A typical record without live context
+is about 530 bytes (10.1 MiB at the cap).
 
 Rate limit (``RateLimiter``): at most ``limit`` requests per client within any ``window_s``
 seconds (a sliding window); the next one gets 429 with ``Retry-After``. The client is the
@@ -34,7 +34,7 @@ from collections.abc import Callable
 DEFAULT_BODY_BYTES = 4096
 ROUTING_BODY_BYTES = 64 * 1024
 OUTCOME_BODY_BYTES = 16 * 1024
-IMPORT_BODY_BYTES = 22 * 1024 * 1024
+IMPORT_BODY_BYTES = 23 * 1024 * 1024
 MAX_TRACKED_CLIENTS = 10_000
 
 _OUTCOME_ITEM = re.compile(r"^/api/outcomes/[^/]+$")
