@@ -25,6 +25,8 @@ jobs:
       - run: uv run mypy
       - name: Generated JSON Schema is up to date
         run: uv run python -m sprinter_contracts.export --check
+      - name: Generated default profiles and sample search are up to date
+        run: uv run python -m sprinter_api.codegen --check
       - run: make -C .. test-py
       - name: Dependency audit
         run: |

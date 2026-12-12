@@ -544,10 +544,12 @@ calibration.
   On a change it builds a new engine in a background thread, runs one warm-up search on it and
   then puts it in service; searches meanwhile use the previous engine. Data that fails to load
   leaves the previous engine in service and is not tried again until it changes.
-- **Warm-up.** The warm-up search (Schiedam Centrum → Utrecht Centraal at 08:00 on the first
-  service day when the snapshot has those stations, else one trip's first to last stop) pays
-  the numba compile of the first search in the process and builds the timetable index. Until
-  the first engine is in service, a search waits up to 20 s for it and then answers 503.
+- **Warm-up.** The warm-up search (Running profile, one hour, at most 3 transfers, from 08:00
+  on the first service day, for the first of Schiedam Centrum → Utrecht Centraal, Rotterdam
+  Centraal → Amsterdam Centraal and Utrecht Centraal → Amsterdam Centraal the snapshot has;
+  without any, from one trip's first stop to its last, a minute before it leaves) pays the
+  numba compile of the first search in the process and builds the timetable index. Until the
+  first engine is in service, a search waits up to 20 s for it and then answers 503.
 - **Concurrency.** Searches and re-estimates run in the threadpool, two at a time; a request
   that cannot start within 5 s answers 503. The per-profile caches (`lru.py`) are shared by
   the threads and take a lock.

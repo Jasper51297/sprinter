@@ -114,9 +114,9 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
 | Outcome log | at most 100,000 records (409 `outcome-log-full` beyond) | `sprinter_api/outcomes.py` |
 
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
-  search before it plans (numba compiles the search at that point; about 4 s on the development
-  machine). While a new snapshot loads, the previous engine keeps answering, so for a few
-  seconds after the nightly build the api holds two.
+  search before it plans (numba compiles the search at that point; about 5 s in the container
+  on the development machine). While a new snapshot loads, the previous engine keeps
+  answering, so for a few seconds after the nightly build the api holds two.
 - **Outcome log.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
   container user (uid 10001). Its schema version is in `PRAGMA user_version`; an API that finds
   a newer version than it knows answers 503 on `/api/outcomes` instead of changing the file.

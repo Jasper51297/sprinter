@@ -12,7 +12,8 @@ The phone app (a PWA) downloads the timetable snapshot, station maps and delay m
 Sprinter server and searches on the phone, with the TypeScript engine (`web/engine`) in a Web
 Worker. The server serves those files, the realtime overlay and live train state. The Python
 engine (`server/src/sprinter_engine`) runs the verification harness, the benchmarks and the
-parity check; the API does not use it.
+parity check, and the API plans with it on `POST /api/search` and `POST /api/reestimate`; the
+API also keeps an outcome log (`/api/outcomes`). The app does not call these routes.
 
 Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The app:
 `docs/app.md`.
