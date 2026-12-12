@@ -175,8 +175,8 @@ jobs:
 
   # The image: built for linux/amd64, scanned and smoke-tested; only then, for main and v* tags,
   # built for linux/amd64 and linux/arm64 and pushed. The second build reuses the first build's
-  # amd64 layers (same builder, same SECURITY_UPDATES_KEY), so the pushed amd64 image is the one
-  # that was scanned and tested.
+  # amd64 layers (same builder, same SECURITY_UPDATES_KEY), so the pushed amd64 image has the
+  # layers that were scanned and tested.
   image:
     name: container image
     needs: [python, web, verify, e2e, secrets, lint-ci, sast-web]
