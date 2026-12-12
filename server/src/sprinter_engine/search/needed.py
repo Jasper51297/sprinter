@@ -3,7 +3,7 @@
 The search's change-time section computes, from these arrays, the same number as
 ``ConservativeModel.needed_seconds`` and ``PersonalModel.needed_seconds`` (or the smaller of the
 two for pass 2), with the same floating-point operations in the same order; NaN stands for "not
-allowed / no path". The property tests and ``make engine-parity`` check the result.
+allowed / no path". The property tests check the result.
 
 ``NeededTables`` holds, per engine: the official rules (grouped by inbound trip, then those for
 any trip) and the modes. Per profile (cached by value for the ``PROFILE_CACHE_SIZE`` most

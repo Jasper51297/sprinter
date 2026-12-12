@@ -1,13 +1,15 @@
-"""Rounding and number formatting with JavaScript semantics.
+"""Rounding and number formatting for the numbers inside the engine's texts and keys.
 
-The engine's results, including the numbers inside its texts, must match ``web/engine`` exactly
-while that engine is the parity reference (``make engine-parity``). Two functions provide the
-behaviour that differs from Python's built-ins:
+The two functions decide how numbers appear in the texts the engine returns (explanations, risk
+drivers) and in the verification report, so changing either changes that output:
 
-- ``js_round``: ``Math.round`` rounds halves towards +infinity (Python's ``round`` rounds halves
-  to even).
-- ``num_str``: ``String(x)`` for a number (Python prints ``180.0`` where JavaScript prints
-  ``180``, and uses other exponent rules).
+- ``js_round``: the nearest integer, with halves rounded towards +infinity (``2.5`` gives 3,
+  ``-2.5`` gives -2). Python's ``round`` rounds halves to even.
+- ``num_str``: the shortest decimal that reads back as the same float, without a trailing
+  ``.0`` (``180.0`` gives ``"180"``); positional for magnitudes from 1e-6 up to 1e21, exponent
+  form outside that range (``"1e+21"``, ``"1.5e-7"``); ``"NaN"``, ``"Infinity"`` and
+  ``"-Infinity"`` for non-finite values. This is the algorithm of ECMAScript's
+  ``Number::toString``.
 """
 
 from __future__ import annotations
@@ -17,13 +19,14 @@ from decimal import Decimal
 
 
 def js_round(x: float) -> int:
-    """Math.round: the nearest integer, halves towards +infinity."""
+    """The nearest integer; halves round towards +infinity."""
     r = math.floor(x)
     return int(r + 1) if x - r >= 0.5 else int(r)
 
 
 def num_str(x: float) -> str:
-    """Number.prototype.toString() (ECMAScript Number::toString), including NaN and ±Infinity."""
+    """The shortest decimal string for ``x`` (see the module docstring), including NaN and
+    ±Infinity."""
     if isinstance(x, int) and not isinstance(x, bool):
         return str(x)
     if math.isnan(x):

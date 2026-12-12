@@ -44,7 +44,19 @@ def test_committed_sample_reads_back() -> None:
     assert manifest.snapshot_id == "contract-sample-v1"
     assert tables["platforms"].column("code").to_pylist()[1] is None  # metro: no code
     expected = json.loads((COMMITTED_SAMPLE / "expected.json").read_text())
-    assert tables["stop_events"].column("arrival").to_pylist() == expected["event_arrivals"]
+    assert {name: tables[name].num_rows for name in expected["row_counts"]} == expected[
+        "row_counts"
+    ]
+    read = {
+        "platform_codes": ("platforms", "code"),
+        "standard_change_s": ("complexes", "standard_change_s"),
+        "train_numbers": ("trips", "train_number"),
+        "event_arrivals": ("stop_events", "arrival"),
+        "event_departures": ("stop_events", "departure"),
+        "change_rule_from_trip": ("change_rules", "from_trip_idx"),
+    }
+    for key, (table, column) in read.items():
+        assert tables[table].column(column).to_pylist() == expected[key], key
 
 
 def test_sample_cli(tmp_path: Path) -> None:

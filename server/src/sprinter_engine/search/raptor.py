@@ -17,8 +17,8 @@
   after ``board_until``.
 - Destination pruning: a label is dropped when a destination label with no more trains and no
   worse band arrives no later.
-The order in which labels, route entries and patterns are visited decides ties; it must stay as
-it is for results to match ``web/engine`` (``make engine-parity``).
+The order in which labels, route entries and patterns are visited decides ties, so changing it
+changes which of two equally good journeys a search returns.
 
 State lives in preallocated arrays (``State``); when one fills up the search stops with an
 overflow code and ``search`` reruns it with four times the room (the search is deterministic, so

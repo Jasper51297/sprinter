@@ -50,44 +50,6 @@ export default tseslint.config(
           message: 'Sprinter does not use location',
         },
       ],
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['@sprinter/engine', '@sprinter/engine/*'],
-              message: 'the app is a thin client: routing runs on the server (decision D15)',
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    // The engine is pure: no I/O, no clocks, no randomness that isn't injected.
-    files: ['engine/src/**/*.ts'],
-    ignores: ['engine/src/**/*.test.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['node:*', 'fs', 'path', 'http', 'https'],
-              message: 'engine must stay pure (no I/O)',
-            },
-          ],
-        },
-      ],
-      'no-restricted-globals': [
-        'error',
-        { name: 'fetch', message: 'engine must stay pure (no I/O)' },
-        { name: 'Date', message: 'engine takes time as an Epoch argument; never reads the clock' },
-      ],
-      'no-restricted-properties': [
-        'error',
-        { object: 'Math', property: 'random', message: 'inject a seeded RNG instead' },
-      ],
     },
   },
 );

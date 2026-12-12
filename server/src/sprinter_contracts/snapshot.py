@@ -2,14 +2,13 @@
 
 The snapshot is the timetable the routing engine searches. It is written by the Python builder
 (``sprinter_data``) and read by ``sprinter_data.snapshot.arrow_io``, which loads it for the API's
-engine and the verification harness; the TypeScript engine (``web/engine``) reads the same files
-for the parity check. Every trip is expanded per service date into a *trip instance* with absolute
-UTC times, so the engine needs no calendar or timezone logic.
+engine, the feed worker and the verification harness. Every trip is expanded per service date
+into a *trip instance* with absolute UTC times, so the engine needs no calendar or timezone
+logic.
 
 Column conventions (see docs/snapshot-format.md):
 - ``*_idx`` columns are 0-based row indices into another table of the same snapshot.
-- Integer columns are never null: ``-1`` means "none / unknown" where documented. Arrow's JS
-  reader returns raw typed arrays and does not apply null bitmaps, so nulls would read as 0.
+- Integer columns are never null: ``-1`` means "none / unknown" where documented.
 - Only ``utf8`` columns may be nullable.
 - Times are ``uint32`` epoch seconds (UTC), valid until 2106.
 """

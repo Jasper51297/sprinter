@@ -13,7 +13,7 @@ RESOLVED  := data/runtime/verify/resolved-cases.json
 .PHONY: osm-download stations station osm-survey
 
 # ---- Setup, checks, verification, codegen, fixtures ---------------------------------------------
-.PHONY: help setup lint format typecheck test verify verify-py verify-ts cases lookup check fixtures codegen codegen-check bench bench-py bench-ts engine-parity engine-parity-full test-py
+.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench test-py
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -49,17 +49,10 @@ test-py: ## Python tests; coverage ≥85 % overall, ≥90 % sprinter_engine, 100
 	@cd server && printf 'sprinter_engine: ' && uv run coverage report --include='src/sprinter_engine/*' --fail-under=90 --format=total
 	@cd server && printf 'sprinter_engine/transfer: ' && uv run coverage report --include='src/sprinter_engine/transfer/*' --fail-under=100 --format=total
 
-verify: ## Golden / negative / baseline verification (the correctness oracle), on the Python engine
+verify: ## Golden / negative / baseline verification (the correctness oracle) on the routing engine
 	cd server && uv run python -m sprinter_data.cases.resolve
 	cd server && uv run python -m sprinter_data.verify --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
 	  --recordings ../data/baseline-recordings
-
-verify-py: verify ## Same as `make verify` (the Python engine)
-
-verify-ts: ## The same verification on the TypeScript engine (the parity reference, D15)
-	cd server && uv run python -m sprinter_data.cases.resolve
-	cd web && node verify/src/cli.ts --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
-	  --recordings ../data/baseline-recordings $(VERIFY_FLAGS)
 
 cases: ## Check your golden/negative cases against their timetables (fast, while writing them)
 	cd server && uv run python -m sprinter_data.cases.resolve --strict
@@ -81,15 +74,6 @@ codegen-check: ## Fail if generated contract files are out of date
 
 check: lint typecheck codegen-check test ## Everything CI runs
 	$(MAKE) verify
-	$(MAKE) engine-parity
-
-engine-parity: ## Python engine vs TypeScript engine on the same snapshots and queries (D15); SPRINTER_PARITY_SNAPSHOT=dir adds one
-	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
-	cd server && uv run python -m sprinter_data.parity
-
-engine-parity-full: ## The same with 200 random networks (about 1.5 min; not in make check)
-	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
-	cd server && uv run python -m sprinter_data.parity --networks 200 --work ../data/runtime/parity-full
 
 fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
 	@test -f "$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip" || { echo "download the source feed first (see README)"; exit 1; }
@@ -164,11 +148,6 @@ e2e: ## Browser tests of the PWA against a stand-in server: search, realtime, no
 	cd web/app && npx playwright install chromium && npx playwright test
 
 # ---- Benchmarks ---------------------------------------------------------------------------------
-bench: ## Python engine speed on ten queries (fixture; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
+bench: ## Routing engine speed on ten queries (fixture; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
 	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
 	cd server && uv run python -m sprinter_data.verify.bench
-
-bench-py: bench ## Same as `make bench` (the Python engine)
-
-bench-ts: ## TypeScript engine speed on the fixture snapshot (build it first with `make cases`)
-	cd web && SPRINTER_BENCH_SAMPLES=5 npx vitest run verify/src/engine.bench.test.ts --reporter=verbose
