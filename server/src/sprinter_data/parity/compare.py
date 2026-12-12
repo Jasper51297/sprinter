@@ -4,10 +4,10 @@
   order, object keys, and every number that is whole on either side (times in seconds, indices,
   counts, bands).
 - Other numbers may differ by a relative 1e-12 (or 1e-12 absolute near zero): V8 and CPython use
-  different libm implementations, whose exp, sin, cos, asin and erfc differ by one or two ulp
-  for a few per cent of inputs. A ulp difference that changes any discrete value is still
-  reported, because that value is compared exactly.
-- ``pMake`` may differ by 1e-9.
+  different libm implementations, whose exp, sin, cos and asin can differ in the last bit or
+  two (erfc, computed from exp on both sides, inherits that). A ulp difference that changes any
+  discrete value is still reported, because that value is compared exactly.
+- ``pMake`` (any key of that name) may differ by 1e-9 absolute, whole or not.
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ def _numbers_differ(path: str, ts: int | float, py: int | float) -> bool:
 
 
 def differences(ts: Any, py: Any, path: str = "$") -> list[str]:
-    """Every place where the answers differ (empty when they agree)."""
+    """Every place where the TypeScript answer ``ts`` and the Python answer ``py`` differ, one
+    line each, starting with its JSON path (empty when they agree)."""
     if isinstance(ts, dict) and isinstance(py, dict):
         out: list[str] = []
         for key in sorted(set(ts) | set(py)):

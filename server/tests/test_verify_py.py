@@ -1,5 +1,5 @@
-"""The Python verification harness (sprinter_data.verify): cases, the NS baseline replay and the
-report, on small DSL networks (same report as web/verify)."""
+"""The Python verification harness (sprinter_data.verify): cases, the NS baseline replay, the
+report and the command line, on a small DSL network."""
 
 from __future__ import annotations
 

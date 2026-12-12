@@ -1,10 +1,11 @@
 """``make verify``: resolved golden and negative cases and the NS baseline replay, through the
-Python engine. Same report as ``web/verify/src/cli.ts``.
+Python engine.
 
     python -m sprinter_data.verify --cases FILE --snapshots DIR [--recordings DIR]
                                    [--stations DIR] [--delay-model FILE]
 
-Exit code 1 on any FAIL or ERROR.
+Exits with 1 when any case is not PASS (``run.exit_code``); baseline differences are reported
+but do not change the exit code.
 """
 
 from __future__ import annotations

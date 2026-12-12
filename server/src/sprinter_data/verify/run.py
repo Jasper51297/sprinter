@@ -1,8 +1,10 @@
 """Run resolved golden and negative cases against the engine and classify every result.
 
 Statuses: PASS (golden found / negative not offered), FAIL (golden not found, with the engine's
-diagnosis / negative offered), ERROR (the case could not be validated or resolved). PENDING is
-counted in the report but never produced.
+diagnosis / negative offered under at least one of its profiles), ERROR (the case did not
+resolve, its fixture snapshot is not loaded, a golden case has no query, or no query can be built
+around a negative case's transfer). PENDING is counted in the report and fails ``exit_code``, but
+nothing here produces it.
 """
 
 from __future__ import annotations
@@ -98,8 +100,11 @@ def describe_diagnosis(d: TransferDiagnosis) -> str:
 def query_around_transfer(
     snapshot: TimetableSnapshot, c: ResolvedCase, profile: MobilityProfile, max_transfers: int
 ) -> Query | str:
-    """Origin/destination around a transfer: the inbound train's previous stop to the onward's
-    next."""
+    """The query for a negative case: from the inbound trip's stop before the transfer station to
+    the onward trip's stop after it, departing when the inbound trip leaves that stop, with no
+    window. Uses the inbound trip's last call and the onward trip's first call at the station.
+    Returns an error message instead when either trip is not in the snapshot, or the station is
+    not a call of the inbound trip after its first stop and of the onward trip before its last."""
     index = {t.id: i for i, t in enumerate(snapshot.trips)}
     inbound = index.get(c.transfer.arrive.trip_id)
     onward = index.get(c.transfer.depart.trip_id)

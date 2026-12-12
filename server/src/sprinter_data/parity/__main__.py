@@ -1,18 +1,22 @@
-"""``make engine-parity``: run the TypeScript and the Python engine over the same corpus and
-report every difference.
+"""``make engine-parity``: run the TypeScript and the Python engine over the same corpus, count
+every difference and print the first 50.
 
-    python -m sprinter_data.parity [--networks N] [--items N] [--searches N] [--work DIR]
+    python -m sprinter_data.parity [--networks N] [--items N] [--searches N]
+                                   [--fixture-searches N] [--follow-ups N] [--work DIR]
+                                   [--fixture DIR]
 
-Datasets: the fixture snapshot (built by ``make cases``), N random networks generated here and
-written as real snapshots (every eighth on the Saturday and Sunday of the October switch to
-winter time, every eighth on those of the March switch to summer time), and optionally an extra
-snapshot from ``SPRINTER_PARITY_SNAPSHOT`` (e.g. a 5-day real snapshot; not in CI). Exit code 1
-on any difference.
+Datasets: the fixture snapshot (built by ``python -m sprinter_data.cases.resolve``, which
+``make cases`` and ``make engine-parity`` run), N random networks generated here and written as
+real snapshots (every eighth on the Saturday and Sunday of the October switch to winter time,
+every eighth on those of the March switch to summer time), and optionally an extra snapshot from
+``SPRINTER_PARITY_SNAPSHOT`` (e.g. a 5-day real snapshot; CI does not set it). ``--work`` is
+deleted and recreated on every run. Exit code 1 on any difference.
 
-The corpus of a dataset is built in two steps: the groups of ``build_corpus``, then, from the
-Python engine's answers to their searches, explanations of the transfers those searches showed
-(``corpus.explain_follow_ups``) and of pass-2 journeys that an official journey matches on
-arrival (``answer.hidden_bet_explains``). The TypeScript engine answers both in one run.
+The corpus of a dataset is built in two steps: the groups of ``build_corpus``, then one
+follow-up group per group with explanations of the transfers its searches showed in the Python
+engine's answers (``corpus.explain_follow_ups``) and of the pass-2 journeys of those searches
+that a pass-1 journey matches or beats on arrival (``answer.hidden_bet_explains``). The
+TypeScript engine answers all groups in one run.
 """
 
 from __future__ import annotations
@@ -66,7 +70,9 @@ def load_stations(directory: Path | None) -> dict[str, StationArtefact]:
 
 
 def synthetic_delay_model(snap: TimetableSnapshot, rnd: random.Random) -> dict[str, Any]:
-    """A small delay model for a random network: global, station and bucket entries."""
+    """A small delay model in JSON form for a random network: a global entry, and station,
+    station-bucket and series-station-bucket entries for about 70 % of the complexes with an
+    IFF code."""
 
     def counts(n: int) -> list[int]:
         a = rnd.randint(0, n)
@@ -168,8 +174,8 @@ def build_corpus(
 
 
 def bench_hints(snap: TimetableSnapshot) -> list[QueryHint]:
-    """The benchmark's station pairs on Monday morning, where bets are common, when the snapshot
-    has those stations and that morning."""
+    """Queries for the benchmark's station pairs (``verify.bench.PAIRS``) at six times from 06:30
+    to 09:00 on Monday 14 December 2026, for the pairs and times the snapshot covers."""
     ids = {c.iff_code.lower(): c.id for c in snap.complexes if c.iff_code is not None}
     return [
         QueryHint(ids[a], ids[b], MONDAY_0800 + offset)
@@ -181,8 +187,9 @@ def bench_hints(snap: TimetableSnapshot) -> list[QueryHint]:
 
 
 def _transfers_seen(snap: TimetableSnapshot) -> list[tuple[str, str, str]]:
-    """(complex, inbound trip, onward trip) a pair of trips could change between: candidates
-    for explain_transfer that are often found."""
+    """Up to 400 (complex id, inbound trip id, onward trip id) triples, taken from the first 40
+    stop events at each complex, where the onward trip leaves after the inbound trip arrives,
+    by less than 15 minutes: plausible transfers for explain items."""
     at: dict[int, list[int]] = {}
     for t in snap.trips:
         for e in range(t.first_event, t.first_event + t.event_count):
