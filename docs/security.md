@@ -120,6 +120,110 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
 - The NS quota is not published; a bug that loops on `/api/live` is bounded by the 15 s cache
   per train, and there is no global request budget.
-- Dependabot proposes updates for the uv, npm and GitHub Actions dependencies, and CI audits the
-  Python (`pip-audit`) and npm (`npm audit`) dependencies. The pinned base images are not
-  covered by Dependabot, and CI does not scan the built image.
+- Dependencies, base images, CI tools and the published image are scanned on each push and
+  weekly; the residual risks of that pipeline are listed under "Supply chain and CI".
+
+## Supply chain and CI
+
+GitHub Actions runs two workflows. Every job runs on a GitHub-hosted runner and uses no
+repository secret: the only credential is the job's `GITHUB_TOKEN`.
+
+**`ci.yml`**: on every pull request, every push to `main` or of a `v*` tag, and manual runs.
+
+| Job | Checks | Fails on |
+|---|---|---|
+| `python` | ruff (with the bandit `S` rules: the Python SAST), mypy, codegen, tests, `make audit-py` (pip-audit of `uv.lock`, hash-checked) | any finding; any known vulnerability |
+| `web` | eslint, prettier, tsc, codegen, vitest, `make audit-web` (npm audit) | any finding; a high or critical advisory |
+| `verify` | `make verify` | a failing case |
+| `e2e` | `make e2e` (Playwright, Chromium) | a failing test |
+| `secret scan` | gitleaks over the commits of the push or pull request (`scripts/secrets-scan.sh`) | any finding |
+| `lint CI and infrastructure` | `scripts/lint-ci.sh`: actionlint (with shellcheck on `run:` blocks), zizmor (with its online audits), hadolint, shellcheck | any finding |
+| `SAST (TypeScript)` | `scripts/sast-web.sh`: the Semgrep security rules for JavaScript, TypeScript and HTML, over `web/` except tests | any finding |
+| `container image` | needs all of the above. Builds `linux/amd64`, scans it with Trivy (`scripts/scan-image.sh`), runs `scripts/smoke-image.sh`; for `main` and `v*` tags then builds `linux/amd64` and `linux/arm64` and pushes to GHCR (`docs/deploy.md`, section 4) | a HIGH or CRITICAL vulnerability with a fix; a failed smoke check |
+
+**`weekly-scan.yml`**: Mondays at 05:23 UTC, and manual runs. `make audit`, Trivy on the `main`
+image in GHCR for both platforms, and gitleaks over the full history. GitHub e-mails a failed
+scheduled run to the person who last changed its cron line, when e-mail is on for Actions in
+that person's notification settings. A Trivy failure here usually means Debian published fixes
+after the last build: a manual run of `ci.yml` on `main` rebuilds with them.
+
+How the pipeline meets the controls:
+
+- **Controls that cannot be skipped.** Only the `container image` job publishes, and it starts
+  only when every other job passed; its own scan and smoke test come before the push. Making the
+  checks also block merges into `main` needs branch protection (checklist below).
+- **Least privilege.** `permissions: {}` at the top of each workflow; each job asks for
+  `contents: read`, plus `packages: write` for the `container image` job and `packages: read`
+  for the weekly image scan. Checkouts keep no credentials (`persist-credentials: false`). No
+  `pull_request_target`. Event data reaches `run:` blocks only through environment variables.
+  Every job has a timeout. Only pull-request runs cancel their predecessor.
+- **Pinned inputs.** Actions by full commit SHA (with the version as a comment); base images,
+  CI tool images (`scripts/tools.Dockerfile`), and the QEMU and BuildKit images of the image
+  build by tag and digest; Python and npm dependencies by lockfile. Dependabot proposes updates
+  weekly for all of these (`.github/dependabot.yml`). Two pins are updated by hand: the pip-audit
+  version (`PIP_AUDIT_VERSION`, `Makefile`) and the Semgrep rules commit (`RULES_COMMIT`,
+  `scripts/sast-web.sh`). In CI, `npm ci` runs no install scripts.
+- **Tools in containers.** Each tool runs with a read-only root filesystem, no capabilities and
+  the caller's uid, and sees only the files it checks. gitleaks, Semgrep, hadolint, shellcheck
+  and actionlint run without network; gitleaks reads the git object store only, never the
+  working tree (which holds `.env`). Semgrep runs with `--metrics=off`: no code leaves the
+  runner. The Semgrep rules (Semgrep Rules License v1.0: internal use, no redistribution) are
+  fetched by commit at run time, not copied into the repository. zizmor and Trivy need network:
+  zizmor queries GitHub about the pinned actions, Trivy downloads its vulnerability database.
+- **Caches.** Releases (`v*` tags) build without any cache. Pushes to `main` write the image
+  layer cache; pull requests and later `main` runs read it. CI keeps no npm cache.
+- **Integrity and traceability.** The image carries OCI labels (source repository, commit,
+  creation time, version), a BuildKit provenance attestation (`mode=max`) and an SBOM
+  attestation, stored with it in GHCR. The SBOM and provenance are also kept as the run's
+  `image-attestations-<commit>` artifact (90 days), and the run summary records the digest and
+  tags. The runtime stage applies the Debian security updates available at build time, so two
+  builds of one commit can differ in OS package versions; the SBOM records them.
+- **Rollback.** Images are tagged per commit (`sha-…`) and per release; `docs/deploy.md`
+  section 4 pins and rolls back by tag or digest.
+- **Findings.** Code scanning (SARIF upload) needs GitHub Code Security on a private repository,
+  so findings appear in the job log, and the Trivy, Semgrep and (on failure) the redacted
+  gitleaks reports are run artifacts (30 days).
+- **Accepting a residual risk.** A vulnerability goes into `.trivyignore` with the reason, who
+  accepted it and an expiry date (`exp:`), after which it fails again. A false-positive secret
+  gets an allowlist entry in `.gitleaks.toml` that names the file and the value pattern. A
+  Semgrep finding is fixed, or marked `// nosemgrep: <rule-id>` with the reason on the same line.
+- **Locally.** `make lint-ci`, `make secrets-scan` (full history), `make sast-web`, `make audit`,
+  `make image`, `make scan-image` and `make smoke-image` run the same scripts with the same pinned
+  images; they need Docker.
+
+### Repository settings
+
+GitHub settings that complete the pipeline; *paid* marks those a private repository on a
+personal GitHub Free account does not have.
+
+- [ ] **Dependabot alerts** and **Dependabot security updates** (*Settings -> Advanced Security*).
+  Security updates cover uv, npm and Actions; the docker images get the weekly version updates.
+- [ ] **Two-factor authentication** on every account with write access (account *Settings ->
+  Password and authentication*).
+- [ ] **Actions permissions** (*Settings -> Actions -> General*): allow only the actions in use
+  (`actions/*`, `docker/*`, `astral-sh/setup-uv`); tick *Require actions to be pinned to a
+  full-length commit SHA*; workflow permissions *Read repository contents and packages
+  permissions*; leave *Allow GitHub Actions to create and approve pull requests* off.
+- [ ] **Branch protection or a ruleset on `main`** (*paid*: GitHub Pro or Team for a private
+  repository): pull requests required, the `ci` jobs above as required status checks, no force
+  pushes or deletion.
+- [ ] **Secret scanning push protection** (*paid*: GitHub Secret Protection, sold for
+  organisation accounts on Team or Enterprise). Without it, the secret scan in CI and `make
+  secrets-scan` find a secret after it is pushed, so it must then be rotated.
+- [ ] **E-mail for failed workflows** (account *Settings -> Notifications -> Actions*), for the
+  weekly scan.
+- [ ] **Package visibility**: the `sprinter` package in GHCR is private.
+
+### Residual risks of the pipeline
+
+- The image is not signed. Keyless signing with cosign (Sigstore) records the repository's
+  identity in a public transparency log; signing with a key pair kept as a repository secret
+  avoids that. Either is an option; the provenance and SBOM attestations show what was built
+  but are not a signature.
+- Without branch protection, a direct push to `main` is not blocked by failing checks; the
+  image of that commit is not published.
+- A classic token with `read:packages` on the server can read every package the account can.
+- A vulnerability published between pushes stays unnoticed until the next weekly scan, at most
+  a week.
+- An action's commit SHA fixes its code, but not the tools it downloads at run time; the tool
+  images this pipeline runs are pinned by digest for that reason.
