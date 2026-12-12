@@ -343,8 +343,16 @@ class SearchRequest(ApiContract):
     )
 
 
+class SearchCalibration(ApiContract):
+    """Whether a search planned with what was learned from your outcomes."""
+
+    used: bool = Field(description="True when the personal model included learned corrections.")
+    outcomes: int = Field(description="Outcomes they were learned from (0 when not used).")
+
+
 class SearchView(ApiContract):
-    """``POST /api/search``: the query as planned, the result, names, and realtime use."""
+    """``POST /api/search``: the query as planned, the result, names, realtime and calibration
+    use."""
 
     snapshot_id: str = Field(
         description="The timetable snapshot the result's indices belong to; a re-estimate "
@@ -354,6 +362,7 @@ class SearchView(ApiContract):
     result: SearchResult
     lookup: SearchLookup
     realtime: RealtimeStatus
+    calibration: SearchCalibration
 
 
 class ReestimateRequest(ApiContract):
@@ -402,6 +411,19 @@ class TimetableStatus(ApiContract):
     service_dates: list[str] = Field(description="Service days covered (YYYYMMDD, Amsterdam).")
 
 
+class CalibrationStatus(ApiContract):
+    """The learning loop in short (``GET /api/calibration`` has the details)."""
+
+    learning: Literal["on", "off", "unavailable"] = Field(
+        description="The setting as of the latest fit; unavailable: the outcome log could not be "
+        "read."
+    )
+    in_use: bool = Field(description="True when searches plan with what was learned.")
+    outcomes_used: int
+    effective_outcomes: float = Field(description="The outcomes used, weighted by age.")
+    updating: bool = Field(description="True while a change waits to be learned from.")
+
+
 class StatusView(ApiContract):
     """``GET /api/status``: the data the server plans with, and whether it can search now."""
 
@@ -420,6 +442,7 @@ class StatusView(ApiContract):
     overlay_as_of: Epoch | None = Field(
         description="as_of of the newest overlay the server read, even when it is not used."
     )
+    calibration: CalibrationStatus
 
 
 ErrorCode = Literal[

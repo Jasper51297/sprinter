@@ -38,6 +38,8 @@ class PairHistory:
     median_vs_model_s: float | None
     """Median of W − M over the timed outcomes; None without any."""
     last_at: int
+    differences: tuple[float, ...]
+    """W − M of each timed outcome, in ascending order."""
 
 
 @dataclass
@@ -91,6 +93,7 @@ def pair_history(
                 timed=len(diffs),
                 median_vs_model_s=float(np.median(diffs)) if diffs else None,
                 last_at=tally.last_at,
+                differences=tuple(diffs),
             )
         )
     return out

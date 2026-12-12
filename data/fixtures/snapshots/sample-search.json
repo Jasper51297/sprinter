@@ -3597,5 +3597,9 @@
   "realtime": {
     "kind": "planned",
     "reason": "unavailable"
+  },
+  "calibration": {
+    "used": false,
+    "outcomes": 0
   }
 }

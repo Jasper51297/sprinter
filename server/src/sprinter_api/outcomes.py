@@ -1,9 +1,15 @@
 """The outcome log on the server (decision D16): SQLite at ``<data dir>/sprinter.db``.
 
-One table, ``outcomes``: the ``OutcomeRecord`` as JSON (``record``), the history list's names
-as JSON or NULL (``display``), and the record's ``id`` and ``at`` as columns for lookups and
-ordering. ``PRAGMA user_version`` holds the schema version (``SCHEMA_VERSION``); a database with
-a newer version than this code knows is refused rather than changed.
+Two tables:
+
+- ``outcomes``: the ``OutcomeRecord`` as JSON (``record``), the history list's names as JSON or
+  NULL (``display``), and the record's ``id`` and ``at`` as columns for lookups and ordering.
+- ``settings``: server-side settings as JSON text by key (``calibration``: the learning loop's
+  ``CalibrationSettings``, see ``calibration.py``).
+
+``PRAGMA user_version`` holds the schema version (``SCHEMA_VERSION``). Every schema statement
+is ``CREATE … IF NOT EXISTS``, so an older database gets the missing tables on first use; a
+database with a newer version than this code knows is refused rather than changed.
 
 - The file is created with mode 0600 (SQLite gives its journal file the same mode), and
   ``secure_delete`` overwrites deleted records.
@@ -32,7 +38,7 @@ from sprinter_contracts.outcome import (
     StoredOutcome,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MAX_STORED = MAX_RECORDS
 
 log = logging.getLogger("sprinter.outcomes")
@@ -45,6 +51,7 @@ _SCHEMA = (
     " display TEXT"
     ")",
     "CREATE INDEX IF NOT EXISTS outcomes_by_at ON outcomes (at)",
+    "CREATE TABLE IF NOT EXISTS settings ( key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)",
 )
 
 
@@ -201,6 +208,21 @@ class OutcomeStore:
                     )
                     added += 1
         return ImportResult(added=added, skipped=len(records) - added)
+
+    # -- settings ------------------------------------------------------------------------------
+
+    def get_setting(self, key: str) -> str | None:
+        with self._lock:
+            row = self._db().execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return None if row is None else str(row[0])
+
+    def put_setting(self, key: str, value: str) -> None:
+        with self._lock:
+            self._db().execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
 
     @staticmethod
     def _count(db: sqlite3.Connection) -> int:

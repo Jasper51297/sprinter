@@ -238,6 +238,145 @@
       "title": "Bet",
       "type": "object"
     },
+    "CalibrationSettings": {
+      "additionalProperties": false,
+      "description": "``GET``/``PUT /api/calibration/settings``.",
+      "properties": {
+        "enabled": {
+          "description": "Plan with what was learned from your outcomes (off: the model as it is).",
+          "type": "boolean"
+        },
+        "learnFrom": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only outcomes logged at or after this time are learned from (null: all). Your history still shows every outcome."
+        }
+      },
+      "required": [
+        "enabled",
+        "learnFrom"
+      ],
+      "title": "CalibrationSettings",
+      "type": "object"
+    },
+    "CalibrationStatus": {
+      "additionalProperties": false,
+      "description": "The learning loop in short (``GET /api/calibration`` has the details).",
+      "properties": {
+        "effectiveOutcomes": {
+          "description": "The outcomes used, weighted by age.",
+          "type": "number"
+        },
+        "inUse": {
+          "description": "True when searches plan with what was learned.",
+          "type": "boolean"
+        },
+        "learning": {
+          "description": "The setting as of the latest fit; unavailable: the outcome log could not be read.",
+          "enum": [
+            "on",
+            "off",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        "outcomesUsed": {
+          "type": "integer"
+        },
+        "updating": {
+          "description": "True while a change waits to be learned from.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "learning",
+        "inUse",
+        "outcomesUsed",
+        "effectiveOutcomes",
+        "updating"
+      ],
+      "title": "CalibrationStatus",
+      "type": "object"
+    },
+    "CalibrationView": {
+      "additionalProperties": false,
+      "description": "``GET /api/calibration``: what the server learned from your outcomes.",
+      "properties": {
+        "effectiveOutcomes": {
+          "description": "The outcomes used, weighted by age.",
+          "type": "number"
+        },
+        "fittedAt": {
+          "description": "Server time of the fit shown.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inUse": {
+          "description": "True when searches plan with what was learned now.",
+          "type": "boolean"
+        },
+        "leftOut": {
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          },
+          "type": "array"
+        },
+        "outcomes": {
+          "description": "Outcomes on the server.",
+          "type": "integer"
+        },
+        "outcomesUsed": {
+          "type": "integer"
+        },
+        "overall": {
+          "$ref": "#/$defs/SpeedFactor"
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/SpeedFactor"
+          },
+          "type": "array"
+        },
+        "settings": {
+          "$ref": "#/$defs/CalibrationSettings"
+        },
+        "stations": {
+          "description": "Every station with outcomes, most outcomes first.",
+          "items": {
+            "$ref": "#/$defs/StationSummary"
+          },
+          "type": "array"
+        },
+        "updating": {
+          "description": "True while a change waits to be learned from.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "settings",
+        "inUse",
+        "updating",
+        "fittedAt",
+        "outcomes",
+        "outcomesUsed",
+        "effectiveOutcomes",
+        "leftOut",
+        "overall",
+        "profiles",
+        "stations"
+      ],
+      "title": "CalibrationView",
+      "type": "object"
+    },
     "CaseError": {
       "additionalProperties": false,
       "properties": {
@@ -816,6 +955,29 @@
         "pairOutcomes"
       ],
       "title": "LearnedCorrection",
+      "type": "object"
+    },
+    "LeftOut": {
+      "additionalProperties": false,
+      "properties": {
+        "outcomes": {
+          "type": "integer"
+        },
+        "reason": {
+          "description": "before-reset: logged before ``learnFrom``; no-model: an official-time prediction for a pair the current timetable has no path for; platform-unknown: live data moved the train to a platform the current timetable does not know.",
+          "enum": [
+            "before-reset",
+            "no-model",
+            "platform-unknown"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "outcomes"
+      ],
+      "title": "LeftOut",
       "type": "object"
     },
     "LiveContext": {
@@ -1440,6 +1602,102 @@
       "title": "OutcomeRecord",
       "type": "object"
     },
+    "PairCorrection": {
+      "additionalProperties": false,
+      "properties": {
+        "bucket": {
+          "enum": [
+            "weekday-peak",
+            "weekday-offpeak",
+            "weekend"
+          ],
+          "type": "string"
+        },
+        "correctionS": {
+          "description": "Seconds added to the movement on this pair in this bucket (negative: removed; −30 to +180).",
+          "type": "number"
+        },
+        "effectiveOutcomes": {
+          "type": "number"
+        },
+        "outcomes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bucket",
+        "correctionS",
+        "outcomes",
+        "effectiveOutcomes"
+      ],
+      "title": "PairCorrection",
+      "type": "object"
+    },
+    "PairSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "corrections": {
+          "description": "What the fit learned for this pair, per time bucket (empty: nothing).",
+          "items": {
+            "$ref": "#/$defs/PairCorrection"
+          },
+          "type": "array"
+        },
+        "fromPlatform": {
+          "$ref": "#/$defs/PlatformName"
+        },
+        "just": {
+          "type": "integer"
+        },
+        "lastAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "medianVsModelS": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Median of your time on your feet minus the model's (uncalibrated) for the same, over the timed outcomes; negative: you were faster. Null without timed outcomes."
+        },
+        "missed": {
+          "type": "integer"
+        },
+        "outcomes": {
+          "type": "integer"
+        },
+        "room": {
+          "type": "integer"
+        },
+        "timed": {
+          "description": "Outcomes with seconds noted (the comparison uses these).",
+          "type": "integer"
+        },
+        "toPlatform": {
+          "$ref": "#/$defs/PlatformName"
+        }
+      },
+      "required": [
+        "fromPlatform",
+        "toPlatform",
+        "outcomes",
+        "room",
+        "just",
+        "missed",
+        "timed",
+        "medianVsModelS",
+        "lastAt",
+        "corrections"
+      ],
+      "title": "PairSummary",
+      "type": "object"
+    },
     "PathFeatures": {
       "additionalProperties": false,
       "description": "One candidate path from an access point of platform A to one of platform B.",
@@ -1575,6 +1833,43 @@
         "complexIdx"
       ],
       "title": "PlatformInfo",
+      "type": "object"
+    },
+    "PlatformName": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Platform code ('5a'); null for metro platforms."
+        },
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: the current timetable does not know it."
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "mode"
+      ],
+      "title": "PlatformName",
       "type": "object"
     },
     "PlatformPair": {
@@ -2212,6 +2507,26 @@
       "title": "SafetyFlag",
       "type": "string"
     },
+    "SearchCalibration": {
+      "additionalProperties": false,
+      "description": "Whether a search planned with what was learned from your outcomes.",
+      "properties": {
+        "outcomes": {
+          "description": "Outcomes they were learned from (0 when not used).",
+          "type": "integer"
+        },
+        "used": {
+          "description": "True when the personal model included learned corrections.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "used",
+        "outcomes"
+      ],
+      "title": "SearchCalibration",
+      "type": "object"
+    },
     "SearchDiagnostics": {
       "additionalProperties": false,
       "properties": {
@@ -2342,8 +2657,11 @@
     },
     "SearchView": {
       "additionalProperties": false,
-      "description": "``POST /api/search``: the query as planned, the result, names, and realtime use.",
+      "description": "``POST /api/search``: the query as planned, the result, names, realtime and calibration\nuse.",
       "properties": {
+        "calibration": {
+          "$ref": "#/$defs/SearchCalibration"
+        },
         "lookup": {
           "$ref": "#/$defs/SearchLookup"
         },
@@ -2380,7 +2698,8 @@
         "query",
         "result",
         "lookup",
-        "realtime"
+        "realtime",
+        "calibration"
       ],
       "title": "SearchView",
       "type": "object"
@@ -2565,6 +2884,42 @@
       "title": "SpareUpdate",
       "type": "object"
     },
+    "SpeedFactor": {
+      "additionalProperties": false,
+      "properties": {
+        "effectiveOutcomes": {
+          "description": "The same, weighted by age.",
+          "type": "number"
+        },
+        "factor": {
+          "description": "Multiplies the model's movement time (1 = the model as it is; 0.7–1.4).",
+          "type": "number"
+        },
+        "outcomes": {
+          "description": "Outcomes logged with this profile that the fit used (shared: all of them).",
+          "type": "integer"
+        },
+        "profileId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The profile; null for the shared factor, which a profile without outcomes of its own uses."
+        }
+      },
+      "required": [
+        "profileId",
+        "factor",
+        "outcomes",
+        "effectiveOutcomes"
+      ],
+      "title": "SpeedFactor",
+      "type": "object"
+    },
     "StationArtefact": {
       "additionalProperties": false,
       "properties": {
@@ -2738,6 +3093,69 @@
       "title": "StationPlatform",
       "type": "object"
     },
+    "StationSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "complexId": {
+          "type": "string"
+        },
+        "just": {
+          "type": "integer"
+        },
+        "medianVsModelS": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missed": {
+          "type": "integer"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: the current timetable does not know it."
+        },
+        "outcomes": {
+          "type": "integer"
+        },
+        "pairs": {
+          "items": {
+            "$ref": "#/$defs/PairSummary"
+          },
+          "type": "array"
+        },
+        "room": {
+          "type": "integer"
+        },
+        "timed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "complexId",
+        "name",
+        "outcomes",
+        "room",
+        "just",
+        "missed",
+        "timed",
+        "medianVsModelS",
+        "pairs"
+      ],
+      "title": "StationSummary",
+      "type": "object"
+    },
     "StatusView": {
       "additionalProperties": false,
       "description": "``GET /api/status``: the data the server plans with, and whether it can search now.",
@@ -2747,6 +3165,9 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "calibration": {
+          "$ref": "#/$defs/CalibrationStatus"
         },
         "delays": {
           "$ref": "#/$defs/DatasetStatus"
@@ -2835,7 +3256,8 @@
         "engineReady",
         "serverTime",
         "realtime",
-        "overlayAsOf"
+        "overlayAsOf",
+        "calibration"
       ],
       "title": "StatusView",
       "type": "object"

@@ -57,6 +57,13 @@ export function status(now: number): StatusView {
     serverTime: now,
     realtime: { kind: 'planned', reason: 'unavailable' },
     overlayAsOf: null,
+    calibration: {
+      learning: 'on',
+      inUse: false,
+      outcomesUsed: 0,
+      effectiveOutcomes: 0,
+      updating: false,
+    },
   };
 }
 

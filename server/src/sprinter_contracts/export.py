@@ -23,6 +23,7 @@ from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode, models_json
 from pydantic_core import CoreSchema
 
 from .baseline import BaselineRecording
+from .calibration import CalibrationSettings, CalibrationView
 from .cases import GoldenCase, NegativeCase, ResolvedCaseSet
 from .delay_model import DelayModel
 from .modes import ModeConfig
@@ -66,6 +67,8 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (StoredOutcome, "validation"),
     (SpareUpdate, "validation"),
     (ImportResult, "serialization"),
+    (CalibrationView, "serialization"),
+    (CalibrationSettings, "validation"),
     (ApiError, "validation"),
 )
 

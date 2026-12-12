@@ -7,7 +7,11 @@ Routes (all under ``/api`` need the device token):
 - ``GET  /api/status``: ``StatusView`` (data ages, service dates, realtime, engine state).
 - ``GET  /api/station-options``: ``StationOption[]`` for the station picker.
 - ``GET/POST /api/outcomes``, ``PATCH/DELETE /api/outcomes/{id}``, ``GET /api/outcomes/export``,
-  ``POST /api/outcomes/import``: the outcome log (``StoredOutcome``, ``OutcomeExport``).
+  ``POST /api/outcomes/import``: the outcome log (``StoredOutcome``, ``OutcomeExport``). Every
+  change makes the engine host learn from the log again (``calibration.py``).
+- ``GET /api/calibration``: ``CalibrationView``, what the server learned from your outcomes.
+- ``GET/PUT /api/calibration/settings``: ``CalibrationSettings``, learning on or off and "learn
+  only from outcomes logged after".
 - ``POST /api/live``: ``LiveRequest`` -> ``LiveResponse`` from the NS journey endpoint (15 s cache).
 - ``GET  /healthz``: liveness for the container healthcheck (no auth, no data).
 
@@ -48,6 +52,7 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 
+from sprinter_contracts.calibration import CalibrationSettings
 from sprinter_contracts.outcome import (
     OUTCOME_ID,
     OutcomeExport,
@@ -61,7 +66,8 @@ from sprinter_data.ns.client import NsApiError, NsClient
 from sprinter_data.settings import Settings, load_settings
 
 from .auth import DeviceAuth
-from .engine_host import EngineHost
+from .calibration import read_settings, write_settings
+from .engine_host import EngineHost, dumps
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
 from .guard import BodyTooLarge, Guard, client_of
 from .limits import RateLimiter
@@ -80,6 +86,7 @@ REQUEST_MODELS = (
     SpareUpdate,
     OutcomeExport,
     LiveRequest,
+    CalibrationSettings,
 )
 PATH_PARAMS = ("outcome_id",)
 
@@ -146,6 +153,7 @@ def create_app(
     host = engine_host or EngineHost(settings.paths, clock=clock)
     limiter = rate_limiter or RateLimiter()
     outcomes = OutcomeStore(settings.paths.database)
+    host.use_outcomes(outcomes)
     server_version = f"sprinter-server {_server_version()}"
 
     @asynccontextmanager
@@ -271,6 +279,7 @@ def create_app(
     def add_outcome(body: StoredOutcome) -> Response:
         """Stores the outcome under its record's id (replacing one with the same id)."""
         store_call(outcomes.put, body)
+        host.outcomes_changed()
         return json_bytes(body.model_dump_json().encode(), status=201)
 
     @api.get("/outcomes/export")
@@ -290,7 +299,10 @@ def create_app(
             raise RequestValidationError(
                 [{**e, "loc": ("body", *e["loc"])} for e in errors]
             ) from None
-        return store_call(outcomes.import_records, export.records).model_dump_json().encode()
+        result = store_call(outcomes.import_records, export.records)
+        if result.added > 0:
+            host.outcomes_changed()
+        return result.model_dump_json().encode()
 
     @api.post("/outcomes/import")
     async def import_outcomes(request: Request) -> Response:
@@ -305,13 +317,38 @@ def create_app(
         updated = store_call(outcomes.set_spare, outcome_id, body.spare_s)
         if updated is None:
             raise ApiProblem(404, "not-found", "no outcome with this id")
+        host.outcomes_changed()
         return json_bytes(updated.model_dump_json().encode())
 
     @api.delete("/outcomes/{outcome_id}", status_code=204)
     def delete_outcome(outcome_id: OutcomeId) -> Response:
         if not store_call(outcomes.delete, outcome_id):
             raise ApiProblem(404, "not-found", "no outcome with this id")
+        host.outcomes_changed()
         return Response(status_code=204)
+
+    # ---- what was learned from the outcome log (decisions M13-M15) -------------------------
+
+    @api.get("/calibration")
+    def calibration() -> Response:
+        loaded = host.loaded()
+        if loaded is None:
+            raise host.unavailable()
+        view = store_call(host.calibration_view, loaded)
+        if view is None:
+            raise ApiProblem(503, "failed", "the outcome log is unavailable")
+        return json_bytes(dumps(view))
+
+    @api.get("/calibration/settings")
+    def calibration_settings() -> Response:
+        return json_bytes(store_call(read_settings, outcomes).model_dump_json().encode())
+
+    @api.put("/calibration/settings")
+    def set_calibration_settings(body: CalibrationSettings) -> Response:
+        """Stores the setting; the engine learns again in the background."""
+        store_call(write_settings, outcomes, body)
+        host.outcomes_changed()
+        return json_bytes(body.model_dump_json().encode())
 
     # ---- live train state (NS) ------------------------------------------------------------
 

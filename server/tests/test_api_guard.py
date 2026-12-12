@@ -183,6 +183,8 @@ def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
         ("GET", "/api/outcomes/export"), ("POST", "/api/outcomes/import"),
         ("POST", "/api/search"), ("POST", "/api/reestimate"), ("GET", "/api/status"),
         ("GET", "/api/station-options"), ("POST", "/api/live"),
+        ("GET", "/api/calibration"), ("GET", "/api/calibration/settings"),
+        ("PUT", "/api/calibration/settings"),
     } == covered  # fmt: skip
     # Paths under /api that no route serves are refused the same way.
     scope = {**http_scope("GET", "/api/nothing-here", {}), "client": ("203.0.113.250", 1)}
