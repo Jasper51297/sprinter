@@ -455,6 +455,30 @@ export interface RiskDriver {
     | 'boards-after-whistle';
 }
 /**
+ * What live mode showed when the outcome was logged there.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LiveContext".
+ */
+export interface LiveContext {
+  /**
+   * Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train).
+   */
+  available_s: number | null;
+  /**
+   * Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate).
+   */
+  needed_s: number | null;
+  /**
+   * True when that platform differs from the one the search planned.
+   */
+  platform_changed: boolean;
+  /**
+   * The onward platform the live data assigned (null: it named none).
+   */
+  platform_code: string | null;
+}
+/**
  * POST body for /api/live (a POST so journeys never appear in proxy access logs).
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -646,6 +670,10 @@ export interface OutcomeRecord {
    */
   at: number;
   id: string;
+  /**
+   * Set when the outcome was logged in live mode.
+   */
+  live?: LiveContext | null;
   outcome: Outcome;
   predicted: PredictedTransfer;
   profile_id: ProfileId;

@@ -1,6 +1,7 @@
 """Delay model contract: empirical arrival-delay histograms for the risk model.
 
-Fitted monthly in Python from the Rijden de Treinen archive (CC BY 4.0); evaluated on the phone.
+Fitted monthly in Python from the Rijden de Treinen archive (CC BY 4.0); evaluated by the risk
+model of the routing engine on the server (and of the TypeScript engine in the parity check).
 Entries are pooled hierarchically: series+station+bucket -> station+bucket -> station -> global.
 """
 

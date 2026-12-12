@@ -1,108 +1,102 @@
 /**
  * Outcomes an earlier app version kept on the phone (the IndexedDB `outcomes` store) move to the
- * server once, as an import (`POST /api/outcomes/import`, which adds only ids it does not have,
- * so a repeated upload adds nothing).
+ * server, one `POST /api/outcomes` per record with its display names cleaned to the server's
+ * limits, so the history list shows them as before. Posting an id the server already holds
+ * replaces that record.
  *
- * 1. No old store: nothing to do. An empty old store is deleted.
- * 2. The records the server's contract accepts (`acceptedRecord`) are uploaded in one import.
- *    The server keeps no display names for imported records.
- * 3. Only after the server confirms the import are they deleted from the phone; the store itself
- *    is deleted when nothing is left in it.
- * 4. Records the server would refuse (for example outcomes logged on demo data, whose trip ids
- *    contain spaces) stay on the phone. The History screen offers to download or delete them.
+ * 1. No old store, or an empty one: nothing to do.
+ * 2. Each record the server's contract accepts (`acceptedRecord`) is posted, and deleted from the
+ *    phone by its key once the server has answered. Records an earlier version still running in
+ *    another tab writes meanwhile stay, and move at the next attempt.
+ * 3. A record the server refuses (422), or one the check refuses before sending (for example an
+ *    outcome logged on demo data, whose trip ids contain spaces), stays on the phone. The History
+ *    screen offers to download or delete those.
+ * 4. Any other failure (offline, token refused, server error, log full) stops the move. What was
+ *    not posted yet stays on the phone, and the next attempt continues with it.
  *
- * When the upload fails (offline, token refused, server error), everything stays on the phone
- * and the next start of the app tries again.
+ * The old store itself stays, empty: the database's version never changes (storage/db.ts).
  */
-import type { OutcomeRecord } from '@sprinter/contracts';
+import { failureText, ApiFailure } from '../engine/http.ts';
 import type { Epoch, OutcomeLog } from '../engine/api.ts';
-import { failureText } from '../engine/http.ts';
-import type { Store } from '../storage/db.ts';
-import { acceptedRecord, buildOutcomeExport } from './outcome.ts';
+import type { LegacyEntry, Store } from '../storage/db.ts';
+import { acceptedRecord, legacyDisplay } from './outcome.ts';
 
 export type LegacyState =
   /** Not checked yet in this session. */
   | { readonly kind: 'pending' }
-  /** Checked: nothing (left) to upload, or the upload finished. */
+  /** Checked: nothing (left) to move, or the move finished. */
   | {
       readonly kind: 'done';
-      /** Records the server added, and those it already had (0 and 0 without old records). */
-      readonly added: number;
-      readonly skipped: number;
-      /** Records left on the phone because the server would refuse them. */
-      readonly kept: readonly unknown[];
+      /** Records the server now holds. */
+      readonly moved: number;
+      /** Records left on the phone because the server refuses them. */
+      readonly kept: readonly LegacyEntry[];
     }
-  | { readonly kind: 'failed'; readonly message: string };
+  /** The move stopped; `moved` records reached the server before it did. */
+  | { readonly kind: 'failed'; readonly moved: number; readonly message: string };
 
-function recordOf(stored: unknown): unknown {
-  return typeof stored === 'object' && stored !== null && 'record' in stored
-    ? (stored as { record: unknown }).record
-    : stored;
+function field(stored: unknown, name: 'record' | 'display'): unknown {
+  return typeof stored === 'object' && stored !== null && name in stored
+    ? (stored as Record<string, unknown>)[name]
+    : null;
 }
 
 export async function uploadLegacyOutcomes(deps: {
   readonly store: Store;
   readonly outcomes: OutcomeLog;
-  readonly now: Epoch;
-  readonly appVersion: string;
 }): Promise<LegacyState> {
   const { store, outcomes } = deps;
-  let stored: unknown[] | null;
+  let entries: LegacyEntry[] | null;
   try {
-    stored = await store.legacyOutcomes();
+    entries = await store.legacyOutcomes();
   } catch {
-    return { kind: 'failed', message: 'Sprinter could not read the outcomes on this phone.' };
+    return {
+      kind: 'failed',
+      moved: 0,
+      message: 'Sprinter could not read the outcomes on this phone.',
+    };
   }
-  if (stored === null) {
-    return { kind: 'done', added: 0, skipped: 0, kept: [] };
-  }
-  const accepted: OutcomeRecord[] = [];
-  const kept: unknown[] = [];
-  for (const item of stored) {
-    const record = acceptedRecord(recordOf(item));
+  let moved = 0;
+  const kept: LegacyEntry[] = [];
+  for (const entry of entries ?? []) {
+    const record = acceptedRecord(field(entry.value, 'record'));
     if (record === null) {
-      kept.push(recordOf(item));
-    } else {
-      accepted.push(record);
+      kept.push(entry);
+      continue;
     }
-  }
-  let added = 0;
-  let skipped = 0;
-  if (accepted.length > 0) {
     try {
-      const file = buildOutcomeExport(accepted, deps.now, deps.appVersion);
-      ({ added, skipped } = await outcomes.importFile(JSON.stringify(file)));
+      await outcomes.add({ record, display: legacyDisplay(field(entry.value, 'display')) });
     } catch (error) {
-      return { kind: 'failed', message: failureText(error) };
+      if (error instanceof ApiFailure && error.kind === 'invalid') {
+        kept.push(entry);
+        continue;
+      }
+      return { kind: 'failed', moved, message: failureText(error) };
     }
-  }
-  try {
-    // The server has them now: only then are they removed from the phone.
-    await store.deleteLegacyOutcomes(accepted.map((r) => r.id));
-    if (kept.length === 0) {
-      await store.dropLegacyOutcomes();
+    try {
+      await store.deleteLegacyOutcomes([entry.key]); // the server holds it now
+    } catch {
+      // Still on the phone: the next attempt posts it again, which replaces it on the server.
     }
-  } catch {
-    // Uploaded, but still on the phone: the next start uploads them again and the server
-    // skips the ids it has.
+    moved += 1;
   }
-  return { kind: 'done', added, skipped, kept };
+  return { kind: 'done', moved, kept };
 }
 
-/**
- * Delete what is left of the old store (after you chose to). Everything the server accepts was
- * uploaded before the History screen offers this, so only the refused records are lost.
- */
-export async function discardLegacyOutcomes(store: Store): Promise<void> {
-  await store.dropLegacyOutcomes();
+/** Delete the records left on the phone (after you chose to). */
+export async function discardLegacyOutcomes(
+  store: Store,
+  kept: readonly LegacyEntry[],
+): Promise<void> {
+  await store.deleteLegacyOutcomes(kept.map((entry) => entry.key));
 }
 
 /** The records left on the phone as an export file, to keep them outside the app. */
-export function keptExport(kept: readonly unknown[], now: Epoch, appVersion: string): unknown {
+export function keptExport(kept: readonly LegacyEntry[], now: Epoch, appVersion: string): unknown {
   return {
     format_version: 1,
     exported_at: now,
     app_version: appVersion,
-    records: [...kept],
+    records: kept.map((entry) => field(entry.value, 'record') ?? entry.value),
   };
 }

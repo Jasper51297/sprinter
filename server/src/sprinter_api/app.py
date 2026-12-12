@@ -296,7 +296,7 @@ def create_app(
     async def import_outcomes(request: Request) -> Response:
         """An ``OutcomeExport``. Adds the records whose id is new; importing the same file twice
         adds nothing. The body is parsed straight into the contract (no intermediate JSON
-        objects), within the guard's 20 MiB limit."""
+        objects), within the guard's 22 MiB limit."""
         raw = await request.body()
         return json_bytes(await run_in_threadpool(import_file, raw))
 

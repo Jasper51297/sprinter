@@ -30,7 +30,8 @@ server and a device token; without a token it asks for one, and without a connec
   bearer token, `cache: 'no-store'`, and a timeout: 40 s for search and re-estimate (the server
   may wait up to 20 s for its engine to warm up), 120 s for an import, 15 s for everything else.
   The token is read from the phone's storage for every request, so a token saved in Settings is
-  used by the very next request, without a reload.
+  used by the very next request, without a reload. The timeout starts before that read, so a
+  storage that does not answer ends the request with a message instead of leaving it waiting.
 - `remote-engine.ts` and `remote-outcomes.ts`: the two interfaces over these requests. Each
   answer's shape is checked before the screens see it.
 
@@ -50,24 +51,32 @@ server and a device token; without a token it asks for one, and without a connec
 | 409 `outcome-log-full` | "The outcome log on your server is full (20,000 records)." |
 | 404 `not-found` | "This outcome is no longer on your Sprinter server." |
 | 422 | the server's refusal, with the names of the failing fields (`unknown-station` and `invalid-profile` have their own wording) |
+| no token from the phone's storage in time | "Sprinter could not read the device token from this phone's storage. Close other Sprinter tabs or windows and try again." (nothing is sent) |
 
 Without a device token nothing is sent. The app asks for `/api/status` first and only then for
-the station options, so a refused token costs one failed attempt, not two.
+the station options, so a refused token costs one failed attempt, not two. It asks again when a
+token is saved, when you press "Try again", and when the phone comes back online after a
+failure, except after a 401, a 403 or a lockout (429): those wait for a new token or "Try
+again", so a wrong token never adds failed attempts by itself.
 
 **What the app keeps on the phone** (IndexedDB database `sprinter`, store `kv`,
 `web/app/src/storage/db.ts`): your edited profiles and the active one, the device token, and the
 latest search result with the time it arrived (so results and live mode survive a restart).
-Profiles go with every search and re-estimate. Outcomes are on the server.
+Profiles go with every search and re-estimate. Outcomes are on the server. The app opens the
+database at whatever version it has and never upgrades it.
 
-**Outcomes from an earlier version.** An `outcomes` store in the phone's database holds outcomes
-an earlier app version logged on the phone. After the first successful `/api/status` of a
-session, the app uploads the records the server's contract accepts in one
-`POST /api/outcomes/import`, deletes them from the phone once the server has answered, and
-deletes the store when it is empty (`web/app/src/domain/legacy-outcomes.ts`). Imported records
-have no display names on the server. Records the server would refuse (outcomes logged on demo
-data, whose trip ids contain spaces) stay on the phone; History offers to download or delete
-them. When the upload fails, everything stays and the app tries again after the next status
-answer.
+**Outcomes from an earlier version.** In a database an earlier app version created, an
+`outcomes` store holds outcomes logged on the phone. After the first successful `/api/status` of
+a session, the app moves each record the server's contract accepts with its own
+`POST /api/outcomes`, carrying its display names cleaned to the server's limits, and deletes it
+from the phone by its key once the server has answered (`web/app/src/domain/legacy-outcomes.ts`).
+The store itself stays, empty. A tab still running the earlier version can keep the database open
+and keep logging there: nothing waits for it, and what it logs meanwhile moves at the next
+attempt. A record the server refuses (422), or one it would refuse (outcomes logged on demo data,
+whose trip ids contain spaces), stays on the phone; History offers to download or delete those.
+Any other failure stops the move; what was not moved stays, and the app tries again after the
+next status answer. The old cache of timetable files an earlier version kept (Cache Storage
+`sprinter-data-v1`) is deleted at every start.
 
 ## Screens
 
@@ -136,8 +145,8 @@ uses its current live data. Below that come two clearly separate lists:
   - the label **"Sprinter estimate — not NS information"**.
 
 The app ranks the bets by expected saving. Bets whose chance is unknown come after all bets with
-a known chance, ranked among themselves by the time saved (decision M3). If your profile has a
-confidence floor, bets with a known chance below it are hidden and the screen says how many.
+a known chance, ranked among themselves by the time saved (decision M3). With a confidence floor
+in your profile, the server leaves out bets with a known chance below it.
 
 Tapping an option opens it leg by leg: each train with times and platforms, and each change with
 its platforms, available time and slack. Every change has a "Transfer details" button. Tight
@@ -192,11 +201,19 @@ the screen on with the Screen Wake Lock API. A 401 or 403 stops the polling; a 4
 not answered).
 
 **After a platform change** the app asks `POST /api/reestimate` for your estimate of the walk to
-the new platform, with the search's `snapshotId` and profile. When the server's timetable has
-changed since the search (409), the screen says "New platform, but no new estimate: The timetable
-on your server was updated after this search. Search again." with a **Search again** button that
-asks the search's question again and opens the new results. Any other failure is shown the same
-way, without the button.
+the new platform, with the search's `snapshotId` and profile (`web/app/src/live/reestimate.ts`).
+Until an estimate arrives the verdict is at best TIGHT. A failure that may pass is tried again,
+and the screen says so ("New platform, no new estimate yet: No connection to your Sprinter
+server. Trying again in 10 s."):
+
+- no connection, offline, a timeout, a server error or an unreadable answer: after 5 s, then 10,
+  20, 40 and at most 60 s, and at once when the phone comes back online;
+- 429 and 503 with `Retry-After`: after the seconds the server asks for.
+
+A 401, 403, lockout or 422 is not tried again ("New platform, but no new estimate: …"). When the
+server's timetable has changed since the search (409), the screen says "New platform, but no new
+estimate: The timetable on your server was updated after this search. Search again." with a
+**Search again** button that asks the search's question again and opens the new results.
 
 **The verdict rules**, in order:
 
@@ -229,13 +246,17 @@ reached, nothing is stored, the screen says why and the choice stays open for an
 the server no longer has the outcome (404), setting seconds says so, and undo counts it as
 removed. Each record follows the `OutcomeRecord` contract: the transfer, your profile, what
 Sprinter predicted (needed, available and the eight terms of the breakdown) and the outcome, with
-the names the history list shows (at most 60 characters each, no control characters).
+the names the history list shows (at most 60 characters each, no control characters). The
+transfer and the prediction are those of the search. An outcome logged in live mode also records
+what live data showed at that moment (`live`): the platform it named for the onward train,
+whether that differs from the plan, the available time from the live arrival and departure, and
+the server's re-estimate of the time needed after a platform change (null without one).
 
 The History screen lists your records from the server, newest first; records without names
 (imported ones) show the station's name from the station list and the platform and trip ids.
 **Export JSON** downloads the server's export (`GET /api/outcomes/export`); **Import JSON** sends
 a file as it is to `POST /api/outcomes/import`, which adds the records whose id is new. The app
-refuses a file larger than 20 MiB (the server's limit) or one that is not JSON; every other check
+refuses a file larger than 22 MiB (the server's limit) or one that is not JSON; every other check
 is the server's, and its refusal (422, with the failing field names) is shown. The app does not
 learn from these records.
 
@@ -297,26 +318,34 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
 - **Unit and component tests** (`npm test` in `web/`; `make test` and `make check` run them with
   coverage). The screens run against a fixture `AppEngine` that answers with the recorded server
   answer `data/fixtures/snapshots/sample-search.json` (Schiedam Centrum → Utrecht Centraal,
-  Monday 14 December 2026 08:00, Running) and an in-memory `OutcomeLog` with the server's rules
-  (`web/app/src/test/`). They cover search → results → transfer → log → history; the token
-  prompt and a token taking effect without a reload; connection failures and "Try again"; the
+  Monday 14 December 2026 08:00, Running) and an in-memory `OutcomeLog` (`web/app/src/test/`).
+  That log answers 404 for an unknown id and adds only new ids on import, as the server does,
+  but validates nothing; the server's record rules are tested on the server, and the app's own
+  copy of them (`acceptedRecord`) in `domain/outcome.test.ts`. The screen tests cover search →
+  results → transfer → log → history; the token prompt and a token taking effect without a
+  reload; connection failures, "Try again", and no automatic retry after a refused token; the
   realtime texts and Refresh; the timetable days; live mode GO → NO-GO → STALE, the re-estimate
-  with the search's `snapshotId` and the 409 "Search again"; the whistle warning; profiles and
-  their ranges; settings; export and import through the server.
+  with the search's `snapshotId`, its retries (backoff, `Retry-After`, back online, none after a
+  401) and the 409 "Search again"; the live context of an outcome logged in live mode; the
+  whistle warning; profiles and their ranges; settings; export and import through the server.
 - **The server connection** (`engine/remote-engine.test.ts`, `engine/remote-outcomes.test.ts`),
   against a mocked `fetch`: request methods, paths, headers and bodies; a new token used at once;
-  nothing sent without a token; and the message for every failure in the table above (network
-  error, offline, timeout, proxy error, 401, 403, both 429s, each 503, 409, 404, 413, 422, 500,
-  unreadable answers).
-- **Storage and old outcomes** (`storage/db.test.ts`, `domain/legacy-outcomes.test.ts`): a
-  database left by an earlier version is read, uploaded once by import, and its `outcomes`
-  store is deleted only after the server confirmed; a failed upload keeps everything; records
-  the server would refuse stay until you delete them.
+  nothing sent without a token; a storage that does not give the token ends the request; and the
+  message for every failure in the table above (network error, offline, timeout, proxy error,
+  401, 403, both 429s, each 503, 409, 404, 413, 422, 500, unreadable answers).
+- **Storage and old outcomes** (`storage/db.test.ts`, `domain/legacy-outcomes.test.ts`,
+  `storage/old-caches.test.ts`): a database left by an earlier version is read and its records
+  are moved one by one with their display names, each deleted from the phone only after the
+  server answered; the database version never changes; with a tab of the earlier version holding
+  the database open and logging a record during the move, nothing waits and that record stays
+  for the next attempt; a failure keeps what was not moved; records the server refuses stay
+  until you delete them; the old data cache is deleted.
 - **Browser tests** (`make e2e`), against the production build and a stand-in for the server on
   `/api/*` that answers with the same sample: a search (the request body, the results); realtime
   in a result (live data 20 s old and a delayed arrival, then planned times after Refresh); the
-  token prompt with no request sent; no connection, then "Try again"; offline, where the app
-  shell opens from the service worker and says it needs the server; an outcome logged and shown
-  in History; live mode GO → NO-GO with the fallback → STALE against a simulated `/api/live`,
+  token prompt with no request sent; no connection, then "Try again"; with the service worker
+  in control, real `/api` answers pass it and none lands in Cache Storage, and offline the shell
+  opens and says it needs the server instead of showing earlier answers; an outcome logged and
+  shown in History; live mode GO → NO-GO with the fallback → STALE against a simulated `/api/live`,
   with the clock under test control; and an installable web app manifest. The tests also check
   that the browser reports no CSP violations.

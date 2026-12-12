@@ -52,27 +52,55 @@ test.describe('with the fake server', () => {
   });
 });
 
-test('offline: the app shell opens from the service worker and says it needs the server', async ({
+test('offline: the shell opens from the service worker, but no API answer was ever cached', async ({
   page,
   context,
 }) => {
   const csp = watchCsp(page);
+  await page.clock.setFixedTime(SAMPLE_NOW * 1000);
+  // Routed on the context, so requests that pass through the service worker get answers too.
+  const server = await fakeServer(context);
   await page.goto('/');
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
-  await enterToken(page); // the preview server has no API: any answer is an error, never data
+  // The service worker controls the page from the next load on.
+  await page.reload();
+  expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 
+  // Real 200 JSON answers from /api pass the service worker: status, stations, a search.
+  await enterToken(page);
+  await expect(page.getByText(/^Timetable: 3 h old/)).toBeVisible();
+  await searchSchiedamToUtrecht(page);
+  const answered = server.requests.map((r) => `${r.method} ${r.path}`);
+  expect(answered).toEqual(
+    expect.arrayContaining(['GET /api/status', 'GET /api/station-options', 'POST /api/search']),
+  );
+  const cachedApi = await page.evaluate(async () => {
+    const urls: string[] = [];
+    for (const name of await caches.keys()) {
+      for (const request of await (await caches.open(name)).keys()) {
+        urls.push(request.url);
+      }
+    }
+    return { total: urls.length, api: urls.filter((u) => new URL(u).pathname.startsWith('/api/')) };
+  });
+  expect(cachedApi.total).toBeGreaterThan(0); // the shell is precached
+  expect(cachedApi.api).toEqual([]);
+
+  // Offline: the shell still opens, and the API answers seen before are not served again.
+  await context.unroute('**/api/**');
   await context.setOffline(true);
+  await page.goto('/#/');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Plan a journey' })).toBeVisible();
   await expect(page.getByTestId('connection')).toHaveText(
     'Offline: Sprinter needs a connection to your server.',
   );
-  // API answers are never cached: nothing to plan with offline.
   await expect(page.getByRole('alert')).toHaveText(
     'Offline: Sprinter needs a connection to your server.',
   );
+  await expect(page.getByText(/^Timetable: 3 h old/)).toHaveCount(0);
   expect(csp).toEqual([]);
 });
 

@@ -1,4 +1,7 @@
-/** Entry point: open local storage, connect to the server's API, register the service worker. */
+/**
+ * Entry point: open local storage, connect to the server's API, register the service worker, and
+ * delete the data cache an earlier app version left behind.
+ */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
@@ -7,6 +10,7 @@ import { createRemoteEngine } from './engine/remote-engine.ts';
 import { createRemoteOutcomes } from './engine/remote-outcomes.ts';
 import { registerServiceWorker } from './pwa.ts';
 import { openStore, type Store } from './storage/db.ts';
+import { removeOldCaches } from './storage/old-caches.ts';
 import './styles.css';
 
 /** The device token saved on this phone, read for every request. */
@@ -35,6 +39,7 @@ async function start(): Promise<void> {
     );
     return;
   }
+  void removeOldCaches();
   const http = createHttp({ token: savedToken(store) });
   const updates = registerServiceWorker();
   root.render(

@@ -12,7 +12,7 @@ import { rankAggressive } from '../domain/ranking.ts';
 import { freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
 import { buildLiveTarget } from './LiveScreen.tsx';
 
-const RANKED = rankAggressive(SAMPLE.result.aggressive, null).ranked;
+const RANKED = rankAggressive(SAMPLE.result.aggressive);
 const WHISTLE_BET = 3;
 
 async function withSearch(view: SearchView = SAMPLE) {

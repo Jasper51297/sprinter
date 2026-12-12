@@ -2,12 +2,14 @@
  * Outcome log: what happened when you tried a transfer (room / just / missed).
  *
  * Records follow the `OutcomeRecord` contract and are stored on the server (`OutcomeLog`). The
- * names shown in the history list (`display`) are taken from the search the transfer came from
- * and kept within the server's limits (`OUTCOME_LIMITS`). Calibration from these records is not
- * part of the app.
+ * transfer and the prediction are those of the search the transfer came from; an outcome logged
+ * in live mode also records what live data showed (`live`, see `liveContextOf` in live.ts). The
+ * names shown in the history list (`display`) come from the same search and are kept within the
+ * server's limits (`OUTCOME_LIMITS`). Calibration from these records is not part of the app.
  */
 import {
   OUTCOME_LIMITS,
+  type LiveContext,
   type Outcome,
   type OutcomeDisplay,
   type OutcomeExport,
@@ -48,6 +50,8 @@ export function buildOutcomeRecord(args: {
   readonly lookup: SearchLookup;
   readonly profileId: ProfileId;
   readonly outcome: Outcome;
+  /** Set when logged in live mode. */
+  readonly live?: LiveContext | null;
 }): StoredOutcome | null {
   const { leg, lookup } = args;
   const complex = lookup.complexes[leg.complexIdx];
@@ -99,8 +103,30 @@ export function buildOutcomeRecord(args: {
       predicted,
       outcome: args.outcome,
       spare_s: null,
+      live: args.live ?? null,
     },
     display,
+  };
+}
+
+const DISPLAY_KEYS = ['station', 'fromPlatform', 'toPlatform', 'inbound', 'onward'] as const;
+
+/** Display names an earlier app version stored, cleaned to the server's limits; else null. */
+export function legacyDisplay(value: unknown): OutcomeDisplay | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const v = value as Record<string, unknown>;
+  if (!DISPLAY_KEYS.every((k) => typeof v[k] === 'string')) {
+    return null;
+  }
+  const text = (k: (typeof DISPLAY_KEYS)[number]): string => displayText(v[k] as string);
+  return {
+    station: text('station'),
+    fromPlatform: text('fromPlatform'),
+    toPlatform: text('toPlatform'),
+    inbound: text('inbound'),
+    onward: text('onward'),
   };
 }
 
@@ -135,7 +161,17 @@ export function buildOutcomeExport(
 // the app did not just build: outcomes an earlier app version stored on the phone.
 // ---------------------------------------------------------------------------------------------
 
-const RECORD_KEYS = ['id', 'at', 'transfer', 'profile_id', 'predicted', 'outcome', 'spare_s'];
+const RECORD_KEYS = [
+  'id',
+  'at',
+  'transfer',
+  'profile_id',
+  'predicted',
+  'outcome',
+  'spare_s',
+  'live',
+];
+const LIVE_KEYS = ['platform_code', 'platform_changed', 'available_s', 'needed_s'];
 const TRANSFER_KEYS = [
   'complex_id',
   'from_platform_id',
@@ -146,6 +182,7 @@ const TRANSFER_KEYS = [
 ] as const;
 const ID = new RegExp(OUTCOME_LIMITS.idPattern);
 const REF = new RegExp(OUTCOME_LIMITS.refIdPattern);
+const PLATFORM_CODE = new RegExp(OUTCOME_LIMITS.platformCodePattern);
 const TERMS: readonly string[] = OUTCOME_LIMITS.breakdownTerms;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -153,6 +190,23 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const onlyKeys = (v: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(v).every((k) => keys.includes(k));
+
+function acceptedLive(v: unknown): boolean {
+  if (v === undefined || v === null) {
+    return true;
+  }
+  if (!isObj(v) || Object.keys(v).length !== LIVE_KEYS.length || !onlyKeys(v, LIVE_KEYS)) {
+    return false;
+  }
+  const code = v['platform_code'];
+  const needed = v['needed_s'];
+  return (
+    (code === null || (typeof code === 'string' && PLATFORM_CODE.test(code))) &&
+    typeof v['platform_changed'] === 'boolean' &&
+    (v['available_s'] === null || finite(v['available_s'])) &&
+    (needed === null || (finite(needed) && needed >= 0))
+  );
+}
 
 /** The record, when the server's `OutcomeRecord` contract accepts it; else null. */
 export function acceptedRecord(v: unknown): OutcomeRecord | null {
@@ -183,6 +237,7 @@ export function acceptedRecord(v: unknown): OutcomeRecord | null {
     isObj(p['breakdown']) &&
     Object.entries(p['breakdown']).every(([k, n]) => TERMS.includes(k) && finite(n)) &&
     (spare === null ||
-      (typeof spare === 'number' && Number.isInteger(spare) && Math.abs(spare) <= SPARE_LIMIT_S));
+      (typeof spare === 'number' && Number.isInteger(spare) && Math.abs(spare) <= SPARE_LIMIT_S)) &&
+    acceptedLive(v['live']);
   return ok ? (v as unknown as OutcomeRecord) : null;
 }

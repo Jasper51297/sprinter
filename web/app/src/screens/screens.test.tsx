@@ -165,10 +165,10 @@ describe('history import (through the server)', () => {
     const input = await screen.findByLabelText('Import JSON');
     chooseFile(input, '{nope');
     expect(await screen.findByText('Not imported: the file is not JSON.')).toBeInTheDocument();
-    chooseFile(input, '{}', 20 * 1024 * 1024 + 1);
+    chooseFile(input, '{}', 22 * 1024 * 1024 + 1);
     expect(
       await screen.findByText(
-        'Not imported: the file is larger than 20 MiB, the most your server accepts.',
+        'Not imported: the file is larger than 22 MiB, the most your server accepts.',
       ),
     ).toBeInTheDocument();
     outcomes.failure = new ApiFailure(

@@ -34,7 +34,6 @@ export function ResultsScreen() {
     app.server.stations.find((s) => s.id === id)?.name ??
     Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
     id;
-  const floor = query.profile.confidenceFloor;
   const refresh = async (): Promise<void> => {
     setRefreshing(true);
     setRefreshError(null);
@@ -98,17 +97,11 @@ export function ResultsScreen() {
           Tighter connections an official planner leaves out, best expected saving first. Options
           whose chance is unknown are listed last.
         </p>
-        {app.ranked.hiddenByFloor > 0 && floor !== null && (
-          <p className="note">
-            {app.ranked.hiddenByFloor} option(s) hidden: below your {Math.round(floor * 100)} %
-            confidence floor.
-          </p>
-        )}
-        {app.ranked.ranked.length === 0 ? (
+        {app.ranked.length === 0 ? (
           <p>No tighter connections for this profile.</p>
         ) : (
           <ol className="bet-list">
-            {app.ranked.ranked.map((it, i) => (
+            {app.ranked.map((it, i) => (
               <li key={`${it.departure}-${i}`}>
                 <BetCard it={it} index={i} lookup={lookup} />
               </li>

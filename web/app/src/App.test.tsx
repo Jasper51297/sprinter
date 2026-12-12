@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROFILES } from './domain/profiles.ts';
 import { ApiFailure } from './engine/http.ts';
 import { freshStore, renderApp, SAMPLE_NOW, searchSample } from './test/helpers.tsx';
-import { fixtureEngine, memoryOutcomes } from './test/server.ts';
+import { fixtureEngine, memoryOutcomes, sampleFor } from './test/server.ts';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -221,18 +221,24 @@ describe('search → results → transfer → outcome, on the server', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Choose both stations.');
   });
 
-  it('hides bets below the profile confidence floor and says how many', async () => {
+  it("sends the profile's confidence floor; the server leaves out the bets below it", async () => {
     const user = userEvent.setup();
     const store = await freshStore();
     await store.set('profiles', { running: { ...DEFAULT_PROFILES.running, confidenceFloor: 0.6 } });
-    const { engine } = await renderApp({ store });
+    // As the server answers with that floor: the two bets with a known chance below 60 % left out.
+    const engine = fixtureEngine({
+      view: (request) => {
+        const view = sampleFor(request);
+        const aggressive = view.result.aggressive.filter((it) => (it.bet?.pMake ?? 1) >= 0.6);
+        return { ...view, result: { ...view.result, aggressive } };
+      },
+    });
+    await renderApp({ store, engine });
     await searchSample(user);
     expect(engine.searches[0]?.profile.confidenceFloor).toBe(0.6);
     const bets = screen.getByRole('region', { name: 'Sprinter bets' });
     expect(within(bets).getAllByRole('article')).toHaveLength(2);
-    expect(
-      within(bets).getByText(/2 option\(s\) hidden: below your 60 % confidence floor/),
-    ).toBeInTheDocument();
+    expect(within(bets).queryByText(/hidden/)).toBeNull();
   });
 });
 
@@ -277,6 +283,37 @@ describe('the server connection', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/Timetable: 3 h old/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('after a refused token it never asks again by itself, only on "Try again"', async () => {
+    const user = userEvent.setup();
+    const engine = fixtureEngine();
+    engine.failure = new ApiFailure('refused', 'Device token refused: check it in Settings.', 401);
+    await renderApp({ engine });
+    expect(await screen.findByTestId('connection')).toHaveTextContent('Device token refused');
+    expect(engine.statusCalls).toBe(1);
+    for (let i = 0; i < 6; i += 1) {
+      act(() => {
+        window.dispatchEvent(new Event('online')); // a flaky connection
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(engine.statusCalls).toBe(1);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(engine.statusCalls).toBe(2));
+  });
+
+  it('after a lost connection it asks again when the phone is back online', async () => {
+    const engine = fixtureEngine();
+    engine.failure = new ApiFailure('no-connection', 'No connection to your Sprinter server.');
+    await renderApp({ engine });
+    expect(await screen.findByTestId('connection')).toHaveTextContent('No connection');
+    engine.failure = null;
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByText(/Timetable: 3 h old/)).toBeInTheDocument();
+    expect(engine.statusCalls).toBe(2);
   });
 
   it('a failed search shows the server error in plain words', async () => {

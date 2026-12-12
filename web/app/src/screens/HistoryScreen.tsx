@@ -21,23 +21,29 @@ function LegacyNotice() {
   if (legacy.kind === 'pending') {
     return null;
   }
-  if (legacy.kind === 'failed') {
-    return (
+  const movedNote = (moved: number) =>
+    moved > 0 && (
       <p className="note" role="status">
-        Outcomes logged on this phone by an earlier version of Sprinter are not uploaded yet:{' '}
-        {legacy.message} Sprinter tries again when it next reaches your server.
+        Moved {moved} outcome(s) logged on this phone by an earlier version of Sprinter to your
+        server.
       </p>
     );
+  if (legacy.kind === 'failed') {
+    return (
+      <>
+        {movedNote(legacy.moved)}
+        <p className="note" role="status">
+          Outcomes logged on this phone by an earlier version of Sprinter are not
+          {legacy.moved > 0 ? ' all' : ''} uploaded yet: {legacy.message} Sprinter tries again when
+          it next reaches your server.
+        </p>
+      </>
+    );
   }
-  const { added, skipped, kept } = legacy;
+  const { moved, kept } = legacy;
   return (
     <>
-      {added + skipped > 0 && (
-        <p className="note" role="status">
-          Moved {added + skipped} outcome(s) logged on this phone by an earlier version of Sprinter
-          to your server{skipped > 0 ? ` (${skipped} were already there)` : ''}.
-        </p>
-      )}
+      {movedNote(moved)}
       {kept.length > 0 && (
         <div className="note legacy-kept" role="status">
           <p>
@@ -61,7 +67,7 @@ function LegacyNotice() {
             type="button"
             className="button subtle"
             onClick={() =>
-              void discardLegacyOutcomes(app.store).then(() =>
+              void discardLegacyOutcomes(app.store, kept).then(() =>
                 app.setLegacy({ ...legacy, kept: [] }),
               )
             }

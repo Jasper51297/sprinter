@@ -63,7 +63,7 @@ export function App(props: {
   const updates = props.updates ?? NO_UPDATES;
   const updateReady = useSyncExternalStore(updates.subscribe, updates.ready);
   const route = useRoute();
-  const state = useAppState(props.engine, props.outcomes, props.store, now, __APP_VERSION__);
+  const state = useAppState(props.engine, props.outcomes, props.store, now);
 
   if (state.kind !== 'ready') {
     return (

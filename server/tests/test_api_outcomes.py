@@ -161,7 +161,7 @@ def test_export_import_round_trip_is_idempotent(tmp_path: Path) -> None:
             == 422
         )
 
-        # Larger than the 16 KiB of a single outcome, within the 20 MiB import limit.
+        # Larger than the 16 KiB of a single outcome, within the 22 MiB import limit.
         many = {**file, "records": [record(f"bulk{i}") for i in range(400)]}
         assert len(json.dumps(many)) > 64 * 1024
         r = client.post("/api/outcomes/import", json=many, headers=AUTH)
@@ -173,6 +173,63 @@ def test_export_import_round_trip_is_idempotent(tmp_path: Path) -> None:
             headers={**AUTH, "Content-Type": "application/json"},
         )
         assert r.status_code == 413
+
+
+LIVE = {"platform_code": "12", "platform_changed": True, "available_s": 95, "needed_s": 68.4}
+
+
+def test_live_context_is_stored_exported_and_imported(tmp_path: Path) -> None:
+    """An outcome logged in live mode keeps what live data showed, through export and import;
+    a record without it (logged from a search, or older) stays valid and reads back as null."""
+    with running_app(tmp_path) as (client, _):
+        logged = {"record": record("live", live=LIVE), "display": DISPLAY}
+        r = client.post("/api/outcomes", json=logged, headers=AUTH)
+        assert (r.status_code, r.json()["record"]["live"]) == (201, LIVE)
+        plain = {"record": record("plain", at=NOW - 1), "display": None}
+        assert client.post("/api/outcomes", json=plain, headers=AUTH).status_code == 201
+        patched = client.patch("/api/outcomes/live", json={"spare_s": 4}, headers=AUTH)
+        assert patched.json()["record"]["live"] == LIVE
+        export = client.get("/api/outcomes/export", headers=AUTH).json()
+        assert [x.get("live") for x in export["records"]] == [LIVE, None]
+
+    with running_app(tmp_path / "other") as (client, _):
+        r = client.post("/api/outcomes/import", json=export, headers=AUTH)
+        assert r.json() == {"added": 2, "skipped": 0}
+        listed = client.get("/api/outcomes", headers=AUTH).json()
+        assert [o["record"]["live"] for o in listed] == [LIVE, None]
+
+
+@pytest.mark.parametrize(
+    ("live", "field"),
+    [
+        ({**LIVE, "platform_code": "12 b"}, "body.record.live.platform_code"),
+        ({**LIVE, "platform_code": "x" * 17}, "body.record.live.platform_code"),
+        ({**LIVE, "needed_s": -1}, "body.record.live.needed_s"),
+        ({**LIVE, "available_s": "95"}, "body.record.live.available_s"),
+        ({**LIVE, "platform_changed": 1}, "body.record.live.platform_changed"),
+        ({k: v for k, v in LIVE.items() if k != "needed_s"}, "body.record.live.needed_s"),
+        ({**LIVE, "extra": 1}, "body.record.live"),
+    ],
+)
+def test_live_context_is_validated(tmp_path: Path, live: dict[str, Any], field: str) -> None:
+    with running_app(tmp_path) as (client, _):
+        body = {"record": record("bad", live=live), "display": None}
+        r = client.post("/api/outcomes", json=body, headers=AUTH)
+        assert r.status_code == 422
+        assert r.json()["fields"] == [field]
+
+
+def test_records_stored_without_the_live_field_still_read(tmp_path: Path) -> None:
+    store = OutcomeStore(tmp_path / "sprinter.db")
+    store.put(StoredOutcome.model_validate({"record": record("old"), "display": None}))
+    store.close()
+    with sqlite3.connect(tmp_path / "sprinter.db") as db:
+        (raw,) = db.execute("SELECT record FROM outcomes").fetchone()
+        stripped = {k: v for k, v in json.loads(raw).items() if k != "live"}
+        db.execute("UPDATE outcomes SET record = ?", (json.dumps(stripped),))
+    store = OutcomeStore(tmp_path / "sprinter.db")
+    assert store.list_outcomes()[0].record.live is None
+    store.close()
 
 
 def test_database_file_is_private_and_versioned(tmp_path: Path) -> None:

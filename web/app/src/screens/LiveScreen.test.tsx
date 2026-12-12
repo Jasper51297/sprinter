@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rankAggressive } from '../domain/ranking.ts';
 import { ApiFailure } from '../engine/http.ts';
 import { freshStore, renderApp, SAMPLE, saveSearch, TOKEN } from '../test/helpers.tsx';
-import { fixtureEngine } from '../test/server.ts';
+import { fixtureEngine, memoryOutcomes } from '../test/server.ts';
 
 /**
  * The sample's best bet: Sprinter 5019 arrives at Rotterdam Centraal 09:03 on platform 6,
  * Intercity 28531 leaves 09:05 from 14; Sprinter needs 59 s (Running, whistle not counted).
  */
-const BEST = rankAggressive(SAMPLE.result.aggressive, null).ranked[0]!;
+const BEST = rankAggressive(SAMPLE.result.aggressive)[0]!;
 const ARR = (BEST.legs[0] as RideLeg).arrival;
 const DEP = (BEST.legs[2] as RideLeg).departure;
 const LEG = BEST.legs[1] as TransferLeg;
@@ -193,5 +193,106 @@ describe('live mode', () => {
       to: SAMPLE.query.to,
       departAfter: SAMPLE.query.departAfter,
     });
+  });
+
+  /** Live data with the onward train moved to platform 12; an engine whose re-estimates follow `answers`. */
+  async function platformChange(answers: (() => Promise<number>)[]) {
+    const store = await setUp(TOKEN);
+    const now = ARR - 120;
+    let calls = 0;
+    const engine = fixtureEngine({
+      reestimate: async () => {
+        const answer = answers[Math.min(calls, answers.length - 1)]!;
+        calls += 1;
+        return { ...LEG.needed, seconds: await answer() };
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify(liveResponse(now, { platform: '12' })))),
+      ),
+    );
+    const outcomes = memoryOutcomes();
+    await renderApp({ store, engine, outcomes, now: () => now, hash: '#/bet/0/live/1' });
+    return { engine, outcomes };
+  }
+  const fail = (failure: ApiFailure) => () => Promise.reject(failure);
+  const ok = (seconds: number) => () => Promise.resolve(seconds);
+  const noConnection = new ApiFailure('no-connection', 'No connection to your Sprinter server.');
+
+  it('tries a failed re-estimate again, says so, and then uses the answer', async () => {
+    const { engine } = await platformChange([fail(noConnection), ok(150)]);
+    expect(await screen.findByTestId('reestimate-problem')).toHaveTextContent(
+      'New platform, no new estimate yet: No connection to your Sprinter server. Trying again in 5 s.',
+    );
+    expect(screen.getByTestId('verdict')).toHaveTextContent('TIGHT'); // never GO meanwhile
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('NO-GO'));
+    expect(screen.queryByTestId('reestimate-problem')).toBeNull();
+    expect(engine.reestimates).toHaveLength(2);
+  });
+
+  it('waits for the Retry-After of a 429', async () => {
+    const limited = new ApiFailure(
+      'rate-limited',
+      'Too many searches: try again in 12 s.',
+      429,
+      'rate-limited',
+      12,
+    );
+    const { engine } = await platformChange([fail(limited), ok(150)]);
+    expect(await screen.findByTestId('reestimate-problem')).toHaveTextContent(
+      'Trying again in 12 s.',
+    );
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(engine.reestimates).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    await waitFor(() => expect(engine.reestimates).toHaveLength(2));
+  });
+
+  it('tries again at once when the phone comes back online', async () => {
+    const offline = new ApiFailure(
+      'offline',
+      'Offline: Sprinter needs a connection to your server.',
+    );
+    const { engine } = await platformChange([fail(offline), ok(150)]);
+    expect(await screen.findByTestId('reestimate-problem')).toHaveTextContent(
+      'Trying again when the phone is back online.',
+    );
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('NO-GO'));
+    expect(engine.reestimates).toHaveLength(2);
+  });
+
+  it('does not try again after a refused token', async () => {
+    const refused = new ApiFailure('refused', 'Device token refused: check it in Settings.', 401);
+    const { engine } = await platformChange([fail(refused), ok(150)]);
+    expect(await screen.findByTestId('reestimate-problem')).toHaveTextContent(
+      'New platform, but no new estimate: Device token refused: check it in Settings.',
+    );
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(engine.reestimates).toHaveLength(1);
+    expect(screen.getByTestId('reestimate-problem')).not.toHaveTextContent('Trying again');
+  });
+
+  it('an outcome logged in live mode records the live platform and the re-estimate', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const { outcomes } = await platformChange([ok(150)]);
+    await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('NO-GO'));
+    await user.click(screen.getByRole('button', { name: 'Log outcome' }));
+    await user.click(screen.getByRole('button', { name: 'Missed it' }));
+    await screen.findByText('Logged: Missed it.');
+    const [stored] = [...outcomes.items.values()];
+    expect(stored?.record.live).toEqual({
+      platform_code: '12',
+      platform_changed: true,
+      available_s: DEP - ARR,
+      needed_s: 150,
+    });
+    // The transfer and the prediction stay those of the search.
+    expect(stored?.record.transfer.to_platform_id).toBe('2993758');
   });
 });

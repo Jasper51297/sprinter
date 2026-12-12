@@ -43,12 +43,13 @@ export const SEARCH_LIMITS = {
   "maxTransfers": 5
 } as const;
 
-/** What the outcome log accepts: record ids, station/platform/trip ids, display names,
- * the record cap (409 beyond), seconds to spare, breakdown terms and the import size
- * in bytes (413 beyond). */
+/** What the outcome log accepts: record ids, station/platform/trip ids, platform codes,
+ * display names, the record cap (409 beyond), seconds to spare, breakdown terms and the
+ * import size in bytes (413 beyond). */
 export const OUTCOME_LIMITS = {
   "idPattern": "^[A-Za-z0-9_-]{1,64}$",
   "refIdPattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
+  "platformCodePattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$",
   "displayMaxLength": 60,
   "maxRecords": 20000,
   "spareLimitS": 600,
@@ -62,5 +63,5 @@ export const OUTCOME_LIMITS = {
     "reserve",
     "calibration"
   ],
-  "importMaxBytes": 20971520
+  "importMaxBytes": 23068672
 } as const;

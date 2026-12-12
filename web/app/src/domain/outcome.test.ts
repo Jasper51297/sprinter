@@ -6,12 +6,13 @@ import {
   buildOutcomeExport,
   buildOutcomeRecord,
   displayText,
+  legacyDisplay,
   parseSpare,
 } from './outcome.ts';
 import { rankAggressive } from './ranking.ts';
 
 /** The sample's best bet: the change at Rotterdam Centraal from 6 to 14. */
-const LEG = rankAggressive(SAMPLE.result.aggressive, null).ranked[0]!.legs[1] as TransferLeg;
+const LEG = rankAggressive(SAMPLE.result.aggressive)[0]!.legs[1] as TransferLeg;
 
 function build(lookup: SearchLookup = SAMPLE.lookup) {
   return buildOutcomeRecord({
@@ -55,6 +56,7 @@ describe('buildOutcomeRecord', () => {
       },
       outcome: 'just',
       spare_s: null,
+      live: null,
     });
     expect(stored?.display).toEqual({
       station: 'Rotterdam Centraal',
@@ -164,5 +166,62 @@ describe('buildOutcomeExport', () => {
       app_version: '0.1.0',
       records: [record],
     });
+  });
+});
+
+describe('live context (OutcomeRecord.live)', () => {
+  const LIVE = { platform_code: '12', platform_changed: true, available_s: 95, needed_s: 68.4 };
+
+  it('is recorded when the outcome is logged in live mode, and accepted by the server rules', () => {
+    const stored = buildOutcomeRecord({
+      id: 'live-1',
+      at: SAMPLE_NOW,
+      leg: LEG,
+      lookup: SAMPLE.lookup,
+      profileId: 'running',
+      outcome: 'missed',
+      live: LIVE,
+    });
+    expect(stored?.record.live).toEqual(LIVE);
+    // The transfer and prediction stay those of the search.
+    expect(stored?.record.transfer.to_platform_id).toBe('2993758');
+    expect(stored?.record.predicted.available_s).toBe(120);
+    expect(acceptedRecord(stored?.record)).not.toBeNull();
+  });
+
+  it.each([
+    ['a platform code with a space', { ...LIVE, platform_code: '12 b' }],
+    ['a negative time needed', { ...LIVE, needed_s: -1 }],
+    ['a missing field', { platform_code: '12', platform_changed: true, available_s: 95 }],
+    ['an unknown field', { ...LIVE, extra: 1 }],
+    ['a changed flag that is not a boolean', { ...LIVE, platform_changed: 1 }],
+  ])('is refused with %s', (_, live) => {
+    expect(acceptedRecord({ ...build()!.record, live })).toBeNull();
+  });
+
+  it('may be absent or null (logged from a search, or by an earlier version)', () => {
+    const record: Record<string, unknown> = { ...build()!.record };
+    delete record['live'];
+    expect(acceptedRecord(record)).not.toBeNull();
+    expect(acceptedRecord({ ...record, live: null })).not.toBeNull();
+  });
+});
+
+describe('legacyDisplay', () => {
+  it('cleans names an earlier version stored; anything else is null', () => {
+    const names = {
+      station: 'Rotterdam\nCentraal',
+      fromPlatform: 'platform 6',
+      toPlatform: 'platform 14',
+      inbound: 'x'.repeat(70),
+      onward: 'IC 1',
+    };
+    expect(legacyDisplay(names)).toEqual({
+      ...names,
+      station: 'Rotterdam Centraal',
+      inbound: 'x'.repeat(60),
+    });
+    expect(legacyDisplay(null)).toBeNull();
+    expect(legacyDisplay({ ...names, onward: 4 })).toBeNull();
   });
 });

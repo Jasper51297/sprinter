@@ -7,8 +7,8 @@ is out of date):
   (``sprinter_engine.profiles``), typed with the generated ``MobilityProfile`` contract.
 - ``web/contracts/src/generated/limits.ts``: what the API accepts, read from the contracts and
   ``sprinter_api.limits``: the range of every number in a ``MobilityProfile``, the search
-  defaults, and the outcome log's id patterns, name length, record cap, breakdown terms and
-  import size. The app's profile editor and its outcome code use these values.
+  defaults, and the outcome log's id and platform-code patterns, name length, record cap,
+  breakdown terms and import size. The app's profile editor and its outcome code use these values.
 - ``data/fixtures/snapshots/sample-search.json``: a recorded ``SearchView``, the answer of
   ``POST /api/search`` for Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026 08:00,
   Running profile, one-hour window, at most 3 transfers, on the fixture snapshot
@@ -105,6 +105,7 @@ def render_limits() -> str:
     outcomes = {
         "idPattern": outcome.OUTCOME_ID,
         "refIdPattern": outcome.REF_ID,
+        "platformCodePattern": outcome.PLATFORM_CODE,
         "displayMaxLength": display["maxLength"],
         "maxRecords": outcome.MAX_RECORDS,
         "spareLimitS": outcome.SPARE_LIMIT_S,
@@ -123,9 +124,9 @@ def render_limits() -> str:
         "export const PROFILE_LIMITS = " + block(profile) + "\n"
         "/** The search window and number of transfers: the API's defaults and maxima. */\n"
         "export const SEARCH_LIMITS = " + block(search) + "\n"
-        "/** What the outcome log accepts: record ids, station/platform/trip ids, display names,\n"
-        " * the record cap (409 beyond), seconds to spare, breakdown terms and the import size\n"
-        " * in bytes (413 beyond). */\n"
+        "/** What the outcome log accepts: record ids, station/platform/trip ids, platform codes,\n"
+        " * display names, the record cap (409 beyond), seconds to spare, breakdown terms and the\n"
+        " * import size in bytes (413 beyond). */\n"
         "export const OUTCOME_LIMITS = " + block(outcomes)
     )
 

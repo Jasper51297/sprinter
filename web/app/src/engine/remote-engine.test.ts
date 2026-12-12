@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROFILES } from '../domain/profiles.ts';
 import { SAMPLE, SAMPLE_STATUS, STATIONS, TOKEN } from '../test/fixtures.ts';
 import type { AppEngine } from './api.ts';
-import { ApiFailure, createHttp, failureText } from './http.ts';
+import { ApiFailure, createHttp, failureText, STORAGE_TEXT } from './http.ts';
 import { createRemoteEngine } from './remote-engine.ts';
 
 type Reply = Response | Error | ((init: RequestInit) => Promise<Response>);
@@ -296,6 +296,33 @@ describe('remote engine: every failure becomes a plain message', () => {
     const e = (await pending) as ApiFailure;
     expect(e.kind).toBe('timeout');
     expect(e.message).toBe('No connection to your Sprinter server. It did not answer within 15 s.');
+  });
+
+  it('a phone storage that does not give the token ends the request in time, sending nothing', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn();
+    const http = createHttp({
+      token: () => new Promise<string | null>(() => undefined), // storage never answers
+      fetch: fetchMock as unknown as typeof fetch,
+      online: () => true,
+    });
+    const pending = createRemoteEngine(http)
+      .status()
+      .catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(15_000);
+    const e = (await pending) as ApiFailure;
+    expect(e.kind).toBe('storage');
+    expect(e.message).toBe(STORAGE_TEXT);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('a storage error while reading the token is a storage failure, not a crash', async () => {
+    const http = createHttp({
+      token: () => Promise.reject(new Error('InvalidStateError')),
+      fetch: vi.fn() as unknown as typeof fetch,
+      online: () => true,
+    });
+    await expect(createRemoteEngine(http).status()).rejects.toMatchObject({ kind: 'storage' });
   });
 
   it('searches wait longer than other requests (the server may be warming up)', async () => {

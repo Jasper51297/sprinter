@@ -5,8 +5,10 @@
  * - Without a device token the app asks the server nothing; the screens that need the server
  *   ask for the token instead.
  * - With one, the app fetches `/api/status` and then the station options. It fetches them again
- *   when a token is saved, when the phone comes back online after a failure, when you press
- *   "Try again", and when a search answers from a different timetable snapshot.
+ *   when a token is saved, when you press "Try again", when a search answers from a different
+ *   timetable snapshot, and when the phone comes back online after a failure, except after the
+ *   server refused the token (401) or locked this client out (429): those wait for a new token or
+ *   "Try again", so a wrong token never adds failed attempts by itself.
  * - After the first status in a session, outcomes an earlier app version kept on the phone are
  *   uploaded once (`domain/legacy-outcomes.ts`).
  */
@@ -30,7 +32,7 @@ import {
   useState,
 } from 'react';
 import type { AppEngine, Epoch, OutcomeLog, RealtimeStatus } from './engine/api.ts';
-import { failureText } from './engine/http.ts';
+import { ApiFailure, failureText, type FailureKind } from './engine/http.ts';
 import { checkSearchView } from './engine/remote-engine.ts';
 import { uploadLegacyOutcomes, type LegacyState } from './domain/legacy-outcomes.ts';
 import {
@@ -40,7 +42,7 @@ import {
   sanitizeProfiles,
   type ProfileSet,
 } from './domain/profiles.ts';
-import { rankAggressive, sortBaseline, type RankedOptions } from './domain/ranking.ts';
+import { rankAggressive, sortBaseline } from './domain/ranking.ts';
 import type { Store } from './storage/db.ts';
 import type { Group } from './routes.ts';
 
@@ -54,6 +56,8 @@ export interface ServerState {
   readonly stations: readonly StationOption[];
   /** Why the latest attempt failed; null when it worked. */
   readonly error: string | null;
+  /** What kind of failure `error` is; null when there is none. */
+  readonly errorKind: FailureKind | null;
   readonly loading: boolean;
 }
 
@@ -77,7 +81,8 @@ export interface AppValue {
   readonly searchAt: Epoch | null;
   /** The newest realtime status: of the latest search, or of the latest status answer. */
   readonly live: LiveNow | null;
-  readonly ranked: RankedOptions;
+  /** The bets of the current search, ranked (decision M3). */
+  readonly ranked: readonly Itinerary[];
   readonly baseline: readonly Itinerary[];
   /** Outcomes from an earlier app version on this phone (see legacy-outcomes.ts). */
   readonly legacy: LegacyState;
@@ -142,8 +147,19 @@ const NO_SERVER: ServerState = {
   statusAt: null,
   stations: [],
   error: null,
+  errorKind: null,
   loading: false,
 };
+
+/** Failures after which the app does not ask again by itself (docs/security.md). */
+const NO_AUTOMATIC_RETRY: ReadonlySet<FailureKind> = new Set([
+  'refused',
+  'locked-out',
+  'forbidden',
+  'no-token',
+]);
+
+const kindOf = (e: unknown): FailureKind | null => (e instanceof ApiFailure ? e.kind : null);
 
 export type LoadState =
   | { readonly kind: 'loading' }
@@ -155,7 +171,6 @@ export function useAppState(
   outcomes: OutcomeLog,
   store: Store,
   now: () => Epoch,
-  appVersion: string,
 ): LoadState {
   const [local, setLocal] = useState<Local | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -213,7 +228,7 @@ export function useAppState(
       status = await engine.status();
     } catch (e) {
       if (current()) {
-        setServer((s) => ({ ...s, loading: false, error: failureText(e) }));
+        setServer((s) => ({ ...s, loading: false, error: failureText(e), errorKind: kindOf(e) }));
       }
       return;
     }
@@ -225,11 +240,11 @@ export function useAppState(
     try {
       const stations = await engine.stations();
       if (current()) {
-        setServer({ status, statusAt, stations, error: null, loading: false });
+        setServer({ status, statusAt, stations, error: null, errorKind: null, loading: false });
       }
     } catch (e) {
       if (current()) {
-        setServer((s) => ({ ...s, loading: false, error: failureText(e) }));
+        setServer((s) => ({ ...s, loading: false, error: failureText(e), errorKind: kindOf(e) }));
       }
     }
   }, [engine, now, hasToken]);
@@ -242,8 +257,10 @@ export function useAppState(
     }
   }, [loaded, token, refreshServer]);
 
-  // Back online after a failure: try again.
-  const failed = server.error !== null;
+  // Back online after a failure: try again, unless the server refused the token.
+  const failed =
+    server.error !== null &&
+    (server.errorKind === null || !NO_AUTOMATIC_RETRY.has(server.errorKind));
   useEffect(() => {
     if (!failed || typeof window === 'undefined') {
       return undefined;
@@ -268,17 +285,17 @@ export function useAppState(
     }
     attempted.current = status;
     uploading.current = true;
-    void uploadLegacyOutcomes({ store, outcomes, now: now(), appVersion })
+    void uploadLegacyOutcomes({ store, outcomes })
       .then((result) => {
         setLegacy(result);
-        if (result.kind === 'done' && result.added > 0) {
+        if (result.kind !== 'pending' && result.moved > 0) {
           setOutcomesVersion((v) => v + 1);
         }
       })
       .finally(() => {
         uploading.current = false;
       });
-  }, [status, hasToken, legacy.kind, store, outcomes, now, appVersion]);
+  }, [status, hasToken, legacy.kind, store, outcomes]);
 
   const update = useCallback((patch: Partial<Local>) => {
     setLocal((prev) => (prev === null ? prev : { ...prev, ...patch }));
@@ -381,10 +398,7 @@ export function useAppState(
   const search = local?.search ?? null;
   const searchAt = local?.searchAt ?? null;
   const ranked = useMemo(
-    () =>
-      search === null
-        ? { ranked: [], hiddenByFloor: 0 }
-        : rankAggressive(search.result.aggressive, search.query.profile.confidenceFloor),
+    () => (search === null ? [] : rankAggressive(search.result.aggressive)),
     [search],
   );
   const baseline = useMemo(
@@ -435,5 +449,5 @@ export function useAppState(
 
 /** The itinerary a route points at, from the current (ranked) search. */
 export function pickItinerary(app: AppValue, group: Group, index: number): Itinerary | null {
-  return (group === 'bet' ? app.ranked.ranked[index] : app.baseline[index]) ?? null;
+  return (group === 'bet' ? app.ranked[index] : app.baseline[index]) ?? null;
 }

@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     sprinter_static_dir: Path | None = None  # built PWA (web/app/dist); served at / if present
     sprinter_stations_dir: Path | None = None  # station artefacts; default <data>/stations
 
-    # Service days in each nightly snapshot (today first). More days: plan further ahead and
-    # stay usable offline longer, at a larger daily download (~0.7 MB gzipped per day).
+    # Service days in each nightly snapshot (today first). More days: plan further ahead, at a
+    # larger snapshot and a larger engine in the api container's memory.
     sprinter_snapshot_days: int = Field(default=5, ge=1, le=14)
 
     @property

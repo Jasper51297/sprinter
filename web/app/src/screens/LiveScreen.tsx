@@ -8,11 +8,18 @@
 import type { Itinerary, RideLeg, SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
-import { ApiFailure, failureText } from '../engine/http.ts';
-import { assessLive, liveRequestFor, type LiveTarget, type Verdict } from '../domain/live.ts';
+import { failureText } from '../engine/http.ts';
+import {
+  assessLive,
+  liveContextOf,
+  liveRequestFor,
+  type LiveTarget,
+  type Verdict,
+} from '../domain/live.ts';
 import { ESTIMATE_LABEL, platformLabel, tripLabel, WHISTLE_WARNING } from '../domain/present.ts';
 import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/time.ts';
 import { POLL_ERROR_TEXT, startLivePolling, type LivePollState } from '../live/poller.ts';
+import { retryText, useReestimate } from '../live/reestimate.ts';
 import { useWakeLock } from '../live/wake-lock.ts';
 import { href, navigate, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
@@ -129,12 +136,8 @@ export function LiveScreen(props: {
   const poll = useLivePoll(target, app.token);
   const now = useTicker(app.now);
   const wake = useWakeLock(target !== null);
-  const [re, setRe] = useState<{
-    code: string;
-    neededS: number | null;
-    problem: ApiFailure | null;
-  } | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const first = target === null ? null : assessLive({ target, response: poll.response, now });
   const changedCode = first?.platform.changed === true ? first.platform.code : null;
@@ -142,43 +145,24 @@ export function LiveScreen(props: {
   const snapshotId = app.search?.snapshotId ?? null;
   const engine = app.engine;
   const arrivalAt = target?.inbound.plannedArrival ?? null;
-  useEffect(() => {
-    if (
-      changedCode === null ||
-      leg === null ||
-      profile === null ||
-      arrivalAt === null ||
-      snapshotId === null
-    ) {
-      return undefined;
-    }
-    let cancelled = false;
-    engine
-      .reestimate({
-        complexIdx: leg.complexIdx,
-        fromPlatformIdx: leg.from.actualIdx ?? leg.from.plannedIdx,
-        toPlatformCode: changedCode,
-        inboundTripIdx: leg.inboundTripIdx,
-        onwardTripIdx: leg.onwardTripIdx,
-        at: arrivalAt,
-        profile,
-        snapshotId,
-      })
-      .then(
-        (est) =>
-          !cancelled && setRe({ code: changedCode, neededS: est?.seconds ?? null, problem: null }),
-        (err: unknown) =>
-          !cancelled &&
-          setRe({
-            code: changedCode,
-            neededS: null,
-            problem: err instanceof ApiFailure ? err : new ApiFailure('server', failureText(err)),
-          }),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [changedCode, leg, profile, engine, arrivalAt, snapshotId]);
+  const reRequest =
+    changedCode === null ||
+    leg === null ||
+    profile === null ||
+    arrivalAt === null ||
+    snapshotId === null
+      ? null
+      : {
+          complexIdx: leg.complexIdx,
+          fromPlatformIdx: leg.from.actualIdx ?? leg.from.plannedIdx,
+          toPlatformCode: changedCode,
+          inboundTripIdx: leg.inboundTripIdx,
+          onwardTripIdx: leg.onwardTripIdx,
+          at: arrivalAt,
+          profile,
+          snapshotId,
+        };
+  const re = useReestimate(engine, reRequest, app.now);
 
   const searchAgain = async (): Promise<void> => {
     setSearching(true);
@@ -186,14 +170,7 @@ export function LiveScreen(props: {
       await app.refreshSearch();
       navigate({ name: 'results' });
     } catch (err) {
-      setRe((r) =>
-        r === null
-          ? r
-          : {
-              ...r,
-              problem: err instanceof ApiFailure ? err : new ApiFailure('server', failureText(err)),
-            },
-      );
+      setSearchError(failureText(err));
     } finally {
       setSearching(false);
     }
@@ -216,7 +193,9 @@ export function LiveScreen(props: {
           target,
           response: poll.response,
           now,
-          reestimatedNeededS: re !== null && re.code === changedCode ? re.neededS : undefined,
+          // While a try is planned there is no estimate yet; after the last one, none at all.
+          reestimatedNeededS:
+            re === null || re.code !== changedCode || re.retryAt !== null ? undefined : re.neededS,
         });
   const fb = leg.fallback;
   const fallbackText =
@@ -241,7 +220,12 @@ export function LiveScreen(props: {
       <p className="live-reason">{a.reasons[0]}</p>
       {re !== null && re.code === changedCode && re.problem !== null && (
         <div className="live-problem" role="alert" data-testid="reestimate-problem">
-          <p>New platform, but no new estimate: {re.problem.message}</p>
+          <p>
+            {re.retryAt === null
+              ? `New platform, but no new estimate: ${re.problem.message}`
+              : `New platform, no new estimate yet: ${re.problem.message} ${retryText(re, now) ?? ''}`}
+          </p>
+          {searchError !== null && <p>Search again failed: {searchError}</p>}
           {re.problem.kind === 'snapshot-changed' && (
             <button
               type="button"
@@ -312,7 +296,7 @@ export function LiveScreen(props: {
       </ul>
 
       <div className="live-actions">
-        <OutcomeLogger leg={leg} lookup={lookup} profileId={profile.id} />
+        <OutcomeLogger leg={leg} lookup={lookup} profileId={profile.id} live={liveContextOf(a)} />
         <a
           className="button"
           href={href({ name: 'itinerary', group: props.group, index: props.index })}

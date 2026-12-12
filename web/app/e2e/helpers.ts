@@ -3,8 +3,9 @@
  * with the recorded answer `data/fixtures/snapshots/sample-search.json`, plus small UI steps.
  *
  * Routes registered later take precedence, so a spec can still answer one path itself (for
- * example `/api/live`). `page.route` does not see requests a service worker handles: specs that
- * use the fake server block service workers.
+ * example `/api/live`). Most specs block service workers and route on the page; a spec that keeps
+ * the service worker routes on the browser context, which also sees requests that pass through
+ * the service worker.
  */
 import { readFileSync } from 'node:fs';
 import type {
@@ -15,7 +16,7 @@ import type {
   StatusView,
   StoredOutcome,
 } from '@sprinter/contracts';
-import { expect, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 export const TOKEN = 'e2e-device-token-0123456789';
 
@@ -81,9 +82,12 @@ export interface FakeServer {
 }
 
 /** Answers `/api/*` like the Sprinter server, for the device token `TOKEN`. */
-export async function fakeServer(page: Page, now = SAMPLE_NOW): Promise<FakeServer> {
+export async function fakeServer(
+  target: Page | BrowserContext,
+  now = SAMPLE_NOW,
+): Promise<FakeServer> {
   const server: FakeServer = { requests: [], outcomes: new Map(), search: sampleFor };
-  await page.route('**/api/**', async (route) => {
+  await target.route('**/api/**', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const body: unknown = req.postData() === null ? null : req.postDataJSON();

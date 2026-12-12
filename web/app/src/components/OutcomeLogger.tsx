@@ -1,10 +1,11 @@
 /**
  * Log how a transfer went in two taps: "Log outcome", then Room / Just / Missed. The outcome is
- * stored on your Sprinter server; seconds to spare can be added afterwards (optional), or the
+ * stored on your Sprinter server, in live mode with what live data shows at that moment; seconds to spare can be added afterwards (optional), or the
  * outcome undone. When the server cannot be reached, nothing is stored and the screen says why,
  * so you can try again.
  */
 import type {
+  LiveContext,
   Outcome,
   ProfileId,
   SearchLookup,
@@ -20,6 +21,8 @@ export function OutcomeLogger(props: {
   readonly leg: TransferLeg;
   readonly lookup: SearchLookup;
   readonly profileId: ProfileId;
+  /** In live mode: what live data shows now, recorded with the outcome. */
+  readonly live?: LiveContext;
 }) {
   const app = useApp();
   const [phase, setPhase] = useState<'idle' | 'choose' | 'saved'>('idle');
@@ -46,6 +49,7 @@ export function OutcomeLogger(props: {
         lookup: props.lookup,
         profileId: props.profileId,
         outcome,
+        live: props.live ?? null,
       });
       if (built === null) {
         setMessage('This transfer could not be logged.');

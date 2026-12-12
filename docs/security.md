@@ -14,7 +14,7 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 | OVapi contact string | server `.env` | Identifies the operator to OVapi; not secret, but personal. |
 | Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
 | Station maps | image (`/app/stations`) | Public data, reviewed in git. |
-| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until uploaded once). | Personal: which trains you took, where and when. |
+| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
 | Mobility profiles, device token, latest search result | the phone (IndexedDB); profiles are sent with each search and re-estimate, the token with every `/api` request | The token is the only credential; the latest search shows where you travel. |
 
@@ -56,7 +56,7 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   `SPRINTER_STATIC_DIR`.
 - **Oversized requests.** Each method and route has a body limit: 64 KiB for
   `POST /api/search` and `POST /api/reestimate`, 16 KiB for `POST /api/outcomes` and
-  `PATCH /api/outcomes/{id}`, 20 MiB for `POST /api/outcomes/import`, 4096 bytes for every
+  `PATCH /api/outcomes/{id}`, 22 MiB for `POST /api/outcomes/import`, 4096 bytes for every
   other request. A `Content-Length` above the limit gets 413 before the body is read. The guard
   also counts the bytes the app actually reads, whatever the headers say (a chunked body
   included), and the read that passes the limit ends the request with 413.
@@ -64,7 +64,7 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
   a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
   most a 4-hour window and 5 transfers. The outcome log holds at most 20,000 records, the most
-  an export or import file holds; an export at that cap stays within the import limit (19.04
+  an export or import file holds; an export at that cap stays within the import limit (21.76
   MiB for records of the largest allowed size), so every export can be imported again.
 - **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`); the measured
   peak is 571 MiB (`docs/deploy.md`).
@@ -103,7 +103,10 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   server: the API plans with them and sends only results, names for the indices a result uses,
   and the realtime status of each search (live data and its age, or why planned times were used).
 - The app sends nothing without a device token, and asks for `/api/status` before anything
-  else, so a wrong token costs one failed attempt per start or retry, not one per route.
+  else. Nothing refused with a 401, a 403 or a lockout is tried again automatically: coming back
+  online does not ask again, live mode stops polling, and a refused re-estimate is not repeated.
+  The app asks again when a token is saved or you press "Try again", so a wrong token costs one
+  failed attempt per start or retry, not one per route.
 - Container logs rotate (10 MB x 3). The realtime archive holds public transit data only.
 
 ## Residual risks

@@ -3,7 +3,8 @@
  *
  * - Same origin, relative URLs (`/api/...`): the app and the API share one origin (decision D4).
  * - Every request carries the device token as a bearer token. `token()` is read for each request,
- *   so a token saved in Settings is used by the very next one.
+ *   so a token saved in Settings is used by the very next one. The request's timeout starts
+ *   before that read, so a phone storage that does not answer ends the request with a message.
  * - Journeys travel in POST bodies, never in URLs (CLAUDE.md rule 9).
  * - Answers are never cached: `cache: 'no-store'` here, `Cache-Control: no-store` from the
  *   server, and the service worker leaves `/api` alone.
@@ -44,18 +45,29 @@ export type FailureKind =
   /** 500, another status, or a route the server does not have. */
   | 'server'
   /** An answer the app cannot read. */
-  | 'bad-response';
+  | 'bad-response'
+  /** The phone's storage did not give the device token in time, or failed. Nothing was sent. */
+  | 'storage';
 
 export class ApiFailure extends Error {
+  readonly kind: FailureKind;
+  readonly status: number | null;
+  readonly code: ErrorCode | null;
+  readonly retryAfterS: number | null;
+
   constructor(
-    readonly kind: FailureKind,
+    kind: FailureKind,
     message: string,
-    readonly status: number | null = null,
-    readonly code: ErrorCode | null = null,
-    readonly retryAfterS: number | null = null,
+    status: number | null = null,
+    code: ErrorCode | null = null,
+    retryAfterS: number | null = null,
   ) {
     super(message);
     this.name = 'ApiFailure';
+    this.kind = kind;
+    this.status = status;
+    this.code = code;
+    this.retryAfterS = retryAfterS;
   }
 }
 
@@ -69,11 +81,14 @@ export function failureText(error: unknown): string {
 export const NO_TOKEN_TEXT = 'No device token: enter it in Settings.';
 export const OFFLINE_TEXT = 'Offline: Sprinter needs a connection to your server.';
 export const NO_CONNECTION_TEXT = 'No connection to your Sprinter server.';
+export const STORAGE_TEXT =
+  "Sprinter could not read the device token from this phone's storage. Close other Sprinter " +
+  'tabs or windows and try again.';
 
 export const DEFAULT_TIMEOUT_MS = 15_000;
 /** Search and re-estimate: the server may wait up to 20 s for its engine to warm up. */
 export const PLANNING_TIMEOUT_MS = 40_000;
-/** Import: up to 20 MiB up, then 20,000 records stored. */
+/** Import: up to 22 MiB up, then 20,000 records stored. */
 export const IMPORT_TIMEOUT_MS = 120_000;
 
 export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -225,72 +240,104 @@ export function createHttp(deps: HttpDeps): Http {
     deps.online ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
   return {
     async call(method, path, options = {}) {
-      const token = await deps.token();
-      if (token === null || token === '') {
-        throw new ApiFailure('no-token', NO_TOKEN_TEXT);
-      }
-      const headers: Record<string, string> = {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      };
-      let body: string | undefined;
-      if (options.text !== undefined) {
-        body = options.text;
-      } else if (options.json !== undefined) {
-        body = JSON.stringify(options.json);
-      }
-      if (body !== undefined) {
-        headers['Content-Type'] = 'application/json';
-      }
       const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        let res: Response;
-        try {
-          res = await fetchFn(path, {
-            method,
-            headers,
-            ...(body === undefined ? {} : { body }),
-            cache: 'no-store',
-            credentials: 'same-origin',
-            referrerPolicy: 'no-referrer',
-            signal: controller.signal,
-          });
-        } catch {
-          if (controller.signal.aborted) {
-            throw new ApiFailure(
-              'timeout',
-              `${NO_CONNECTION_TEXT} It did not answer within ${Math.round(timeoutMs / 1000)} s.`,
-            );
-          }
-          throw online()
-            ? new ApiFailure('no-connection', NO_CONNECTION_TEXT)
-            : new ApiFailure('offline', OFFLINE_TEXT);
-        }
-        if (!res.ok) {
-          throw await failureOf(res);
-        }
-        if (res.status === 204) {
-          return null;
-        }
-        try {
-          return (await res.json()) as unknown;
-        } catch {
-          throw controller.signal.aborted
-            ? new ApiFailure(
-                'timeout',
-                `${NO_CONNECTION_TEXT} It did not answer within ${Math.round(timeoutMs / 1000)} s.`,
-              )
-            : new ApiFailure(
-                'bad-response',
-                'Your Sprinter server sent an answer the app cannot read.',
-                res.status,
-              );
-        }
+        const token = await tokenWithin(deps.token, controller.signal);
+        return await send(method, path, options, token, controller, timeoutMs);
       } finally {
         clearTimeout(timer);
       }
     },
   };
+
+  async function send(
+    method: Method,
+    path: string,
+    options: RequestOptions,
+    token: string,
+    controller: AbortController,
+    timeoutMs: number,
+  ): Promise<unknown> {
+    const timedOut = (): ApiFailure =>
+      new ApiFailure(
+        'timeout',
+        `${NO_CONNECTION_TEXT} It did not answer within ${Math.round(timeoutMs / 1000)} s.`,
+      );
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+    let body: string | undefined;
+    if (options.text !== undefined) {
+      body = options.text;
+    } else if (options.json !== undefined) {
+      body = JSON.stringify(options.json);
+    }
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    let res: Response;
+    try {
+      res = await fetchFn(path, {
+        method,
+        headers,
+        ...(body === undefined ? {} : { body }),
+        cache: 'no-store',
+        credentials: 'same-origin',
+        referrerPolicy: 'no-referrer',
+        signal: controller.signal,
+      });
+    } catch {
+      if (controller.signal.aborted) {
+        throw timedOut();
+      }
+      throw online()
+        ? new ApiFailure('no-connection', NO_CONNECTION_TEXT)
+        : new ApiFailure('offline', OFFLINE_TEXT);
+    }
+    if (!res.ok) {
+      throw await failureOf(res);
+    }
+    if (res.status === 204) {
+      return null;
+    }
+    try {
+      return (await res.json()) as unknown;
+    } catch {
+      throw controller.signal.aborted
+        ? timedOut()
+        : new ApiFailure(
+            'bad-response',
+            'Your Sprinter server sent an answer the app cannot read.',
+            res.status,
+          );
+    }
+  }
+}
+
+/** The saved token, or a failure when storage fails or has not answered when `signal` aborts. */
+async function tokenWithin(
+  read: () => Promise<string | null>,
+  signal: AbortSignal,
+): Promise<string> {
+  const token = await new Promise<string | null>((resolve, reject) => {
+    const stalled = (): void => reject(new ApiFailure('storage', STORAGE_TEXT));
+    signal.addEventListener('abort', stalled, { once: true });
+    read().then(
+      (value) => {
+        signal.removeEventListener('abort', stalled);
+        resolve(value);
+      },
+      () => {
+        signal.removeEventListener('abort', stalled);
+        reject(new ApiFailure('storage', STORAGE_TEXT));
+      },
+    );
+  });
+  if (token === null || token === '') {
+    throw new ApiFailure('no-token', NO_TOKEN_TEXT);
+  }
+  return token;
 }

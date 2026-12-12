@@ -1,9 +1,10 @@
 """Outcome log contracts: how an attempted transfer went, as logged by the traveller.
 
-- ``OutcomeRecord``: one logged transfer (what was predicted, what happened).
+- ``OutcomeRecord``: one logged transfer (what was predicted, what happened). ``transfer`` and
+  ``predicted`` are those of the search the transfer came from; ``live`` (``LiveContext``) is set
+  when the outcome was logged in live mode and says what live data showed then.
 - ``StoredOutcome``: a record plus the names the history list shows (``display``; null for
-  imported records). The server stores these (``/api/outcomes``) and the app keeps the same
-  shape.
+  imported records). The server stores these (``/api/outcomes``).
 - ``OutcomeExport``: the export and import file format (``GET /api/outcomes/export``,
   ``POST /api/outcomes/import``, and the app's own export).
 
@@ -15,6 +16,8 @@ Limits:
   ``: @ . _ ~ + / -``, starting with a letter or digit (the snapshot's ids look like
   ``stoparea:17894``, ``2860697``, ``399185453@20261214``).
 - Display names: 1–60 characters, no control characters.
+- Platform codes (``PLATFORM_CODE``): 1–16 characters ``A–Z a–z 0–9`` and ``. _ / -``,
+  starting with a letter or digit (``5a``, ``1-2``).
 - Numbers are JSON numbers (never text), finite; the breakdown holds only the eight terms of a
   ``TransferBreakdown`` (``BREAKDOWN_TERMS``).
 - ``MAX_RECORDS`` (20,000) bounds an export file, an import file and the server's store alike,
@@ -25,7 +28,7 @@ from __future__ import annotations
 
 from typing import Annotated, Final, Literal, get_args
 
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, Field, StrictBool, StringConstraints
 from pydantic.alias_generators import to_camel
 
 from .common import FORMAT_VERSION, Contract, Epoch, Outcome, ProfileId, ServiceDate
@@ -33,6 +36,7 @@ from .common import FORMAT_VERSION, Contract, Epoch, Outcome, ProfileId, Service
 MAX_RECORDS: Final = 20_000
 SPARE_LIMIT_S: Final = 600
 OUTCOME_ID: Final = r"^[A-Za-z0-9_-]{1,64}$"
+PLATFORM_CODE: Final = r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$"
 REF_ID: Final = r"^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$"
 OutcomeId = Annotated[str, StringConstraints(pattern=OUTCOME_ID)]
 RefId = Annotated[str, StringConstraints(pattern=REF_ID)]
@@ -41,6 +45,8 @@ DisplayText = Annotated[
 ]
 Finite = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 """A finite JSON number (never text)."""
+NonNegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+PlatformCodeText = Annotated[str, StringConstraints(pattern=PLATFORM_CODE)]
 SpareSeconds = Annotated[int, Field(strict=True, ge=-SPARE_LIMIT_S, le=SPARE_LIMIT_S)]
 StrictEpoch = Annotated[Epoch, Field(strict=True)]
 BreakdownTerm = Literal[
@@ -74,6 +80,25 @@ class PredictedTransfer(Contract):
     ]
 
 
+class LiveContext(Contract):
+    """What live mode showed when the outcome was logged there."""
+
+    platform_code: PlatformCodeText | None = Field(
+        description="The onward platform the live data assigned (null: it named none)."
+    )
+    platform_changed: StrictBool = Field(
+        description="True when that platform differs from the one the search planned."
+    )
+    available_s: Finite | None = Field(
+        description="Onward departure minus inbound arrival from the live data, in seconds "
+        "(null: no live data for either train)."
+    )
+    needed_s: NonNegative | None = Field(
+        description="Your time needed to the changed platform as the server re-estimated it "
+        "(null: no platform change, or no estimate)."
+    )
+
+
 class OutcomeRecord(Contract):
     id: OutcomeId
     at: StrictEpoch
@@ -82,6 +107,9 @@ class OutcomeRecord(Contract):
     predicted: PredictedTransfer
     outcome: Outcome
     spare_s: SpareSeconds | None = None
+    live: LiveContext | None = Field(
+        default=None, description="Set when the outcome was logged in live mode."
+    )
 
 
 class OutcomeDisplay(Contract):
