@@ -66,6 +66,13 @@ export const ENGINE_IMPLEMENTED = true;
 const DIAGNOSIS_MAX_TRIPS = 8;
 /** Ride limit for `fallbackFrom` when no query says otherwise (4 transfers). */
 const DEFAULT_MAX_TRIPS = 5;
+/**
+ * Journey horizon: a search never boards a train leaving more than this after its latest start
+ * time (for a query: the end of its window). It keeps a search's cost independent of how many
+ * days the snapshot holds. 24 h cannot hide a useful journey in a timetable that repeats daily:
+ * a train boarded more than a day after the start has a twin a day earlier that is no worse.
+ */
+export const JOURNEY_HORIZON_S = 24 * 3600;
 
 type MutableContext = { -readonly [K in keyof TransferContext]: TransferContext[K] };
 type Pass = 'baseline' | 'aggressive';
@@ -155,7 +162,7 @@ export class SprinterEngine implements Engine {
       }
     }
     const profile = DEFAULT_PROFILES.relaxed;
-    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
+    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0, boardings: 0 };
     const best = this.continuation(
       tt,
       platform,
@@ -236,8 +243,8 @@ export class SprinterEngine implements Engine {
   }
 
   /** Search options that depend on the engine's inputs, not on the query. */
-  private searchExtras(): { ruleHorizonS: number } {
-    return { ruleHorizonS: this.ruleHorizonS };
+  private searchExtras(): { ruleHorizonS: number; horizonS: number } {
+    return { ruleHorizonS: this.ruleHorizonS, horizonS: JOURNEY_HORIZON_S };
   }
 
   private timetable(overlay?: RealtimeOverlay): Timetable {
@@ -393,7 +400,7 @@ export class SprinterEngine implements Engine {
     const tt = this.timetable(overlay);
     const from = this.complexOf(query.from);
     const to = this.complexOf(query.to);
-    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
+    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0, boardings: 0 };
     const maxTrips = Math.max(1, query.maxTransfers + 1);
     const windowEnd = query.departAfter + query.windowS;
     const departures =
@@ -835,7 +842,7 @@ export class SprinterEngine implements Engine {
 
     // Can the inbound train be reached from the origin in the window, and the destination
     // from the onward train? Searched with the same pass-2 model, with a generous ride limit.
-    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
+    const stats: SearchStats = { runs: 0, rounds: 0, labels: 0, boardings: 0 };
     const needed = this.neededFn('combined', query.profile, tt);
     const windowEnd = query.departAfter + query.windowS;
     const prefixes = this.range(
@@ -949,6 +956,7 @@ function addStats(into: SearchStats, from: SearchStats): void {
   into.runs += from.runs;
   into.rounds += from.rounds;
   into.labels += from.labels;
+  into.boardings += from.boardings;
 }
 
 /** The estimate that makes the transfer feasible with the least time; never undefined for a found transfer. */

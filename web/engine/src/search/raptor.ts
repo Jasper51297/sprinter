@@ -102,12 +102,20 @@ export interface SearchOptions {
    * catchable (the expected inbound train of `explainTransfer`).
    */
   readonly keepTrips?: ReadonlySet<number>;
+  /**
+   * Journey horizon: no train is boarded that leaves more than this after the latest start time
+   * of the search (its seeds). Patterns with no trip between the run's start and that limit are
+   * not scanned at all. Infinity (the default) = no horizon.
+   */
+  readonly horizonS?: number;
 }
 
 export interface SearchStats {
   runs: number;
   rounds: number;
   labels: number;
+  /** Trips inside the time range the search tried to board (a deterministic measure of work). */
+  boardings: number;
 }
 
 interface RouteEntry {
@@ -144,7 +152,7 @@ function comparable(
 }
 
 export class McRaptor {
-  readonly stats: SearchStats = { runs: 0, rounds: 0, labels: 0 };
+  readonly stats: SearchStats = { runs: 0, rounds: 0, labels: 0, boardings: 0 };
   private readonly bags: (Label[] | undefined)[][];
   private readonly targets: Label[][];
   private readonly skip: Uint8Array;
@@ -156,6 +164,10 @@ export class McRaptor {
   private freshPrev: (Label[] | undefined)[];
   private freshNext: (Label[] | undefined)[];
   private readonly queuePos: Int32Array;
+  /** Per pattern: the run its trip range [patLo, patHi) in patTrips was computed for. */
+  private readonly patRun: Int32Array;
+  private readonly patLo: Int32Array;
+  private readonly patHi: Int32Array;
   /** Last position of a queued pattern at a station marked in the previous round. */
   private readonly queueLast: Int32Array;
   private queue: number[] = [];
@@ -165,6 +177,11 @@ export class McRaptor {
   private found: Label[] = [];
   private readonly lastOriginDeparture: number;
   private readonly horizon: number;
+  /** Journey horizon (horizonS) and the resulting latest boarding time; see SearchOptions. */
+  private readonly horizonS: number;
+  private boardUntil = -Infinity;
+  /** The earliest seed time of the current run: nothing earlier can be boarded in it. */
+  private runStart = -Infinity;
   /** Some trips may not be boarded (excluded, or only some in round 1). */
   private readonly restricted: boolean;
   private readonly o: SearchOptions;
@@ -202,9 +219,13 @@ export class McRaptor {
     this.freshPrev = new Array<Label[] | undefined>(tt.snapshot.complexes.length);
     this.freshNext = new Array<Label[] | undefined>(tt.snapshot.complexes.length);
     this.queuePos = new Int32Array(tt.patternCount).fill(-1);
+    this.patRun = new Int32Array(tt.patternCount);
+    this.patLo = new Int32Array(tt.patternCount);
+    this.patHi = new Int32Array(tt.patternCount);
     this.queueLast = new Int32Array(tt.patternCount);
     this.lastOriginDeparture = o.lastOriginDeparture ?? Infinity;
     this.horizon = o.ruleHorizonS ?? Infinity;
+    this.horizonS = o.horizonS ?? Infinity;
     this.restricted = o.excludeTrips !== undefined || o.firstRoundTrips !== undefined;
   }
 
@@ -218,6 +239,14 @@ export class McRaptor {
       bags0[p] = undefined;
     }
     this.seedPlatforms = [];
+    let first = Infinity;
+    let last = -Infinity;
+    for (const s of seeds) {
+      first = Math.min(first, s.time);
+      last = Math.max(last, s.time);
+    }
+    this.runStart = first;
+    this.boardUntil = Math.max(this.boardUntil, last + this.horizonS);
     for (const s of seeds) {
       const label: Label = {
         arr: s.time,
@@ -289,6 +318,14 @@ export class McRaptor {
         const q = tt.complexPlats[i] as number;
         for (let j = tt.platPatStart[q] as number; j < (tt.platPatStart[q + 1] as number); j++) {
           const pat = tt.platPatPattern[j] as number;
+          // Only patterns with a trip in this run's time range (another day's trains cost
+          // nothing). A platform's patterns are in order of their first departure.
+          if ((tt.patStart[pat] as number) > this.boardUntil) {
+            break;
+          }
+          if (!this.inRange(pat)) {
+            continue;
+          }
           const pos = tt.platPatPos[j] as number;
           const queued = this.queuePos[pat] as number;
           if (queued === -1) {
@@ -308,6 +345,42 @@ export class McRaptor {
       this.scanPattern(pat, this.queuePos[pat] as number, k);
       this.queuePos[pat] = -1;
     }
+  }
+
+  /**
+   * True when pattern `pat` has a trip in this run's time range. Computes (once per run) the
+   * trips that can matter: from the first that still leaves at or after the run's start
+   * somewhere, up to the last that leaves before the horizon somewhere. Trips outside cannot be
+   * boarded in this run (labels are never earlier than its start), so `board` searches only
+   * these, whatever the number of days in the snapshot.
+   */
+  private inRange(pat: number): boolean {
+    if (this.patRun[pat] !== this.run) {
+      this.patRun[pat] = this.run;
+      const tt = this.tt;
+      let lo = tt.patTripStart[pat] as number;
+      let hi = tt.patTripStart[pat + 1] as number;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if ((tt.tripMaxDep[tt.patTrips[mid] as number] as number) < this.runStart) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      this.patLo[pat] = lo;
+      hi = tt.patTripStart[pat + 1] as number;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if ((tt.tripMinDep[tt.patTrips[mid] as number] as number) <= this.boardUntil) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      this.patHi[pat] = lo;
+    }
+    return (this.patLo[pat] as number) < (this.patHi[pat] as number);
   }
 
   private scanPattern(pat: number, start: number, k: number): void {
@@ -373,16 +446,18 @@ export class McRaptor {
       return -1;
     }
     let band = label.band;
+    const dep = tt.departure[ev] as number;
+    // Past the journey horizon, or (from the origin) past the window: later trips leave later.
     if (
-      label.trip < 0 &&
-      !label.viaTransfer &&
-      (tt.departure[ev] as number) > this.lastOriginDeparture
+      dep > this.boardUntil ||
+      (label.trip < 0 && !label.viaTransfer && dep > this.lastOriginDeparture)
     ) {
       return -2;
     }
+    this.stats.boardings++;
     if (label.trip >= 0 || label.viaTransfer) {
       const needed = this.needed(label.platform, q, label.trip, trip, label.arr);
-      const slack = needed === null ? NaN : (tt.departure[ev] as number) - label.arr - needed;
+      const slack = needed === null ? NaN : dep - label.arr - needed;
       // `!(slack >= 0)` also refuses NaN: never accept a transfer the model cannot justify.
       if (!(slack >= 0)) {
         return -1;
@@ -395,8 +470,9 @@ export class McRaptor {
 
   private board(label: Label, pat: number, pos: number, q: number, k: number): void {
     const tt = this.tt;
-    const end = tt.patTripStart[pat + 1] as number;
-    let lo = tt.patTripStart[pat] as number;
+    // Only the trips of this run's time range (see inRange; computed when the pattern was queued).
+    const end = this.patHi[pat] as number;
+    let lo = this.patLo[pat] as number;
     let hi = end;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
@@ -417,7 +493,7 @@ export class McRaptor {
     for (; tp < end; tp++) {
       const band = this.tryBoard(label, tp, pos, q, k);
       if (band === -2) {
-        return; // origin: past the window, and later trips leave later still
+        return; // past the horizon (or the window), and later trips leave later still
       }
       if (band < 0) {
         continue;
@@ -435,8 +511,11 @@ export class McRaptor {
     // Diagnosis: also board a trip that must stay reachable, if it is later on this pattern.
     if (this.keepTrips !== undefined) {
       for (let next = tp + 1; next < end; next++) {
-        if (this.keepTrips.has(tt.patTrips[next] as number)) {
-          this.tryBoard(label, next, pos, q, k);
+        if (
+          this.keepTrips.has(tt.patTrips[next] as number) &&
+          this.tryBoard(label, next, pos, q, k) === -2
+        ) {
+          break;
         }
       }
     }
@@ -462,7 +541,9 @@ export class McRaptor {
       if ((tt.departure[(tt.tripFirst[trip] as number) + pos] as number) >= bound) {
         break;
       }
-      this.tryBoard(label, next, pos, q, k);
+      if (this.tryBoard(label, next, pos, q, k) === -2) {
+        break;
+      }
     }
   }
 
