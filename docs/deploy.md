@@ -131,8 +131,10 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
   caches 32); 511 MiB after two such searches running together with an import of 20,000
   records of about 1 KB each (19.04 MiB, records without live context); 552 MiB after exporting
   and listing them; 571 MiB through an engine reload. The 1 GiB limit leaves room for that
-  peak. An import at the 22 MiB limit (the largest records, with live context) has not been
-  measured. More service days
+  peak. An import at the 22 MiB limit (20,000 of the largest records, with live context) was
+  measured outside the container only (uvicorn on macOS, no snapshot loaded): importing it,
+  exporting it and listing it raised the process's resident memory by at most about 240 MiB
+  over idle. More service days
   (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again before raising them.
 - **Outcome log.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
   container user (uid 10001). Its schema version is in `PRAGMA user_version`; an API that finds
