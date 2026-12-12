@@ -25,7 +25,13 @@ from typing import Any, Literal
 import numpy as np
 
 from sprinter_contracts.modes import ModeConfig
-from sprinter_contracts.station import PathFeatures, StationArtefact
+from sprinter_contracts.station import (
+    Coverage,
+    PathFeatures,
+    PlatformPair,
+    StationArtefact,
+    StationPlatform,
+)
 
 from ..time_ams import days_from_civil
 from ..types import (
@@ -362,37 +368,36 @@ class NetworkBuilder:
                 from_ = self._platforms[p_idx(key, w.from_)]
                 to = self._platforms[p_idx(key, w.to)]
                 f = w.features
-                pairs.append(
+                path = PathFeatures.model_validate(
                     {
-                        "from_platform_id": from_.id,
-                        "to_platform_id": to.id,
-                        "paths": [
-                            PathFeatures.model_validate(
-                                {
-                                    "horizontal_m": f.get("horizontal_m", 0),
-                                    "stairs_up_rise_m": f.get("stairs_up_rise_m", 0),
-                                    "stairs_down_rise_m": f.get("stairs_down_rise_m", 0),
-                                    "escalators": f.get("escalators", []),
-                                    "lifts": f.get("lifts", 0),
-                                    "safety_flags": f.get("safety_flags", []),
-                                    "geometry": f.get("geometry", "heuristic"),
-                                    "segments": f.get("segments", []),
-                                }
-                            )
-                        ],
+                        "horizontal_m": f.get("horizontal_m", 0),
+                        "stairs_up_rise_m": f.get("stairs_up_rise_m", 0),
+                        "stairs_down_rise_m": f.get("stairs_down_rise_m", 0),
+                        "escalators": f.get("escalators", []),
+                        "lifts": f.get("lifts", 0),
+                        "safety_flags": f.get("safety_flags", []),
+                        "geometry": f.get("geometry", "heuristic"),
+                        "segments": f.get("segments", []),
                     }
                 )
-            result[complex_.id] = StationArtefact.model_validate(
-                {
-                    "format_version": 1,
-                    "complex_id": complex_.id,
-                    "name": complex_.name,
-                    "coverage": "heuristic",
-                    "osm_timestamp": None,
-                    "source_sha256": None,
-                    "builder_version": "dsl",
-                    "on_platform_default_m": 20,
-                    "platforms": [
+                pairs.append(
+                    PlatformPair.model_construct(
+                        from_platform_id=from_.id, to_platform_id=to.id, paths=[path]
+                    )
+                )
+            # Not validated as a whole: like the TypeScript DSL, a pair walked twice is allowed
+            # (the last one wins).
+            result[complex_.id] = StationArtefact.model_construct(
+                format_version=1,
+                complex_id=complex_.id,
+                name=complex_.name,
+                coverage=Coverage.HEURISTIC,
+                osm_timestamp=None,
+                source_sha256=None,
+                builder_version="dsl",
+                on_platform_default_m=20,
+                platforms=[
+                    StationPlatform.model_validate(
                         {
                             "platform_id": p.id,
                             "code": p.code,
@@ -400,12 +405,12 @@ class NetworkBuilder:
                             "length_m": None,
                             "access_points": [],
                         }
-                        for p in platforms
-                    ],
-                    "pairs": pairs,
-                    "unmapped_platforms": [],
-                    "notes": [],
-                }
+                    )
+                    for p in platforms
+                ],
+                pairs=pairs,
+                unmapped_platforms=[],
+                notes=[],
             )
         return result
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from sprinter_contracts.station import PathFeatures, StationArtefact
+from sprinter_contracts.station import Coverage, PathFeatures, StationArtefact
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork
@@ -87,7 +87,7 @@ def artefact(
         format_version=1,
         complex_id=complex_id,
         name="x",
-        coverage="osm-routed",
+        coverage=Coverage.OSM_ROUTED,
         osm_timestamp=None,
         source_sha256=None,
         builder_version="test",
