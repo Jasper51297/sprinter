@@ -1,9 +1,9 @@
 # Security (threat model, short)
 
 Sprinter's server is a single-user, self-hosted service that is **reachable from the
-internet** through Nginx Proxy Manager (NPM). It holds one valuable secret (the NS API key) and
-stores no journey or outcome data. Decisions D3/D4 and CLAUDE.md rules 4, 9 and 10 set the
-frame.
+internet** through Nginx Proxy Manager (NPM). It holds one valuable secret (the NS API key), plans
+the journeys it is asked for, and stores one personal dataset: the outcome log. Decisions
+D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 
 ## Assets
 
@@ -14,13 +14,17 @@ frame.
 | OVapi contact string | server `.env` | Identifies the operator to OVapi; not secret, but personal. |
 | Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
 | Station maps | image (`/app/stations`) | Public data, reviewed in git. |
-| Journey history, outcomes | the phone only (IndexedDB) | Personal; never sent to the server. |
+| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. The app's own log is in IndexedDB on the phone. | Personal: which trains you took, where and when. |
+| Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
+| Mobility profiles, device token | the phone; profiles are sent with each search | The token is the only credential. |
 
 ## Threats and mitigations
 
-- **Unauthenticated use of the API / NS quota.** Every `/api` route requires
+- **Unauthenticated use of the API / NS quota.** Every `/api` request needs
   `Authorization: Bearer <device token>`; the server hashes it and compares digests with
-  `hmac.compare_digest`. Five failures from one client within 10 minutes lock that client out
+  `hmac.compare_digest`. The check runs in the outermost middleware (`sprinter_api/guard.py`),
+  before routing and before a single body byte is read, so an unauthenticated or locked-out
+  request costs neither parsing nor memory. Five failures from one client within 10 minutes lock that client out
   for 15 minutes (429 with `Retry-After`). Without a valid configured hash the API answers 503
   to everything (fail closed). `/api/live` is cached for 15 s per train and makes one NS call at
   a time, so even a valid client cannot hammer NS.
@@ -38,13 +42,32 @@ frame.
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
   a `Permissions-Policy` that turns off geolocation, camera, microphone, payment and USB,
   COOP/CORP same-origin, and HSTS. The API returns JSON or files only; inputs are validated by
-  the pydantic contracts (unknown fields rejected), and validation errors name the fields but
-  never echo the input.
+  the pydantic contracts (unknown fields rejected; JSON numbers only, within ranges: a profile's
+  speeds and times have physically sensible bounds, so extreme values never reach the engine).
+  A 422 names the failing fields by their schema names; the path is cut at the first segment
+  the schema does not define, so neither submitted values nor caller-chosen keys are echoed.
+- **SQL injection.** The outcome store uses parameterised statements only; record contents
+  are validated by the `OutcomeRecord` contract before they reach it: record ids of 1–64
+  characters `A–Z a–z 0–9 _ -` (so every stored id can be addressed in a URL), station,
+  platform and trip ids of 1–64 characters from a fixed ASCII set, display names of at most 60
+  characters without control characters, finite JSON numbers, known enums and breakdown terms.
 - **Path traversal.** Snapshot files are served only if listed in the snapshot's manifest;
   snapshot and station ids must match a strict pattern, and station files must resolve inside
   the stations directory.
-- **Oversized requests.** A POST must declare a `Content-Length` of at most 4096 bytes;
-  otherwise it gets 413.
+- **Oversized requests.** Each method and route has a body limit: 64 KiB for
+  `POST /api/search` and `POST /api/reestimate`, 16 KiB for `POST /api/outcomes` and
+  `PATCH /api/outcomes/{id}`, 20 MiB for `POST /api/outcomes/import`, 4096 bytes for every
+  other request. A `Content-Length` above the limit gets 413 before the body is read. The guard
+  also counts the bytes the app actually reads, whatever the headers say (a chunked body
+  included), and the read that passes the limit ends the request with 413.
+- **CPU exhaustion.** Search and re-estimate are rate-limited per client (the address after
+  the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
+  a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
+  most a 4-hour window and 5 transfers. The outcome log holds at most 20,000 records, the most
+  an export or import file holds; an export at that cap stays within the import limit (19.04
+  MiB for records of the largest allowed size), so every export can be imported again.
+- **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`); the measured
+  peak is 571 MiB (`docs/deploy.md`).
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
   image), are `SecretStr` in code, and are never logged or sent to the client. Nothing reaches
   a `VITE_*` variable. `make ns-check` prints HTTP statuses, header names, rate-limit header
@@ -60,13 +83,22 @@ frame.
 
 ## Logging and privacy
 
-- Logs are technical only: method, **route template** (`/api/stations/{complex_id}`), status,
-  duration; upstream path and status. Never request bodies, query strings, tokens or keys.
+- Logs are technical only: method, **route template** (`/api/stations/{complex_id}`,
+  `/api/outcomes/{outcome_id}`), status, duration; upstream path and status. Never request
+  bodies, query strings, tokens or keys. An error no route handles becomes a 500 `ApiError`
+  (`{"detail": "internal error", "code": "failed"}`); the log line names the exception class
+  and the route template only, with no traceback, because exception messages (pydantic's
+  included) can hold stations, trips or record contents. No exception reaches uvicorn, so it
+  logs none either. Errors in the engine or the outcome store are logged the same way.
 - uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore` and
   `uvicorn.access` loggers are capped at WARNING because httpx logs full upstream URLs (NS
   query strings name trains and dates).
-- Anything that identifies a journey travels in a POST body (`/api/live`), never in a URL, so
-  it does not show up in NPM's access log either.
+- Anything that identifies a journey travels in a POST body (`/api/search`,
+  `/api/reestimate`, `/api/live`, `/api/outcomes`), never in a URL, so it does not show up in
+  NPM's access log either. The only identifier in a URL is an outcome record's random id
+  (`PATCH`/`DELETE /api/outcomes/{id}`).
+- The server keeps search requests and results in memory only while answering. Every `/api`
+  answer without its own caching rule carries `Cache-Control: no-store`.
 - The realtime overlay is fetched whole before searches (`GET /api/overlay`, no parameters), so
   that request says nothing about the journey. It is sent with `Cache-Control: no-store` and the
   app keeps it in memory only. After a 401 the app stops asking for it until it restarts, so a
@@ -75,8 +107,12 @@ frame.
 
 ## Residual risks
 
-- A stolen phone (or token) grants API access until the hash in `.env` is replaced. Rotate by
-  generating a new token, updating the hash and restarting the API.
+- A stolen phone (or token) grants API access until the hash in `.env` is replaced, including
+  reading, exporting and deleting the outcome log. Rotate by generating a new token, updating
+  the hash and restarting the API.
+- The outcome log is not encrypted at rest: anyone who can read the `sprinter-data` volume
+  (or a backup of it) can read `sprinter.db`. Deleted records are overwritten
+  (`secure_delete`).
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
 - The NS quota is not published; a bug that loops on `/api/live` is bounded by the 15 s cache
   per train, and there is no global request budget.

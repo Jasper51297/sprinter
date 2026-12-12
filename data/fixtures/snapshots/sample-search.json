@@ -1,0 +1,3577 @@
+{
+  "snapshotId": "9760-20261214-20261215",
+  "query": {
+    "from": "stoparea:17964",
+    "to": "stoparea:17843",
+    "departAfter": 1797231600,
+    "windowS": 3600,
+    "profile": {
+      "id": "running",
+      "label": "Running",
+      "flatPaceMps": 3.2,
+      "stairUpMps": 0.55,
+      "stairDownMps": 0.6,
+      "escalator": {
+        "mode": "walk",
+        "addedSpeedMps": 1
+      },
+      "alightS": 8,
+      "personalReserveS": 3,
+      "respectDoorCloseLead": false,
+      "liftPolicy": "only-if-no-alternative",
+      "confidenceFloor": null
+    },
+    "maxTransfers": 3
+  },
+  "result": {
+    "baseline": [
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 8752,
+            "tripId": "399192525@20261214",
+            "trainNumber": "3229",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 686,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 751,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797232080,
+            "arrival": 1797236880,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797232080,
+        "arrival": 1797236880,
+        "transfers": 0,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 2945,
+            "tripId": "399184372@20261214",
+            "trainNumber": "5215",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 683,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797232200,
+            "arrival": 1797232440,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 2945,
+            "onwardTripIdx": 2604,
+            "from": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 360,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 180,
+            "requiredPaceMps": 0.31263327004527525,
+            "tight": false,
+            "risk": {
+              "pMake": 0.8904228559864253,
+              "band": "medium",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 895)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 2604,
+            "tripId": "399183927@20261214",
+            "trainNumber": "2527",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 747,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797232800,
+            "arrival": 1797235020,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797232200,
+        "arrival": 1797235020,
+        "transfers": 1,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 3500,
+            "tripId": "399185160@20261214",
+            "trainNumber": "3216",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 684,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 671,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797232920,
+            "arrival": 1797233220,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 3500,
+            "onwardTripIdx": 12549,
+            "from": {
+              "plannedIdx": 671,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 480,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 300,
+            "requiredPaceMps": 0.2256350795825867,
+            "tight": false,
+            "risk": {
+              "pMake": 0.9006816955337567,
+              "band": "high",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 340)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 12549,
+            "tripId": "403994104@20261214",
+            "trainNumber": "28529",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 746,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797233700,
+            "arrival": 1797235920,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797232920,
+        "arrival": 1797235920,
+        "transfers": 1,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 12740,
+            "tripId": "403999328@20261214",
+            "trainNumber": "3131",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 686,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 750,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797233220,
+            "arrival": 1797238080,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797233220,
+        "arrival": 1797238080,
+        "transfers": 0,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 10482,
+            "tripId": "399194763@20261214",
+            "trainNumber": "3231",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 686,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 751,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797233880,
+            "arrival": 1797238680,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797233880,
+        "arrival": 1797238680,
+        "transfers": 0,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 8711,
+            "tripId": "399192459@20261214",
+            "trainNumber": "5217",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 683,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797234000,
+            "arrival": 1797234240,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 8711,
+            "onwardTripIdx": 2228,
+            "from": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 360,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 180,
+            "requiredPaceMps": 0.31263327004527525,
+            "tight": false,
+            "risk": {
+              "pMake": 0.8904228559864253,
+              "band": "medium",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 895)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 2228,
+            "tripId": "399183419@20261214",
+            "trainNumber": "2529",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 747,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797234600,
+            "arrival": 1797236820,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797234000,
+        "arrival": 1797236820,
+        "transfers": 1,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 2835,
+            "tripId": "399184245@20261214",
+            "trainNumber": "3218",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 684,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 672,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797234720,
+            "arrival": 1797235020,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 2835,
+            "onwardTripIdx": 12870,
+            "from": {
+              "plannedIdx": 672,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 480,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 57.5,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 300,
+            "requiredPaceMps": 0.17971961631706546,
+            "tight": false,
+            "risk": {
+              "pMake": 0.9006816955337567,
+              "band": "high",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 340)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 52.99147727272727,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 17.96875,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 57.5,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 12870,
+            "tripId": "404002614@20261214",
+            "trainNumber": "28531",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 746,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235500,
+            "arrival": 1797237720,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797234720,
+        "arrival": 1797237720,
+        "transfers": 1,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 12583,
+            "tripId": "403994828@20261214",
+            "trainNumber": "3133",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 686,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 750,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235020,
+            "arrival": 1797239880,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797235020,
+        "arrival": 1797239880,
+        "transfers": 0,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 3699,
+            "tripId": "399185453@20261214",
+            "trainNumber": "5019",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 683,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235140,
+            "arrival": 1797235380,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 3699,
+            "onwardTripIdx": 9085,
+            "from": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 1020,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 840,
+            "requiredPaceMps": 0.10018252445359667,
+            "tight": false,
+            "risk": {
+              "pMake": 0.9942031769572349,
+              "band": "high",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 2364)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 9085,
+            "tripId": "399192952@20261214",
+            "trainNumber": "2531",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 747,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797236400,
+            "arrival": 1797238620,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797235140,
+        "arrival": 1797238620,
+        "transfers": 1,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 9003,
+            "tripId": "399192851@20261214",
+            "trainNumber": "5022",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 685,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 278,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235200,
+            "arrival": 1797235560,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 478,
+            "inboundTripIdx": 9003,
+            "onwardTripIdx": 5219,
+            "from": {
+              "plannedIdx": 278,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 279,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 420,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 30,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 150.0,
+                "stairs_up_rise_m": 6.0,
+                "stairs_down_rise_m": 6.0,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "heuristic",
+                "segments": []
+              },
+              "geometry": "heuristic",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 240,
+            "requiredPaceMps": 0.4618424302296863,
+            "tight": false,
+            "risk": {
+              "pMake": null,
+              "band": "unknown",
+              "drivers": [
+                {
+                  "kind": "heuristic-geometry",
+                  "detail": "estimated station geometry and no logged outcomes for this platform pair"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 85.0340909090909,
+              "sigmaS": 30,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 46.875,
+                "vertical": 20.909090909090907,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 150.0,
+                "stairs_up_rise_m": 6.0,
+                "stairs_down_rise_m": 6.0,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "heuristic",
+                "segments": []
+              },
+              "geometry": "heuristic",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)",
+                "estimated geometry: no station map for this platform pair"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 5219,
+            "tripId": "399187685@20261214",
+            "trainNumber": "5121",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 279,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235980,
+            "arrival": 1797236640,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 5219,
+            "onwardTripIdx": 12755,
+            "from": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 660,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 480,
+            "requiredPaceMps": 0.15918792295679332,
+            "tight": false,
+            "risk": {
+              "pMake": 0.98700609921926,
+              "band": "high",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 3771)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 12755,
+            "tripId": "403999781@20261214",
+            "trainNumber": "28533",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 746,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797237300,
+            "arrival": 1797239520,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797235200,
+        "arrival": 1797239520,
+        "transfers": 2,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      },
+      {
+        "kind": "baseline",
+        "legs": [
+          {
+            "tripIdx": 9003,
+            "tripId": "399192851@20261214",
+            "trainNumber": "5022",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 685,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 365,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235200,
+            "arrival": 1797236640,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 365,
+            "inboundTripIdx": 9003,
+            "onwardTripIdx": 11196,
+            "from": {
+              "plannedIdx": 365,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 368,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 960,
+            "needed": {
+              "seconds": 180,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 0,
+                "onPlatform": 0,
+                "horizontal": 0,
+                "vertical": 0,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 180,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 22.9,
+                "stairs_up_rise_m": 8.0,
+                "stairs_down_rise_m": 8.0,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 19.0,
+                    "rise_m": -8.0,
+                    "label": "stairs down (rise estimated from length)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 22.9,
+                    "rise_m": 0.0,
+                    "label": "footway (bridge)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 19.1,
+                    "rise_m": 8.0,
+                    "label": "stairs up (rise estimated from length)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "official NS-style change time: 180 s (default for rail without an official station time)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 780,
+            "requiredPaceMps": 0.04760735783703803,
+            "tight": false,
+            "risk": {
+              "pMake": 0.9919795222036557,
+              "band": "high",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 1172)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": null,
+            "personalNeeded": {
+              "seconds": 52.285037878787875,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 7.156249999999999,
+                "vertical": 27.87878787878788,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 22.9,
+                "stairs_up_rise_m": 8.0,
+                "stairs_down_rise_m": 8.0,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 19.0,
+                    "rise_m": -8.0,
+                    "label": "stairs down (rise estimated from length)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 22.9,
+                    "rise_m": 0.0,
+                    "label": "footway (bridge)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 19.1,
+                    "rise_m": 8.0,
+                    "label": "stairs up (rise estimated from length)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 11196,
+            "tripId": "399207794@20261214",
+            "trainNumber": "633",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 368,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 747,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797237600,
+            "arrival": 1797239820,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797235200,
+        "arrival": 1797239820,
+        "transfers": 1,
+        "worstSlackBand": 0,
+        "savingS": null,
+        "bet": null,
+        "label": "baseline"
+      }
+    ],
+    "aggressive": [
+      {
+        "kind": "aggressive",
+        "legs": [
+          {
+            "tripIdx": 3699,
+            "tripId": "399185453@20261214",
+            "trainNumber": "5019",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 683,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235140,
+            "arrival": 1797235380,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 3699,
+            "onwardTripIdx": 12870,
+            "from": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 120,
+            "needed": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 60.821022727272734,
+            "requiredPaceMps": 1.0665670154459392,
+            "tight": true,
+            "risk": {
+              "pMake": 0.7903680233517881,
+              "band": "medium",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 2364)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": {
+              "itinerary": {
+                "departure": 1797236400,
+                "arrival": 1797238620,
+                "transfers": 0,
+                "trainNumbers": [
+                  "2531"
+                ]
+              },
+              "arrival": 1797238620,
+              "costVsPlanS": 900,
+              "costVsBaselineS": 0
+            },
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 12870,
+            "tripId": "404002614@20261214",
+            "trainNumber": "28531",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 746,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797235500,
+            "arrival": 1797237720,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797235140,
+        "arrival": 1797237720,
+        "transfers": 1,
+        "worstSlackBand": 1,
+        "savingS": 900,
+        "bet": {
+          "pMake": 0.7903680233517881,
+          "savingIfMadeS": 900,
+          "costIfMissedVsBaselineS": 0,
+          "expectedSavingS": 711.3312210166093,
+          "freeBet": true
+        },
+        "label": "sprinter-estimate"
+      },
+      {
+        "kind": "aggressive",
+        "legs": [
+          {
+            "tripIdx": 12363,
+            "tripId": "401156912@20261214",
+            "trainNumber": "2117",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 684,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 671,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797232440,
+            "arrival": 1797232680,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 12363,
+            "onwardTripIdx": 2604,
+            "from": {
+              "plannedIdx": 671,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 120,
+            "needed": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 60.821022727272734,
+            "requiredPaceMps": 1.0665670154459392,
+            "tight": true,
+            "risk": {
+              "pMake": 0.6431283936353986,
+              "band": "low",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: station bucket, n = 12001)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": {
+              "itinerary": {
+                "departure": 1797233700,
+                "arrival": 1797235920,
+                "transfers": 0,
+                "trainNumbers": [
+                  "28529"
+                ]
+              },
+              "arrival": 1797235920,
+              "costVsPlanS": 900,
+              "costVsBaselineS": 0
+            },
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 2604,
+            "tripId": "399183927@20261214",
+            "trainNumber": "2527",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 747,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797232800,
+            "arrival": 1797235020,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797232440,
+        "arrival": 1797235020,
+        "transfers": 1,
+        "worstSlackBand": 1,
+        "savingS": 900,
+        "bet": {
+          "pMake": 0.6431283936353986,
+          "savingIfMadeS": 900,
+          "costIfMissedVsBaselineS": 0,
+          "expectedSavingS": 578.8155542718588,
+          "freeBet": true
+        },
+        "label": "sprinter-estimate"
+      },
+      {
+        "kind": "aggressive",
+        "legs": [
+          {
+            "tripIdx": 12153,
+            "tripId": "401150115@20261214",
+            "trainNumber": "2219",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 684,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 671,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797234240,
+            "arrival": 1797234480,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 12153,
+            "onwardTripIdx": 2228,
+            "from": {
+              "plannedIdx": 671,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 120,
+            "needed": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 60.821022727272734,
+            "requiredPaceMps": 1.0665670154459392,
+            "tight": true,
+            "risk": {
+              "pMake": 0.5784455695312969,
+              "band": "low",
+              "drivers": [
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 624)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": {
+              "itinerary": {
+                "departure": 1797235500,
+                "arrival": 1797237720,
+                "transfers": 0,
+                "trainNumbers": [
+                  "28531"
+                ]
+              },
+              "arrival": 1797237720,
+              "costVsPlanS": 900,
+              "costVsBaselineS": 0
+            },
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 2228,
+            "tripId": "399183419@20261214",
+            "trainNumber": "2529",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 747,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797234600,
+            "arrival": 1797236820,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797234240,
+        "arrival": 1797236820,
+        "transfers": 1,
+        "worstSlackBand": 1,
+        "savingS": 900,
+        "bet": {
+          "pMake": 0.5784455695312969,
+          "savingIfMadeS": 900,
+          "costIfMissedVsBaselineS": 0,
+          "expectedSavingS": 520.6010125781672,
+          "freeBet": true
+        },
+        "label": "sprinter-estimate"
+      },
+      {
+        "kind": "aggressive",
+        "legs": [
+          {
+            "tripIdx": 3535,
+            "tripId": "399185195@20261214",
+            "trainNumber": "5017",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 683,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797233400,
+            "arrival": 1797233640,
+            "kind": "ride"
+          },
+          {
+            "complexIdx": 104,
+            "inboundTripIdx": 3535,
+            "onwardTripIdx": 12549,
+            "from": {
+              "plannedIdx": 670,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "availableS": 60,
+            "needed": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "conservativeNeededS": 180,
+            "slackS": 0.8210227272727337,
+            "requiredPaceMps": 3.1158660844250363,
+            "tight": true,
+            "risk": {
+              "pMake": 0.34107232765156414,
+              "band": "low",
+              "drivers": [
+                {
+                  "kind": "boards-after-whistle",
+                  "detail": "boarding 20 s into the last 20 s before departure: the operator does not allow it and the doors may already be closing"
+                },
+                {
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 1247)"
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)"
+                },
+                {
+                  "kind": "platform-not-confirmed",
+                  "detail": "platforms not yet confirmed by realtime data"
+                }
+              ]
+            },
+            "fallback": {
+              "itinerary": {
+                "departure": 1797234600,
+                "arrival": 1797236820,
+                "transfers": 0,
+                "trainNumbers": [
+                  "2529"
+                ]
+              },
+              "arrival": 1797236820,
+              "costVsPlanS": 900,
+              "costVsBaselineS": 0
+            },
+            "personalNeeded": {
+              "seconds": 59.178977272727266,
+              "sigmaS": 10,
+              "breakdown": {
+                "alight": 8,
+                "onPlatform": 6.25,
+                "horizontal": 24.156249999999996,
+                "vertical": 17.772727272727273,
+                "gates": 0,
+                "doorLead": 0,
+                "reserve": 3,
+                "calibration": 0
+              },
+              "path": {
+                "horizontal_m": 77.3,
+                "stairs_up_rise_m": 5.1,
+                "stairs_down_rise_m": 5.1,
+                "escalators": [],
+                "lifts": 0,
+                "safety_flags": [],
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": -5.1,
+                    "label": "stairs down (30 steps)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.5,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 19.3,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 5.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 14.8,
+                    "rise_m": 0.0,
+                    "label": "footway (tunnel)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "walk",
+                    "length_m": 9.0,
+                    "rise_m": 0.0,
+                    "label": "pedestrian area (below)",
+                    "safety_flags": []
+                  },
+                  {
+                    "kind": "stairs",
+                    "length_m": 10.4,
+                    "rise_m": 5.1,
+                    "label": "stairs up (30 steps)",
+                    "safety_flags": []
+                  }
+                ]
+              },
+              "geometry": "osm",
+              "assumptions": [
+                "assumes you are at the best door (the train's position along the platform is unknown)"
+              ],
+              "safetyFlags": []
+            },
+            "kind": "transfer"
+          },
+          {
+            "tripIdx": 12549,
+            "tripId": "403994104@20261214",
+            "trainNumber": "28529",
+            "mode": "rail",
+            "from": {
+              "plannedIdx": 664,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "to": {
+              "plannedIdx": 746,
+              "actualIdx": null,
+              "confirmed": false
+            },
+            "departure": 1797233700,
+            "arrival": 1797235920,
+            "kind": "ride"
+          }
+        ],
+        "departure": 1797233400,
+        "arrival": 1797235920,
+        "transfers": 1,
+        "worstSlackBand": 3,
+        "savingS": 900,
+        "bet": {
+          "pMake": 0.34107232765156414,
+          "savingIfMadeS": 900,
+          "costIfMissedVsBaselineS": 0,
+          "expectedSavingS": 306.9650948864077,
+          "freeBet": true
+        },
+        "label": "sprinter-estimate"
+      }
+    ],
+    "diagnostics": {
+      "runs": 112,
+      "rounds": 398,
+      "labels": 9263,
+      "boardings": 334055
+    }
+  },
+  "lookup": {
+    "complexes": {
+      "67": {
+        "id": "stoparea:17843",
+        "name": "Utrecht Centraal",
+        "iffCode": "ut"
+      },
+      "104": {
+        "id": "stoparea:17894",
+        "name": "Rotterdam Centraal",
+        "iffCode": "rtd"
+      },
+      "160": {
+        "id": "stoparea:17964",
+        "name": "Schiedam Centrum",
+        "iffCode": "sdm"
+      },
+      "365": {
+        "id": "stoparea:18217",
+        "name": "Den Haag Centraal",
+        "iffCode": "gvc"
+      },
+      "478": {
+        "id": "stoparea:343749",
+        "name": "Delft Campus",
+        "iffCode": "dtcp"
+      }
+    },
+    "platforms": {
+      "278": {
+        "id": "2992593",
+        "code": "2",
+        "mode": "rail",
+        "complexIdx": 478
+      },
+      "279": {
+        "id": "2992595",
+        "code": "4",
+        "mode": "rail",
+        "complexIdx": 478
+      },
+      "365": {
+        "id": "2992940",
+        "code": "4",
+        "mode": "rail",
+        "complexIdx": 365
+      },
+      "368": {
+        "id": "2992943",
+        "code": "7",
+        "mode": "rail",
+        "complexIdx": 365
+      },
+      "664": {
+        "id": "2993758",
+        "code": "14",
+        "mode": "rail",
+        "complexIdx": 104
+      },
+      "670": {
+        "id": "2993768",
+        "code": "6",
+        "mode": "rail",
+        "complexIdx": 104
+      },
+      "671": {
+        "id": "2993769",
+        "code": "7",
+        "mode": "rail",
+        "complexIdx": 104
+      },
+      "672": {
+        "id": "2993770",
+        "code": "8",
+        "mode": "rail",
+        "complexIdx": 104
+      },
+      "683": {
+        "id": "2993823",
+        "code": "1",
+        "mode": "rail",
+        "complexIdx": 160
+      },
+      "684": {
+        "id": "2993824",
+        "code": "2",
+        "mode": "rail",
+        "complexIdx": 160
+      },
+      "685": {
+        "id": "2993825",
+        "code": "3",
+        "mode": "rail",
+        "complexIdx": 160
+      },
+      "686": {
+        "id": "2993826",
+        "code": "5",
+        "mode": "rail",
+        "complexIdx": 160
+      },
+      "746": {
+        "id": "2993987",
+        "code": "11",
+        "mode": "rail",
+        "complexIdx": 67
+      },
+      "747": {
+        "id": "2993990",
+        "code": "12",
+        "mode": "rail",
+        "complexIdx": 67
+      },
+      "750": {
+        "id": "2993997",
+        "code": "18",
+        "mode": "rail",
+        "complexIdx": 67
+      },
+      "751": {
+        "id": "2994000",
+        "code": "19",
+        "mode": "rail",
+        "complexIdx": 67
+      }
+    },
+    "trips": {
+      "2228": {
+        "id": "399183419@20261214",
+        "trainNumber": "2529",
+        "product": "Intercity",
+        "headsign": "Utrecht Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "2604": {
+        "id": "399183927@20261214",
+        "trainNumber": "2527",
+        "product": "Intercity",
+        "headsign": "Utrecht Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "2835": {
+        "id": "399184245@20261214",
+        "trainNumber": "3218",
+        "product": "Intercity",
+        "headsign": "Rotterdam Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "2945": {
+        "id": "399184372@20261214",
+        "trainNumber": "5215",
+        "product": "Sprinter",
+        "headsign": "Dordrecht",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "3500": {
+        "id": "399185160@20261214",
+        "trainNumber": "3216",
+        "product": "Intercity",
+        "headsign": "Rotterdam Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "3535": {
+        "id": "399185195@20261214",
+        "trainNumber": "5017",
+        "product": "Sprinter",
+        "headsign": "Dordrecht",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "3699": {
+        "id": "399185453@20261214",
+        "trainNumber": "5019",
+        "product": "Sprinter",
+        "headsign": "Dordrecht",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "5219": {
+        "id": "399187685@20261214",
+        "trainNumber": "5121",
+        "product": "Sprinter",
+        "headsign": "Dordrecht",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "8711": {
+        "id": "399192459@20261214",
+        "trainNumber": "5217",
+        "product": "Sprinter",
+        "headsign": "Dordrecht",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "8752": {
+        "id": "399192525@20261214",
+        "trainNumber": "3229",
+        "product": "Intercity",
+        "headsign": "Arnhem Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "9003": {
+        "id": "399192851@20261214",
+        "trainNumber": "5022",
+        "product": "Sprinter",
+        "headsign": "Den Haag Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "9085": {
+        "id": "399192952@20261214",
+        "trainNumber": "2531",
+        "product": "Intercity",
+        "headsign": "Utrecht Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "10482": {
+        "id": "399194763@20261214",
+        "trainNumber": "3231",
+        "product": "Intercity",
+        "headsign": "Arnhem Centraal",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "11196": {
+        "id": "399207794@20261214",
+        "trainNumber": "633",
+        "product": "Intercity",
+        "headsign": "Leeuwarden",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "12153": {
+        "id": "401150115@20261214",
+        "trainNumber": "2219",
+        "product": "Intercity",
+        "headsign": "Vlissingen",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "12363": {
+        "id": "401156912@20261214",
+        "trainNumber": "2117",
+        "product": "Intercity",
+        "headsign": "Vlissingen",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "12549": {
+        "id": "403994104@20261214",
+        "trainNumber": "28529",
+        "product": "Intercity",
+        "headsign": "Groningen",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "12583": {
+        "id": "403994828@20261214",
+        "trainNumber": "3133",
+        "product": "Intercity",
+        "headsign": "Venlo",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "12740": {
+        "id": "403999328@20261214",
+        "trainNumber": "3131",
+        "product": "Intercity",
+        "headsign": "Venlo",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "12755": {
+        "id": "403999781@20261214",
+        "trainNumber": "28533",
+        "product": "Intercity",
+        "headsign": "Groningen",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      },
+      "12870": {
+        "id": "404002614@20261214",
+        "trainNumber": "28531",
+        "product": "Intercity",
+        "headsign": "Leeuwarden",
+        "mode": "rail",
+        "serviceDate": "20261214"
+      }
+    }
+  },
+  "realtime": {
+    "kind": "planned",
+    "reason": "unavailable"
+  }
+}

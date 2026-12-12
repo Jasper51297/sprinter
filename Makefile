@@ -69,12 +69,14 @@ lookup: ## Trains at a station: make lookup FIXTURE=tt2027_20261214 DATE=2026-12
 	cd server && uv run python -m sprinter_data.cases.lookup --fixture '$(FIXTURE)' --date '$(DATE)' \
 	  --station '$(STATION)' $(if $(TIME),--time '$(TIME)') $(if $(TRAIN),--train '$(TRAIN)')
 
-codegen: ## Regenerate JSON Schema, TS types and the contract sample from the Python contracts
+codegen: ## Regenerate JSON Schema, TS types, default profiles and the contract and search samples
 	cd server && uv run python -m sprinter_contracts.export && uv run python -m sprinter_data.snapshot.sample
+	cd server && uv run python -m sprinter_api.codegen
 	cd web && node contracts/scripts/codegen.ts
 
 codegen-check: ## Fail if generated contract files are out of date
 	cd server && uv run python -m sprinter_contracts.export --check
+	cd server && uv run python -m sprinter_api.codegen --check
 	cd web && node contracts/scripts/codegen.ts --check
 
 check: lint typecheck codegen-check test ## Everything CI runs

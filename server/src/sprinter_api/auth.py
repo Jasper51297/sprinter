@@ -5,6 +5,7 @@ The phone sends ``Authorization: Bearer <token>``. The server stores only the to
 the trusted proxy, see docs/deploy.md) that fails ``max_failures`` times within ``window_s`` is
 locked out for ``lockout_s``; while locked out it gets 429 without its token being evaluated.
 If no valid hash is configured (missing, or not 64 hex characters), the API fails closed (503).
+``check`` holds a lock, so concurrent requests see consistent failure counts and lockouts.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import hashlib
 import hmac
 import logging
 import re
+import threading
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
@@ -50,6 +52,7 @@ class DeviceAuth:
         self._clock = clock
         self._failures: OrderedDict[str, deque[float]] = OrderedDict()
         self._locked_until: dict[str, float] = {}
+        self._lock = threading.Lock()
 
     @property
     def configured(self) -> bool:
@@ -69,6 +72,10 @@ class DeviceAuth:
     def check(self, client: str, authorization: str | None) -> AuthDecision:
         if self._expected is None:
             return AuthDecision(503)
+        with self._lock:
+            return self._check(client, authorization)
+
+    def _check(self, client: str, authorization: str | None) -> AuthDecision:
         now = self._clock()
         locked = self._locked_until.get(client)
         if locked is not None:

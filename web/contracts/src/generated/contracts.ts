@@ -24,20 +24,6 @@ export type GeometrySource = 'osm' | 'osm+manual' | 'heuristic';
  */
 export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
 /**
- * How an attempted tight transfer went, as logged by the traveller.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Outcome".
- */
-export type Outcome = 'room' | 'just' | 'missed';
-/**
- * The four mobility profiles. Their parameter values live with the engine and are editable.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "ProfileId".
- */
-export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
-/**
  * Places where running is unsafe or discouraged. Shown prominently; pace is not changed.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -49,6 +35,20 @@ export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing';
  * via the `definition` "SegmentKind".
  */
 export type SegmentKind = 'platform' | 'walk' | 'stairs' | 'escalator' | 'lift' | 'crossing';
+/**
+ * The four mobility profiles. Their parameter values live with the engine and are editable.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ProfileId".
+ */
+export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
+/**
+ * How an attempted tight transfer went, as logged by the traveller.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Outcome".
+ */
+export type Outcome = 'room' | 'just' | 'missed';
 
 /**
  * All Sprinter boundary contracts. Generated from pydantic models; do not edit.
@@ -69,6 +69,33 @@ export interface AccessPoint {
    * Distance along the platform.
    */
   position_m: number;
+}
+/**
+ * The JSON body of every error answer. ``code`` is set by the routing and outcome routes;
+ * ``fields`` names the request fields that failed validation (422), never their values.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ApiError".
+ */
+export interface ApiError {
+  code?:
+    | (
+        | 'invalid-request'
+        | 'invalid-profile'
+        | 'unknown-station'
+        | 'no-data'
+        | 'warming-up'
+        | 'busy'
+        | 'rate-limited'
+        | 'snapshot-changed'
+        | 'not-found'
+        | 'outcome-log-full'
+        | 'body-too-large'
+        | 'failed'
+      )
+    | null;
+  detail: string;
+  fields?: string[] | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -114,11 +141,46 @@ export interface BaselineRecording {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Bet".
+ */
+export interface Bet {
+  costIfMissedVsBaselineS: number | null;
+  expectedSavingS: number | null;
+  freeBet: boolean;
+  pMake: number | null;
+  savingIfMadeS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "CaseError".
  */
 export interface CaseError {
   message: string;
   source_file: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ComplexInfo".
+ */
+export interface ComplexInfo {
+  id: string;
+  iffCode: string | null;
+  name: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DatasetStatus".
+ */
+export interface DatasetStatus {
+  /**
+   * Server time minus built_at; null if unknown.
+   */
+  ageS: number | null;
+  /**
+   * When the dataset was built; null if unknown.
+   */
+  builtAt: number | null;
+  source: 'demo' | 'network' | 'cache' | 'missing';
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -170,6 +232,45 @@ export interface Escalator {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "EscalatorUse".
+ */
+export interface EscalatorUse {
+  /**
+   * Your own speed on top of the belt, 0–3 m/s.
+   */
+  addedSpeedMps: number;
+  mode: 'stand' | 'walk' | 'run';
+}
+/**
+ * What happens if a transfer is missed (computed with the conservative model).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Fallback".
+ */
+export interface Fallback {
+  arrival: number | null;
+  costVsBaselineS: number | null;
+  costVsPlanS: number | null;
+  itinerary: ItinerarySummary | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ItinerarySummary".
+ */
+export interface ItinerarySummary {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  arrival: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  departure: number;
+  trainNumbers: (string | null)[];
+  transfers: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "FeedSource".
  */
 export interface FeedSource {
@@ -179,6 +280,179 @@ export interface FeedSource {
    */
   fetched_at: number;
   name: string;
+}
+/**
+ * ``POST /api/outcomes/import``: records whose id was new, and those already stored.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ImportResult".
+ */
+export interface ImportResult {
+  added: number;
+  skipped: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Itinerary".
+ */
+export interface Itinerary {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  arrival: number;
+  bet: Bet | null;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  departure: number;
+  kind: 'baseline' | 'aggressive';
+  label: 'baseline' | 'sprinter-estimate';
+  legs: (RideLeg | TransferLeg)[];
+  savingS: number | null;
+  transfers: number;
+  worstSlackBand: 0 | 1 | 2 | 3;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RideLeg".
+ */
+export interface RideLeg {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  arrival: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  departure: number;
+  from: PlatformState;
+  kind: 'ride';
+  mode: Mode;
+  to: PlatformState;
+  trainNumber: string | null;
+  tripId: string;
+  tripIdx: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PlatformState".
+ */
+export interface PlatformState {
+  actualIdx: number | null;
+  confirmed: boolean;
+  plannedIdx: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "TransferLeg".
+ */
+export interface TransferLeg {
+  availableS: number;
+  complexIdx: number;
+  conservativeNeededS: number | null;
+  fallback: Fallback | null;
+  from: PlatformState;
+  inboundTripIdx: number;
+  kind: 'transfer';
+  needed: TransferEstimate;
+  onwardTripIdx: number;
+  personalNeeded: TransferEstimate | null;
+  requiredPaceMps: number | null;
+  risk: Risk;
+  slackS: number;
+  tight: boolean;
+  to: PlatformState;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "TransferEstimate".
+ */
+export interface TransferEstimate {
+  assumptions: string[];
+  breakdown: TransferBreakdown;
+  geometry: GeometrySource;
+  path: PathFeatures;
+  safetyFlags: SafetyFlag[];
+  seconds: number;
+  sigmaS: number;
+}
+/**
+ * Each term of the time needed for a transfer, in seconds.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "TransferBreakdown".
+ */
+export interface TransferBreakdown {
+  alight: number;
+  calibration: number;
+  doorLead: number;
+  gates: number;
+  horizontal: number;
+  onPlatform: number;
+  reserve: number;
+  vertical: number;
+}
+/**
+ * One candidate path from an access point of platform A to one of platform B.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PathFeatures".
+ */
+export interface PathFeatures {
+  escalators: Escalator[];
+  geometry: GeometrySource;
+  horizontal_m: number;
+  lifts: number;
+  safety_flags: SafetyFlag[];
+  segments: PathSegment[];
+  stairs_down_rise_m: number;
+  stairs_up_rise_m: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PathSegment".
+ */
+export interface PathSegment {
+  kind: SegmentKind;
+  label: string | null;
+  length_m: number;
+  /**
+   * Signed: + is up.
+   */
+  rise_m: number;
+  safety_flags: SafetyFlag[];
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Risk".
+ */
+export interface Risk {
+  band: 'high' | 'medium' | 'low' | 'unknown';
+  drivers: RiskDriver[];
+  /**
+   * Chance of making it; null when unknown.
+   */
+  pMake: number | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriver".
+ */
+export interface RiskDriver {
+  detail: string;
+  kind:
+    | 'inbound-delay'
+    | 'model-uncertainty'
+    | 'heuristic-geometry'
+    | 'no-delay-history'
+    | 'platform-not-confirmed'
+    | 'platform-change-likely'
+    | 'lift-required'
+    | 'official-change-not-allowed'
+    | 'onward-may-wait'
+    | 'realtime-stale'
+    | 'official-only'
+    | 'boards-after-whistle';
 }
 /**
  * POST body for /api/live (a POST so journeys never appear in proxy access logs).
@@ -234,6 +508,47 @@ export interface LiveStop {
   planned_departure: number | null;
   planned_platform: string | null;
   station_code: string;
+}
+/**
+ * A mobility profile as the app edits it. Every number has a physically sensible range
+ * (the app's profile editor offers the same); the engine checks the profile again.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "MobilityProfile".
+ */
+export interface MobilityProfile {
+  /**
+   * From the train stopping to standing on the platform, 0–120 s.
+   */
+  alightS: number;
+  /**
+   * Hide aggressive options below this chance of making it, 0–1 (null: show all).
+   */
+  confidenceFloor: number | null;
+  escalator: EscalatorUse;
+  /**
+   * Horizontal pace on the flat, 0.5–8 m/s.
+   */
+  flatPaceMps: number;
+  id: ProfileId;
+  label: string;
+  liftPolicy: 'only-if-no-alternative';
+  /**
+   * Your own margin, 0–120 s.
+   */
+  personalReserveS: number;
+  /**
+   * Plan with the operator's door-close lead (decision M11).
+   */
+  respectDoorCloseLead: boolean;
+  /**
+   * Stairs: vertical metres per second going down, 0.1–2.
+   */
+  stairDownMps: number;
+  /**
+   * Stairs: vertical metres per second going up, 0.1–2.
+   */
+  stairUpMps: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -293,6 +608,19 @@ export interface Observation {
   spare_s: number | null;
 }
 /**
+ * Names shown in the history list, taken from the search the transfer came from.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OutcomeDisplay".
+ */
+export interface OutcomeDisplay {
+  fromPlatform: string;
+  inbound: string;
+  onward: string;
+  station: string;
+  toPlatform: string;
+}
+/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "OutcomeExport".
  */
@@ -303,6 +631,9 @@ export interface OutcomeExport {
    */
   exported_at: number;
   format_version?: 1;
+  /**
+   * @maxItems 20000
+   */
   records: OutcomeRecord[];
 }
 /**
@@ -328,7 +659,7 @@ export interface OutcomeRecord {
 export interface PredictedTransfer {
   available_s: number;
   /**
-   * alight, on_platform, horizontal, vertical, gates, door_lead, reserve, calibration.
+   * Seconds per term of the estimate (TransferBreakdown, snake_case).
    */
   breakdown: {
     [k: string]: number | undefined;
@@ -351,34 +682,14 @@ export interface TransferRef {
   to_platform_id: string;
 }
 /**
- * One candidate path from an access point of platform A to one of platform B.
- *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "PathFeatures".
+ * via the `definition` "PlatformInfo".
  */
-export interface PathFeatures {
-  escalators: Escalator[];
-  geometry: GeometrySource;
-  horizontal_m: number;
-  lifts: number;
-  safety_flags: SafetyFlag[];
-  segments: PathSegment[];
-  stairs_down_rise_m: number;
-  stairs_up_rise_m: number;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "PathSegment".
- */
-export interface PathSegment {
-  kind: SegmentKind;
-  label: string | null;
-  length_m: number;
-  /**
-   * Signed: + is up.
-   */
-  rise_m: number;
-  safety_flags: SafetyFlag[];
+export interface PlatformInfo {
+  code: string | null;
+  complexIdx: number;
+  id: string;
+  mode: Mode;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -391,6 +702,58 @@ export interface PlatformPair {
    */
   paths: [PathFeatures, ...PathFeatures[]];
   to_platform_id: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Query".
+ */
+export interface Query {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  departAfter: number;
+  /**
+   * Complex id of the origin.
+   */
+  from: string;
+  maxTransfers: number;
+  profile: MobilityProfile;
+  to: string;
+  /**
+   * Range of departures to consider, in seconds.
+   */
+  windowS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RealtimeLive".
+ */
+export interface RealtimeLive {
+  /**
+   * The overlay's age when the search ran.
+   */
+  ageS: number;
+  /**
+   * The overlay's as_of (server clock).
+   */
+  asOf: number;
+  kind: 'live';
+  /**
+   * Set when a newer overlay could not be read and this one was used instead.
+   */
+  notRefreshed:
+    | (
+        | 'not-requested'
+        | 'demo'
+        | 'no-token'
+        | 'offline'
+        | 'timeout'
+        | 'refused'
+        | 'unavailable'
+        | 'mismatch'
+        | 'stale'
+      )
+    | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -431,6 +794,44 @@ export interface StopUpdate {
   departure_delay_s: number | null;
   seq: number;
   skipped: boolean;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RealtimePlanned".
+ */
+export interface RealtimePlanned {
+  kind: 'planned';
+  reason:
+    | 'not-requested'
+    | 'demo'
+    | 'no-token'
+    | 'offline'
+    | 'timeout'
+    | 'refused'
+    | 'unavailable'
+    | 'mismatch'
+    | 'stale';
+}
+/**
+ * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
+ * Indices are those of a search result, and ``snapshotId`` is that result's: the server
+ * refuses (409) when its timetable is no longer the one the indices came from.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ReestimateRequest".
+ */
+export interface ReestimateRequest {
+  at: number;
+  complexIdx: number;
+  fromPlatformIdx: number;
+  inboundTripIdx: number;
+  onwardTripIdx: number;
+  profile: MobilityProfile;
+  snapshotId: string;
+  /**
+   * The newly assigned platform code of the onward train ('7a').
+   */
+  toPlatformCode: string;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -502,6 +903,87 @@ export interface ResolvedCaseSet {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SearchDiagnostics".
+ */
+export interface SearchDiagnostics {
+  boardings: number;
+  labels: number;
+  rounds: number;
+  runs: number;
+}
+/**
+ * Names for every index the itineraries refer to. Keys are snapshot row indices.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SearchLookup".
+ */
+export interface SearchLookup {
+  complexes: {
+    [k: string]: ComplexInfo | undefined;
+  };
+  platforms: {
+    [k: string]: PlatformInfo | undefined;
+  };
+  trips: {
+    [k: string]: TripInfo | undefined;
+  };
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "TripInfo".
+ */
+export interface TripInfo {
+  headsign: string | null;
+  id: string;
+  mode: Mode;
+  product: string | null;
+  serviceDate: string;
+  trainNumber: string | null;
+}
+/**
+ * ``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SearchRequest".
+ */
+export interface SearchRequest {
+  departAfter: number;
+  from: string;
+  maxTransfers?: number;
+  profile: MobilityProfile;
+  to: string;
+  windowS?: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SearchResult".
+ */
+export interface SearchResult {
+  /**
+   * Only the options an official planner would not show.
+   */
+  aggressive: Itinerary[];
+  baseline: Itinerary[];
+  diagnostics: SearchDiagnostics;
+}
+/**
+ * ``POST /api/search``: the query as planned, the result, names, and realtime use.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SearchView".
+ */
+export interface SearchView {
+  lookup: SearchLookup;
+  query: Query;
+  realtime: RealtimeLive | RealtimePlanned;
+  result: SearchResult;
+  /**
+   * The timetable snapshot the result's indices belong to; a re-estimate sends it back.
+   */
+  snapshotId: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SnapshotFile".
  */
 export interface SnapshotFile {
@@ -552,6 +1034,15 @@ export interface SnapshotSource {
   sha256: string;
 }
 /**
+ * ``PATCH /api/outcomes/{id}``: the seconds you had to spare (null: not given).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SpareUpdate".
+ */
+export interface SpareUpdate {
+  spare_s: number | null;
+}
+/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "StationArtefact".
  */
@@ -582,4 +1073,86 @@ export interface StationPlatform {
   length_m: number | null;
   mode: Mode;
   platform_id: string;
+}
+/**
+ * A station picker entry (``GET /api/station-options``).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "StationOption".
+ */
+export interface StationOption {
+  /**
+   * NS/IFF station code ('ut'), when known.
+   */
+  code: string | null;
+  id: string;
+  name: string;
+}
+/**
+ * ``GET /api/status``: the data the server plans with, and whether it can search now.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "StatusView".
+ */
+export interface StatusView {
+  attribution: string[];
+  delays: DatasetStatus;
+  /**
+   * Always false: the server never answers with demo data.
+   */
+  demo: boolean;
+  /**
+   * Operator door-close lead per enabled mode. Not a profile value.
+   */
+  doorCloseLeadS: {
+    [k: string]: number | undefined;
+  };
+  /**
+   * True when a search can run without waiting.
+   */
+  engineReady: boolean;
+  engineState: 'no-data' | 'loading' | 'warming-up' | 'ready' | 'failed';
+  /**
+   * as_of of the newest overlay the server read, even when it is not used.
+   */
+  overlayAsOf: number | null;
+  /**
+   * What a search started now would use.
+   */
+  realtime: RealtimeLive | RealtimePlanned;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  serverTime: number;
+  /**
+   * The current timetable snapshot; empty when none.
+   */
+  snapshotId: string;
+  stations: DatasetStatus;
+  timetable: TimetableStatus;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "TimetableStatus".
+ */
+export interface TimetableStatus {
+  ageS: number | null;
+  builtAt: number | null;
+  /**
+   * Service days covered (YYYYMMDD, Amsterdam).
+   */
+  serviceDates: string[];
+  source: 'demo' | 'network' | 'cache' | 'missing';
+  validFrom: number | null;
+  validTo: number | null;
+}
+/**
+ * ``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "StoredOutcome".
+ */
+export interface StoredOutcome {
+  display: OutcomeDisplay | null;
+  record: OutcomeRecord;
 }

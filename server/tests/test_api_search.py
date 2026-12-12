@@ -1,0 +1,681 @@
+"""Routing on the server: /api/search, /api/reestimate, /api/status, /api/station-options, the
+engine host (loading, reload, warm-up, slots), overlay rules, limits and logging."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import threading
+import time
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from api_helpers import (
+    AUTH,
+    FIXTURE_GTFS,
+    NOW,
+    ORIGIN,
+    SAMPLE,
+    SAMPLE_ID,
+    STATIONS,
+    install_delay_model,
+    install_snapshot,
+    running_app,
+    write_overlay,
+)
+from sprinter_api.codegen import SAMPLE_SEARCH
+from sprinter_api.codegen import main as codegen_main
+from sprinter_api.engine_host import (
+    EngineHost,
+    HostOptions,
+    Loaded,
+    engine_profile,
+    warmup_query,
+)
+from sprinter_api.errors import ApiProblem
+from sprinter_api.limits import RateLimiter
+from sprinter_api.overlay import MAX_AGE_S, OverlaySource
+from sprinter_api.views import collation_key
+from sprinter_contracts.modes import load_mode_config
+from sprinter_contracts.realtime import FeedSource, RealtimeOverlay, StopUpdate, TripUpdate
+from sprinter_contracts.search import MobilityProfile as MobilityProfileContract
+from sprinter_contracts.search import SearchView, StationOption, StatusView, TransferEstimate
+from sprinter_data.settings import DataPaths
+from sprinter_data.snapshot.build import ensure_snapshot
+from sprinter_data.verify.load import load_delay_model, load_snapshot, load_station_artefacts
+from sprinter_engine import create_risk_model, create_transfer_models
+from sprinter_engine.engine import create_engine
+from sprinter_engine.profiles import DEFAULT_PROFILES
+from sprinter_engine.serialize import to_json
+from sprinter_engine.types import Query
+
+REPO = Path(__file__).resolve().parents[2]
+MONDAY_0800 = 1797231600  # 2026-12-14 08:00 Europe/Amsterdam
+SAMPLE_1400 = 1796994000  # 2026-12-11 14:00 Europe/Amsterdam (the contract sample's day)
+RUNNING = to_json(DEFAULT_PROFILES["running"])
+
+
+@pytest.fixture(scope="session")
+def fixture_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The fixture timetable tt2027_20261214 as a snapshot (built in about half a second)."""
+    out = tmp_path_factory.mktemp("fixture") / "tt2027_20261214"
+    ensure_snapshot(FIXTURE_GTFS, out, load_mode_config(REPO / "config/modes.yaml"))
+    return out
+
+
+@pytest.fixture
+def fixture_dir(tmp_path: Path, fixture_snapshot: Path) -> Path:
+    """A data dir with the fixture snapshot current and the delay model."""
+    install_snapshot(tmp_path, fixture_snapshot, "tt2027_20261214")
+    install_delay_model(tmp_path)
+    return tmp_path
+
+
+def ids_by_code(fixture_snapshot: Path) -> dict[str, str]:
+    snap = load_snapshot(fixture_snapshot)
+    return {c.iff_code.lower(): c.id for c in snap.complexes if c.iff_code}
+
+
+def search_body(frm: str, to: str, depart: int = MONDAY_0800, **extra: Any) -> dict[str, Any]:
+    return {"from": frm, "to": to, "departAfter": depart, "profile": RUNNING, **extra}
+
+
+# ---- search equals the engine -------------------------------------------------------------------
+
+
+def test_search_equals_a_direct_engine_call(fixture_dir: Path, fixture_snapshot: Path) -> None:
+    ids = ids_by_code(fixture_snapshot)
+    with running_app(fixture_dir, sprinter_stations_dir=STATIONS) as (client, host):
+        r = client.post("/api/search", json=search_body(ids["sdm"], ids["ut"]), headers=AUTH)
+        assert r.status_code == 200, r.text
+        assert r.headers["Cache-Control"] == "no-store"
+        view = r.json()
+        SearchView.model_validate_json(r.content)  # the contract describes the answer
+
+        snap = load_snapshot(fixture_snapshot)
+        models = create_transfer_models(snap, load_station_artefacts(STATIONS))
+        risk = create_risk_model(snap, load_delay_model(fixture_dir / "models/delay-model.json"))
+        query = Query(ids["sdm"], ids["ut"], MONDAY_0800, 3600, DEFAULT_PROFILES["running"], 3)
+        direct = to_json(create_engine(snap, models, risk).search(query))
+        assert view["result"] == direct
+        assert view["query"] == to_json(query)
+        assert view["realtime"] == {"kind": "planned", "reason": "unavailable"}
+        assert direct["aggressive"], "the fixture search should hold bets"
+
+        # The lookup names every index the itineraries use, and nothing else.
+        lookup = view["lookup"]
+        for it in view["result"]["baseline"] + view["result"]["aggressive"]:
+            for leg in it["legs"]:
+                assert str(leg["from"]["plannedIdx"]) in lookup["platforms"]
+                trip = leg["tripIdx"] if leg["kind"] == "ride" else leg["onwardTripIdx"]
+                assert lookup["trips"][str(trip)]["id"]
+        names = {c["name"] for c in lookup["complexes"].values()}
+        assert {"Schiedam Centrum", "Utrecht Centraal"} <= names
+        assert host.state == "ready"
+
+
+def test_sample_search_and_profiles_are_up_to_date() -> None:
+    """The recorded sample is today's answer for its query (``make codegen`` rewrites it)."""
+    assert codegen_main(["--check"]) == 0
+    SearchView.model_validate_json(SAMPLE_SEARCH.read_bytes())
+
+
+def test_search_requests_are_validated(fixture_dir: Path, fixture_snapshot: Path) -> None:
+    ids = ids_by_code(fixture_snapshot)
+    with running_app(fixture_dir) as (client, _):
+        # Every profile number has a physically sensible range: out of it is a 422 naming the
+        # field (an extreme value never reaches the engine, where it could overflow).
+        for pace in (0, 5e-324, 0.49, 8.01, 1e6):
+            bad = search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "flatPaceMps": pace})
+            r = client.post("/api/search", json=bad, headers=AUTH)
+            assert r.status_code == 422, pace
+            assert r.json()["fields"] == ["body.profile.flatPaceMps"]
+        nan = json.dumps(search_body(ids["sdm"], ids["ut"])).replace(
+            '"flatPaceMps": 3.2', '"flatPaceMps": NaN'
+        )
+        r = client.post(
+            "/api/search", content=nan, headers={**AUTH, "Content-Type": "application/json"}
+        )
+        assert r.status_code == 422
+        edges = {
+            **RUNNING, "flatPaceMps": 8, "stairUpMps": 0.1, "stairDownMps": 2, "alightS": 120,
+            "personalReserveS": 0, "escalator": {"mode": "run", "addedSpeedMps": 3},
+            "confidenceFloor": 1,
+        }  # fmt: skip
+        r = client.post(
+            "/api/search", json=search_body(ids["sdm"], ids["ut"], profile=edges), headers=AUTH
+        )
+        assert r.status_code == 200
+
+        text_pace = search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "flatPaceMps": "3"})
+        r = client.post("/api/search", json=text_pace, headers=AUTH)
+        assert r.status_code == 422
+        assert r.json() == {
+            "detail": "invalid request",
+            "code": "invalid-request",
+            "fields": ["body.profile.flatPaceMps"],
+        }
+
+        missing = {k: v for k, v in RUNNING.items() if k != "respectDoorCloseLead"}
+        r = client.post(
+            "/api/search", json=search_body(ids["sdm"], ids["ut"], profile=missing), headers=AUTH
+        )
+        assert r.status_code == 422
+        assert r.json()["fields"] == ["body.profile.respectDoorCloseLead"]
+
+        for extra in ({"windowS": 99_999}, {"maxTransfers": 9}, {"departAfter": -1}, {"x": 1}):
+            r = client.post(
+                "/api/search", json={**search_body(ids["sdm"], ids["ut"]), **extra}, headers=AUTH
+            )
+            assert r.status_code == 422, extra
+
+        r = client.post(
+            "/api/search", json=search_body("stoparea:nope-secret", ids["ut"]), headers=AUTH
+        )
+        assert r.status_code == 422
+        assert r.json()["code"] == "unknown-station"
+        assert "nope-secret" not in r.text
+
+
+# ---- reestimate ---------------------------------------------------------------------------------
+
+
+def test_reestimate_matches_the_search_and_checks_its_input(
+    fixture_dir: Path, fixture_snapshot: Path
+) -> None:
+    ids = ids_by_code(fixture_snapshot)
+    with running_app(fixture_dir, sprinter_stations_dir=STATIONS) as (client, _):
+        view = client.post(
+            "/api/search", json=search_body(ids["sdm"], ids["ut"]), headers=AUTH
+        ).json()
+        leg = next(
+            leg
+            for it in view["result"]["aggressive"]
+            for leg in it["legs"]
+            if leg["kind"] == "transfer"
+        )
+        to_platform = view["lookup"]["platforms"][str(leg["to"]["plannedIdx"])]
+        inbound = next(
+            ride
+            for it in view["result"]["aggressive"]
+            for ride in it["legs"]
+            if ride["kind"] == "ride" and ride["tripIdx"] == leg["inboundTripIdx"]
+        )
+        body = {
+            "complexIdx": leg["complexIdx"],
+            "fromPlatformIdx": leg["from"]["plannedIdx"],
+            "toPlatformCode": to_platform["code"].upper(),
+            "inboundTripIdx": leg["inboundTripIdx"],
+            "onwardTripIdx": leg["onwardTripIdx"],
+            "at": inbound["arrival"],
+            "profile": RUNNING,
+            "snapshotId": view["snapshotId"],  # the search's own snapshot, never /api/status
+        }
+        r = client.post("/api/reestimate", json=body, headers=AUTH)
+        assert r.status_code == 200, r.text
+        assert r.json() == leg["personalNeeded"]
+        TransferEstimate.model_validate_json(r.content)
+
+        assert (
+            client.post(
+                "/api/reestimate", json={**body, "toPlatformCode": "99z"}, headers=AUTH
+            ).json()
+            is None
+        )  # no such platform: null, never a guess
+        changed = client.post(
+            "/api/reestimate", json={**body, "snapshotId": "older-snapshot"}, headers=AUTH
+        )
+        assert changed.status_code == 409
+        assert changed.json()["code"] == "snapshot-changed"
+        without = {k: v for k, v in body.items() if k != "snapshotId"}
+        r = client.post("/api/reestimate", json=without, headers=AUTH)
+        assert (r.status_code, r.json()["fields"]) == (422, ["body.snapshotId"])
+        for bad in ({"complexIdx": 10**6}, {"onwardTripIdx": 10**7}, {"fromPlatformIdx": 0}):
+            r = client.post("/api/reestimate", json={**body, **bad}, headers=AUTH)
+            assert r.status_code == 422, bad
+        r = client.post(
+            "/api/reestimate",
+            json={**body, "profile": {**RUNNING, "alightS": -1}},
+            headers=AUTH,
+        )
+        assert (r.status_code, r.json()["fields"]) == (422, ["body.profile.alightS"])
+
+
+# ---- status and station options -----------------------------------------------------------------
+
+
+def test_status_and_station_options(fixture_dir: Path, fixture_snapshot: Path) -> None:
+    with running_app(fixture_dir, sprinter_stations_dir=STATIONS) as (client, _):
+        r = client.get("/api/status", headers=AUTH)
+        assert r.status_code == 200
+        assert r.headers["Cache-Control"] == "no-store"
+        status = StatusView.model_validate_json(r.content)
+        assert status.engine_ready is True
+        assert status.engine_state == "ready"
+        assert status.snapshot_id == "9760-20261214-20261215"
+        assert status.timetable.service_dates == ["20261214", "20261215"]
+        assert status.timetable.source == "network"
+        assert status.timetable.built_at is not None
+        assert status.timetable.age_s == max(0, NOW - status.timetable.built_at)
+        assert status.delays.source == "network"
+        assert status.stations.source == "network"
+        assert status.door_close_lead_s == {"rail": 20, "metro": 20}
+        assert any("OpenStreetMap" in a for a in status.attribution)
+        assert status.server_time == NOW
+        assert status.realtime.kind == "planned"
+
+        options = client.get("/api/station-options", headers=AUTH)
+        assert options.status_code == 200
+        assert options.headers["Cache-Control"] == "no-store"
+        listed = [StationOption.model_validate(o) for o in options.json()]
+        assert len(listed) == len(load_snapshot(fixture_snapshot).complexes)
+        keys = [collation_key(o.name) for o in listed]
+        assert keys == sorted(keys)
+        assert collation_key("Bönen") < collation_key("Bonn Hbf")  # accents do not count
+        assert any(o.code == "ut" and o.name == "Utrecht Centraal" for o in listed)
+
+
+# ---- no data, warm-up, slots, reload ----------------------------------------------------------
+
+
+def test_no_snapshot_yet(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, host):
+        r = client.post("/api/search", json=search_body("a", "b"), headers=AUTH)
+        assert r.status_code == 503
+        assert r.json()["code"] == "no-data"
+        assert r.headers["Retry-After"] == "60"
+        status = client.get("/api/status", headers=AUTH).json()
+        assert status["engineState"] == "no-data"
+        assert status["engineReady"] is False
+        assert status["snapshotId"] == ""
+        assert status["timetable"]["source"] == "missing"
+        StatusView.model_validate(status)
+        assert client.get("/api/station-options", headers=AUTH).status_code == 503
+        body = {
+            "complexIdx": 0, "fromPlatformIdx": 0, "toPlatformCode": "1", "inboundTripIdx": 0,
+            "onwardTripIdx": 0, "at": NOW, "profile": RUNNING, "snapshotId": "any",
+        }  # fmt: skip
+        assert client.post("/api/reestimate", json=body, headers=AUTH).status_code == 503
+
+        # The worker publishes a snapshot: the next check loads it.
+        install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
+        assert host.check(force=True)
+        host.wait_idle(60)
+        assert client.get("/api/status", headers=AUTH).json()["snapshotId"] == SAMPLE_ID
+
+
+def test_searches_wait_for_the_warm_up_then_get_503(tmp_path: Path) -> None:
+    install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
+    release = threading.Event()
+    calls: list[str] = []
+
+    def slow_warmup(loaded: Loaded) -> None:
+        calls.append(loaded.manifest.snapshot_id)
+        release.wait(30)
+
+    options = HostOptions(warmup_wait_s=0.2)
+    with running_app(tmp_path, options=options, warmup=slow_warmup, wait=False) as (client, host):
+        deadline = time.monotonic() + 30
+        while host.state != "warming-up" and time.monotonic() < deadline:
+            time.sleep(0.01)
+        status = client.get("/api/status", headers=AUTH).json()
+        assert status["engineState"] == "warming-up"
+        assert status["engineReady"] is False
+        assert status["snapshotId"] == SAMPLE_ID  # names are available while warming up
+        assert client.get("/api/station-options", headers=AUTH).status_code == 200
+
+        body = search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400)
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert r.status_code == 503
+        assert r.json()["code"] == "warming-up"
+        assert r.headers["Retry-After"] == "5"
+
+        # A request that arrives meanwhile waits (bounded) and gets its answer.
+        host.options = HostOptions(warmup_wait_s=30)
+        threading.Timer(0.3, release.set).start()
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert r.status_code == 200, r.text
+        assert calls == [SAMPLE_ID]
+
+
+def test_engine_reloads_when_pointer_or_delay_model_changes(tmp_path: Path) -> None:
+    install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
+    install_snapshot(tmp_path, SAMPLE, "b", snapshot_id="sample-b")
+    install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
+    body = search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400)
+    with running_app(tmp_path) as (client, host):
+        assert client.get("/api/status", headers=AUTH).json()["snapshotId"] == "sample-a"
+        assert host.check() is False  # checked at most every 30 s
+        assert host.check(force=True) is False  # nothing changed
+        view = client.post("/api/search", json=body, headers=AUTH).json()
+        assert view["snapshotId"] == "sample-a"
+        leg = view["result"]["baseline"][0]["legs"][0]
+        estimate = {
+            "complexIdx": 2, "fromPlatformIdx": leg["from"]["plannedIdx"], "toPlatformCode": "5a",
+            "inboundTripIdx": leg["tripIdx"], "onwardTripIdx": leg["tripIdx"], "at": SAMPLE_1400,
+            "profile": RUNNING, "snapshotId": view["snapshotId"],
+        }  # fmt: skip
+        assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 200
+
+        install_snapshot(tmp_path, SAMPLE, "b", snapshot_id="sample-b")
+        assert host.check(force=True) is True
+        host.wait_idle(60)
+        status = client.get("/api/status", headers=AUTH).json()
+        assert status["snapshotId"] == "sample-b"
+        assert status["delays"]["source"] == "missing"
+        # The indices of the earlier result belong to sample-a: refused, never re-read.
+        r = client.post("/api/reestimate", json=estimate, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (409, "snapshot-changed")
+        again = client.post("/api/search", json=body, headers=AUTH).json()
+        assert again["snapshotId"] == "sample-b"
+
+        install_delay_model(tmp_path)
+        assert host.check(force=True) is True
+        host.wait_idle(60)
+        assert client.get("/api/status", headers=AUTH).json()["delays"]["source"] == "network"
+
+        # A broken snapshot leaves the engine in service, and is not retried until it changes.
+        broken = install_snapshot(tmp_path, SAMPLE, "c", snapshot_id="sample-c")
+        (broken / "trips.arrow").write_bytes(b"not arrow")
+        assert host.check(force=True) is True
+        host.wait_idle(60)
+        status = client.get("/api/status", headers=AUTH).json()
+        assert (status["snapshotId"], status["engineState"]) == ("sample-b", "ready")
+        assert host.check(force=True) is False
+
+
+def test_a_broken_first_snapshot_is_reported(tmp_path: Path) -> None:
+    broken = install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
+    (broken / "trips.arrow").write_bytes(b"not arrow")
+    with running_app(tmp_path) as (client, _):
+        assert client.get("/api/status", headers=AUTH).json()["engineState"] == "failed"
+        r = client.post("/api/search", json=search_body("a", "b"), headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (503, "failed")
+        r = client.get("/api/station-options", headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (503, "failed")
+
+
+def test_slots_bound_concurrency_and_answer_busy(tmp_path: Path) -> None:
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=1, slot_wait_s=0.1))
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocking() -> str:
+        started.set()
+        release.wait(10)
+        return "done"
+
+    async def scenario() -> tuple[str, int]:
+        first = asyncio.create_task(host.run(blocking))
+        await asyncio.to_thread(started.wait, 10)
+        try:
+            await host.run(lambda: "never")
+        except ApiProblem as problem:
+            code = problem.status
+        release.set()
+        return await first, code
+
+    assert asyncio.run(scenario()) == ("done", 503)
+
+
+def test_engine_profile_check_answers_422() -> None:
+    """The contract's ranges come first; the engine's own check still guards the engine."""
+    profile = MobilityProfileContract.model_construct(
+        **{
+            **MobilityProfileContract.model_validate(RUNNING).__dict__,
+            "flat_pace_mps": -1.0,
+        }
+    )
+    with pytest.raises(ApiProblem) as caught:
+        engine_profile(profile)
+    assert (caught.value.status, caught.value.code) == (422, "invalid-profile")
+    assert "flatPaceMps must be a positive number" in caught.value.detail
+
+
+def test_warmup_query_falls_back_to_a_trip(fixture_snapshot: Path) -> None:
+    snap = load_snapshot(fixture_snapshot)
+    query = warmup_query(snap)
+    assert query is not None
+    assert (query.from_, query.depart_after) == (
+        next(c.id for c in snap.complexes if c.iff_code == "sdm"),
+        MONDAY_0800,
+    )
+    sample = load_snapshot(SAMPLE)
+    q = warmup_query(sample)
+    assert q is not None and q.from_ == "stoparea:ut"
+    without_codes = replace(
+        sample, complexes=tuple(replace(c, iff_code=None) for c in sample.complexes)
+    )
+    q = warmup_query(without_codes)
+    assert q is not None and q.from_ != q.to
+
+
+# ---- overlay rules ------------------------------------------------------------------------------
+
+
+def overlay(as_of: int, snapshot_id: str = SAMPLE_ID, delay_s: int = 120) -> dict[str, Any]:
+    value = RealtimeOverlay(
+        as_of=as_of,
+        snapshot_id=snapshot_id,
+        sources=[FeedSource(name="KV7", feed_timestamp=as_of - 5, fetched_at=as_of - 2)],
+        trips=[
+            TripUpdate(
+                trip_id="T_IC3570@20261211",
+                stops=[StopUpdate(seq=1, departure_delay_s=delay_s, arrival_delay_s=delay_s)],
+            )
+        ],
+    )
+    return value.model_dump(mode="json")
+
+
+def test_overlay_rules(tmp_path: Path) -> None:
+    source = OverlaySource(tmp_path / "runtime" / "overlay.json")
+    now = 1_797_000_000
+
+    def status() -> dict[str, Any]:
+        return source.pick(SAMPLE_ID, now).status
+
+    assert status() == {"kind": "planned", "reason": "unavailable"}  # file missing
+    write_overlay(tmp_path, "{not json")
+    assert status() == {"kind": "planned", "reason": "unavailable"}  # invalid, nothing held
+
+    write_overlay(tmp_path, overlay(now - 30))
+    assert status() == {"kind": "live", "asOf": now - 30, "ageS": 30, "notRefreshed": None}
+    first = source.pick(SAMPLE_ID, now).overlay
+    assert first is not None and source.pick(SAMPLE_ID, now).overlay is first  # read once
+
+    assert source.pick("other-snapshot", now).status == {"kind": "planned", "reason": "mismatch"}
+    assert source.pick(SAMPLE_ID, now + 31 + MAX_AGE_S - 30).status["reason"] == "stale"
+    assert source.pick(SAMPLE_ID, now - 30 + MAX_AGE_S).status["kind"] == "live"
+
+    # A newer file that cannot be read: the held overlay, marked as not refreshed.
+    write_overlay(tmp_path, '{"format_version": 1}')
+    assert status() == {"kind": "live", "asOf": now - 30, "ageS": 30, "notRefreshed": "unavailable"}
+    (tmp_path / "runtime" / "overlay.json").unlink()
+    assert status()["notRefreshed"] == "unavailable"
+    assert source.pick(SAMPLE_ID, now + MAX_AGE_S).status == {
+        "kind": "planned",
+        "reason": "unavailable",
+    }
+
+    write_overlay(tmp_path, overlay(now - MAX_AGE_S - 1))
+    assert status() == {"kind": "planned", "reason": "stale"}
+    write_overlay(tmp_path, overlay(now + 60))
+    assert status() == {"kind": "live", "asOf": now + 60, "ageS": 0, "notRefreshed": None}
+    write_overlay(tmp_path, overlay(now + MAX_AGE_S + 1))
+    assert status() == {"kind": "planned", "reason": "unavailable"}  # in the future
+    write_overlay(tmp_path, overlay(now, snapshot_id="other"))
+    assert status() == {"kind": "planned", "reason": "mismatch"}
+    assert source.latest() is not None
+
+
+def test_search_applies_the_overlay_and_never_fails_because_of_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
+    body = search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400)  # 2026-12-11 14:00
+    with running_app(tmp_path) as (client, host):
+        planned = client.post("/api/search", json=body, headers=AUTH).json()
+        assert planned["realtime"] == {"kind": "planned", "reason": "unavailable"}
+        ride = planned["result"]["baseline"][0]["legs"][0]
+
+        write_overlay(tmp_path, overlay(NOW - 40, delay_s=120))
+        live = client.post("/api/search", json=body, headers=AUTH).json()
+        assert live["realtime"] == {
+            "kind": "live",
+            "asOf": NOW - 40,
+            "ageS": 40,
+            "notRefreshed": None,
+        }
+        assert live["result"]["baseline"][0]["legs"][0]["departure"] == ride["departure"] + 120
+        status = client.get("/api/status", headers=AUTH).json()
+        assert status["realtime"]["kind"] == "live"
+        assert status["overlayAsOf"] == NOW - 40
+
+        loaded = host.loaded()
+        assert loaded is not None
+        original = loaded.engine.search
+
+        def fails_with_overlay(query: Query, overlay: RealtimeOverlay | None = None) -> Any:
+            if overlay is not None:
+                raise RuntimeError("bad live data")
+            return original(query)
+
+        monkeypatch.setattr(loaded.engine, "search", fails_with_overlay)
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert r.status_code == 200
+        assert r.json()["realtime"] == {"kind": "planned", "reason": "unavailable"}
+        assert r.json()["result"] == planned["result"]
+
+        def always_fails(query: Query, overlay: RealtimeOverlay | None = None) -> Any:
+            raise KeyError("stoparea:secret-station")
+
+        monkeypatch.setattr(loaded.engine, "search", always_fails)
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (500, "failed")
+        assert "secret-station" not in r.text
+
+
+# ---- security: auth, origin, limits, logging --------------------------------------------------
+
+
+def test_new_routes_need_the_token_and_same_origin(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        for method, url in (
+            ("POST", "/api/search"),
+            ("POST", "/api/reestimate"),
+            ("GET", "/api/status"),
+            ("GET", "/api/station-options"),
+        ):
+            kwargs: dict[str, Any] = {"json": {}} if method == "POST" else {}
+            r = client.request(method, url, **kwargs)
+            assert r.status_code == 401, url
+            assert r.headers["Cache-Control"] == "no-store"
+            r = client.request(
+                method, url, headers={**AUTH, "Origin": "https://evil.example"}, **kwargs
+            )
+            assert r.status_code == 403, url
+        ok = client.get("/api/status", headers={**AUTH, "Origin": ORIGIN})
+        assert ok.status_code == 200
+
+
+def test_rate_limit_on_search_and_reestimate(tmp_path: Path) -> None:
+    install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
+    body = search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400)
+    with running_app(tmp_path, limiter=RateLimiter(limit=3, window_s=60)) as (client, _):
+        for _ in range(2):
+            assert client.post("/api/search", json=body, headers=AUTH).status_code == 200
+        estimate = {
+            "complexIdx": 2, "fromPlatformIdx": 3, "toPlatformCode": "5a", "inboundTripIdx": 1,
+            "onwardTripIdx": 0, "at": SAMPLE_1400, "profile": RUNNING, "snapshotId": SAMPLE_ID,
+        }  # fmt: skip
+        assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 200
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert r.status_code == 429
+        assert r.json()["code"] == "rate-limited"
+        assert 1 <= int(r.headers["Retry-After"]) <= 60
+        assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 429
+        assert client.get("/api/status", headers=AUTH).status_code == 200  # not limited
+
+
+def test_rate_limiter_window() -> None:
+    now = [0.0]
+    limiter = RateLimiter(limit=2, window_s=60, clock=lambda: now[0])
+    assert limiter.hit("a") is None
+    now[0] = 10
+    assert limiter.hit("a") is None
+    assert limiter.hit("a") == 50
+    assert limiter.hit("b") is None  # per client
+    now[0] = 60
+    assert limiter.hit("a") is None  # the first one left the window
+    with pytest.raises(ValueError, match="positive"):
+        RateLimiter(limit=0)
+
+
+def test_logs_never_hold_journey_content(
+    fixture_dir: Path, fixture_snapshot: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    ids = ids_by_code(fixture_snapshot)
+    with running_app(fixture_dir) as (client, _):
+        caplog.clear()
+        view = client.post(
+            "/api/search", json=search_body(ids["sdm"], ids["ut"]), headers=AUTH
+        ).json()
+        client.post(
+            "/api/search", json=search_body("stoparea:private-origin", ids["ut"]), headers=AUTH
+        )
+        client.post(
+            "/api/search",
+            json=search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "label": "Secret Pace"}),
+            headers=AUTH,
+        )
+        leg = view["result"]["baseline"][0]["legs"][0]
+        record = {
+            "id": "outcome-id-private",
+            "at": NOW,
+            "transfer": {
+                "complex_id": ids["rtd"], "from_platform_id": "p-from", "to_platform_id": "p-to",
+                "inbound_trip_id": leg["tripId"], "onward_trip_id": "onward-trip",
+                "service_date": "20261214",
+            },
+            "profile_id": "running",
+            "predicted": {"needed_s": 50, "available_s": 60, "breakdown": {"alight": 8}},
+            "outcome": "just",
+        }  # fmt: skip
+        client.post("/api/outcomes", json={"record": record, "display": None}, headers=AUTH)
+        client.patch("/api/outcomes/outcome-id-private", json={"spare_s": 4}, headers=AUTH)
+        client.delete("/api/outcomes/outcome-id-private", headers=AUTH)
+        client.get("/api/status?from=query-secret", headers=AUTH)
+    text = caplog.text
+    assert "POST /api/search 200" in text
+    assert "PATCH /api/outcomes/{outcome_id} 200" in text
+    for secret in (
+        ids["sdm"], ids["ut"], ids["rtd"], "Schiedam", "Utrecht", "private-origin",
+        "Secret Pace", "outcome-id-private", leg["tripId"], "query-secret", "p-from",
+    ):  # fmt: skip
+        assert secret not in text, secret
+
+
+def test_old_routes_still_answer_next_to_the_engine(fixture_dir: Path) -> None:
+    write_overlay(fixture_dir, overlay(NOW - 10, snapshot_id="9760-20261214-20261215"))
+    with running_app(fixture_dir, sprinter_stations_dir=STATIONS) as (client, _):
+        manifest = client.get("/api/snapshot/manifest", headers=AUTH)
+        assert manifest.status_code == 200
+        entry = manifest.json()["files"][0]
+        url = f"/api/snapshot/tt2027_20261214/{entry['file']}"
+        assert client.get(url, headers=AUTH).status_code == 200
+        bundle = client.get("/api/stations", headers=AUTH)
+        assert bundle.status_code == 200 and bundle.json()
+        one = bundle.json()[0]["complex_id"]
+        assert client.get(f"/api/stations/{one}", headers=AUTH).status_code == 200
+        assert client.get("/api/delay-model", headers=AUTH).status_code == 200
+        assert client.get("/api/overlay", headers=AUTH).status_code == 200
+        live = client.post(
+            "/api/live", json={"service_date": "20261214", "train_numbers": ["1"]}, headers=AUTH
+        )
+        assert live.status_code == 503  # no NS key in these settings
