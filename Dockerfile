@@ -1,16 +1,16 @@
 # syntax=docker/dockerfile:1
 # Sprinter server image: FastAPI app + feed worker (same image, different command), plus the
-# built PWA when web/app exists. Base images are pinned by digest (organisation policy).
-# .github/dependabot.yml does not cover the docker ecosystem, so digest bumps are made by hand.
+# built PWA when web/app exists. Base images are pinned by tag and digest (organisation policy).
+# Each base image is named in a literal FROM line, the form Dependabot (docker ecosystem,
+# .github/dependabot.yml) reads and updates; it does not resolve ARG values in FROM.
 
-ARG PYTHON_IMAGE=python:3.13.12-slim@sha256:f1927c75e81efd1e091dbd64b6c0ecaa5630b38635a3d1c04034ac636e1f94c8
-ARG NODE_IMAGE=node:24.22.1-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c
-ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.10.1@sha256:452e02b117acd2d4eb3ba81a607bed9733b101b6c49492e352b1973463389012
-
-FROM ${UV_IMAGE} AS uv
+FROM ghcr.io/astral-sh/uv:0.10.1@sha256:452e02b117acd2d4eb3ba81a607bed9733b101b6c49492e352b1973463389012 AS uv
+FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python-base
 
 # ---- 1. PWA (skipped when web/app/package.json is absent) -------------------------------------
-FROM ${NODE_IMAGE} AS web
+# Static files only, so it runs on the build machine's platform: a multi-platform build runs npm
+# once, natively, and every target platform copies the same /pwa.
+FROM --platform=$BUILDPLATFORM node:24.22.1-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS web
 WORKDIR /src/web
 COPY web/ ./
 # --ignore-scripts: no third-party install scripts run during the build (supply-chain hygiene).
@@ -18,11 +18,11 @@ RUN mkdir -p /pwa \
  && if [ -f app/package.json ]; then \
       npm ci --ignore-scripts --no-audit --no-fund \
       && npm run build --workspace app \
-      && cp -r app/dist/. /pwa/; \
+      && cp -R app/dist/. /pwa/; \
     fi
 
 # ---- 2. Python environment (locked, no dev dependencies) --------------------------------------
-FROM ${PYTHON_IMAGE} AS build
+FROM python-base AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PYTHON=/usr/local/bin/python3
 WORKDIR /app/server
@@ -33,7 +33,17 @@ COPY server/src ./src
 RUN uv sync --locked --no-dev
 
 # ---- 3. Runtime ---------------------------------------------------------------------------------
-FROM ${PYTHON_IMAGE} AS runtime
+FROM python-base AS runtime
+# Debian security updates published after the base image was built, and no pip (the app runs
+# from the uv-built venv; pip and the packages it vendors are not needed at runtime).
+# SECURITY_UPDATES_KEY is part of the cache key of every RUN below: CI passes its run id, so each
+# CI run applies the updates of that moment, and the builds within one run share the layer.
+ARG SECURITY_UPDATES_KEY=""
+RUN echo "security updates key: ${SECURITY_UPDATES_KEY:-none}" \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade --yes \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall --yes --no-input pip
 RUN groupadd --system --gid 10001 sprinter \
  && useradd --system --uid 10001 --gid sprinter --home-dir /nonexistent --shell /usr/sbin/nologin sprinter \
  && mkdir -p /data \
