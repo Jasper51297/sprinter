@@ -17,6 +17,7 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}" || exit 0
 
 paths=(
   web/engine web/verify web/contracts
+  server/src/sprinter_engine server/src/sprinter_data/verify
   data/golden data/negative data/fixtures data/stations data/baseline-recordings data/models
   config/modes.yaml
   server/src/sprinter_data/cases server/src/sprinter_data/snapshot server/src/sprinter_contracts

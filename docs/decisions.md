@@ -22,12 +22,12 @@ new entry; don't rewrite history.
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **Python** for the server, feed worker and all data builders; **TypeScript** only for the routing engine, the verification harness and the PWA. | The user prefers Python. Offline search requires the engine to run on the phone, and phones only run JS. |
+| D1 | **Python** for the server, feed worker and all data builders; **TypeScript** only for the routing engine, the verification harness and the PWA. | The user prefers Python. Offline search requires the engine to run on the phone, and phones only run JS. *Superseded by D15 (2026-12-12): routing now runs on the server, in Python.* |
 | D2 | Pydantic models are the single source of truth for every Python↔TS boundary (snapshot, station artefacts, delay model, overlay, live state, YAML cases). JSON Schema and TS types are generated from them, and CI fails on drift. | Two languages must not drift apart silently. |
 | D3 | Self-hosted **Docker Compose**, published through the user's existing **Nginx Proxy Manager**. | User preference. Supersedes the brief's Cloudflare Worker suggestion. |
 | D4 | The service is internet-facing, so every `/api` call needs a **device token**: hashed in `.env`, compared in constant time, failed attempts throttled. The PWA is served same-origin, so there is no CORS. | Protect the NS quota and the service itself. |
 | D5 | Private **GitHub** repo; GitHub Actions for CI (lint, type, test, verify, dependency audit) and later the nightly timetable check. Actions are pinned to commit SHAs. | User choice; supply-chain hygiene. |
-| D6 | Snapshot format: **Arrow IPC** (written by pyarrow, read by apache-arrow JS). | Columns load as typed arrays on the phone; standard cross-language format. |
+| D6 | Snapshot format: **Arrow IPC** (written by pyarrow, read by apache-arrow JS). | Columns load as typed arrays on the phone; standard cross-language format. *Since D15 the snapshot is read on the server (pyarrow), not on the phone.* |
 | D7 | Routing: **McRAPTOR over platform-level stops**. Criteria: arrival time, transfers, worst-transfer slack band. Risk probabilities are computed *after* the search. | Transfer time depends on the platform pair, so labels can't live at station level. Keeping probabilities out of the search keeps search correctness independent of the risk model. |
 | D8 | **Two passes, then diff.** Pass 1 uses NS-style rules (IFF per-station change time + train-to-train exceptions). Pass 2 uses the personal model. "Aggressive" = uses ≥1 transfer infeasible under pass 1. | From the brief. Pass 1 doubles as a correctness check against NS's planner. |
 | D9 | **Fallbacks are computed with the conservative model.** | The downside of a bet must be dependable, not another gamble. |
@@ -45,7 +45,7 @@ new entry; don't rewrite history.
 |---|---|
 | M1 | **Profile defaults** (all editable and calibrated over time):<br>• flat pace (m/s): relaxed 1.3, brisk 1.8, running 3.2, sprint 4.5<br>• stairs ↑ (vertical m/s): 0.25 / 0.35 / 0.55 / 0.75<br>• stairs ↓ (vertical m/s): 0.30 / 0.45 / 0.60 / 0.70<br>• escalator: stand / walk +0.7 / walk +1.0 / run +1.3 m/s on top of the belt<br>• alighting: 20 / 12 / 8 / 5 s |
 | M2 | **Boarding is split:**<br>• an **operator door-close lead**: NS 20 s; other operators default to 20 s until verified<br>• plus a **personal reserve**: 10 / 5 / 3 / 0 s<br>The effective totals are 30 / 25 / 23 / 20 s. *Changed from the originally chosen 30 / 20 / 15 / 10 s* because NS states that after the whistle (15–20 s before the published departure) boarding is no longer allowed. The engine never plans boarding after the whistle. |
-| M3 | **Ranking:** show every physically possible option, ranked by expected time saved. Options with unknown risk are listed after known ones. Each profile may set a confidence floor (default none). |
+| M3 | **Ranking:** show every physically possible option, ranked by expected time saved. Options with unknown risk are listed after known ones. Each profile may set a confidence floor (default none). *Refined by M12 (2026-12-12): bets that save no time are not shown.* |
 | M4 | **Vertical movement:**<br>• escalator = entry delay + length ÷ (belt + own speed)<br>• lifts only when no other path exists, and then risk is `unknown`<br>• crowding is not modelled up front; it is learned per station and time of day from logged outcomes |
 | M5 | **Safety: warn only.** Profile pace applies everywhere, and flagged segments (crowded or narrow platform, pedestrian level crossing) are shown prominently. The walking graph contains only mapped, legal pedestrian ways, so routes never cross tracks. |
 | M6 | **Vehicle position:** an optional field in the contracts now. v1 assumes "best door" and says so in every breakdown. v1.5 uses NS composition data, without NS coach images (NS forbids its logo). |
@@ -55,6 +55,14 @@ new entry; don't rewrite history.
 | M9 | **Live mode GO** when slack ≥ 30 s; TIGHT from 0–30 s; NO-GO below 0; STALE when data is older than 60 s (never GO). (2026-12-11) |
 | M10 | **Default profile for new searches: Running.** (2026-12-11) |
 | M11 | **The whistle rule is optional, per profile, and off by default** (supersedes the last sentence of M2). With it off, the personal model drops the operator door-close lead, so a plan may count on boarding up to the published departure. With it on, the lead applies and calibration can never shorten it. Pass 1 (the official-style baseline) and every fallback keep the lead, so the downside of a bet stays reliable. Honesty: a transfer that is only feasible by boarding after the whistle carries the risk driver *boards after the whistle* (NS does not allow it; the doors may already be closing). (2026-12-11) |
+
+### Decided 2026-12-12 (the user's calls)
+
+| # | Decision | Why |
+|---|---|---|
+| D15 | **Routing runs on the server, in Python.** The phone no longer downloads the timetable or searches; it is a thin client of the API and needs a connection. The TypeScript engine is ported to `server/src/sprinter_engine` (numpy + numba for the search loops) and must match it exactly (`make engine-parity`) before `web/engine` and `web/verify` are deleted. Supersedes D1's reason for TypeScript and the offline-first design. | The server has a better connection and more processing power; offline use is not needed; Python is the user's language. |
+| D16 | **The outcome log, history and calibration are stored on the server** (SQLite in the data volume, behind the device token). The server may see the routes it computes; it still never logs journey contents. Profiles and the token stay on the phone and are sent with each request. Supersedes "journey history, outcome logs and calibration stay on the phone". | Search runs on the server, so calibration belongs there; nothing is lost when the phone is reset. |
+| M12 | **Bets that save no time are not shown**: an aggressive option whose saving is ≤ 0 (an official option leaving no earlier arrives as early) is dropped. Refines M3. | Leaving earlier on a riskier connection to arrive at the same time gains nothing; about 40 % of Running-profile bets were such noise. |
 
 ### Risk
 
