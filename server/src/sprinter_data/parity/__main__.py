@@ -15,8 +15,8 @@ deleted and recreated on every run. Exit code 1 on any difference.
 The corpus of a dataset is built in two steps: the groups of ``build_corpus``, then one
 follow-up group per group with explanations of the transfers its searches showed in the Python
 engine's answers (``corpus.explain_follow_ups``) and of the pass-2 journeys of those searches
-that a pass-1 journey matches or beats on arrival (``answer.hidden_bet_explains``). The
-TypeScript engine answers all groups in one run.
+that the results do not show (``answer.hidden_bet_explains``). The TypeScript engine answers all
+groups in one run.
 """
 
 from __future__ import annotations
@@ -33,13 +33,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sprinter_contracts.delay_model import DelayModel
-from sprinter_contracts.station import StationArtefact
 from sprinter_engine.snapshot import snapshot_from_tables
 from sprinter_engine.types import TimetableSnapshot
 
 from ..snapshot.arrow_io import read_snapshot
 from ..verify.bench import MONDAY_0800, PAIRS
+from ..verify.load import load_delay_model, load_station_artefacts
 from . import corpus
 from .answer import answer_group, hidden_bet_explains
 from .compare import differences
@@ -57,16 +56,6 @@ class Dataset:
     stations_dir: Path | None
     delay_model: Path | None
     hints: tuple[QueryHint, ...] = ()
-
-
-def load_stations(directory: Path | None) -> dict[str, StationArtefact]:
-    stations: dict[str, StationArtefact] = {}
-    if directory is None or not directory.exists():
-        return stations
-    for file in sorted(directory.glob("*.json")):
-        artefact = StationArtefact.model_validate_json(file.read_text(encoding="utf-8"))
-        stations[artefact.complex_id] = artefact
-    return stations
 
 
 def synthetic_delay_model(snap: TimetableSnapshot, rnd: random.Random) -> dict[str, Any]:
@@ -232,14 +221,10 @@ def check(
 ) -> tuple[int, list[str]]:
     manifest, tables = read_snapshot(dataset.snapshot_dir)
     snap = snapshot_from_tables(manifest, tables)
-    stations = load_stations(dataset.stations_dir)
+    stations = {} if dataset.stations_dir is None else load_station_artefacts(dataset.stations_dir)
     hints = list(dataset.hints) or bench_hints(snap)
     the_corpus = build_corpus(snap, seed, items, searches, set(stations), hints)
-    delay = (
-        None
-        if dataset.delay_model is None or not dataset.delay_model.exists()
-        else DelayModel.model_validate_json(dataset.delay_model.read_text(encoding="utf-8"))
-    )
+    delay = None if dataset.delay_model is None else load_delay_model(dataset.delay_model)
 
     def answer(group: dict[str, Any]) -> Any:
         # Round-trip through JSON so both sides are compared in the same representation.
@@ -280,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         "--follow-ups",
         type=int,
         default=8,
-        help="explanations of shown transfers per group (and half as many of matched journeys)",
+        help="explanations of shown transfers per group (and half as many of hidden journeys)",
     )
     parser.add_argument("--work", type=Path, default=REPO_ROOT / "data/runtime/parity")
     parser.add_argument(

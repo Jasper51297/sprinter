@@ -30,6 +30,7 @@ def profiles(rnd: random.Random) -> list[MobilityProfile]:
             escalator=EscalatorUse(mode="stand", added_speed_mps=0.7),
             alight_s=rnd.choice([0, 30]),
             personal_reserve_s=rnd.choice([0, 25]),
+            confidence_floor=0.9,
         )
     )
     out.append(replace(DEFAULT_PROFILES["running"], flat_pace_mps=2.5, confidence_floor=0.6))
@@ -247,7 +248,8 @@ def explain_follow_ups(
     """Explanations of up to ``limit`` transfers that the searches in ``items`` showed
     (``answers`` are their JSON answers), each with the same query, with one transfer fewer
     allowed than the itinerary uses, starting 1 s to 10 minutes after the itinerary leaves with
-    no window, or with another profile."""
+    no window, with another profile, or, for a bet with a known chance, with a confidence floor
+    above that chance."""
     profs = [to_json(p) for p in profiles(rnd)]
     shown: list[tuple[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]]] = []
     for item, answer in zip(items, answers, strict=True):
@@ -260,8 +262,12 @@ def explain_follow_ups(
     out: list[dict[str, Any]] = []
     for query, it, leg in shown[:limit]:
         q = dict(query)
-        variant = rnd.choice(["same", "same", "fewer", "later", "profile"])
-        if variant == "fewer":
+        p_make = None if it.get("bet") is None else it["bet"]["pMake"]
+        variants = ["same", "same", "fewer", "later", "profile"]
+        variant = rnd.choice(variants if p_make is None else [*variants, "floor", "floor"])
+        if variant == "floor" and p_make is not None:
+            q["profile"] = {**q["profile"], "confidenceFloor": min(1.0, round(p_make + 0.05, 2))}
+        elif variant == "fewer":
             q["maxTransfers"] = it["transfers"] - 1
         elif variant == "later":
             q["departAfter"] = it["departure"] + rnd.choice([1, 60, 600])

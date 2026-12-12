@@ -1,8 +1,9 @@
 """Turn a snapshot read by ``sprinter_data.snapshot.arrow_io.read_snapshot`` (which verifies hashes,
 schemas and references) into the engine's ``TimetableSnapshot``. No I/O here: the caller reads.
 Sentinel -1 values (unknown standard change time, any trip, no minimum) become None; stop event
-times become int64 epochs. Modes must be one of ``sprinter_contracts.common.Mode``, and trips
-must hold consecutive runs of stop events in trip order (``check_trip_layout``).
+times become int64 epochs. Modes must be one of ``sprinter_contracts.common.Mode``, pickup and
+drop-off types 0-3 (``check_stop_types``), and trips must hold consecutive runs of stop events in
+trip order (``check_trip_layout``).
 """
 
 from __future__ import annotations
@@ -32,6 +33,15 @@ def _mode(value: str, where: str) -> str:
     if value not in _MODES:
         raise SnapshotFormatError(f"{where}: unknown mode '{value}'")
     return value
+
+
+def check_stop_types(values: Any, column: str) -> None:
+    """GTFS pickup and drop-off types are 0-3: the timetable groups trips into patterns by a key
+    that holds both types of a stop in one byte, which needs that range."""
+    bad = np.flatnonzero((values < 0) | (values > 3))
+    if bad.size:
+        row = int(bad[0])
+        raise SnapshotFormatError(f"stop_events row {row}: {column} {values[row]} is not 0-3")
 
 
 def check_trip_layout(trips: Sequence[Trip], event_count: int) -> None:
@@ -117,6 +127,8 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
         for i in range(len(t["trip_id"]))
     )
     check_trip_layout(trips, tables["stop_events"].num_rows)
+    for column in ("pickup", "drop_off"):
+        check_stop_types(np_col("stop_events", column, np.int64), column)
     events = StopEvents(
         trip_idx=np_col("stop_events", "trip_idx", np.int32),
         seq=np_col("stop_events", "seq", np.int32),

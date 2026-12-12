@@ -339,9 +339,10 @@ Every transfer in every itinerary carries:
 | `max-transfers` | A journey through this transfer needs more transfers than allowed (says how many). |
 | `dominated-by` | A journey through it exists within the limits, but another option is at least as good (leaves no earlier, arrives no later, no more transfers). The better itinerary is returned. |
 | `saves-no-time` | The journey through it is a bet, but an official journey leaving no earlier arrives no later, so the bet is not shown (decision M12). That official itinerary is returned. |
+| `below-confidence-floor` | The pass-2 journey that matches or beats the best journey through it is a bet whose chance of making all its transfers is below the profile's confidence floor, so it is not shown. That bet's itinerary (it need not use the transfer itself), its chance (`pMake`) and the floor are returned. |
 
 The engine first checks that both trains and all three stations exist, then whether the transfer
-is in the results, then the other diagnoses from top to bottom. The last four come from two extra
+is in the results, then the other diagnoses from top to bottom. The last five come from two extra
 searches with the same pass-2 rules:
 - **from the origin to "on the inbound train when it reaches the station"**, which gives the
   fewest trains needed and the latest departure. The inbound train is always tried there, even
@@ -512,8 +513,9 @@ and compares the two JSON answers.
     chains of anchored trips, the fixture mostly between the benchmark's station pairs on
     Monday morning;
   - then, from the Python engine's answers: explanations of transfers the searches showed (with
-    the same query, fewer transfers, a later start without window, or another profile) and of
-    pass-2 journeys that an official journey matches on arrival (decision M12 hides such bets);
+    the same query, fewer transfers, a later start without window, another profile, or a
+    confidence floor above the bet's chance) and of pass-2 journeys the results do not show
+    (bets that save no time or fall below the confidence floor, journeys another option beats);
   - profiles: the four defaults with the whistle off and on, and two edited ones.
 - Comparison (`sprinter_data/parity/compare.py`): exact for texts, booleans, nulls, keys, list
   lengths and order, and every number that is whole on either side (times, trips, platforms,

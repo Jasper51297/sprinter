@@ -8,7 +8,7 @@ from typing import Any
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.station import StationArtefact
-from sprinter_engine.engine import create_engine, saves_time
+from sprinter_engine.engine import create_engine
 from sprinter_engine.risk import create_risk_model
 from sprinter_engine.serialize import (
     calibration_from_json,
@@ -103,8 +103,9 @@ def hidden_bet_explains(
     limit: int,
 ) -> list[dict[str, Any]]:
     """Explain items, with the same query, for the first transfer of each pass-2 journey of the
-    group's searches that a pass-1 journey leaving no earlier matches or beats on arrival
-    (``engine.saves_time`` is false; decision M12 hides such bets); at most ``limit``."""
+    group's searches that the result does not show (no shown itinerary has its departure,
+    arrival and number of transfers: a bet that saves no time, one below the profile's
+    confidence floor, or a journey another option beats); at most ``limit``."""
     searches = [i for i in group["items"] if i["kind"] == "search"]
     if not searches or limit <= 0:
         return []
@@ -120,8 +121,13 @@ def hidden_bet_explains(
     out: list[dict[str, Any]] = []
     for item in searches:
         plan = engine.plan(query_from_json(item["query"]), overlay)
+        result = plan.result
+        shown = {
+            (it.departure, it.arrival, it.transfers)
+            for it in (*result.aggressive, *result.baseline)
+        }
         for j in plan.pass2:
-            if len(j.rides) < 2 or saves_time(plan.build, j):
+            if len(j.rides) < 2 or (j.dep, j.arr, j.transfers) in shown:
                 continue
             inbound, onward = j.rides[0], j.rides[1]
             platform = int(plan.tt.ev.platform_idx[inbound.alight_event])

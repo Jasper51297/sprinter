@@ -290,6 +290,25 @@ describe('bets with known risk', () => {
     ).toHaveLength(1);
   });
 
+  it('explains a bet hidden by the confidence floor with its chance and the floor', () => {
+    const engine = engineFor(net, { delayModel: punctual });
+    const strict: MobilityProfile = { ...running, confidenceFloor: 1 };
+    const q = query(net, 'a', 'b', '07:59', { profile: strict });
+    const d = engine.explainTransfer(q, expected(net, 'hub', 'IC 1', 'IC 2'));
+    expect(d.kind).toBe('below-confidence-floor');
+    if (d.kind !== 'below-confidence-floor') return;
+    const shown = engine.search(query(net, 'a', 'b', '07:59')).aggressive[0]!;
+    expect(trains(d.itinerary)).toEqual(['1', '2']);
+    expect([d.itinerary.kind, d.itinerary.departure, d.itinerary.arrival]).toEqual([
+      'aggressive',
+      net.time('07:59'),
+      net.time('08:40'),
+    ]);
+    expect(d.pMake).toBe(shown.bet!.pMake);
+    expect(d.pMake).toBeLessThan(1);
+    expect(d.floor).toBe(1);
+  });
+
   it('uses calibration α for the required pace', () => {
     const calibration: CalibrationState = {
       version: 1,

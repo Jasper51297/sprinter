@@ -241,6 +241,12 @@ describe('helpers', () => {
       { kind: 'no-path', detail: 'd' },
       { kind: 'dominated-by', itinerary: transferItinerary },
       { kind: 'saves-no-time', itinerary: { ...transferItinerary, departure: -60 } },
+      {
+        kind: 'below-confidence-floor',
+        itinerary: { ...transferItinerary, departure: -60 },
+        pMake: 0.75,
+        floor: 0.8,
+      },
     ];
     expect(kinds.map(describeDiagnosis)).toEqual([
       'found',
@@ -250,6 +256,7 @@ describe('helpers', () => {
       'no legal walking path: d',
       'dominated by an itinerary arriving 0 with 1 transfers',
       'saves no time: an official itinerary leaving -60 arrives 0 with 1 transfers, so the bet is not shown',
+      "below the confidence floor: the bet leaving -60 and arriving 0 has a 0.75 chance of making it, under the profile's floor of 0.8, so it is not shown",
     ]);
   });
 

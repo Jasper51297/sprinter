@@ -145,18 +145,18 @@ def random_network(
     net = _spread_platforms(n.build(), random.Random(seed + 7919))  # noqa: S311 - test data
     origin_day = net.time("00:00")
     hints: list[QueryHint] = []
-    for i, (_, calls_, ancestors) in enumerate(built):
+    for _, calls_, ancestors in built:
         for anc in sorted(ancestors):
-            first = built[anc][1][0]
-            if first[0] != calls_[-1][0]:
+            # A trip's first stop has one time, the arrival of its first call: it leaves then.
+            station, leaves, _ = built[anc][1][0]
+            if station != calls_[-1][0]:
                 hints.append(
                     QueryHint(
-                        from_=f"stoparea:{stations[first[0]][0]}",
+                        from_=f"stoparea:{stations[station][0]}",
                         to=f"stoparea:{stations[calls_[-1][0]][0]}",
-                        depart_after=origin_day + first[2] - rnd.choice([0, 60, 600, 1800]),
+                        depart_after=origin_day + leaves - rnd.choice([0, 60, 600, 1800]),
                     )
                 )
-        del i
     return net, hints
 
 

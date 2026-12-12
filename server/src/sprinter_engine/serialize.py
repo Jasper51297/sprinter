@@ -63,6 +63,10 @@ def _diagnosis(d: TransferDiagnosis) -> dict[str, Any]:
     out: dict[str, Any] = {"kind": d.kind}
     if d.kind in ("found", "dominated-by", "saves-no-time"):
         out["itinerary"] = to_json(d.itinerary)
+    elif d.kind == "below-confidence-floor":
+        out["itinerary"] = to_json(d.itinerary)
+        out["pMake"] = to_json(d.p_make)
+        out["floor"] = to_json(d.floor)
     elif d.kind == "trip-not-in-snapshot":
         out["tripId"] = d.trip_id
     elif d.kind in ("outside-window", "no-path"):

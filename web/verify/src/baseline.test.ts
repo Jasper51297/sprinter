@@ -119,6 +119,7 @@ const SAME = {
   agree: false,
   nsFaster: false,
   oursFaster: false,
+  tolerance: 1,
   missing: [] as string[],
   extra: [] as string[],
   detail: null,
@@ -147,7 +148,21 @@ describe('formatting', () => {
       ],
       hhmm,
     );
-    expect(text).toContain('3 NS recordings: 1 agree within one itinerary, 2 differ');
+    expect(text).toContain(
+      '3 NS recordings: 1 agree (at most 1 unmatched itinerary; matched by departure, arrival ' +
+        'and number of rides), 2 differ',
+    );
+    expect(
+      formatBaseline(
+        [
+          { ...SAME, file: 'a.json', tolerance: 0 },
+          { ...SAME, file: 'b.json', tolerance: 2 },
+        ],
+        hhmm,
+      ),
+    ).toContain(
+      '(at most 0 or 2 unmatched itineraries; matched by departure, arrival and number of rides)',
+    );
     expect(text).toContain('bad.json: NS FASTER; NS only 1→2 10>20; ours only 3→4 30');
     expect(text).toContain('0 where we accept a change NS refuses');
     expect(text).toContain('gone.json: station not in snapshot');
