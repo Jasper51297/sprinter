@@ -1,6 +1,6 @@
 """Test helper: an exhaustive reference for the search, by plain recursion over stop events (no
 RAPTOR, no labels, no patterns). The property tests check pass 1 exactly and pass 2's earliest
-arrivals against it. A port of ``web/engine/src/testing/reference.ts``."""
+arrivals against it."""
 
 from __future__ import annotations
 

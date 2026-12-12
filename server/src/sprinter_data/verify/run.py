@@ -1,8 +1,8 @@
 """Run resolved golden and negative cases against the engine and classify every result.
 
 Statuses: PASS (golden found / negative not offered), FAIL (golden not found, with the engine's
-diagnosis / negative offered), ERROR (the case could not be validated or resolved). A port of
-``web/verify/src/run.ts`` (PENDING existed only for the TypeScript stub engine).
+diagnosis / negative offered), ERROR (the case could not be validated or resolved). PENDING is
+counted in the report but never produced.
 """
 
 from __future__ import annotations

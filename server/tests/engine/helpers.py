@@ -1,4 +1,4 @@
-"""Shared helpers for the engine tests (ports of the TypeScript test helpers)."""
+"""Shared helpers for the engine tests."""
 
 from __future__ import annotations
 

@@ -1,9 +1,9 @@
-"""Engine types: a 1:1 port of ``web/engine/src/contracts.ts``.
+"""Engine types: the snapshot, profiles, transfer estimates, risk, queries and results.
 
 Frozen slotted dataclasses with snake_case fields. ``serialize.to_json`` turns any of them into
-the camelCase JSON the TypeScript engine produces (parity harness, API).
+camelCase JSON.
 
-Conventions (as in TypeScript):
+Conventions:
 - Times are ``Epoch`` (UTC seconds). Local time is for messages only.
 - Inside the engine, stations, platforms and trips are addressed by row index (``*_idx``) into
   the snapshot; queries and results also carry string ids.
@@ -405,7 +405,10 @@ class ExpectedTransfer:
 
 @dataclass(frozen=True, slots=True)
 class TransferDiagnosis:
-    """Why an expected transfer was or wasn't found. Fields depend on ``kind`` (as in TS)."""
+    """Why an expected transfer was or wasn't found. Which fields are set depends on ``kind``:
+    ``itinerary`` (found, dominated-by), ``trip_id`` (trip-not-in-snapshot), ``detail``
+    (outside-window, no-path), ``needed_transfers`` (max-transfers), ``available_s`` and
+    ``needed`` (infeasible)."""
 
     kind: Literal[
         "found",

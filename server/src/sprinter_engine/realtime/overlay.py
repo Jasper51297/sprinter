@@ -10,7 +10,7 @@ and platform changes. Pure: the snapshot is never modified; new columns are retu
   the planned platform when its code matches, else the only platform of the same mode with that
   code. An unknown or ambiguous code keeps the planned platform, reported as unconfirmed.
 - ``arrival_known`` marks stops whose arrival is covered by realtime.
-Trip ids the snapshot does not contain are ignored. A port of ``realtime/overlay.ts``.
+Trip ids the snapshot does not contain are ignored.
 """
 
 from __future__ import annotations

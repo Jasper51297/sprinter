@@ -1,6 +1,7 @@
 """Turn a snapshot read by ``sprinter_data.snapshot.arrow_io.read_snapshot`` (which verifies hashes,
 schemas and references) into the engine's ``TimetableSnapshot``. No I/O here: the caller reads.
-A port of ``web/engine/src/snapshot/decode.ts`` (minus the Arrow decoding)."""
+Sentinel -1 values (unknown standard change time, any trip, no minimum) become None; stop event
+times become int64 epochs."""
 
 from __future__ import annotations
 

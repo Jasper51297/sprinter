@@ -222,7 +222,10 @@ query now gets no journey instead of one that waits more than a day.
    - it leaves inside the window;
    - at least one of its transfers is *tight*, meaning the official rules would not offer it
      (available < conservative time, or the rules forbid it);
-   - no pass-1 journey beats it (leaves no earlier, arrives no later, no more transfers).
+   - no pass-1 journey beats it (leaves no earlier, arrives no later, no more transfers);
+   - it saves time (decision M12): an option whose time saved (step 4) is 0 s or less is not
+     shown, because an official option leaving no earlier arrives as early. An option without a
+     reference (time saved `null`) is shown.
 4. **Time saved** is measured against the earliest arrival among baseline journeys that leave no
    earlier than this option. If there is none, the saving and the bet are `null`.
 5. **Fallbacks (D9).** For every tight (or official-only) transfer the engine asks: if I miss it, standing on the
@@ -351,12 +354,120 @@ The last three come from two extra searches with the same pass-2 rules:
   - Just after midnight, the previous service date's last train is used.
   - The horizon edge: a train 24 h after the window is boarded, one a minute later is not.
 - **Coverage:** 100% of `engine/src/transfer/**` (the gate), ≥ 90% of the engine overall.
-- **`make verify`** runs the golden and negative cases on the frozen fixture timetables.
-- **`make bench`** times ten typical one-hour, four-transfer queries on the fixture snapshot. The
-  target is under 300 ms per query in Node. With the time range (above), on the development
-  machine (three runs): median 149–154 ms, slowest (Delft → Leeuwarden) 222–243 ms. Timings on
-  that machine vary by about ±20 ms between runs. On a 5-day snapshot the same queries take the
-  same work; their time is within a few per cent of the 2-day snapshot.
+- **`make verify`** runs the golden and negative cases on the frozen fixture timetables, through
+  the Python engine (`make verify-ts`: the same through `web/verify`).
+- **`make bench-ts`** times ten typical one-hour, four-transfer queries on the fixture snapshot
+  with the TypeScript engine in Node (target under 300 ms per query; on the development machine:
+  median 149–154 ms, slowest, Delft → Leeuwarden, 222–243 ms). `make bench` times the same
+  queries on the Python engine (see "The Python engine" below).
+
+## The Python engine (`server/src/sprinter_engine`)
+
+The Python engine computes the same results as `web/engine` for the same inputs: every
+itinerary, transfer breakdown, risk, bet, fallback and diagnosis, and every text in them. While
+`web/engine` exists this is a constraint on changes: routing behaviour changes in both engines
+or in neither, and `make engine-parity` (part of `make check` and CI) compares them.
+
+### Where the code lives
+
+| Module | Responsibility |
+|---|---|
+| `types.py` | Frozen slotted dataclasses for the snapshot, profiles, estimates, risk, queries, results |
+| `profiles.py`, `time_ams.py` | Default profiles; Europe/Amsterdam local time, time buckets, bucket marks |
+| `jsmath.py` | `Math.round` and number-to-text formatting with JavaScript semantics (used in every text) |
+| `transfer/` | Path catalog, heuristic geometry, rules, calibration, validation, the personal and conservative models |
+| `risk/` | Normal distribution, delay histograms, the risk model |
+| `realtime/overlay.py` | Delays, cancellations, skipped stops and platform changes on the stop events |
+| `search/timetable.py` | Patterns, rule flags and time ranges as numpy arrays (`TTArrays`) |
+| `search/needed.py` | The transfer models as arrays for the search (`NeedArrays`) |
+| `search/raptor.py` | The compiled McRAPTOR search |
+| `search/journey.py` | Journeys from destination labels, Pareto filtering |
+| `engine.py` | Two passes, the diff, bets, fallbacks, ranking, `explain_transfer`, `fallback_from` |
+| `snapshot.py` | `TimetableSnapshot` from the tables `sprinter_data.snapshot.arrow_io.read_snapshot` returns |
+| `serialize.py` | Results as camelCase JSON; profiles, calibration and queries from it |
+| `testing/` | The network DSL and the exhaustive reference search used by the tests |
+
+Building it:
+
+```python
+from sprinter_data.verify.load import load_delay_model, load_snapshot, load_station_artefacts
+from sprinter_engine import create_risk_model, create_transfer_models
+from sprinter_engine.engine import create_engine
+
+snapshot = load_snapshot(path)                       # read_snapshot + snapshot_from_tables
+models = create_transfer_models(snapshot, stations, calibration)   # stations, calibration optional
+risk = create_risk_model(snapshot, delay_model, calibration)       # delay model optional
+engine = create_engine(snapshot, models, risk)
+result = engine.search(query, overlay)               # overlay optional
+```
+
+`create_engine` accepts only the transfer models made by `create_transfer_models`: the compiled
+search reads their tables (`NeededTables`), not their methods.
+
+### Purity
+
+`sprinter_engine` does no I/O and reads no clock or randomness (CLAUDE.md rule 6). Ruff's
+banned-api list (`time`, `datetime.now`/`utcnow`/`today`, `random`, `secrets`, `numpy.random`,
+`os`, `pathlib`, `io`, `shutil`, `subprocess`, `socket`, `urllib`, `httpx`) applies to
+`src/sprinter_engine/**` only; a test (`tests/engine/test_basics.py`) rejects calls to `open`,
+`input`, `print`, `exec`, `eval`, `__import__` and `breakpoint` in its source. The callers in
+`sprinter_data` load the files.
+
+### The compiled search
+
+`search/raptor.py` holds the whole search in one numba function (`_kernel`) with every array
+bound to a local variable once; the sections inside it are: a run from a seed, a round, scanning
+a pattern, boarding, the change time of the pass's transfer model, adding a route entry,
+alighting, creating a label and marking a station. The visiting order of labels, route entries
+and patterns decides ties, and must stay as it is for the results to match.
+
+- Search state lives in preallocated arrays. When one fills up, the search stops with an
+  overflow code and runs again with four times the room; the search is deterministic, so the
+  answer is the same.
+- Movement times per platform pair are computed once per profile value (profiles are frozen
+  dataclasses, so equal profiles share the cache) for every pair within a complex.
+- numba compiles the kernel on first use (about 4 s on the development machine) and caches it on
+  disk (`__pycache__` next to the source, or `NUMBA_CACHE_DIR`); with the cache, the first search
+  of a process takes about 0.3 s including the timetable index. The cache is refreshed only when
+  the file of a cached function changes, so every compiled function the kernel calls lives in
+  `search/raptor.py`. After editing `search/needed.py` or `search/timetable.py` in a way that
+  changes the arrays, delete `server/src/sprinter_engine/search/__pycache__`.
+
+### Parity (`make engine-parity`)
+
+`sprinter_data.parity` builds the datasets, writes a corpus per dataset, runs the TypeScript
+engine on it (`web/verify/src/parity.ts`, `node`), answers the same corpus with the Python engine
+and compares the two JSON answers.
+
+- Datasets: the fixture snapshot with `data/stations` and the delay model; 24 random networks
+  generated in Python (trips anchored on each other's arrivals, platform variants, metro, walks
+  with stairs, escalators and lifts, official rules of every type, trips after midnight and on
+  the next service date), written as Arrow snapshots plus station JSON and a synthetic delay
+  model; and, with `SPRINTER_PARITY_SNAPSHOT=dir`, one more snapshot (e.g. 5 days).
+- Corpus per dataset (seeded): transfer estimates (both models, the fast path, the required
+  pace) and risk assessments, with and without a calibration that has time-of-day β; searches,
+  `explain_transfer` and `fallback_from` on their own, with the calibration, and with a realtime
+  overlay (delays, skipped stops, cancellations, platform changes, unknown codes). Profiles: the
+  four defaults with the whistle off and on, and two edited ones.
+- Comparison: exact for every value (times, trips, platforms, breakdowns, texts, bets,
+  fallbacks, drivers in order), except `pMake`, which may differ by 1e-9.
+- Size: 3,232 answers over 25 snapshots, of which 1,232 are searches, explanations and
+  fallbacks; about 10 s.
+
+### Tests and speed
+
+- `server/tests/engine`: the unit and regression tests of the engine, and hypothesis property
+  tests (1,000 random networks: pass 1 equals the exhaustive reference, pass 2 covers its own
+  reference and is never worse, every transfer fits, fixed terms are never reduced; 600 + 600
+  line networks). `sprinter_engine/transfer` has 100 % branch coverage. Coverage cannot see
+  inside compiled code; with `NUMBA_DISABLE_JIT=1` the tests run the kernel as plain Python, and
+  `search/raptor.py` is then 93 % covered.
+- `make bench` (Python), ten queries, median of five runs each, development machine:
+
+  | Snapshot | Median | Slowest (Delft → Leeuwarden) |
+  |---|---|---|
+  | Fixture (2 days) | 75 ms | 106 ms |
+  | 5 days (`SPRINTER_BENCH_SNAPSHOT=dir`) | 74 ms | 110 ms |
 
 ## Choices that are the owner's to revisit
 

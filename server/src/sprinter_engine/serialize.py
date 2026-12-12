@@ -1,7 +1,10 @@
-"""Canonical JSON of engine values, in the TypeScript engine's shape (camelCase keys).
+"""Canonical JSON of engine values (camelCase keys), and engine inputs read back from JSON.
 
-Used by the parity harness and, later, by the API. Boundary contracts (``PathFeatures``) keep
-their snake_case keys, exactly as the TypeScript engine passes them through.
+``to_json`` turns engine dataclasses into JSON-ready structures: snake_case field names become
+camelCase (``from_`` becomes ``from``), tuples become lists, integral floats become ints and
+non-finite numbers become null. Boundary contracts (``PathFeatures``) keep their snake_case
+keys. The ``*_from_json`` functions read profiles, calibration, transfer contexts, queries and
+expected transfers from the same camelCase shape. The parity harness uses both directions.
 """
 
 from __future__ import annotations
@@ -73,7 +76,7 @@ def _diagnosis(d: TransferDiagnosis) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------------------
-# From the TypeScript engine's JSON shape (corpus inputs, API requests)
+# From camelCase JSON (parity corpus inputs)
 # ---------------------------------------------------------------------------------------------
 
 

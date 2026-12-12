@@ -1,4 +1,8 @@
-"""JavaScript number semantics where the TypeScript engine relies on them (exact parity).
+"""Rounding and number formatting with JavaScript semantics.
+
+The engine's results, including the numbers inside its texts, must match ``web/engine`` exactly
+while that engine is the parity reference (``make engine-parity``). Two functions provide the
+behaviour that differs from Python's built-ins:
 
 - ``js_round``: ``Math.round`` rounds halves towards +infinity (Python's ``round`` rounds halves
   to even).

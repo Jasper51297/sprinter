@@ -1,5 +1,6 @@
-"""Regression tests for the first independent engine review: a port of review.test.ts. Each
-group is one finding; the networks are the reviewer's reproductions."""
+"""Regression tests for properties the search keeps: fixed terms under calibration, trip-specific
+official rules and dominance, FIFO with realtime and boarding restrictions, ticket gates,
+official-only changes, the query window and realtime freshness."""
 
 from __future__ import annotations
 
@@ -94,7 +95,7 @@ PUNCTUAL = DelayModel.model_validate(
     }
 )
 
-# -- finding 1: calibration and profiles never undercut alight + door lead + reserve ----------
+# -- calibration and profiles never undercut alight + door lead + reserve ----------
 
 F1 = (
     network()
@@ -129,7 +130,7 @@ def test_a_negative_reserve_is_refused_loudly() -> None:
         engine_for(F1).search(replace(F1_QUERY, profile=replace(SPRINT, personal_reserve_s=-20)))
 
 
-# -- finding 3: an earlier arrival does not hide a trip-specific official rule ----------------
+# -- an earlier arrival does not hide a trip-specific official rule ----------------
 
 
 def test_keeps_a_designated_connection_on_a_later_arriving_train() -> None:
@@ -220,7 +221,7 @@ def test_a_train_whose_change_is_forbidden_does_not_hide_a_later_one() -> None:
     assert [trains(b) for b in r.baseline] == [["1", "3", "4"]]
 
 
-# -- finding 4: realtime skipped stops and boarding restrictions keep FIFO --------------------
+# -- realtime skipped stops and boarding restrictions keep FIFO --------------------
 
 
 def test_a_skipped_stop_on_an_earlier_train_does_not_hide_the_next_one() -> None:
@@ -269,7 +270,7 @@ def test_a_set_down_only_stop_in_the_plan_does_the_same() -> None:
     assert [trains(b) for b in r.baseline] == [["1", "30"]]
 
 
-# -- finding 5: ticket gates between train and metro (decision M7) ----------------------------
+# -- ticket gates between train and metro (decision M7) ----------------------------
 
 
 def test_adds_10_s_for_the_gates_on_a_train_to_metro_transfer() -> None:
@@ -289,7 +290,7 @@ def test_adds_10_s_for_the_gates_on_a_train_to_metro_transfer() -> None:
     )
 
 
-# -- finding 6: a change only the official rules allow has unknown risk -----------------------
+# -- a change only the official rules allow has unknown risk -----------------------
 
 F6 = (
     network()
@@ -348,7 +349,7 @@ def test_flags_a_baseline_change_that_only_the_official_rules_allow_for_this_pro
     )
 
 
-# -- finding 7: a journey leaving inside the window is never lost to one leaving after it -----
+# -- a journey leaving inside the window is never lost to one leaving after it -----
 
 
 def test_keeps_a_journey_inside_the_window_although_a_later_one_arrives_as_early() -> None:
@@ -366,7 +367,7 @@ def test_keeps_a_journey_inside_the_window_although_a_later_one_arrives_as_early
     ]
 
 
-# -- finding 8: realtime is "known" only when it covers the arrival and is fresh --------------
+# -- realtime is "known" only when it covers the arrival and is fresh --------------
 
 F8 = (
     network()

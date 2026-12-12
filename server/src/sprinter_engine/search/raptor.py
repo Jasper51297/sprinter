@@ -1,14 +1,29 @@
 """McRAPTOR over platform-level stops, with rRAPTOR range runs, compiled with numba.
 
-A 1:1 port of ``web/engine/src/search/raptor.ts`` (read its header for the algorithm): the same
-criteria (arrival, rounds, worst slack band), comparability classes, trip-specific rule
-protection with the rule horizon, route bags, destination pruning, the run-start binary search
-and the journey horizon. Every loop visits labels, entries and patterns in the same order as the
-TypeScript code, so ties are broken the same way and results are identical.
+- Rounds: round k finds what k trains reach, scanning only patterns that serve a station
+  improved in round k − 1. Runs: one per origin departure in the window, latest first; labels
+  persist between runs.
+- Criteria: arrival (earlier), rounds (fewer), worst slack band (lower, when ``use_band``). A
+  label is dropped when a *comparable* label at the same platform in the same or an earlier round
+  is at least as good on arrival and band. Comparable: same inbound mode, and the arriving trip
+  cannot matter for an official rule (a trip-specific favourable rule protects a label unless an
+  arrival at least the rule horizon earlier exists; an unfavourable rule stops it dominating).
+- Boarding: the earliest catchable trip of a pattern; after a transfer also later trips while
+  they improve the band; trips the diagnosis must keep (``keep_trips``); and later trips with a
+  favourable rule further along while they can still beat the destination.
+- Time range: per run, each pattern's trips are narrowed by binary search to those that leave
+  between the run's start and ``board_until``; patterns without such trips are skipped, and a
+  platform's patterns (numbered by first departure) are not scanned past the first that starts
+  after ``board_until``.
+- Destination pruning: a label is dropped when a destination label with no fewer trains and no
+  worse band arrives no later.
+The order in which labels, route entries and patterns are visited decides ties; it must stay as
+it is for results to match ``web/engine`` (``make engine-parity``).
 
 State lives in preallocated arrays (``State``); when one fills up the search stops with an
-overflow code and ``search`` reruns it with twice the room (deterministic, so the answer is the
-same). Labels are rows of the label arrays; a label's parent is a row index (-1 = none).
+overflow code and ``search`` reruns it with four times the room (the search is deterministic, so
+the answer is the same). Labels are rows of the label arrays; a label's parent is a row index
+(-1 = none).
 """
 
 from __future__ import annotations
@@ -20,9 +35,10 @@ from typing import NamedTuple
 import numpy as np
 from numba import njit
 
+from ..time_ams import DAY_S
 from ..transfer.constants import GATE_S
 from ..types import F64, I32, I64, U8
-from .needed import NeedArrays, bucket_index, next_mark
+from .needed import NeedArrays
 from .timetable import RULE_FAV, RULE_UNFAV, TTArrays
 
 # State.ints slots
@@ -182,13 +198,101 @@ def new_state(tt: TTArrays, n_complexes: int, max_trips: int, room: int) -> Stat
 
 
 # ---------------------------------------------------------------------------------------------
+# Europe/Amsterdam for the compiled search (time_ams.py on floats). Every compiled function the
+# kernel calls lives in this file: numba's disk cache is refreshed only when the file of the
+# cached function changes, and the kernel embeds the code of what it calls.
+# ---------------------------------------------------------------------------------------------
+
+# -- Europe/Amsterdam (time_ams.py, for floats) ------------------------------------------------
+
+
+@njit(cache=True)
+def _days_from_civil(year: float, month: float, day: float) -> float:  # pragma: no cover
+    y = year - 1 if month <= 2 else year
+    era = math.floor(y / 400)
+    yoe = y - era * 400
+    doy = math.floor((153 * (month + (-3 if month > 2 else 9)) + 2) / 5) + day - 1
+    doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+    return era * 146097 + doe - 719468
+
+
+@njit(cache=True)
+def _year_of_days(days: float) -> float:  # pragma: no cover - compiled
+    z = days + 719468
+    era = math.floor(z / 146097)
+    doe = z - era * 146097
+    yoe = math.floor(
+        (doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365
+    )
+    doy = doe - (365 * yoe + math.floor(yoe / 4) - math.floor(yoe / 100))
+    mp = math.floor((5 * doy + 2) / 153)
+    month = mp + 3 if mp < 10 else mp - 9
+    return yoe + era * 400 + (1 if month <= 2 else 0)
+
+
+@njit(cache=True)
+def _last_sunday(year: float, month: float) -> float:  # pragma: no cover - compiled
+    last_day = (
+        _days_from_civil(year + 1 if month == 12 else year, 1 if month == 12 else month + 1, 1) - 1
+    )
+    return last_day - (last_day + 4) % 7
+
+
+@njit(cache=True)
+def _offset(epoch: float) -> float:  # pragma: no cover - compiled
+    year = _year_of_days(math.floor(epoch / DAY_S))
+    start = _last_sunday(year, 3) * DAY_S + 3600
+    end = _last_sunday(year, 10) * DAY_S + 3600
+    return 7200.0 if start <= epoch < end else 3600.0
+
+
+@njit(cache=True)
+def _local(epoch: float) -> tuple[float, float]:  # pragma: no cover - compiled
+    """(weekday, second of day) in Europe/Amsterdam."""
+    local = epoch + _offset(epoch)
+    days = math.floor(local / DAY_S)
+    return (days + 4) % 7, local - days * DAY_S
+
+
+@njit(cache=True)
+def bucket_index(epoch: float) -> int:  # pragma: no cover - compiled
+    """0 weekday-peak, 1 weekday-offpeak, 2 weekend (time_ams.time_bucket)."""
+    weekday, s = _local(epoch)
+    if weekday == 0 or weekday == 6:
+        return 2
+    if (23400 <= s < 32400) or (57600 <= s < 66600):
+        return 0
+    return 1
+
+
+@njit(cache=True)
+def next_mark(epoch: float) -> float:  # pragma: no cover - compiled
+    weekday, s = _local(epoch)
+    if weekday == 0 or weekday == 6:
+        mark = float(DAY_S)
+    elif s < 23400:
+        mark = 23400.0
+    elif s < 32400:
+        mark = 32400.0
+    elif s < 57600:
+        mark = 57600.0
+    elif s < 66600:
+        mark = 66600.0
+    else:
+        mark = float(DAY_S)
+    guess = epoch + (mark - s)
+    return guess - (_offset(guess) - _offset(epoch))
+
+
+# ---------------------------------------------------------------------------------------------
 # Compiled search
 #
 # One function holds the whole search, with every array bound to a local variable once: numba
 # reference-counts arrays it takes out of tuples or passes to functions, and in the inner loops
-# that costs more than the search itself. The sections below are the TypeScript McRaptor's
-# methods, in order (runFrom, round, scanPattern, board, tryBoard, needed, addRoute, alight,
-# label, mark); small scalar-only helpers stay separate functions.
+# would cost more than the search itself. The sections below are, in order: a run from a seed,
+# a round, scanning a pattern, boarding (three phases around one try), the change time of the
+# pass's transfer model, adding a route entry, alighting, creating a label and marking a station.
+# Small scalar-only helpers are separate functions.
 # ---------------------------------------------------------------------------------------------
 
 

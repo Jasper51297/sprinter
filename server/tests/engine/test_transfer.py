@@ -1,4 +1,4 @@
-"""Transfer model tests: a port of web/engine/src/transfer/transfer.test.ts."""
+"""Transfer model tests: geometry, paths, modes, calibration, rules, both models, input checks."""
 
 from __future__ import annotations
 
@@ -578,7 +578,7 @@ def test_needed_seconds_of_uses_the_fast_path_else_estimate() -> None:
     assert needed_seconds_of(Never())(ctx) is None
 
 
-# -- review fixes: the door lead and fixed terms are never eaten -----------------------------
+# -- the door lead and fixed terms are never eaten -----------------------------
 
 VERTICAL = 6 / 0.6 + 6 / 0.55
 MOVEMENT = 20 / 3.2 + 150 / 3.2 + VERTICAL
@@ -673,7 +673,7 @@ def test_pace_that_uses_up_exactly_the_available_time() -> None:
     assert flat.aggressive.required_pace_mps(ctx2, 120) is None  # type: ignore[attr-defined]
 
 
-# -- review fixes: invalid inputs fail loudly -------------------------------------------------
+# -- invalid inputs fail loudly -------------------------------------------------
 
 OK = DEFAULT_PROFILES["sprint"]
 
@@ -759,7 +759,7 @@ def test_refuses_calibration_that_is_not_a_finite_positive_correction() -> None:
     )
 
 
-# -- FIFO-consistent calibration (review round 2, finding 1) ---------------------------------
+# -- FIFO-consistent calibration ------------------------------------------------------------
 
 PEAK_SLOWER = CalibrationState(
     pairs={

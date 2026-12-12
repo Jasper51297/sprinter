@@ -48,8 +48,7 @@ def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) ->
         rule = HEURISTIC_RAIL_RAIL
     else:
         rule = HEURISTIC_OTHER
-    # Not validated: like the TypeScript engine, a far-away platform gives a long heuristic walk
-    # rather than an error.
+    # Not validated: a far-away platform gives a long heuristic walk rather than an error.
     return PathFeatures.model_construct(
         horizontal_m=max(rule.min_m, rule.factor * straight),
         stairs_up_rise_m=rule.up_m,

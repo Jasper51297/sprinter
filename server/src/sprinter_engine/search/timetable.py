@@ -5,7 +5,6 @@ boarding/alighting availability at every stop (after realtime), sorted by time. 
 pattern no trip may overtake another, so a group whose trips overtake is split into several
 patterns. Patterns are numbered by their first departure, so every platform's list of patterns
 is in time order. Everything is in flat numpy arrays (``TTArrays``, read by the numba search).
-A port of ``web/engine/src/search/timetable.ts``.
 """
 
 from __future__ import annotations
@@ -64,7 +63,7 @@ class Timetable:
     pattern_count: int
     a: TTArrays
 
-    # Shorthands used by the engine (as in TypeScript).
+    # Shorthands for the arrays the engine reads most.
     @property
     def arrival(self) -> F64:
         return self.a.arrival

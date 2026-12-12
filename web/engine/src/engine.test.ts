@@ -529,11 +529,42 @@ describe('explainTransfer', () => {
       .build();
     const q2 = query(net2, 'a', 'b', '07:59', { windowS: 0 });
     const engine2 = engineFor(net2);
-    const shown = engine2.search(q2).aggressive;
-    expect(shown.map((it) => trains(it))).toEqual([['1', '2']]);
-    // Shown honestly: leaving at 08:05 instead would arrive 2 minutes earlier.
-    expect(shown[0]!.savingS).toBe(-120);
-    expect(engine2.explainTransfer(q2, expected(net2, 'hub', 'IC 1', 'IC 2')).kind).toBe('found');
+    const plan = engine2.plan(q2);
+    // The journey leaving inside the window stays in pass 2 next to IC 7.
+    expect(
+      plan.pass2.some((j) => j.dep === net2.time('07:59') && j.arr === net2.time('08:40')),
+    ).toBe(true);
+    // Decision M12: leaving at 08:05 instead arrives 2 minutes earlier, so this bet saves
+    // nothing (-120 s) and is not shown; the diagnosis names the journey through the transfer.
+    expect(plan.result.aggressive).toEqual([]);
+    expect(engine2.explainTransfer(q2, expected(net2, 'hub', 'IC 1', 'IC 2')).kind).toBe(
+      'dominated-by',
+    );
+  });
+
+  it('hides a bet that saves no time against an official option (decision M12)', () => {
+    // An official route via c (IC 1, IC 8, IC 9, changing twice) also reaches b at 08:40. It
+    // has more transfers, so it does not dominate the 1-transfer bet, but the bet saves nothing.
+    const same = hub()
+      .station('d', 'D', ['1'])
+      .trip('IC 8', [
+        ['c', '1', '08:34'],
+        ['d', '1', '08:36'],
+      ])
+      .trip('IC 9', [
+        ['d', '1', '08:39:30'],
+        ['b', '1', '08:40'],
+      ])
+      .build();
+    const r = engineFor(same).search(query(same, 'a', 'b', '07:59'));
+    expect(r.baseline.map((b) => [trains(b), b.arrival])).toContainEqual([
+      ['1', '8', '9'],
+      same.time('08:40'),
+    ]);
+    expect(r.aggressive).toEqual([]);
+    // Without that route the same change saves 15 minutes and is shown.
+    const net0 = hub().build();
+    expect(engineFor(net0).search(query(net0, 'a', 'b', '07:59')).aggressive).toHaveLength(1);
   });
 
   it('says when the destination cannot be reached after the onward train', () => {

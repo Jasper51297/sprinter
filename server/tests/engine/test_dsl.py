@@ -1,4 +1,4 @@
-"""The network DSL and DST/past-midnight time handling: a port of testing/dsl.test.ts."""
+"""The network DSL and DST/past-midnight time handling."""
 
 from __future__ import annotations
 

@@ -2,8 +2,7 @@
 
 The EU rule is fixed: summer time (UTC+2) runs from the last Sunday of March 01:00 UTC to the
 last Sunday of October 01:00 UTC; the rest of the year is UTC+1. Local time is only used to
-pick a time-of-day bucket (risk and calibration) and to write readable messages. A 1:1 port of
-``web/engine/src/time/amsterdam.ts``.
+pick a time-of-day bucket (risk and calibration) and to write readable messages.
 """
 
 from __future__ import annotations

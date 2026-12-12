@@ -1,4 +1,4 @@
-"""Risk model tests: a port of web/engine/src/risk/risk.test.ts."""
+"""Risk model tests: the normal distribution, delay histograms and the risk model."""
 
 from __future__ import annotations
 

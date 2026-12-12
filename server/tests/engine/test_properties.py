@@ -1,4 +1,4 @@
-"""Property tests over random DSL networks (hypothesis): a port of engine.property.test.ts.
+"""Property tests over random DSL networks (hypothesis).
 
 Random networks with trip-specific official rules, realtime overlays (delays, skipped stops,
 cancellations, platform changes), calibration, trips past midnight and on the next service date,

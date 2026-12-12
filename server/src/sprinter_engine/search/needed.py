@@ -1,12 +1,14 @@
-"""The transfer models as arrays, so the numba search can ask "how long does this change take?".
+"""The transfer models as arrays (``NeedArrays``), read by the compiled search in raptor.py.
 
-``needed_seconds`` (compiled) answers exactly what ``ConservativeModel.needed_seconds`` and
-``PersonalModel.needed_seconds`` answer, with the same floating-point operations in the same
-order (tests and the parity harness check it). NaN stands for "not allowed / no path" (null).
+The search's change-time section computes, from these arrays, the same number as
+``ConservativeModel.needed_seconds`` and ``PersonalModel.needed_seconds`` (or the smaller of the
+two for pass 2), with the same floating-point operations in the same order; NaN stands for "not
+allowed / no path". The property tests and ``make engine-parity`` check the result.
 
-Per engine: the official rules (by inbound trip, and generic ones), the modes. Per profile
-(cached by value): the movement time of every platform pair within a complex. Per calibration:
-α, and β per time bucket for the pairs whose walk depends on the time of day.
+``NeededTables`` holds, per engine: the official rules (grouped by inbound trip, then those for
+any trip) and the modes. Per profile (cached by value): the movement time of every platform
+pair within a complex. Per calibration: α, and β per time bucket for the pairs whose walk
+depends on the time of day.
 """
 
 from __future__ import annotations
@@ -15,9 +17,7 @@ import math
 from typing import NamedTuple
 
 import numpy as np
-from numba import njit
 
-from ..time_ams import DAY_S
 from ..transfer.calibration import pair_key_prefix
 from ..transfer.conservative import ConservativeModel
 from ..transfer.modes import door_lead_s
@@ -255,88 +255,3 @@ class NeededTables:
             timed=timed,
             beta=beta,
         )
-
-
-# ---------------------------------------------------------------------------------------------
-# Europe/Amsterdam for the compiled search (time_ams.py, on floats; scalar-only helpers)
-# ---------------------------------------------------------------------------------------------
-
-# -- Europe/Amsterdam (time_ams.py, for floats) ------------------------------------------------
-
-
-@njit(cache=True)
-def _days_from_civil(year: float, month: float, day: float) -> float:  # pragma: no cover
-    y = year - 1 if month <= 2 else year
-    era = math.floor(y / 400)
-    yoe = y - era * 400
-    doy = math.floor((153 * (month + (-3 if month > 2 else 9)) + 2) / 5) + day - 1
-    doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
-    return era * 146097 + doe - 719468
-
-
-@njit(cache=True)
-def _year_of_days(days: float) -> float:  # pragma: no cover - compiled
-    z = days + 719468
-    era = math.floor(z / 146097)
-    doe = z - era * 146097
-    yoe = math.floor(
-        (doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365
-    )
-    doy = doe - (365 * yoe + math.floor(yoe / 4) - math.floor(yoe / 100))
-    mp = math.floor((5 * doy + 2) / 153)
-    month = mp + 3 if mp < 10 else mp - 9
-    return yoe + era * 400 + (1 if month <= 2 else 0)
-
-
-@njit(cache=True)
-def _last_sunday(year: float, month: float) -> float:  # pragma: no cover - compiled
-    last_day = (
-        _days_from_civil(year + 1 if month == 12 else year, 1 if month == 12 else month + 1, 1) - 1
-    )
-    return last_day - (last_day + 4) % 7
-
-
-@njit(cache=True)
-def _offset(epoch: float) -> float:  # pragma: no cover - compiled
-    year = _year_of_days(math.floor(epoch / DAY_S))
-    start = _last_sunday(year, 3) * DAY_S + 3600
-    end = _last_sunday(year, 10) * DAY_S + 3600
-    return 7200.0 if start <= epoch < end else 3600.0
-
-
-@njit(cache=True)
-def _local(epoch: float) -> tuple[float, float]:  # pragma: no cover - compiled
-    """(weekday, second of day) in Europe/Amsterdam."""
-    local = epoch + _offset(epoch)
-    days = math.floor(local / DAY_S)
-    return (days + 4) % 7, local - days * DAY_S
-
-
-@njit(cache=True)
-def bucket_index(epoch: float) -> int:  # pragma: no cover - compiled
-    """0 weekday-peak, 1 weekday-offpeak, 2 weekend (time_ams.time_bucket)."""
-    weekday, s = _local(epoch)
-    if weekday == 0 or weekday == 6:
-        return 2
-    if (23400 <= s < 32400) or (57600 <= s < 66600):
-        return 0
-    return 1
-
-
-@njit(cache=True)
-def next_mark(epoch: float) -> float:  # pragma: no cover - compiled
-    weekday, s = _local(epoch)
-    if weekday == 0 or weekday == 6:
-        mark = float(DAY_S)
-    elif s < 23400:
-        mark = 23400.0
-    elif s < 32400:
-        mark = 32400.0
-    elif s < 57600:
-        mark = 57600.0
-    elif s < 66600:
-        mark = 66600.0
-    else:
-        mark = float(DAY_S)
-    guess = epoch + (mark - s)
-    return guess - (_offset(guess) - _offset(epoch))

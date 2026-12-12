@@ -1,5 +1,11 @@
 """Baseline comparison: does our pass 1 (official-style rules) give the same itineraries as NS's
-own planner? A port of ``web/verify/src/baseline.ts`` (same comparison, same report)."""
+own planner?
+
+For each recording the engine searches the same station pair over the departure window NS
+answered for, keeps baseline itineraries that use trains only and leave inside that window, and
+compares the two sets by (departure, arrival, number of rides). A pair agrees when at most
+``tolerance`` itineraries differ. ``ns_faster`` means NS arrives earlier than all of ours leaving
+at the same time (a missed connection); ``ours_faster`` means we accept a change NS refuses."""
 
 from __future__ import annotations
 

@@ -449,7 +449,9 @@ export class SprinterEngine implements Engine {
             this.hasTightTransfer(tt, j, query.profile) &&
             !pass1.some((b) => dominates(b, j, false, windowEnd)),
         )
-        .map((j) => build.itinerary(j, 'aggressive')),
+        .map((j) => build.itinerary(j, 'aggressive'))
+        // Decision M12: a bet that saves no time against an official option is not shown.
+        .filter((it) => it.savingS === null || it.savingS > 0),
       query.profile.confidenceFloor,
     );
     const diagnostics: SearchDiagnostics = { ...stats };

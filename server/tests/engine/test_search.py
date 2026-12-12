@@ -1,5 +1,4 @@
-"""Search tests: a port of search/search.test.ts (slack bands, Pareto filtering, patterns,
-McRAPTOR criteria and options)."""
+"""Search tests: slack bands, Pareto filtering, patterns, McRAPTOR criteria and options."""
 
 from __future__ import annotations
 
@@ -118,7 +117,7 @@ def test_keeps_a_later_more_comfortable_connection_when_the_band_is_a_criterion(
 
 
 def test_stops_after_the_ride_limit_and_honours_excluded_and_first_round_trips() -> None:
-    """A generic official minimum of 60 s plays the role of the TypeScript test's needed = 60."""
+    """A generic official minimum of 60 s makes every change at the hub take 60 s."""
 
     def run(net: BuiltNetwork, **over: object) -> list[int]:
         tt = build_timetable(net.snapshot, {t.id: i for i, t in enumerate(net.snapshot.trips)})

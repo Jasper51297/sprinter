@@ -3,7 +3,7 @@
 Starting points, not truths: every value is editable in the app and is calibrated from logged
 outcomes. The operator's door-close lead (NS: 20 s, the whistle) comes from config/modes.yaml,
 not from a profile; ``respect_door_close_lead`` (off by default, M11) decides whether personal
-plans count it. A 1:1 port of ``web/engine/src/profiles.ts``.
+plans count it.
 """
 
 from __future__ import annotations

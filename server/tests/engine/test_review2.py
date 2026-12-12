@@ -1,5 +1,7 @@
-"""Regression tests for the second independent engine review: a port of review2.test.ts (the
-FIFO calibration case itself is in test_transfer.py)."""
+"""Regression tests: an earlier train of a line never hides a journey, baseline risk does not
+depend on the whistle switch, diagnosis with several trains of a line, the whistle warning only
+on tight changes, frozen profiles, and the rule horizon on a line (the FIFO calibration case
+itself is in test_transfer.py)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,5 @@
-"""Engine tests: a port of web/engine/src/engine.test.ts."""
+"""Engine tests: the two passes and the diff, bets and ranking, official rules, explain_transfer,
+service dates and fallback_from."""
 
 from __future__ import annotations
 
@@ -185,8 +186,8 @@ def test_never_calls_a_ride_on_the_same_trip_a_transfer() -> None:
 
 
 def test_needs_the_engines_own_transfer_models() -> None:
-    """The TypeScript engine accepted any TransferModels; the compiled search reads the models'
-    tables, so the Python engine needs the ones made by create_transfer_models."""
+    """The compiled search reads the transfer models' tables, so the engine accepts only the
+    models made by create_transfer_models."""
     models = create_transfer_models(NET.snapshot)
 
     class Plain:
@@ -461,14 +462,34 @@ def test_names_the_itinerary_that_beats_it() -> None:
     assert (d.itinerary.arrival, d.itinerary.transfers) == (better.time("08:35"), 0)
 
 
-def test_is_not_hidden_by_a_better_journey_leaving_after_the_window() -> None:
+def test_keeps_the_in_window_journey_and_hides_a_bet_that_saves_nothing() -> None:
+    """IC 7 leaves after a zero window and arrives two minutes earlier, without a change. The
+    07:59 journey stays in pass 2; its bet saves -120 s, so it is not shown (decision M12)."""
     net2 = hub().trip("IC 7", [("a", "1", "08:05"), ("b", "1", "08:38")]).build()
     q2 = query(net2, "a", "b", "07:59", window_s=0)
     engine2 = engine_for(net2)
-    shown = engine2.search(q2).aggressive
-    assert [trains(it) for it in shown] == [["1", "2"]]
-    assert shown[0].saving_s == -120
-    assert engine2.explain_transfer(q2, expected(net2, "hub", "IC 1", "IC 2")).kind == "found"
+    plan = engine2.plan(q2)
+    assert any(j.dep == net2.time("07:59") and j.arr == net2.time("08:40") for j in plan.pass2)
+    assert plan.result.aggressive == ()
+    assert (
+        engine2.explain_transfer(q2, expected(net2, "hub", "IC 1", "IC 2")).kind == "dominated-by"
+    )
+
+
+def test_hides_a_bet_that_saves_no_time_against_an_official_option() -> None:
+    """Decision M12. An official route via c (IC 1, IC 8, IC 9, two changes) also reaches b at
+    08:40: it does not dominate the 1-transfer bet, but the bet saves nothing."""
+    same = (
+        hub()
+        .station("d", "D", ["1"])
+        .trip("IC 8", [("c", "1", "08:34"), ("d", "1", "08:36")])
+        .trip("IC 9", [("d", "1", "08:39:30"), ("b", "1", "08:40")])
+        .build()
+    )
+    r = engine_for(same).search(query(same, "a", "b", "07:59"))
+    assert (["1", "8", "9"], same.time("08:40")) in [(trains(b), b.arrival) for b in r.baseline]
+    assert r.aggressive == ()
+    assert len(engine_for(NET).search(query(NET, "a", "b", "07:59")).aggressive) == 1
 
 
 def test_says_when_the_destination_cannot_be_reached_after_the_onward_train() -> None:

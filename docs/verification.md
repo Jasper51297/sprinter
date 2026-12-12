@@ -9,8 +9,10 @@
    - Builds (or reuses) the snapshot of each referenced fixture under `data/runtime/snapshots/`.
    - Looks up stations, trains and platforms.
    - Writes `data/runtime/verify/resolved-cases.json`.
-2. **Run** (TypeScript, `web/verify`).
-   - Loads the snapshots (checking SHA-256 first) and runs each case through the engine.
+2. **Run** (Python, `sprinter_data.verify`).
+   - Loads the snapshots (checking SHA-256 first) and runs each case through `sprinter_engine`.
+   - `make verify-ts` runs the same cases through the TypeScript engine (`web/verify`). The two
+     reports must be identical while `web/engine` is the parity reference.
 
 | Status | Golden case | Negative case |
 |---|---|---|
@@ -45,7 +47,7 @@ station pairs on fixture `tt2027_20261214`, recorded on 2026-12-11 by `make veri
 replayed offline. How they were drawn and normalised: `data/baseline-recordings/README.md`. The
 NS API cannot plan past dates, so a new fixture needs a fresh recording before its dates pass.
 
-For each recording, `web/verify/src/baseline.ts` searches the same pair over the departure window
+For each recording, `sprinter_data/verify/baseline.py` searches the same pair over the departure window
 NS answered for. It keeps our baseline (pass 1) itineraries that use trains only, and compares
 the two sets by departure, arrival and number of transfers (train numbers are display only:
 combined trains run under two numbers). A pair agrees when at most one itinerary differs.
@@ -64,7 +66,11 @@ The comparison is reported, not enforced, until IFF is loaded (decision D13).
   `data/models/delay-model.json` when they exist. Without them it uses heuristic geometry and
   reports risk as unknown, and says so in its last line.
 - Coverage gate on `engine/src/transfer/**` (100%) and the engine overall (90%).
-- Property tests (fast-check, random networks): no emitted transfer needs more time than is
-  available, and pass 2 is never worse than pass 1.
-- Performance: `make bench` times typical queries on the fixture snapshot (target < 300 ms).
+- Property tests (hypothesis in `server/tests/engine`, fast-check in `web/engine`; random
+  networks): no emitted transfer needs more time than is available, and pass 2 is never worse
+  than pass 1.
+- `make engine-parity` compares the Python and the TypeScript engine on the fixture and on random
+  networks (`docs/engine.md`, "Parity").
+- Performance: `make bench` times typical queries on the Python engine (target: median ≤ 300 ms
+  and slowest ≤ 1 s on a 5-day snapshot); `make bench-ts` times them on the TypeScript engine.
 

@@ -1,4 +1,4 @@
-"""A snapshot with more days costs a search nothing extra: a port of days.test.ts. The same
+"""A snapshot with more days costs a search nothing extra. The same
 network is replicated on several service dates: results for one day are identical whatever the
 other days, and the deterministic work counters do not grow with the extra days."""
 

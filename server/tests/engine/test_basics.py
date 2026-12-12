@@ -1,5 +1,4 @@
-"""Time, profiles, JavaScript-number helpers, serialisation and the snapshot adapter: ports of
-web/engine/src/{time/amsterdam,profiles}.test.ts plus Python-only checks."""
+"""Time, profiles, JavaScript-number helpers, serialisation, the snapshot adapter, engine purity."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 """Property test over random *lines* (several trains per platform sequence), with train-specific
 rules, calibration that changes at the 09:00 peak boundary, realtime overlays and both whistle
-settings: a port of lines.property.test.ts."""
+settings."""
 
 from __future__ import annotations
 
@@ -300,7 +300,7 @@ def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, 
 def test_two_trains_of_one_line_around_09_00_with_time_of_day_calibration(
     c: dict[str, Any],
 ) -> None:
-    """Review round 2, finding 1: an earlier train of the same line must not hide a journey."""
+    """An earlier train of the same line must not hide a journey (time-of-day calibration)."""
     a10 = c["arrive"]
     a20 = a10 + c["gap"]
     net = (

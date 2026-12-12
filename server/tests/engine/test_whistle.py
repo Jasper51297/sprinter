@@ -1,5 +1,4 @@
-"""Decision M11: the NS door-close lead (the whistle) is a profile option, off by default. A port
-of whistle.test.ts."""
+"""Decision M11: the NS door-close lead (the whistle) is a profile option, off by default."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Realtime overlay tests: a port of realtime/overlay.test.ts."""
+"""Realtime overlay tests: applying an overlay, and the engine with one."""
 
 from __future__ import annotations
 

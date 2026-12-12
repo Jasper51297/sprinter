@@ -1,8 +1,7 @@
 """The standard normal distribution, computed purely (no libraries).
 
 erfc uses the Chebyshev fit of Numerical Recipes ("erfcc"), whose fractional error is below
-1.2e-7 everywhere: far below anything the risk model can resolve. Same formula and evaluation
-order as ``web/engine/src/risk/normal.ts``.
+1.2e-7 everywhere: far below anything the risk model can resolve.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """Fixture DSL: describe a small network in a few lines and get a TimetableSnapshot (and station
-artefacts) without Arrow or real data. A 1:1 port of ``web/engine/src/testing/dsl.ts``.
+artefacts) without Arrow or real data.
 
     net = (
         network()
@@ -385,8 +385,7 @@ class NetworkBuilder:
                         from_platform_id=from_.id, to_platform_id=to.id, paths=[path]
                     )
                 )
-            # Not validated as a whole: like the TypeScript DSL, a pair walked twice is allowed
-            # (the last one wins).
+            # Not validated as a whole: a pair walked twice is allowed (the last one wins).
             result[complex_.id] = StationArtefact.model_construct(
                 format_version=1,
                 complex_id=complex_.id,

@@ -1,6 +1,6 @@
 """The engine: two passes, the diff, bets, fallbacks and ``explain_transfer``.
 
-A 1:1 port of ``web/engine/src/engine.ts`` (read docs/engine.md):
+docs/engine.md describes the engine in full:
 1. Pass 1 (baseline): the conservative model, like an official planner.
 2. Pass 2: personal-or-official, with the slack band as a criterion.
 3. The diff: pass-2 journeys leaving inside the window with a tight transfer that no pass-1
@@ -339,14 +339,16 @@ class SprinterEngine:
             (build(j, "baseline") for j in pass1 if in_window(j)),
             key=lambda it: (it.departure, it.arrival, it.transfers),
         )
+        candidates = [
+            build(j, "aggressive")
+            for j in pass2
+            if in_window(j)
+            and self._has_tight_transfer(tt, j, query.profile)
+            and not any(dominates(b, j, False, window_end) for b in pass1)
+        ]
+        # Decision M12: a bet that saves no time against an official option is not shown.
         aggressive = rank(
-            [
-                build(j, "aggressive")
-                for j in pass2
-                if in_window(j)
-                and self._has_tight_transfer(tt, j, query.profile)
-                and not any(dominates(b, j, False, window_end) for b in pass1)
-            ],
+            [it for it in candidates if it.saving_s is None or it.saving_s > 0],
             query.profile.confidence_floor,
         )
         diagnostics = SearchDiagnostics(stats.runs, stats.rounds, stats.labels, stats.boardings)
@@ -789,7 +791,7 @@ class SprinterEngine:
 
 
 def _num(x: float) -> Any:
-    """Epoch-like values as the TypeScript engine has them (plain numbers)."""
+    """An epoch or duration as a plain number: an int when integral, else the float."""
     f = float(x)
     return int(f) if f.is_integer() else f
 
