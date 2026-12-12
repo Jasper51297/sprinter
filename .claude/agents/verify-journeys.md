@@ -24,6 +24,8 @@ You run Sprinter's correctness oracle and report on it. You never edit code, cas
      - `dominated-by`: "dominated by an itinerary arriving … with N transfers"
      - `saves-no-time`: "saves no time: an official itinerary leaving … arrives … with N
        transfers, so the bet is not shown" (decision M12)
+     - `below-confidence-floor`: "below the confidence floor: the bet leaving … and arriving …
+       has a … chance of making it, under the profile's floor of …, so it is not shown"
    - for `infeasible`: which breakdown term is largest and by how much `needed` exceeds `available`
    - for a negative case: the profiles it was offered under
    - for `ERROR`: why the case could not be resolved or validated

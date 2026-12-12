@@ -100,6 +100,12 @@ export function describeDiagnosis(d: TransferDiagnosis): string {
         `saves no time: an official itinerary leaving ${d.itinerary.departure} arrives ` +
         `${d.itinerary.arrival} with ${d.itinerary.transfers} transfers, so the bet is not shown`
       );
+    case 'below-confidence-floor':
+      return (
+        `below the confidence floor: the bet leaving ${d.itinerary.departure} and arriving ` +
+        `${d.itinerary.arrival} has a ${d.pMake} chance of making it, under the profile's floor ` +
+        `of ${d.floor}, so it is not shown`
+      );
   }
 }
 

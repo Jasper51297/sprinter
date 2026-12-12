@@ -949,7 +949,14 @@ export class SprinterEngine implements Engine {
         // itinerary, leaving no earlier, arrives as early.
         return { kind: 'saves-no-time', itinerary: plan.build.itinerary(reference, 'baseline') };
       }
-      return { kind: 'dominated-by', itinerary: plan.build.itinerary(raw, pass) };
+      const itinerary = plan.build.itinerary(raw, pass);
+      const floor = query.profile.confidenceFloor;
+      const pMake = chanceOf(itinerary);
+      if (pass === 'aggressive' && floor !== null && pMake !== null && pMake < floor) {
+        // The bet is not shown because its chance is below the profile's confidence floor.
+        return { kind: 'below-confidence-floor', itinerary, pMake, floor };
+      }
+      return { kind: 'dominated-by', itinerary };
     }
     /* v8 ignore next 4 -- pass 2 always holds a journey at least as good (McRAPTOR is complete) */
     return {

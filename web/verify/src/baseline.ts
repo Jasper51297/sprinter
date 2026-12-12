@@ -29,6 +29,8 @@ export interface BaselineComparison {
   readonly nsFaster: boolean;
   /** We have an itinerary arriving earlier than all of NS's that leave at the same time. */
   readonly oursFaster: boolean;
+  /** How many itineraries may be unmatched for the recording to agree. */
+  readonly tolerance: number;
   /** NS itineraries we did not produce. */
   readonly missing: readonly string[];
   /** Our itineraries NS did not produce. */
@@ -86,10 +88,10 @@ export function compareRecording(
   const from = complex(rec.from_station);
   const to = complex(rec.to_station);
   if (from === undefined || to === undefined) {
-    return { ...NO_RESULT, file, detail: 'station not in snapshot' };
+    return { ...NO_RESULT, file, tolerance, detail: 'station not in snapshot' };
   }
   if (rec.itineraries.length === 0) {
-    return { ...NO_RESULT, file, detail: 'NS returned no itineraries' };
+    return { ...NO_RESULT, file, tolerance, detail: 'NS returned no itineraries' };
   }
   const departures = rec.itineraries.map((i) => i.departure);
   const first = Math.min(...departures);
@@ -119,6 +121,7 @@ export function compareRecording(
     agree: missing.length + extra.length <= tolerance,
     nsFaster: arrivesEarlier(nsBest, ourBest),
     oursFaster: arrivesEarlier(ourBest, nsBest),
+    tolerance,
     missing,
     extra,
     detail: null,
@@ -147,6 +150,19 @@ export function describeKey(key: string, formatTime: (epoch: number) => string):
   return `${formatTime(Number(dep))}→${formatTime(Number(arr))} ${trains ?? ''}`;
 }
 
+/**
+ * The comparison the recordings were judged by, e.g. 'at most 1 unmatched itinerary; matched by
+ * departure, arrival and number of rides'.
+ */
+export function agreement(tolerances: readonly number[]): string {
+  const ts = [...new Set(tolerances)].sort((a, b) => a - b);
+  const noun = ts.length === 1 && ts[0] === 1 ? 'itinerary' : 'itineraries';
+  return (
+    `at most ${ts.join(' or ')} unmatched ${noun}; ` +
+    'matched by departure, arrival and number of rides'
+  );
+}
+
 export function formatBaseline(
   results: readonly BaselineComparison[],
   formatTime: (epoch: number) => string,
@@ -160,8 +176,8 @@ export function formatBaseline(
   const nsFaster = differ.filter((r) => r.nsFaster).length;
   const oursFaster = differ.filter((r) => r.oursFaster).length;
   const lines = [
-    `baseline ${results.length} NS recordings: ${agree} agree within one itinerary, ` +
-      `${differ.length} differ (target: all)`,
+    `baseline ${results.length} NS recordings: ${agree} agree ` +
+      `(${agreement(results.map((r) => r.tolerance))}), ${differ.length} differ (target: all)`,
     `         of those: ${oursFaster} where we accept a change NS refuses (NS change times not ` +
       `loaded yet), ${nsFaster} where NS is faster (would be a missed connection)`,
   ];

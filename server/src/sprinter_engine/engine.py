@@ -811,7 +811,16 @@ class SprinterEngine:
                 return TransferDiagnosis(
                     "saves-no-time", itinerary=plan.build.itinerary(ref, "baseline")
                 )
-            return TransferDiagnosis("dominated-by", itinerary=plan.build.itinerary(raw, stage))
+            itinerary = plan.build.itinerary(raw, stage)
+            floor = query.profile.confidence_floor
+            p_make = _chance_of(itinerary)
+            hidden = floor is not None and p_make is not None and p_make < floor
+            if stage == "aggressive" and hidden:
+                # The bet is not shown because its chance is below the profile's confidence floor.
+                return TransferDiagnosis(
+                    "below-confidence-floor", itinerary=itinerary, p_make=p_make, floor=floor
+                )
+            return TransferDiagnosis("dominated-by", itinerary=itinerary)
         return TransferDiagnosis(  # pragma: no cover - pass 2 always holds a journey this good
             "outside-window",
             detail=f"a journey through this transfer exists (leaving "

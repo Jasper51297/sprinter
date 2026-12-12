@@ -85,6 +85,12 @@ def describe_diagnosis(d: TransferDiagnosis) -> str:
         )
     if d.itinerary is None:
         return d.kind
+    if d.kind == "below-confidence-floor":
+        return (
+            f"below the confidence floor: the bet leaving {num_str(d.itinerary.departure)} and "
+            f"arriving {num_str(d.itinerary.arrival)} has a {num_str(d.p_make or 0)} chance of "
+            f"making it, under the profile's floor of {num_str(d.floor or 0)}, so it is not shown"
+        )
     if d.kind == "saves-no-time":
         return (
             f"saves no time: an official itinerary leaving {num_str(d.itinerary.departure)} "

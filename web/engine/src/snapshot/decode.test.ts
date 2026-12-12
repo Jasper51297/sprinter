@@ -11,6 +11,7 @@ import {
   asMode,
   asTransferType,
   checkEventCoverage,
+  checkStopTypes,
   decodeSnapshot,
   SnapshotFormatError,
 } from './decode.ts';
@@ -163,6 +164,13 @@ describe('decodeSnapshot rejects what it cannot trust', () => {
     expect(() => asMode('hovercraft', 'platforms row 3')).toThrow(/unknown mode 'hovercraft'/);
     expect(asTransferType(3, 0)).toBe(3);
     expect(() => asTransferType(9, 4)).toThrow(/row 4: transfer_type 9/);
+    expect(() => checkStopTypes(Uint8Array.of(0, 1, 2, 3), 'pickup')).not.toThrow();
+    expect(() => checkStopTypes(Uint8Array.of(0, 3, 4), 'pickup')).toThrow(
+      /stop_events row 2: pickup 4 is not 0-3/,
+    );
+    expect(() => checkStopTypes(Uint8Array.of(255), 'drop_off')).toThrow(
+      /stop_events row 0: drop_off 255 is not 0-3/,
+    );
   });
 
   it('stop events that belong to no trip', () => {
