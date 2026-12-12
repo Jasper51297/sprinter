@@ -184,7 +184,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 180,
@@ -300,7 +301,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -460,7 +462,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 300,
@@ -576,7 +579,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -798,7 +802,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 180,
@@ -914,7 +919,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -1060,7 +1066,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 300,
@@ -1162,7 +1169,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -1353,7 +1361,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 840,
@@ -1469,7 +1478,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -1565,7 +1575,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 240,
@@ -1614,7 +1625,8 @@
                 "assumes you are at the best door (the train's position along the platform is unknown)",
                 "estimated geometry: no station map for this platform pair"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -1743,7 +1755,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 480,
@@ -1859,7 +1872,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -1977,7 +1991,8 @@
               "assumptions": [
                 "official NS-style change time: 180 s (default for rail without an official station time)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 780,
@@ -2051,7 +2066,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -2213,7 +2229,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 60.821022727272734,
@@ -2341,7 +2358,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -2507,7 +2525,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 60.821022727272734,
@@ -2635,7 +2654,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -2801,7 +2821,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 60.821022727272734,
@@ -2929,7 +2950,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },
@@ -3095,7 +3117,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "conservativeNeededS": 180,
             "slackS": 0.8210227272727337,
@@ -3227,7 +3250,8 @@
               "assumptions": [
                 "assumes you are at the best door (the train's position along the platform is unknown)"
               ],
-              "safetyFlags": []
+              "safetyFlags": [],
+              "learned": null
             },
             "kind": "transfer"
           },

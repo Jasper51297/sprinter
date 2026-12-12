@@ -20,6 +20,7 @@ from ..lru import Lru
 from ..time_ams import format_local_time, next_bucket_mark
 from ..types import (
     CalibrationState,
+    LearnedCorrection,
     Mode,
     TimetableSnapshot,
     TransferBreakdown,
@@ -56,6 +57,28 @@ def sigma_s(selected: SelectedPath, calibration: PairCalibration) -> float:
     return SIGMA_BY_GEOMETRY_S[str(selected.path.geometry)] / math.sqrt(
         1 + calibration.n / CALIBRATION_SHRINK_N
     )
+
+
+def _outcomes(n: float) -> str:
+    """An age-weighted count of outcomes: one decimal below 10, whole numbers from there."""
+    return num_str(js_round(n * 10) / 10 if n < 10 else js_round(n))
+
+
+def learned_assumption(learned: LearnedCorrection) -> str:
+    """The honesty line of a calibrated estimate (CLAUDE.md rule 8): what was learned, from how
+    many of your outcomes."""
+    text = (
+        "includes a correction learned from your logged outcomes: speed ×"
+        f"{num_str(js_round(learned.speed_factor * 100) / 100)} "
+        f"(from {_outcomes(learned.speed_outcomes)} outcomes)"
+    )
+    if learned.pair_outcomes > 0:
+        beta = js_round(learned.pair_correction_s)
+        text += (
+            f"; this platform pair at this time of day {'+' if beta >= 0 else '−'}"
+            f"{num_str(abs(beta))} s (from {_outcomes(learned.pair_outcomes)} outcomes)"
+        )
+    return text
 
 
 def calibration_for(
@@ -140,7 +163,12 @@ class PersonalModel:
             personal = (
                 None if self.calibration is None else self.calibration.personal.get(ctx.profile.id)
             )
-            cal = PairCalibration(alpha=1 if personal is None else personal.alpha, beta_s=0, n=0)
+            cal = PairCalibration(
+                alpha=1 if personal is None else personal.alpha,
+                beta_s=0,
+                n=0,
+                alpha_n=0 if personal is None else personal.n,
+            )
             self._alphas.put(ctx.profile.id, cal)
         return cal
 
@@ -240,8 +268,18 @@ class PersonalModel:
             assumptions.append(LIFT_ASSUMPTION)
         if p.gates > 0:
             assumptions.append(GATES_ASSUMPTION)
-        if cal.alpha != 1 or cal.n > 0:
-            assumptions.append("corrected with your logged outcomes (calibration)")
+        learned = (
+            LearnedCorrection(
+                speed_factor=cal.alpha,
+                speed_outcomes=cal.alpha_n,
+                pair_correction_s=cal.beta_s,
+                pair_outcomes=cal.n,
+            )
+            if cal.alpha != 1 or cal.n > 0
+            else None
+        )
+        if learned is not None:
+            assumptions.append(learned_assumption(learned))
         if p.wait_s > 0:
             assumptions.append(
                 f"includes {num_str(js_round(p.wait_s))} s waiting until "
@@ -265,4 +303,5 @@ class PersonalModel:
             geometry=str(selected.path.geometry),
             assumptions=tuple(assumptions),
             safety_flags=tuple(str(f) for f in selected.path.safety_flags),
+            learned=learned,
         )

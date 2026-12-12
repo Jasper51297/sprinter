@@ -371,6 +371,10 @@ export interface TransferEstimate {
   assumptions: string[];
   breakdown: TransferBreakdown;
   geometry: GeometrySource;
+  /**
+   * Set when calibration changed this personal estimate; null otherwise (always null for the official change time).
+   */
+  learned: LearnedCorrection | null;
   path: PathFeatures;
   safetyFlags: SafetyFlag[];
   seconds: number;
@@ -391,6 +395,31 @@ export interface TransferBreakdown {
   onPlatform: number;
   reserve: number;
   vertical: number;
+}
+/**
+ * What the server learned from your logged outcomes and put into a personal estimate. Its
+ * seconds are the breakdown's ``calibration`` term.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LearnedCorrection".
+ */
+export interface LearnedCorrection {
+  /**
+   * Seconds added to the movement on this platform pair at this time of day (negative: removed); 0 without one.
+   */
+  pairCorrectionS: number;
+  /**
+   * Logged outcomes behind the pair's correction, weighted by age; 0 without one.
+   */
+  pairOutcomes: number;
+  /**
+   * Your speed factor for this profile: the model's movement time is multiplied by it (1 = the model as it is).
+   */
+  speedFactor: number;
+  /**
+   * Logged outcomes behind the speed factor, weighted by age (half weight after a year).
+   */
+  speedOutcomes: number;
 }
 /**
  * One candidate path from an access point of platform A to one of platform B.

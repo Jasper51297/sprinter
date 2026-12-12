@@ -202,6 +202,20 @@ class TransferBreakdown:
 
 
 @dataclass(frozen=True, slots=True)
+class LearnedCorrection:
+    """What calibration put into a personal estimate (its seconds are ``breakdown.calibration``)."""
+
+    speed_factor: float
+    """α for the profile (1 = the model as it is)."""
+    speed_outcomes: float
+    """Logged outcomes behind α, weighted by age."""
+    pair_correction_s: float
+    """β for the platform pair at the time bucket used; 0 without an entry."""
+    pair_outcomes: float
+    """Logged outcomes behind β, weighted by age; 0 without an entry."""
+
+
+@dataclass(frozen=True, slots=True)
 class TransferEstimate:
     seconds: float
     sigma_s: float
@@ -210,6 +224,8 @@ class TransferEstimate:
     geometry: str
     assumptions: tuple[str, ...]
     safety_flags: tuple[str, ...]
+    learned: LearnedCorrection | None = None
+    """Set on personal estimates that calibration changed (None otherwise)."""
 
 
 # ---------------------------------------------------------------------------------------------

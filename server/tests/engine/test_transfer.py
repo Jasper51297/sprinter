@@ -49,6 +49,7 @@ from sprinter_engine.types import (
     CalibrationState,
     ChangeRule,
     EscalatorUse,
+    LearnedCorrection,
     PairCalibrationEntry,
     PersonalCalibration,
     TransferContext,
@@ -265,7 +266,7 @@ def test_finds_alpha_per_profile_and_beta_per_pair_and_bucket() -> None:
     six, fourteen = net.platform_idx("rtd", "6"), net.platform_idx("rtd", "14")
     cal = _calibration()
     assert pair_calibration(snapshot, cal, "running", six, fourteen, AT_PEAK) == PairCalibration(
-        1.1, -4, 10
+        1.1, -4, 10, alpha_n=12
     )
     assert pair_calibration(snapshot, cal, "sprint", fourteen, six, AT_PEAK) == PairCalibration(
         1, 0, 0
@@ -456,11 +457,82 @@ def test_applies_calibration_and_shrinks_sigma() -> None:
     movement = 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55
     assert close(e.breakdown.calibration, 0.2 * movement - 5, 9)
     assert close(e.sigma_s, 30 / math.sqrt(1 + 20 / 5), 9)
-    assert "corrected with your logged outcomes (calibration)" in e.assumptions
+    assert e.learned == LearnedCorrection(1.2, 8, -5, 20)
+    assert (
+        "includes a correction learned from your logged outcomes: speed ×1.2 (from 8 outcomes); "
+        "this platform pair at this time of day −5 s (from 20 outcomes)"
+    ) in e.assumptions
     other = models.aggressive.estimate(ctx_for(snapshot, fourteen, six, 1, 0))
     assert other is not None
-    assert "corrected with your logged outcomes (calibration)" in other.assumptions
+    assert other.learned == LearnedCorrection(1.2, 8, 0, 0)
+    assert (
+        "includes a correction learned from your logged outcomes: speed ×1.2 (from 8 outcomes)"
+    ) in other.assumptions
     assert other.sigma_s == 30
+    # The official time is never calibrated.
+    official = models.conservative.estimate(ctx_for(snapshot, six, fourteen, 0, 1))
+    assert official is not None and official.learned is None
+
+
+def test_calibration_at_its_caps_never_shortens_the_fixed_terms() -> None:
+    """Decision M14: the fit's lowest α (0.7) and β (−30 s) can at most remove the walk;
+    getting off, the gates, the door-close lead and the reserve stay whole."""
+    net, snapshot = rotterdam()
+    six, metro = net.platform_idx("rtd", "6"), net.platform_idx("rtd", None)
+    cal = CalibrationState(
+        personal={"running": PersonalCalibration(0.7, 40)},
+        pairs={
+            f"stoparea:rtd|rtd-6|{snapshot.platforms[metro].id}|weekday-peak": (
+                PairCalibrationEntry(-30, 5, 40)
+            )
+        },
+    )
+    plain = create_transfer_models(snapshot)
+    calibrated = create_transfer_models(snapshot, {}, cal)
+    ctx = ctx_for(snapshot, six, metro, net.trip_idx("SPR 5015"), net.trip_idx("MET 1"))
+    for profile in (RUNNING, RUNNING_WITH_WHISTLE):
+        c = replace(ctx, profile=profile)
+        before, after = plain.aggressive.estimate(c), calibrated.aggressive.estimate(c)
+        assert before is not None and after is not None
+        b, a = before.breakdown, after.breakdown
+        fixed = profile.alight_s + b.gates + b.door_lead + profile.personal_reserve_s
+        assert b.gates == GATE_S and (b.door_lead == 20) == profile.respect_door_close_lead
+        assert (a.alight, a.gates, a.door_lead, a.reserve) == (
+            b.alight,
+            b.gates,
+            b.door_lead,
+            b.reserve,
+        )
+        movement = b.on_platform + b.horizontal + b.vertical
+        assert close(after.seconds, fixed + max(0, 0.7 * movement - 30), 9)
+        assert after.seconds >= fixed
+
+
+def test_says_what_was_learned_and_from_how_many_outcomes() -> None:
+    net, snapshot = rotterdam()
+    six, fourteen = net.platform_idx("rtd", "6"), net.platform_idx("rtd", "14")
+
+    def assumption(alpha: float, alpha_n: float, beta: float, n: float) -> tuple[str, ...]:
+        cal = CalibrationState(
+            personal={"running": PersonalCalibration(alpha, alpha_n)},
+            pairs={"stoparea:rtd|rtd-6|rtd-14|weekday-peak": PairCalibrationEntry(beta, 9, n)},
+        )
+        e = create_transfer_models(snapshot, {}, cal).aggressive.estimate(
+            ctx_for(snapshot, six, fourteen, 0, 1)
+        )
+        assert e is not None
+        return tuple(a for a in e.assumptions if a.startswith("includes a correction"))
+
+    # Age-weighted counts: one decimal below 10, whole numbers from there.
+    assert assumption(0.934, 9.64, 12.4, 3.25) == (
+        "includes a correction learned from your logged outcomes: speed ×0.93 (from 9.6 "
+        "outcomes); this platform pair at this time of day +12 s (from 3.3 outcomes)",
+    )
+    assert assumption(1, 24.4, 0, 0) == ()  # nothing learned for this profile or pair
+    assert assumption(1, 24.4, 0.2, 10.6) == (
+        "includes a correction learned from your logged outcomes: speed ×1 (from 24 outcomes); "
+        "this platform pair at this time of day +0 s (from 11 outcomes)",
+    )
 
 
 def test_says_when_the_only_path_needs_a_lift() -> None:

@@ -788,6 +788,36 @@
       "title": "ItinerarySummary",
       "type": "object"
     },
+    "LearnedCorrection": {
+      "additionalProperties": false,
+      "description": "What the server learned from your logged outcomes and put into a personal estimate. Its\nseconds are the breakdown's ``calibration`` term.",
+      "properties": {
+        "pairCorrectionS": {
+          "description": "Seconds added to the movement on this platform pair at this time of day (negative: removed); 0 without one.",
+          "type": "number"
+        },
+        "pairOutcomes": {
+          "description": "Logged outcomes behind the pair's correction, weighted by age; 0 without one.",
+          "type": "number"
+        },
+        "speedFactor": {
+          "description": "Your speed factor for this profile: the model's movement time is multiplied by it (1 = the model as it is).",
+          "type": "number"
+        },
+        "speedOutcomes": {
+          "description": "Logged outcomes behind the speed factor, weighted by age (half weight after a year).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "speedFactor",
+        "speedOutcomes",
+        "pairCorrectionS",
+        "pairOutcomes"
+      ],
+      "title": "LearnedCorrection",
+      "type": "object"
+    },
     "LiveContext": {
       "additionalProperties": false,
       "description": "What live mode showed when the outcome was logged there.",
@@ -3030,6 +3060,17 @@
         "geometry": {
           "$ref": "#/$defs/GeometrySource"
         },
+        "learned": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LearnedCorrection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when calibration changed this personal estimate; null otherwise (always null for the official change time)."
+        },
         "path": {
           "$ref": "#/$defs/PathFeatures"
         },
@@ -3053,7 +3094,8 @@
         "path",
         "geometry",
         "assumptions",
-        "safetyFlags"
+        "safetyFlags",
+        "learned"
       ],
       "title": "TransferEstimate",
       "type": "object"
