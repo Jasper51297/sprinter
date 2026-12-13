@@ -6,7 +6,9 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
 
 ## Layout
 
-- `server/`: **Python 3.13** (uv), the default language for new code. API (FastAPI), the routing engine (`sprinter_engine`, pure), feed worker, data builders, the verification harness and the benchmark. All routing is Python and runs here: the API plans every search.
+- `server/`: **Python 3.13** (uv), the default language for new code. API (FastAPI), the routing engine (`sprinter_engine`, pure), feed worker, data builders, the verification harness and the benchmark. All routing is Python and runs here: the API plans every search, with the signed-in account's profile and calibration.
+  - `sprinter_api/accounts/`: accounts (decisions D17–D20): the account tables in `sprinter.db`, passkeys (WebAuthn, `webauthn` package), session cookies, recovery codes and links, the claim of the first admin account, the self-service, profile and admin routes, the inactive-account cleanup, and the outcome import into an account (`make golden-outcomes USERNAME=…`).
+  - `sprinter_api/guard.py` checks origin, session cookie and body size before any route runs; `limits.py` holds the per-account, per-address and global limits.
 - `web/`: **TypeScript** (npm workspaces), only the phone app and what it imports: `app/` (the PWA, a thin client of the API with no offline search) and `contracts/` (types, default profiles and limits generated from the Python contracts). New TypeScript goes only into the phone app.
 - `data/fixtures/`: frozen timetable fixtures. Golden cases are pinned to them, so **never regenerate them silently**.
 - `docs/`: decisions (the ADR log), engine, models, app, data sources, verification, security, deployment.
@@ -39,11 +41,11 @@ code being written, delete it.
 
 ## Commands
 
-`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make cases` · `make lookup` · `make codegen` · `make bench` · `make e2e` · `make local-up` / `make local-down` · `make check` (everything CI runs)
+`make help` · `make setup` · `make lint` · `make typecheck` · `make test` · `make verify` · `make cases` · `make lookup` · `make golden-outcomes` · `make codegen` · `make bench` · `make e2e` · `make local-up` / `make local-down` · `make check` (everything CI runs)
 
 **Verification:** `make verify` resolves `data/golden` + `data/negative` and runs them through the routing engine. Statuses: PASS / FAIL / ERROR (case can't be resolved); any FAIL or ERROR fails the run. It also replays 50 recorded NS planner answers against pass 1; that comparison is reported, never enforced (decision D13). Use the `/sprint-case` skill to add cases. A Claude Code `Stop` hook runs `make verify` when a turn changed routing inputs.
 
-**Contracts:** Python pydantic models in `server/src/sprinter_contracts/` are the single source of truth for the data files (snapshot, station artefacts, delay model, realtime overlay, cases, baseline recordings) and for everything the API exchanges with the app: search and re-estimate (`search.py`: requests, `SearchView`, profile ranges), status, station options, the outcome log (`outcome.py`), live state and error bodies (`ApiError`). `make codegen` also writes the engine's default profiles (`web/contracts/src/generated/profiles.ts`) and a recorded search (`data/fixtures/snapshots/sample-search.json`). Change them there, run `make codegen`, commit the generated files. Never hand-edit `contracts/schema/` or `web/contracts/src/generated/`. The engine's own types live in `server/src/sprinter_engine/types.py`; the API's JSON is what `sprinter_engine/serialize.py` writes from them.
+**Contracts:** Python pydantic models in `server/src/sprinter_contracts/` are the single source of truth for the data files (snapshot, station artefacts, delay model, realtime overlay, cases, baseline recordings) and for everything the API exchanges with the app: search and re-estimate (`search.py`: requests, `SearchView`, profile ranges), status, station options, the outcome log (`outcome.py`), accounts, passkeys, sessions, profiles and admin (`account.py`), live state and error bodies (`ApiError`). `make codegen` also writes the engine's default profiles (`web/contracts/src/generated/profiles.ts`) and a recorded search (`data/fixtures/snapshots/sample-search.json`). Change them there, run `make codegen`, commit the generated files. Never hand-edit `contracts/schema/` or `web/contracts/src/generated/`. The engine's own types live in `server/src/sprinter_engine/types.py`; the API's JSON is what `sprinter_engine/serialize.py` writes from them.
 
 ## Rules (keep all of them)
 
@@ -54,7 +56,8 @@ code being written, delete it.
    - **polars joins don't preserve row order and never match null keys.** Sort after joining; filter with predicates instead of anti-joining on nullable columns.
 4. **No secret ever reaches the client, the repo, or a `VITE_*` variable.**
    - The NS key lives only in the server's `.env` (gitignored; `.env.example` is the template).
-   - The phone authenticates with a device token whose *hash* is in `.env`.
+   - The device token (its *hash* in `.env`) is used only to claim the first admin account (decision D17); once an admin exists the server refuses it everywhere.
+   - No session secret reaches JavaScript: the session token travels only in the HttpOnly `__Host-sprinter` cookie, and the server stores its SHA-256.
 5. **Never widen the transfer model to make a failing golden case pass.** Fix the model or fix the case, and say which and why.
 6. **The engine is pure:** `sprinter_engine` does no I/O and never reads the clock or randomness itself (no `time.time`, `datetime.now`, `random`). Time and randomness are arguments; the caller loads the data and passes it in. Enforced by ruff's banned-api list and an AST test (`server/tests/engine/test_basics.py`).
 7. **Boarding after the whistle is a profile choice, off by default (decision M11).** The NS door-close lead (20 s before the published departure) applies to the personal model only when the profile's `respectDoorCloseLead` is on. Pass 1 and fallbacks always keep it. A transfer that needs boarding after the whistle always shows the *boards after the whistle* risk driver.
@@ -62,11 +65,11 @@ code being written, delete it.
    - Aggressive options always carry their fallback and risk.
    - When risk can't be estimated, it is `unknown` (`pMake = null`), never a silent guess.
    - Aggressive options are labelled as a Sprinter estimate, not NS information.
-9. **Privacy (decision D16).**
+9. **Privacy (decisions D16, D19, D20).**
    - The server computes the routes and may see them; it keeps searches in memory only while answering.
-   - Outcomes are stored on the server, in its data volume only (`sprinter.db`), behind the device token.
-   - Never log journey contents: access logs record route templates only, never bodies or query strings. Journey details go in POST bodies, not URLs.
-   - Mobility profiles and the device token are stored on the phone and sent with each request.
+   - Data is per account: every outcome, profile, setting and learned correction belongs to one account, and every query is scoped by account (another account's id answers 404). It is stored on the server, in its data volume only (`sprinter.db`).
+   - Never log journey contents: access logs record route templates only, never bodies, query strings, tokens or usernames; the audit log records time, actor, action and target only. Journey details go in POST bodies, not URLs. The admin routes show account metadata, never journeys.
+   - Self-service: an account can export all its data and delete itself (hard delete); accounts inactive for 18 months are deleted.
 10. **Data etiquette.**
     - OVapi: ≤1 request per feed per minute, conditional GET, User-Agent contact string from `.env`, back off on 429.
     - NS API: only via the server, cached.
