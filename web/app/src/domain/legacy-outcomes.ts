@@ -11,7 +11,7 @@
  * 3. A record the server refuses (422), or one the check refuses before sending (for example an
  *    outcome logged on demo data, whose trip ids contain spaces), stays on the phone. The History
  *    screen offers to download or delete those.
- * 4. Any other failure (offline, token refused, server error, log full) stops the move. What was
+ * 4. Any other failure (offline, signed out, server error, log full) stops the move. What was
  *    not posted yet stays on the phone, and the next attempt continues with it.
  *
  * The old store itself stays, empty: the database's version never changes (storage/db.ts).

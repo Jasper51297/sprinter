@@ -1,6 +1,6 @@
 /**
- * `OutcomeLog` over the server's outcome API (decision D16): list, log, set the seconds to
- * spare, undo, export and import. The server validates every record against the
+ * `OutcomeLog` over the server's outcome API (decisions D16, D19): the signed-in account's
+ * outcomes. List, log, set the seconds to spare, undo, export and import. The server validates every record against the
  * `OutcomeRecord` contract; a record it refuses comes back as a 422 naming the failing fields.
  *
  * An outcome id is the only journey-related value that appears in a URL (`PATCH`/`DELETE
@@ -72,11 +72,25 @@ function isCalibration(v: unknown): v is CalibrationView {
   );
 }
 
+const GONE_TEXT = 'This outcome is no longer on your Sprinter server.';
+
 function itemPath(id: string): string {
   if (!OUTCOME_ID.test(id)) {
-    throw new ApiFailure('not-found', 'This outcome is no longer on your Sprinter server.');
+    throw new ApiFailure('not-found', GONE_TEXT);
   }
   return `/api/outcomes/${encodeURIComponent(id)}`;
+}
+
+/** A 404 for one outcome, in the outcome's words. */
+async function forItem<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (e instanceof ApiFailure && e.kind === 'not-found') {
+      throw new ApiFailure('not-found', GONE_TEXT, e.status, e.code);
+    }
+    throw e;
+  }
 }
 
 export function createRemoteOutcomes(http: Http): OutcomeLog {
@@ -91,9 +105,11 @@ export function createRemoteOutcomes(http: Http): OutcomeLog {
     add: async (outcome) =>
       checkStored(await http.call('POST', '/api/outcomes', { json: outcome })),
     setSpare: async (id, spareS) =>
-      checkStored(await http.call('PATCH', itemPath(id), { json: { spare_s: spareS } })),
+      checkStored(
+        await forItem(() => http.call('PATCH', itemPath(id), { json: { spare_s: spareS } })),
+      ),
     async remove(id) {
-      await http.call('DELETE', itemPath(id));
+      await forItem(() => http.call('DELETE', itemPath(id)));
     },
     async exportAll() {
       const v = await http.call('GET', '/api/outcomes/export');

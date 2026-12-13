@@ -12,10 +12,29 @@ describe('hash routes', () => {
       { name: 'history' },
       { name: 'profiles' },
       { name: 'settings' },
+      { name: 'account' },
+      { name: 'admin' },
+      { name: 'privacy' },
+      { name: 'signup', invite: null },
+      { name: 'signup', invite: 'I'.repeat(43) },
+      { name: 'recover', token: null },
+      { name: 'recover', token: 'R'.repeat(43) },
     ];
     for (const r of routes) {
       expect(parseRoute(href(r))).toEqual(r);
     }
+  });
+
+  it('reads link tokens only in their shape', () => {
+    expect(parseRoute(`#/invite/${'a'.repeat(43)}`)).toEqual({
+      name: 'signup',
+      invite: 'a'.repeat(43),
+    });
+    expect(parseRoute('#/invite/short')).toEqual({ name: 'signup', invite: null });
+    expect(parseRoute(`#/recover/${'a'.repeat(20)}%3Cscript`)).toEqual({
+      name: 'recover',
+      token: null,
+    });
   });
 
   it('falls back safely on junk', () => {

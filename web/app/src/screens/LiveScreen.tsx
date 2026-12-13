@@ -74,7 +74,7 @@ export function buildLiveTarget(
   };
 }
 
-function useLivePoll(target: LiveTarget | null, token: string | null): LivePollState {
+function useLivePoll(target: LiveTarget | null, onSignedOut: () => void): LivePollState {
   const [state, setState] = useState<LivePollState>({
     response: null,
     receivedAt: null,
@@ -86,10 +86,10 @@ function useLivePoll(target: LiveTarget | null, token: string | null): LivePollS
     if (request === null) {
       return undefined;
     }
-    return startLivePolling({ request, token, onUpdate: setState });
+    return startLivePolling({ request, onUpdate: setState, onSignedOut });
     // `key` captures the request's content; the object itself is rebuilt on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, token]);
+  }, [key, onSignedOut]);
   return state;
 }
 
@@ -133,7 +133,7 @@ export function LiveScreen(props: {
           ),
     [it, leg, lookup, leads, app.search],
   );
-  const poll = useLivePoll(target, app.token);
+  const poll = useLivePoll(target, app.signedOut);
   const now = useTicker(app.now);
   const wake = useWakeLock(target !== null);
   const [searching, setSearching] = useState(false);
@@ -159,7 +159,7 @@ export function LiveScreen(props: {
           inboundTripIdx: leg.inboundTripIdx,
           onwardTripIdx: leg.onwardTripIdx,
           at: arrivalAt,
-          profile,
+          profileId: profile.id,
           snapshotId,
         };
   const re = useReestimate(engine, reRequest, app.now);

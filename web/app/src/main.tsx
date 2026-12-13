@@ -6,20 +6,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { createHttp } from './engine/http.ts';
+import { browserPasskeys } from './engine/passkey.ts';
+import { createRemoteAccount, createRemoteAdmin } from './engine/remote-account.ts';
 import { createRemoteEngine } from './engine/remote-engine.ts';
 import { createRemoteOutcomes } from './engine/remote-outcomes.ts';
 import { registerServiceWorker } from './pwa.ts';
 import { openStore, type Store } from './storage/db.ts';
 import { removeOldCaches } from './storage/old-caches.ts';
 import './styles.css';
-
-/** The device token saved on this phone, read for every request. */
-function savedToken(store: Store): () => Promise<string | null> {
-  return async () => {
-    const value = await store.get('deviceToken');
-    return typeof value === 'string' && value !== '' ? value : null;
-  };
-}
 
 async function start(): Promise<void> {
   const container = document.getElementById('root');
@@ -34,21 +28,25 @@ async function start(): Promise<void> {
     root.render(
       <p role="alert">
         Sprinter cannot store data in this browser (private mode?). It needs local storage for your
-        device token and profiles.
+        latest search.
       </p>,
     );
     return;
   }
   void removeOldCaches();
-  const http = createHttp({ token: savedToken(store) });
+  const http = createHttp();
+  const passkeys = browserPasskeys();
   const updates = registerServiceWorker();
   root.render(
     <StrictMode>
       <App
         engine={createRemoteEngine(http)}
         outcomes={createRemoteOutcomes(http)}
+        account={createRemoteAccount(http, passkeys)}
+        admin={createRemoteAdmin(http)}
         store={store}
         updates={updates}
+        passkeysSupported={passkeys.supported()}
       />
     </StrictMode>,
   );

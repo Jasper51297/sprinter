@@ -2,7 +2,7 @@
 // learning switch in Settings, against a stand-in server with a mocked /api/calibration.
 import type { CalibrationView } from '@sprinter/contracts';
 import { expect, test } from '@playwright/test';
-import { enterToken, fakeServer, NOTHING_LEARNED, SAMPLE_NOW, watchCsp } from './helpers.ts';
+import { appReady, fakeServer, NOTHING_LEARNED, SAMPLE_NOW, watchCsp } from './helpers.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -50,7 +50,7 @@ test('History shows where you beat the model; Settings switches learning off', a
   const server = await fakeServer(page);
   server.calibration = LEARNED;
   await page.goto('/');
-  await enterToken(page);
+  await appReady(page);
 
   await page.getByRole('link', { name: 'History' }).click();
   const summary = page.getByRole('region', { name: 'Where you beat the model' });

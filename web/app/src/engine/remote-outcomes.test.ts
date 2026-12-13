@@ -1,7 +1,6 @@
 // @vitest-environment node
 import type { StoredOutcome } from '@sprinter/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { TOKEN } from '../test/fixtures.ts';
 import { LEARNED_CALIBRATION } from '../test/server.ts';
 import { ApiFailure, createHttp } from './http.ts';
 import { createRemoteOutcomes } from './remote-outcomes.ts';
@@ -46,7 +45,6 @@ function logWith(replies: Response[]) {
     return Promise.resolve((replies.length > 1 ? replies.shift()! : replies[0]!).clone());
   });
   const http = createHttp({
-    token: async () => TOKEN,
     fetch: fetchMock as unknown as typeof fetch,
     online: () => true,
   });
@@ -76,8 +74,12 @@ describe('remote outcome log', () => {
     expect(JSON.parse(calls[1]!.init.body as string)).toEqual(STORED);
     expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ spare_s: 4 });
     for (const { init } of calls) {
-      expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
+      expect(new Headers(init.headers).get('Authorization')).toBeNull();
     }
+    // Every state-changing request declares JSON, a DELETE without a body too (else 415).
+    const types = calls.map((c) => new Headers(c.init.headers).get('Content-Type'));
+    expect(types).toEqual([null, 'application/json', 'application/json', 'application/json']);
+    expect(calls[3]!.init.body).toBeUndefined();
   });
 
   it('404 for an id the server does not have', async () => {

@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PROFILES } from '../domain/profiles.ts';
-import { SAMPLE, SAMPLE_STATUS, STATIONS, TOKEN } from '../test/fixtures.ts';
+import { SAMPLE, SAMPLE_STATUS, STATIONS } from '../test/fixtures.ts';
 import type { AppEngine } from './api.ts';
-import { ApiFailure, createHttp, failureText, STORAGE_TEXT } from './http.ts';
+import { ApiFailure, createHttp, failureText } from './http.ts';
 import { createRemoteEngine } from './remote-engine.ts';
 
 type Reply = Response | Error | ((init: RequestInit) => Promise<Response>);
@@ -24,11 +23,8 @@ function problem(status: number, detail: string, code?: string, headers = {}): R
   return json({ detail, ...(code === undefined ? {} : { code }) }, status, headers);
 }
 
-/** An engine whose fetch answers with `replies` in turn; `token` and `online` can change. */
-function engineWith(
-  replies: Reply[],
-  options: { token?: () => string | null; online?: boolean } = {},
-) {
+/** An engine whose fetch answers with `replies` in turn; `online` can change. */
+function engineWith(replies: Reply[], options: { online?: boolean } = {}) {
   const calls: Call[] = [];
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(url), init: init ?? {} });
@@ -39,7 +35,6 @@ function engineWith(
     return typeof reply === 'function' ? reply(init ?? {}) : Promise.resolve(reply.clone());
   });
   const http = createHttp({
-    token: async () => (options.token ?? (() => TOKEN))(),
     fetch: fetchMock as unknown as typeof fetch,
     online: () => options.online ?? true,
   });
@@ -52,8 +47,8 @@ const REQUEST = {
   departAfter: SAMPLE.query.departAfter,
   windowS: 3600,
   maxTransfers: 3,
-  profile: DEFAULT_PROFILES.running,
-};
+  profileId: 'running',
+} as const;
 
 const REESTIMATE = {
   complexIdx: 104,
@@ -62,9 +57,9 @@ const REESTIMATE = {
   inboundTripIdx: 3699,
   onwardTripIdx: 12870,
   at: SAMPLE.query.departAfter,
-  profile: DEFAULT_PROFILES.running,
+  profileId: 'running',
   snapshotId: SAMPLE.snapshotId,
-};
+} as const;
 
 async function failure(
   run: (engine: AppEngine) => Promise<unknown>,
@@ -88,7 +83,7 @@ afterEach(() => {
 });
 
 describe('remote engine: requests', () => {
-  it('asks for status and stations with the device token, same-origin, never cached', async () => {
+  it('asks for status and stations same-origin, with no token (the cookie), never cached', async () => {
     const { engine, calls } = engineWith([json(SAMPLE_STATUS), json(STATIONS)]);
     expect(await engine.status()).toEqual(SAMPLE_STATUS);
     expect(await engine.stations()).toEqual(STATIONS);
@@ -97,7 +92,8 @@ describe('remote engine: requests', () => {
       ['GET', '/api/station-options'],
     ]);
     for (const { init } of calls) {
-      expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
+      expect(new Headers(init.headers).get('Authorization')).toBeNull();
+      expect(new Headers(init.headers).get('Content-Type')).toBeNull();
       expect(init.cache).toBe('no-store');
       expect(init.credentials).toBe('same-origin');
       expect(init.referrerPolicy).toBe('no-referrer');
@@ -105,7 +101,7 @@ describe('remote engine: requests', () => {
     }
   });
 
-  it('sends the journey and the profile in the POST body, never in the URL', async () => {
+  it('sends the journey and the profile id in the POST body, never in the URL', async () => {
     const { engine, calls } = engineWith([json(SAMPLE)]);
     expect(await engine.search(REQUEST)).toEqual(SAMPLE);
     expect(calls[0]!.url).toBe('/api/search');
@@ -123,35 +119,19 @@ describe('remote engine: requests', () => {
     expect(calls[0]!.url).toBe('/api/reestimate');
     expect(JSON.parse(calls[0]!.init.body as string)).toEqual(REESTIMATE);
   });
-
-  it('uses a new token on the very next request (no reload)', async () => {
-    let token: string | null = 'first-token-0123456789';
-    const { engine, calls } = engineWith([json(SAMPLE_STATUS)], { token: () => token });
-    await engine.status();
-    token = 'second-token-0123456789';
-    await engine.status();
-    expect(calls.map((c) => new Headers(c.init.headers).get('Authorization'))).toEqual([
-      'Bearer first-token-0123456789',
-      'Bearer second-token-0123456789',
-    ]);
-  });
-
-  it('sends nothing without a device token', async () => {
-    const { engine, fetchMock } = engineWith([json(SAMPLE_STATUS)], { token: () => null });
-    await expect(engine.status()).rejects.toMatchObject({
-      kind: 'no-token',
-      message: 'No device token: enter it in Settings.',
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
 });
 
 describe('remote engine: every failure becomes a plain message', () => {
   it.each([
-    [401, problem(401, 'unauthorised'), 'refused', 'Device token refused: check it in Settings.'],
+    [
+      401,
+      problem(401, 'signed out', 'signed-out'),
+      'signed-out',
+      'You are signed out. Sign in again.',
+    ],
     [
       403,
-      problem(403, 'cross-origin request refused'),
+      problem(403, 'cross-origin request refused', 'cross-origin'),
       'forbidden',
       'Your Sprinter server refused this request: the app is open at an address the server does not expect (SPRINTER_PUBLIC_ORIGIN).',
     ],
@@ -159,13 +139,31 @@ describe('remote engine: every failure becomes a plain message', () => {
       429,
       problem(429, 'too many searches; wait a moment', 'rate-limited', { 'Retry-After': '12' }),
       'rate-limited',
-      'Too many searches: try again in 12 s.',
+      'Too many requests: try again in 12 s.',
     ],
     [
       429,
-      problem(429, 'too many failed attempts', undefined, { 'Retry-After': '900' }),
+      problem(429, 'too many failed attempts', 'too-many-attempts', { 'Retry-After': '900' }),
       'locked-out',
-      'Too many refused device tokens: try again in 15 min.',
+      'Too many failed attempts: try again in 15 min.',
+    ],
+    [
+      403,
+      problem(403, 'a recovery session can only add a passkey', 'recovery-only'),
+      'refused',
+      'This recovery session can only add a new passkey.',
+    ],
+    [
+      403,
+      problem(403, 'confirm with your passkey first', 'step-up-required'),
+      'step-up-required',
+      'Confirm with your passkey first.',
+    ],
+    [
+      415,
+      problem(415, 'state-changing requests must be application/json', 'unsupported-media-type'),
+      'server',
+      'Your Sprinter server refused the format of this request (HTTP 415). Reload the app.',
     ],
     [
       503,
@@ -296,33 +294,6 @@ describe('remote engine: every failure becomes a plain message', () => {
     const e = (await pending) as ApiFailure;
     expect(e.kind).toBe('timeout');
     expect(e.message).toBe('No connection to your Sprinter server. It did not answer within 15 s.');
-  });
-
-  it('a phone storage that does not give the token ends the request in time, sending nothing', async () => {
-    vi.useFakeTimers();
-    const fetchMock = vi.fn();
-    const http = createHttp({
-      token: () => new Promise<string | null>(() => undefined), // storage never answers
-      fetch: fetchMock as unknown as typeof fetch,
-      online: () => true,
-    });
-    const pending = createRemoteEngine(http)
-      .status()
-      .catch((e: unknown) => e);
-    await vi.advanceTimersByTimeAsync(15_000);
-    const e = (await pending) as ApiFailure;
-    expect(e.kind).toBe('storage');
-    expect(e.message).toBe(STORAGE_TEXT);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('a storage error while reading the token is a storage failure, not a crash', async () => {
-    const http = createHttp({
-      token: () => Promise.reject(new Error('InvalidStateError')),
-      fetch: vi.fn() as unknown as typeof fetch,
-      online: () => true,
-    });
-    await expect(createRemoteEngine(http).status()).rejects.toMatchObject({ kind: 'storage' });
   });
 
   it('searches wait longer than other requests (the server may be warming up)', async () => {

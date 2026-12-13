@@ -5,7 +5,8 @@
  * - offline, no connection, timeout, a server error or an unreadable answer: after 5 s, then 10,
  *   20, 40 and at most 60 s; and at once when the phone comes back online;
  * - 429 and 503 with `Retry-After` (rate limit, busy, warming up): after the seconds it asks for;
- * - never after 401, 403, a lockout, 409 (the timetable changed: a new search is needed) or 422.
+ * - never after a refusal (signed out, a step-up or anything else refused), a lockout, 409 (the
+ *   timetable changed: a new search is needed) or 422.
  *
  * The state says whether and when it tries again, so the screen can say so.
  */
@@ -20,15 +21,18 @@ export const MAX_RETRY_MS = 60_000;
 const MAX_HINTED_MS = 5 * 60_000;
 
 const FINAL: ReadonlySet<FailureKind> = new Set([
+  'signed-out',
+  'step-up-required',
   'refused',
   'forbidden',
   'locked-out',
   'snapshot-changed',
   'invalid',
-  'no-token',
   'too-large',
   'not-found',
   'log-full',
+  'conflict',
+  'passkey',
 ]);
 
 /** Milliseconds until the next try after `failure` (attempts so far: `attempt`); null: none. */

@@ -10,8 +10,6 @@ import { formatAge } from '../domain/time.ts';
 import { useOnline } from '../online.ts';
 import type { AppValue } from '../state.tsx';
 
-export const NOT_CONNECTED_TEXT = 'Not connected: enter your device token in Settings.';
-
 /** Age on the server's clock when it answered, plus the time since (`elapsedS`). */
 function describe(name: string, d: DatasetStatus, elapsedS: number): string {
   if (d.source === 'missing') {
@@ -31,9 +29,6 @@ export function DataAge(props: { readonly app: AppValue; readonly now: Epoch }) 
   );
   if (!online) {
     return problem(OFFLINE_TEXT);
-  }
-  if (app.token === null) {
-    return problem(NOT_CONNECTED_TEXT);
   }
   if (error !== null) {
     return problem(error);

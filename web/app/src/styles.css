@@ -803,3 +803,111 @@ legend {
   padding-left: 0.5rem;
   border-left: 1px solid var(--border);
 }
+
+/* ---------- Accounts: sign-in, account, admin, privacy, step-up ---------- */
+
+/* Destructive actions (delete an account): the live NO-GO pair, checked for contrast. */
+.button.danger {
+  background: var(--live-nogo-bg);
+  border-color: var(--live-nogo-bg);
+  color: var(--live-nogo-fg);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.link-list {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.link-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+}
+
+.item-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.new-link {
+  border: 2px solid var(--accent);
+  margin: 0.5rem 0;
+}
+
+.inline-form {
+  margin: 0.5rem 0;
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0;
+  padding-left: 1.5rem;
+  font-size: 1.1rem;
+}
+
+.codes code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.privacy-details {
+  margin: 0.75rem 0;
+}
+
+.privacy-details summary {
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.privacy ul {
+  padding-left: 1.25rem;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 80%);
+}
+
+.dialog {
+  width: 100%;
+  max-width: 36rem;
+  padding: 1rem;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+}

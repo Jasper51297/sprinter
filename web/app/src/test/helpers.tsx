@@ -1,4 +1,5 @@
-/** UI test helpers: the App with a fixture server, a fresh IndexedDB, at a given route. */
+/** UI test helpers: the App with a fixture server (signed in unless the test says otherwise),
+ * a fresh IndexedDB, at a given route. */
 import { render, screen, type RenderResult } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { SearchView } from '@sprinter/contracts';
@@ -8,7 +9,9 @@ import type { Store } from '../storage/db.ts';
 import { freshStore, SAMPLE, SAMPLE_NOW, TOKEN } from './fixtures.ts';
 import {
   fixtureEngine,
+  memoryAccounts,
   memoryOutcomes,
+  type AccountsFake,
   type FixtureEngine,
   type MemoryOutcomes,
 } from './server.ts';
@@ -21,12 +24,21 @@ export interface Rendered<
 > extends RenderResult {
   readonly engine: E;
   readonly outcomes: O;
+  readonly accounts: AccountsFake;
   readonly store: Store;
 }
 
-/** Save a search as the app keeps it (`lastSearch`), received at `at`. */
-export async function saveSearch(store: Store, view: SearchView = SAMPLE, at: Epoch = SAMPLE_NOW) {
-  await store.set('lastSearch', { view, receivedAt: at });
+/** The id of the account `memoryAccounts()` signs in. */
+export const ACCOUNT_ID = 'acct0001abcdefghijklmnop';
+
+/** Save a search as the app keeps it (`lastSearch`), received at `at`, for `accountId`. */
+export async function saveSearch(
+  store: Store,
+  view: SearchView = SAMPLE,
+  at: Epoch = SAMPLE_NOW,
+  accountId: string = ACCOUNT_ID,
+) {
+  await store.set('lastSearch', { view, receivedAt: at, accountId });
 }
 
 export async function renderApp<
@@ -38,28 +50,29 @@ export async function renderApp<
     store?: Store;
     engine?: E;
     outcomes?: O;
+    /** Accounts on the stand-in server; default: signed in as a user. */
+    accounts?: AccountsFake;
     hash?: string;
-    /** The device token saved before the app starts; null for none. Default: a token. */
-    token?: string | null;
+    passkeysSupported?: boolean;
   } = {},
 ): Promise<Rendered<E, O>> {
   const store = options.store ?? (await freshStore());
-  const token = options.token === undefined ? TOKEN : options.token;
-  if (token !== null && (await store.get('deviceToken')) === undefined) {
-    await store.set('deviceToken', token);
-  }
   const engine = options.engine ?? (fixtureEngine() as unknown as E);
   const outcomes = options.outcomes ?? (memoryOutcomes() as unknown as O);
+  const accounts = options.accounts ?? memoryAccounts();
   window.location.hash = options.hash ?? '';
   const result = render(
     <App
       engine={engine}
       outcomes={outcomes}
+      account={accounts.account}
+      admin={accounts.admin}
       store={store}
       now={options.now ?? (() => SAMPLE_NOW)}
+      passkeysSupported={options.passkeysSupported ?? true}
     />,
   );
-  return { ...result, engine, outcomes, store };
+  return { ...result, engine, outcomes, accounts, store };
 }
 
 /** Schiedam Centrum → Utrecht Centraal, leave now: the question the sample search answers. */

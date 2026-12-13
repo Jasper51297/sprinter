@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROFILES } from './domain/profiles.ts';
 import { ApiFailure } from './engine/http.ts';
-import { freshStore, renderApp, SAMPLE_NOW, searchSample } from './test/helpers.tsx';
-import { fixtureEngine, memoryOutcomes, sampleFor } from './test/server.ts';
+import { renderApp, SAMPLE_NOW, searchSample } from './test/helpers.tsx';
+import { fixtureEngine, memoryAccounts, memoryOutcomes, sampleFor } from './test/server.ts';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe('search → results → transfer → outcome, on the server', () => {
-  it('sends the search with the profile and shows official options apart from bets', async () => {
+  it('sends the search with the profile id and shows official options apart from bets', async () => {
     const user = userEvent.setup();
     const { engine } = await renderApp();
     expect(await screen.findByRole('radio', { name: 'Running' })).toBeChecked(); // default (M10)
@@ -32,7 +32,7 @@ describe('search → results → transfer → outcome, on the server', () => {
         departAfter: SAMPLE_NOW,
         windowS: 3600,
         maxTransfers: 3,
-        profile: DEFAULT_PROFILES.running,
+        profileId: 'running',
       },
     ]);
     expect(
@@ -221,21 +221,21 @@ describe('search → results → transfer → outcome, on the server', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Choose both stations.');
   });
 
-  it("sends the profile's confidence floor; the server leaves out the bets below it", async () => {
+  it("plans with the account's stored profile; the server leaves out the bets below its floor", async () => {
     const user = userEvent.setup();
-    const store = await freshStore();
-    await store.set('profiles', { running: { ...DEFAULT_PROFILES.running, confidenceFloor: 0.6 } });
+    const running = { ...DEFAULT_PROFILES.running, confidenceFloor: 0.6 };
+    const accounts = memoryAccounts({ profiles: { running } });
     // As the server answers with that floor: the two bets with a known chance below 60 % left out.
     const engine = fixtureEngine({
       view: (request) => {
-        const view = sampleFor(request);
+        const view = sampleFor(request, undefined, { ...DEFAULT_PROFILES, running });
         const aggressive = view.result.aggressive.filter((it) => (it.bet?.pMake ?? 1) >= 0.6);
         return { ...view, result: { ...view.result, aggressive } };
       },
     });
-    await renderApp({ store, engine });
+    await renderApp({ accounts, engine });
     await searchSample(user);
-    expect(engine.searches[0]?.profile.confidenceFloor).toBe(0.6);
+    expect(engine.searches[0]?.profileId).toBe('running');
     const bets = screen.getByRole('region', { name: 'Sprinter bets' });
     expect(within(bets).getAllByRole('article')).toHaveLength(2);
     expect(within(bets).queryByText(/hidden/)).toBeNull();
@@ -243,29 +243,20 @@ describe('search → results → transfer → outcome, on the server', () => {
 });
 
 describe('the server connection', () => {
-  it('without a device token: no demo, a prompt for the token, and nothing asked', async () => {
+  it('signed out: the sign-in screen, no demo, and nothing asked but the auth state', async () => {
     const user = userEvent.setup();
-    const { engine } = await renderApp({ token: null });
-    expect(
-      await screen.findByRole('heading', { name: 'Connect to your Sprinter server' }),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('connection')).toHaveTextContent(
-      'Not connected: enter your device token in Settings.',
-    );
+    const accounts = memoryAccounts({ signedIn: false });
+    const { engine } = await renderApp({ accounts });
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByText(/demo/i)).toBeNull();
     expect(screen.queryByLabelText('From')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
     expect(engine.statusCalls).toBe(0);
+    expect(accounts.calls).toEqual(['state']);
 
-    // A token entered in Settings takes effect at once: no reload.
-    await user.click(screen.getByRole('link', { name: 'Enter device token' }));
-    await user.type(
-      await screen.findByLabelText('Device token', { selector: 'input' }),
-      'abcdefghijklmnopqrstuvwxyz012345',
-    );
-    await user.click(screen.getByRole('button', { name: 'Save token' }));
-    await waitFor(() => expect(engine.statusCalls).toBe(1));
+    // Sign-in with a passkey takes effect at once: no reload.
+    await user.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
     expect(await screen.findByText(/Timetable: 3 h old/)).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: 'Search' }));
     await searchSample(user);
     expect(engine.searches).toHaveLength(1);
   });
@@ -273,24 +264,34 @@ describe('the server connection', () => {
   it('shows why the server could not be asked, and tries again on request', async () => {
     const user = userEvent.setup();
     const engine = fixtureEngine();
-    engine.failure = new ApiFailure('refused', 'Device token refused: check it in Settings.', 401);
+    engine.failure = new ApiFailure(
+      'locked-out',
+      'Too many failed attempts: try again in 15 min.',
+      429,
+      'too-many-attempts',
+    );
     await renderApp({ engine });
     expect(await screen.findByTestId('connection')).toHaveTextContent(
-      'Device token refused: check it in Settings.',
+      'Too many failed attempts: try again in 15 min.',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('Device token refused');
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many failed attempts');
     engine.failure = null;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/Timetable: 3 h old/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('after a refused token it never asks again by itself, only on "Try again"', async () => {
+  it('after a lockout it never asks again by itself, only on "Try again"', async () => {
     const user = userEvent.setup();
     const engine = fixtureEngine();
-    engine.failure = new ApiFailure('refused', 'Device token refused: check it in Settings.', 401);
+    engine.failure = new ApiFailure(
+      'locked-out',
+      'Too many failed attempts: try again in 15 min.',
+      429,
+      'too-many-attempts',
+    );
     await renderApp({ engine });
-    expect(await screen.findByTestId('connection')).toHaveTextContent('Device token refused');
+    expect(await screen.findByTestId('connection')).toHaveTextContent('Too many failed attempts');
     expect(engine.statusCalls).toBe(1);
     for (let i = 0; i < 6; i += 1) {
       act(() => {

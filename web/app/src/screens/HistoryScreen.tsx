@@ -7,7 +7,6 @@
  */
 import { OUTCOME_LIMITS, type CalibrationView, type StoredOutcome } from '@sprinter/contracts';
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { TokenPrompt } from '../components/TokenPrompt.tsx';
 import { downloadJson } from '../download.ts';
 import { failureText } from '../engine/http.ts';
 import {
@@ -173,14 +172,6 @@ function BeatTheModel(props: {
 }
 
 export function HistoryScreen() {
-  const app = useApp();
-  if (app.token === null) {
-    return <TokenPrompt title="History" />;
-  }
-  return <History />;
-}
-
-function History() {
   const app = useApp();
   const [items, setItems] = useState<StoredOutcome[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);

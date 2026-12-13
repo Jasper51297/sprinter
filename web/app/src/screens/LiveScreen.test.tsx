@@ -3,8 +3,8 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from '../engine/http.ts';
-import { freshStore, renderApp, SAMPLE, saveSearch, TOKEN } from '../test/helpers.tsx';
-import { fixtureEngine, memoryOutcomes } from '../test/server.ts';
+import { freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
+import { fixtureEngine, memoryAccounts, memoryOutcomes } from '../test/server.ts';
 
 /**
  * The sample's best bet: Sprinter 5019 arrives at Rotterdam Centraal 09:03 on platform 6,
@@ -15,12 +15,9 @@ const ARR = (BEST.legs[0] as RideLeg).arrival;
 const DEP = (BEST.legs[2] as RideLeg).departure;
 const LEG = BEST.legs[1] as TransferLeg;
 
-async function setUp(token: string | null) {
+async function setUp() {
   const store = await freshStore();
   await saveSearch(store);
-  if (token !== null) {
-    await store.set('deviceToken', token);
-  }
   return store;
 }
 
@@ -79,7 +76,7 @@ describe('live mode', () => {
   });
 
   it('goes GO → NO-GO with the fallback → STALE, polling every 15 s', async () => {
-    const store = await setUp(TOKEN);
+    const store = await setUp();
     let now = ARR - 120;
     let mode: 'on-time' | 'late' | 'down' = 'on-time';
     const fetchMock = vi.fn<typeof fetch>(() => {
@@ -97,7 +94,7 @@ describe('live mode', () => {
     expect(screen.getByTestId('platform')).toHaveTextContent('14');
     expect(screen.getByTestId('countdown')).toHaveTextContent('3:40');
     const init = fetchMock.mock.calls[0]![1]!;
-    expect(new Headers(init.headers).get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(new Headers(init.headers).get('Authorization')).toBeNull();
     expect(JSON.parse(init.body as string)).toEqual({
       service_date: '20261214',
       train_numbers: ['5019', '28531'],
@@ -117,20 +114,27 @@ describe('live mode', () => {
     expect(screen.getByTestId('age')).toHaveTextContent('No connection to your Sprinter server.');
   });
 
-  it('is never GO without a device token', async () => {
-    const store = await setUp(null);
-    const fetchMock = vi.fn();
+  it('is never GO when the session has ended: the sign-in screen follows', async () => {
+    const store = await setUp();
+    const accounts = memoryAccounts();
+    const fetchMock = vi.fn(() => {
+      accounts.endSession(); // ended on the server (expired, revoked, account disabled)
+      return Promise.resolve(
+        new Response(JSON.stringify({ detail: 'signed out' }), { status: 401 }),
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
-    await renderApp({ store, now: () => ARR - 120, hash: '#/bet/0/live/1', token: null });
-    expect(await screen.findByTestId('verdict')).toHaveTextContent('STALE');
-    // The poller reports the missing token from an effect, one render after the first verdict.
-    await waitFor(() => expect(screen.getByTestId('age')).toHaveTextContent('No device token'));
-    expect(screen.getByTestId('verdict')).toHaveTextContent('STALE');
-    expect(fetchMock).not.toHaveBeenCalled();
+    await renderApp({ store, accounts, now: () => ARR - 120, hash: '#/bet/0/live/1' });
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('You were signed out. Sign in again.');
+    expect(screen.queryByTestId('verdict')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The saved search stays on the phone for this account, shown again after sign-in.
+    expect(await store.get('lastSearch')).not.toBeUndefined();
   });
 
   it("asks the server to re-estimate after a platform change, with the search's snapshot", async () => {
-    const store = await setUp(TOKEN);
+    const store = await setUp();
     const now = ARR - 120;
     const engine = fixtureEngine({
       reestimate: async () => ({ ...LEG.needed, seconds: 150 }),
@@ -153,7 +157,7 @@ describe('live mode', () => {
         inboundTripIdx: LEG.inboundTripIdx,
         onwardTripIdx: LEG.onwardTripIdx,
         at: ARR,
-        profile: SAMPLE.query.profile,
+        profileId: SAMPLE.query.profile.id,
         snapshotId: SAMPLE.snapshotId,
       },
     ]);
@@ -161,7 +165,7 @@ describe('live mode', () => {
 
   it('offers a new search when the server has a newer timetable (409)', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-    const store = await setUp(TOKEN);
+    const store = await setUp();
     const now = ARR - 120;
     const engine = fixtureEngine({
       reestimate: () =>
@@ -198,7 +202,7 @@ describe('live mode', () => {
 
   /** Live data with the onward train moved to platform 12; an engine whose re-estimates follow `answers`. */
   async function platformChange(answers: (() => Promise<number>)[]) {
-    const store = await setUp(TOKEN);
+    const store = await setUp();
     const now = ARR - 120;
     let calls = 0;
     const engine = fixtureEngine({
@@ -268,11 +272,11 @@ describe('live mode', () => {
     expect(engine.reestimates).toHaveLength(2);
   });
 
-  it('does not try again after a refused token', async () => {
-    const refused = new ApiFailure('refused', 'Device token refused: check it in Settings.', 401);
+  it('does not try again after a refusal', async () => {
+    const refused = new ApiFailure('refused', 'Your Sprinter server refused this request.', 403);
     const { engine } = await platformChange([fail(refused), ok(150)]);
     expect(await screen.findByTestId('reestimate-problem')).toHaveTextContent(
-      'New platform, but no new estimate: Device token refused: check it in Settings.',
+      'New platform, but no new estimate: Your Sprinter server refused this request.',
     );
     await act(() => vi.advanceTimersByTimeAsync(120_000));
     expect(engine.reestimates).toHaveLength(1);
@@ -302,7 +306,7 @@ describe('live mode', () => {
 
   it('an outcome logged on STALE live data records how old the data was', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-    const store = await setUp(TOKEN);
+    const store = await setUp();
     const now = ARR - 120;
     vi.stubGlobal(
       'fetch',

@@ -16,12 +16,11 @@ describe('startLivePolling', () => {
     vi.useRealTimers();
   });
 
-  it('POSTs the request body with the bearer token, same-origin, every 15 s', async () => {
+  it('POSTs the request body as JSON, same-origin (the session cookie), every 15 s', async () => {
     const fetchFn = vi.fn<typeof fetch>(() => respond(200));
     const updates: LivePollState[] = [];
     const stop = startLivePolling({
       request,
-      token: 'secret-token',
       onUpdate: (s) => updates.push(s),
       fetchFn,
     });
@@ -31,7 +30,8 @@ describe('startLivePolling', () => {
     expect(url).toBe('/api/live');
     expect(init?.method).toBe('POST');
     expect(init?.body).toBe(JSON.stringify(request));
-    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer secret-token');
+    expect(new Headers(init?.headers).get('Authorization')).toBeNull();
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
     expect(init?.credentials).toBe('same-origin');
     expect(updates.at(-1)?.response).toEqual(good);
     await vi.advanceTimersByTimeAsync(15_000);
@@ -41,26 +41,31 @@ describe('startLivePolling', () => {
     expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 
-  it('does not call the server without a token', () => {
-    const fetchFn = vi.fn(() => respond(200));
-    const updates: LivePollState[] = [];
-    startLivePolling({ request, token: null, onUpdate: (s) => updates.push(s), fetchFn });
-    expect(fetchFn).not.toHaveBeenCalled();
-    expect(updates.at(-1)?.error).toBe('no-token');
-  });
-
-  it('stops on 401 and backs off on 429', async () => {
+  it('stops on 401 and says the session ended; stops on 403; backs off on 429', async () => {
     const unauthorized = vi.fn(() => respond(401));
     const u: LivePollState[] = [];
-    startLivePolling({ request, token: 't', onUpdate: (s) => u.push(s), fetchFn: unauthorized });
+    const signedOut = vi.fn();
+    startLivePolling({
+      request,
+      onUpdate: (s) => u.push(s),
+      onSignedOut: signedOut,
+      fetchFn: unauthorized,
+    });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(unauthorized).toHaveBeenCalledTimes(1);
-    expect(u.at(-1)?.error).toBe('unauthorized');
+    expect(u.at(-1)?.error).toBe('signed-out');
+    expect(signedOut).toHaveBeenCalledTimes(1);
+
+    const forbidden = vi.fn(() => respond(403));
+    const f: LivePollState[] = [];
+    startLivePolling({ request, onUpdate: (s) => f.push(s), fetchFn: forbidden });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(forbidden).toHaveBeenCalledTimes(1);
+    expect(f.at(-1)?.error).toBe('refused');
 
     const limited = vi.fn(() => respond(429, {}, { 'Retry-After': '120' }));
     const stop = startLivePolling({
       request,
-      token: 't',
       onUpdate: () => undefined,
       fetchFn: limited,
     });
@@ -83,7 +88,6 @@ describe('startLivePolling', () => {
     const updates: LivePollState[] = [];
     const stop = startLivePolling({
       request,
-      token: 't',
       onUpdate: (s) => updates.push(s),
       fetchFn,
     });

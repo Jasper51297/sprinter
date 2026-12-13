@@ -1,12 +1,13 @@
 /**
  * Polls POST /api/live every 15 s while live mode is open.
  *
- * - Same-origin, relative URL: the app and the API share one origin (decision D4).
+ * - Same-origin, relative URL: the app and the API share one origin. The browser sends the
+ *   session cookie; the request declares `Content-Type: application/json`, as the server
+ *   requires of every POST.
  * - The journey (train numbers + date) goes in the POST body, never in the URL, so it does
  *   not end up in proxy logs (CLAUDE.md rule 9).
- * - The device token is sent as a bearer token. It was typed in once in Settings and lives only
- *   on this phone; it is never logged or shown.
- * - 401/403 stops polling (the token is wrong). 429 backs off for Retry-After.
+ * - 401 stops polling and reports that the session ended (`onSignedOut`); 403 stops polling.
+ *   429 backs off for Retry-After.
  * - Responses are validated against the LiveResponse contract before use.
  */
 import type { LiveRequest, LiveResponse } from '@sprinter/contracts';
@@ -17,7 +18,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
 
 export type LivePollError =
-  'no-token' | 'unauthorized' | 'rate-limited' | 'offline' | 'server' | 'bad-response';
+  'signed-out' | 'refused' | 'rate-limited' | 'offline' | 'server' | 'bad-response';
 
 export interface LivePollState {
   readonly response: LiveResponse | null;
@@ -27,8 +28,8 @@ export interface LivePollState {
 }
 
 export const POLL_ERROR_TEXT: Readonly<Record<LivePollError, string>> = {
-  'no-token': 'No device token: add it in Settings to get live data.',
-  unauthorized: 'The server rejected the device token. Check it in Settings.',
+  'signed-out': 'You are signed out: sign in again to get live data.',
+  refused: 'The server refused live data for this session.',
   'rate-limited': 'The server asked us to slow down; retrying later.',
   offline: 'No connection to your Sprinter server.',
   server: 'The server had a problem; retrying.',
@@ -37,8 +38,9 @@ export const POLL_ERROR_TEXT: Readonly<Record<LivePollError, string>> = {
 
 export interface LivePollerOptions {
   readonly request: LiveRequest;
-  readonly token: string | null;
   readonly onUpdate: (state: LivePollState) => void;
+  /** The server answered 401: the session ended. */
+  readonly onSignedOut?: () => void;
   readonly fetchFn?: typeof fetch;
   readonly intervalMs?: number;
 }
@@ -56,14 +58,6 @@ export function startLivePolling(options: LivePollerOptions): () => void {
       options.onUpdate(state);
     }
   };
-  const token = options.token;
-  if (token === null || token === '') {
-    emit({ error: 'no-token' });
-    return () => {
-      stopped = true;
-    };
-  }
-
   const poll = async (): Promise<void> => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -72,16 +66,22 @@ export function startLivePolling(options: LivePollerOptions): () => void {
     try {
       const res = await fetchFn(LIVE_ENDPOINT, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(options.request),
         cache: 'no-store',
         credentials: 'same-origin',
         referrerPolicy: 'no-referrer',
         signal: controller.signal,
       });
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         keepGoing = false;
-        emit({ error: 'unauthorized' });
+        emit({ error: 'signed-out' });
+        if (!stopped) {
+          options.onSignedOut?.();
+        }
+      } else if (res.status === 403) {
+        keepGoing = false;
+        emit({ error: 'refused' });
       } else if (res.status === 429) {
         const retryS = Number(res.headers.get('Retry-After'));
         next = Math.min(
