@@ -123,13 +123,30 @@ class TimetableSource(Protocol):
 
 
 class Timetables:
-    """The planned timetable and the latest overlay's, each built on first use."""
+    """The planned timetable and the latest overlay's, each built on first use.
 
-    def __init__(self, snapshot: TimetableSnapshot, trip_index: dict[str, int]) -> None:
+    Not synchronised: callers that share one between threads must serialise ``timetable`` (a
+    build may run twice otherwise, and the latest overlay's timetable replaces another's).
+    ``cached`` only reads, so it needs no lock."""
+
+    def __init__(
+        self, snapshot: TimetableSnapshot, trip_index: dict[str, int] | None = None
+    ) -> None:
+        """``trip_index`` (trip id to index in ``snapshot.trips``) is built from ``snapshot``
+        when not given."""
         self.snapshot = snapshot
-        self.trip_index = trip_index
+        self.trip_index = (
+            {t.id: i for i, t in enumerate(snapshot.trips)} if trip_index is None else trip_index
+        )
         self._base: Timetable | None = None
         self._overlays: dict[int, tuple[RealtimeOverlay, Timetable]] = {}
+
+    def cached(self, overlay: RealtimeOverlay | None = None) -> Timetable | None:
+        """The timetable when it is built already; None otherwise (nothing is built)."""
+        if overlay is None:
+            return self._base
+        cached = self._overlays.get(id(overlay))
+        return cached[1] if cached is not None and cached[0] is overlay else None
 
     def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
         if overlay is None:
@@ -172,6 +189,8 @@ class SprinterEngine:
         self.timetables: TimetableSource = (
             Timetables(snapshot, self.trip_index) if timetables is None else timetables
         )
+        """Shared with other engines of ``snapshot`` when given; ``timetable`` refuses a
+        timetable of another snapshot."""
 
     # -- public API ---------------------------------------------------------------------------
 
@@ -247,7 +266,12 @@ class SprinterEngine:
     # -- planning -----------------------------------------------------------------------------
 
     def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
-        return self.timetables.timetable(overlay)
+        """The timetable this engine searches (``ValueError`` when its source gives one of
+        another snapshot)."""
+        tt = self.timetables.timetable(overlay)
+        if tt.snapshot is not self.snapshot:
+            raise ValueError("the timetable source belongs to another snapshot")
+        return tt
 
     def _complex_of(self, cid: str) -> int:
         idx = self.complex_index.get(cid)
@@ -1000,5 +1024,7 @@ def create_engine(
     timetables: TimetableSource | None = None,
 ) -> SprinterEngine:
     """Calibration is read only by the transfer and risk models. Engines of one snapshot may
-    share ``timetables`` (a ``Timetables`` of that snapshot, or another ``TimetableSource``)."""
+    share ``timetables`` (a ``Timetables`` of that snapshot object, or another
+    ``TimetableSource`` of it); a source of another snapshot makes every search raise
+    ``ValueError``."""
     return SprinterEngine(snapshot, transfer_models, risk, timetables)

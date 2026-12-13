@@ -6,6 +6,8 @@ import math
 from dataclasses import replace
 from typing import Any
 
+import pytest
+
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_engine.engine import SprinterEngine
@@ -302,3 +304,72 @@ def test_engines_of_one_snapshot_share_their_timetables_and_answer_the_same() ->
     assert plain.timetable(overlay) is shared.timetable(overlay)
     # Each engine without a source keeps its own, as before.
     assert engine_for(net).timetable() is not engine_for(net).timetable()
+
+
+def _shared_pair(net: BuiltNetwork, timetables: Any) -> tuple[SprinterEngine, SprinterEngine]:
+    """An uncalibrated engine and a calibrated one on ``timetables``."""
+    from sprinter_engine.engine import create_engine
+    from sprinter_engine.types import CalibrationState, PersonalCalibration
+
+    snap = net.snapshot
+    calibration = CalibrationState(personal={"running": PersonalCalibration(0.8, 12)}, pairs={})
+    plain = create_engine(
+        snap, create_transfer_models(snap, net.stations), create_risk_model(snap, None), timetables
+    )
+    tuned = create_engine(
+        snap,
+        create_transfer_models(snap, net.stations, calibration),
+        create_risk_model(snap, None, calibration),
+        timetables,
+    )
+    return plain, tuned
+
+
+def test_shared_engines_follow_overlay_a_then_b_then_a_like_engines_with_their_own() -> None:
+    """The calibrated engine asks first, so it builds each shared timetable; both engines answer
+    search, fallback and diagnosis exactly as engines with timetables of their own."""
+    from sprinter_engine.engine import Timetables
+
+    net = hub().build()
+    late = overlay_of(
+        [
+            {
+                "trip_id": trip_id(net, "IC 1"),
+                "cancelled": False,
+                "stops": [stop(2, arrival_delay_s=60)],
+            }
+        ]
+    )
+    gone = overlay_of([{"trip_id": trip_id(net, "IC 2"), "cancelled": True, "stops": []}], 1)
+    shared = Timetables(net.snapshot)  # its own trip index
+    plain, tuned = _shared_pair(net, shared)
+    own_plain, own_tuned = _shared_pair(net, None)
+    seen: list[Any] = []
+    for over in (None, late, gone, late, None):
+        if over is not None:
+            assert shared.cached(over) is None  # new, or replaced by the other overlay
+        for engine, own in ((tuned, own_tuned), (plain, own_plain)):
+            assert engine.search(q(net), over) == own.search(q(net), over)
+            assert engine.explain_transfer(q(net), expected_transfer(net), over) == (
+                own.explain_transfer(q(net), expected_transfer(net), over)
+            )
+            assert engine.fallback_from(
+                "stoparea:hub", "hub-5", net.time("08:03"), "stoparea:b", [], over
+            ) == own.fallback_from(
+                "stoparea:hub", "hub-5", net.time("08:03"), "stoparea:b", [], over
+            )
+        assert plain.timetable(over) is tuned.timetable(over) is shared.cached(over)
+        seen.append(shared.cached(over))
+    assert seen[0] is seen[4]  # the planned timetable is built once
+    assert seen[1] is not seen[3]  # only the latest overlay's is kept: A is built again
+
+
+def test_an_engine_refuses_timetables_of_another_snapshot() -> None:
+    from sprinter_engine.engine import Timetables
+
+    net, other = hub().build(), hub().build()
+    plain, _ = _shared_pair(net, Timetables(other.snapshot))
+    with pytest.raises(ValueError, match="another snapshot"):
+        plain.search(q(net))
+    with pytest.raises(ValueError, match="another snapshot"):
+        plain.fallback_from("stoparea:hub", "hub-5", net.time("08:03"), "stoparea:b", [])
