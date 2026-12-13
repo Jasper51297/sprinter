@@ -25,15 +25,19 @@ links and profiles with it.
 **Backup before a migration** (``backup_before_migration``, for any older schema version). The
 database is copied next to it as ``sprinter.schema<old version>.db`` (mode 0600): to a temporary
 file in the same directory first, which is flushed to disk, checked (``PRAGMA integrity_check``,
-the old schema version, and every table's row count equal to the original) and only then renamed
-into place. An existing backup that passes the same checks is kept; one that does not (empty, or
-cut short) counts as missing and is written again. When no valid copy can be written, the
-database is not changed (``StoreError``). The backup holds the outcome log as it was before the
-migration, outcomes deleted since included.
+the old schema version, and every table's row count and content checksum equal to the
+original's) and only then renamed into place. An existing backup that passes the same checks is
+kept; one that does not (empty, cut short, or of another state of the log) counts as missing and
+is written again. When no valid copy can be written, the database is not changed
+(``StoreError``). The backup holds the database as it was before the migration: outcomes (and,
+from schema 3 on, accounts) deleted since are still in it.
 
 **Back-off.** When the database cannot be opened, migrated or backed up, the store answers
 ``StoreError`` at once for the next ``RETRY_S`` seconds (doubling up to ``RETRY_MAX_S``) instead
-of trying again on every request.
+of trying again on every request. A request (every call except the background fit's reads,
+``background=True``) may try once early, at most every ``EARLY_RETRY_S`` seconds, so the log
+comes back soon after the volume does. When the database opens after a failure, the store calls
+``on_recover`` (the engine host then fits again the accounts whose fit could not read it).
 
 - The file is created with mode 0600 (SQLite gives its journal file the same mode), and
   ``secure_delete`` overwrites deleted records.
@@ -46,6 +50,7 @@ of trying again on every request.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import math
 import os
@@ -74,6 +79,8 @@ UNCLAIMED = ""
 RETRY_S = 60.0
 RETRY_MAX_S = 1800.0
 """After a failure to open, migrate or back up the database: the first wait, and the longest."""
+EARLY_RETRY_S = 10.0
+"""During the wait, a request may try again at most this often."""
 
 log = logging.getLogger("sprinter.outcomes")
 T = TypeVar("T")
@@ -224,7 +231,8 @@ def backup_path(path: Path, version: int) -> Path:
     return path.with_name(f"{path.stem}.schema{version:d}.db")
 
 
-def _table_counts(conn: sqlite3.Connection) -> dict[str, int]:
+def _table_digests(conn: sqlite3.Connection) -> dict[str, tuple[int, str]]:
+    """Every table's row count and a SHA-256 of its rows in rowid order."""
     names = [
         str(row[0])
         for row in conn.execute(
@@ -232,15 +240,21 @@ def _table_counts(conn: sqlite3.Connection) -> dict[str, int]:
             "ORDER BY name"
         )
     ]
-    counts: dict[str, int] = {}
+    digests: dict[str, tuple[int, str]] = {}
     for name in names:
         quoted = '"' + name.replace('"', '""') + '"'  # a table name from sqlite_master
-        counts[name] = int(conn.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])  # noqa: S608
-    return counts
+        digest = hashlib.sha256()
+        count = 0
+        for row in conn.execute(f"SELECT * FROM {quoted} ORDER BY rowid"):  # noqa: S608
+            digest.update(repr(row).encode())
+            count += 1
+        digests[name] = (count, digest.hexdigest())
+    return digests
 
 
-def _is_copy(path: Path, version: int, counts: dict[str, int]) -> bool:
-    """True when ``path`` is an intact SQLite database at ``version`` with these row counts."""
+def _is_copy(path: Path, version: int, digests: dict[str, tuple[int, str]]) -> bool:
+    """True when ``path`` is an intact SQLite database at ``version`` with these tables, rows
+    and contents."""
     try:
         if path.stat().st_size == 0:
             return False
@@ -252,7 +266,7 @@ def _is_copy(path: Path, version: int, counts: dict[str, int]) -> bool:
         return (
             intact
             and int(copy.execute("PRAGMA user_version").fetchone()[0]) == version
-            and _table_counts(copy) == counts
+            and _table_digests(copy) == digests
         )
     except sqlite3.Error:
         return False
@@ -273,8 +287,8 @@ def backup_before_migration(conn: sqlite3.Connection, path: Path, version: int) 
     ``backup_path(path, version)`` unless a valid copy is there; raises ``StoreError`` when none
     can be written. Writes a temporary file, flushes and checks it, then renames it."""
     target = backup_path(path, version)
-    counts = _table_counts(conn)
-    if _is_copy(target, version, counts):
+    digests = _table_digests(conn)
+    if _is_copy(target, version, digests):
         return target
     temp = target.with_name(target.name + ".tmp")
     try:
@@ -286,7 +300,7 @@ def backup_before_migration(conn: sqlite3.Connection, path: Path, version: int) 
         finally:
             copy.close()
         _fsync(temp)
-        if not _is_copy(temp, version, counts):
+        if not _is_copy(temp, version, digests):
             raise sqlite3.DatabaseError("the copy does not match the database")
         os.replace(temp, target)
         with contextlib.suppress(OSError):  # not every file system syncs a directory
@@ -316,17 +330,25 @@ class OutcomeStore:
         self._conn: sqlite3.Connection | None = None
         self._retry_at: float | None = None
         self._retry_s = 0.0
+        self._last_attempt = -math.inf
+        self.on_recover: Callable[[], None] | None = None
+        """Called when the database opens after a failure."""
 
-    def _db(self) -> sqlite3.Connection:
+    def _db(self, *, background: bool = False) -> sqlite3.Connection:
         """The open connection (caller holds the lock); opens and migrates on first use, and
-        backs off after a failure."""
+        backs off after a failure (a request, not ``background``, may try early)."""
         if self._conn is not None:
             return self._conn
         now = self._clock()
         if self._retry_at is not None and now < self._retry_at:
-            raise StoreError(
-                f"outcome database unavailable; next attempt in {math.ceil(self._retry_at - now)} s"
-            )
+            early = not background and now - self._last_attempt >= EARLY_RETRY_S
+            if not early:
+                raise StoreError(
+                    "outcome database unavailable; next attempt in "
+                    f"{math.ceil(self._retry_at - now)} s"
+                )
+        failed_before = self._retry_at is not None
+        self._last_attempt = now
         try:
             conn = self._open()
         except StoreError:
@@ -336,6 +358,8 @@ class OutcomeStore:
         self._retry_at = None
         self._retry_s = 0.0
         self._conn = conn
+        if failed_before and self.on_recover is not None:
+            self.on_recover()
         return conn
 
     def _open(self) -> sqlite3.Connection:
@@ -402,10 +426,10 @@ class OutcomeStore:
             log.warning("outcome database: skipped a row that does not match the contract")
             return None
 
-    def list_outcomes(self, account_id: str) -> list[StoredOutcome]:
+    def list_outcomes(self, account_id: str, *, background: bool = False) -> list[StoredOutcome]:
         """The account's outcomes, newest first (by ``at``, then by id descending)."""
         with self._lock:
-            rows = self._db().execute(
+            rows = self._db(background=background).execute(
                 "SELECT record, display FROM outcomes WHERE account_id = ? "
                 "ORDER BY at DESC, id DESC",
                 (account_id,),
@@ -413,8 +437,8 @@ class OutcomeStore:
             items = [self._row(r, d) for r, d in rows.fetchall()]
         return [item for item in items if item is not None]
 
-    def records(self, account_id: str) -> list[OutcomeRecord]:
-        return [item.record for item in self.list_outcomes(account_id)]
+    def records(self, account_id: str, *, background: bool = False) -> list[OutcomeRecord]:
+        return [item.record for item in self.list_outcomes(account_id, background=background)]
 
     def count(self, account_id: str) -> int:
         with self._lock:
@@ -499,10 +523,10 @@ class OutcomeStore:
 
     # -- settings ------------------------------------------------------------------------------
 
-    def get_setting(self, account_id: str, key: str) -> str | None:
+    def get_setting(self, account_id: str, key: str, *, background: bool = False) -> str | None:
         with self._lock:
             row = (
-                self._db()
+                self._db(background=background)
                 .execute(
                     "SELECT value FROM settings WHERE account_id = ? AND key = ?",
                     (account_id, key),

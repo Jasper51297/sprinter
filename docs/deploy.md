@@ -159,11 +159,12 @@ schema version: an API older than the log's schema answers 503 on `/api/outcomes
 the file alone. Before an API changes the log to a newer schema, it copies it to
 `/data/sprinter.schema<old version>.db` (schema 1: `sprinter.schema1.db`): to a temporary file
 in `/data` first, which it flushes to disk, checks (SQLite's integrity check, the old schema
-version, the same number of rows in every table) and then renames. A copy that is already there
-and passes the same checks is kept; an empty or damaged one is written again. When no valid
-copy can be written (a full or read-only volume), the log is not changed: `/api/outcomes`
-answers 503, the API tries again after 60 s (doubling up to 30 minutes) rather than on every
-request, and searches go on without calibration. To roll back across a schema change with a
+version, the same rows and contents in every table, by count and checksum) and then renames. A
+copy that is already there and passes the same checks is kept; an empty, damaged or outdated one
+is written again. When no valid copy can be written (a full or read-only volume), the log is not
+changed: `/api/outcomes` answers 503, the API tries again after 60 s (doubling up to 30 minutes)
+and on a request at most every 10 s, rather than on every request, and searches go on without
+calibration until the log can be read again. To roll back across a schema change with a
 working log, put that copy in place before starting the older image:
 
 ```sh

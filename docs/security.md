@@ -59,7 +59,9 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   refused) within the 4096-byte body limit; it is stored with a parameterised statement. A
   change starts a fit in the background after a 2 s pause, at most one at a time, so repeated
   changes cost one fit, not one each; a failed fit is retried after 60 s, doubling up to 30
-  minutes, never in a loop. Records cannot drive the fit to numbers that are not finite: every
+  minutes, never in a loop. When the outcome database itself cannot be opened, migrated or backed
+  up, the store answers 503 at once for 60 s (doubling up to 30 minutes); a request may try once
+  early, at most every 10 s. Records cannot drive the fit to numbers that are not finite: every
   number of seconds in a record lies within one day, impossible outcomes are left out, the fit
   works in log space, and a state that is not finite or not within its bounds is refused, so
   the engine plans without it and `GET /api/calibration` shows the model as it is.

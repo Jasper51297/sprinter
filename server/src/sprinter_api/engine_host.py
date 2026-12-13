@@ -23,10 +23,11 @@ once no further change came for ``calibration_debounce_s``, in one background wo
 accounts; when what the account plans with differs, its new engine is built and warmed up before
 it replaces the old one. The account's searches meanwhile use what it had. A fit that fails
 waits ``calibration_retry_s`` (doubling up to ``calibration_retry_max_s``) before it runs again,
-never in a loop; a further change cancels the wait. An outcome log that cannot be read leaves
-the account without calibration until its next change. A new timetable drops every fit and
-calibrated engine; the accounts whose engines were kept are fitted again in the background, the
-others in their next request.
+never in a loop; a further change cancels the wait. A fit that cannot read the outcome log fails
+the same way: the account keeps what it plans with (no calibration when it had none yet), and
+when the store opens again (``OutcomeStore.on_recover``) the fits waiting for a retry run at
+once. A new timetable drops every fit and calibrated engine; the accounts whose engines were kept
+are fitted again in the background, the others in their next request.
 
 **Reloads.** ``check`` compares the snapshot pointer, the manifest's modification time and the
 delay model's modification time and size with those of the engine in service, at most every
@@ -371,6 +372,10 @@ MAX_FITS = 1024
 """Fits kept in memory (each holds the account's history per platform pair)."""
 
 
+class LogUnavailable(Exception):
+    """An account's outcome log could not be read (or fitted)."""
+
+
 class EngineHost:
     def __init__(
         self,
@@ -443,7 +448,7 @@ class EngineHost:
                 target=self._load, args=(sources,), name="sprinter-engine-load", daemon=True
             )
             self._thread = thread
-        thread.start()
+            thread.start()  # under the lock: ``wait_idle`` never sees an unstarted thread
         return True
 
     def wait_idle(self, timeout: float | None = None) -> None:
@@ -513,23 +518,37 @@ class EngineHost:
     # -- calibration per account --------------------------------------------------------------
 
     def use_outcomes(self, store: OutcomeStore) -> None:
-        """Learn from this outcome log (``create_app`` attaches its store)."""
+        """Learn from this outcome log (``create_app`` attaches its store); fit again when it
+        recovers from a failure."""
         self._outcomes = store
+        store.on_recover = self._store_recovered
+
+    def _store_recovered(self) -> None:
+        """The outcome log opens again: the fits waiting for a retry run now. (The store calls
+        this holding its own lock; the host never calls the store holding the host's.)"""
+        with self._lock:
+            now = time.monotonic()
+            for account_id in list(self._retry_at):
+                self._due[account_id] = now
+            self._retry_at.clear()
+            if self._due:
+                self._start_worker()
+            self._wake.notify_all()
 
     def _learn(self, account_id: str, loaded: Loaded) -> Learned | None:
-        """The account's fit on ``loaded``; None without an outcome log or when it cannot be
-        read."""
+        """The account's fit on ``loaded``; None without an outcome log. ``LogUnavailable``
+        when the log cannot be read or fitted."""
         store = self._outcomes
         if store is None:
             return None
         try:
-            records = store.records(account_id)
-            settings = read_settings(store, account_id)
+            records = store.records(account_id, background=True)
+            settings = read_settings(store, account_id, background=True)
             interpreter = SnapshotInterpreter(loaded.snapshot, loaded.platform_by_code)
             learned = learn(records, settings, int(self._clock()), interpreter)
         except Exception as exc:  # never let the outcome log stop a search
-            log.warning("calibration not updated (%s): planning without it", type(exc).__name__)
-            return None
+            log.warning("calibration not updated (%s): the outcome log", type(exc).__name__)
+            raise LogUnavailable from None
         log.info(
             "calibration fitted: %d of %d outcomes used, learning %s%s",
             learned.fit.used,
@@ -566,16 +585,39 @@ class EngineHost:
             self._engines.popitem(last=False)
 
     def fit(self, account_id: str, loaded: Loaded) -> Fit:
-        """The account's fit on ``loaded``, fitted now when there is none yet."""
+        """The account's fit on ``loaded``, fitted now when there is none yet. When the log
+        cannot be read, the account plans without calibration and the fit is retried with
+        back-off."""
         with self._lock:
             known = self._fits.get(account_id)
             generation = self._generation.get(account_id, 0)
         if known is not None and known.loaded is loaded:
             return known
-        fit = Fit(loaded, self._learn(account_id, loaded), generation)
+        try:
+            fit = Fit(loaded, self._learn(account_id, loaded), generation)
+        except LogUnavailable:
+            fit = Fit(loaded, None, generation)
+            delay_s = self._retry_later(account_id, generation)
+            log.warning("outcome log unavailable: calibration retried in %.0f s", delay_s)
         with self._lock:
             self._keep_fit(account_id, fit)
         return fit
+
+    def _retry_later(self, account_id: str, generation: int) -> float:
+        """Mark ``generation``'s fit of the account as failed and schedule its retry with
+        back-off (a further change cancels it); returns the delay."""
+        with self._lock:
+            self._cal_failed[account_id] = generation
+            delay_s = min(
+                self.options.calibration_retry_max_s,
+                max(self.options.calibration_retry_s, 2 * self._retry_s.get(account_id, 0.0)),
+            )
+            self._retry_s[account_id] = delay_s
+            if self._generation.get(account_id, 0) == generation:
+                self._retry_at[account_id] = time.monotonic() + delay_s
+                self._start_worker()
+                self._wake.notify_all()
+        return delay_s
 
     def planner(self, account_id: str, loaded: Loaded) -> Planner:
         """What the account plans with on ``loaded``; may fit and build an engine (call it in
@@ -698,12 +740,24 @@ class EngineHost:
             attempted = self._generation.get(account_id, 0)
             known = self._fits.get(account_id)
             previous = self._engines.get(account_id)
+            retrying = account_id in self._cal_failed
         if loaded is None:
             return
-        if known is not None and known.loaded is loaded and known.generation == attempted:
+        if (
+            not retrying
+            and known is not None
+            and known.loaded is loaded
+            and known.generation == attempted
+        ):
             return  # a request fitted this generation already
         try:
-            learned = self._learn(account_id, loaded)
+            try:
+                learned = self._learn(account_id, loaded)
+            except LogUnavailable:
+                # The outcome log could not be read: keep what the account has, try again later.
+                delay_s = self._retry_later(account_id, attempted)
+                log.warning("outcome log unavailable: calibration retried in %.0f s", delay_s)
+                return
             planner = planner_with(loaded, learned, previous)
             built = planner.engine is not loaded.engine and (
                 previous is None or planner.engine is not previous.engine
@@ -725,15 +779,7 @@ class EngineHost:
                 )
         except Exception as exc:
             # Handled: this generation waits for a retry with back-off, never a loop.
-            with self._lock:
-                self._cal_failed[account_id] = attempted
-                delay_s = min(
-                    self.options.calibration_retry_max_s,
-                    max(self.options.calibration_retry_s, 2 * self._retry_s.get(account_id, 0.0)),
-                )
-                self._retry_s[account_id] = delay_s
-                if self._generation.get(account_id, 0) == attempted:
-                    self._retry_at[account_id] = time.monotonic() + delay_s
+            delay_s = self._retry_later(account_id, attempted)
             log.error(
                 "calibration failed (%s); the account plans as before, retry in %.0f s",
                 type(exc).__name__,

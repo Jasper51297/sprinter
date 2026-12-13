@@ -187,31 +187,52 @@ long walks more than short ones, so only pairs with different walk lengths can s
   any one pair's β, because it learns from all of them: 20 pairs with walks from 40 to 140 s, one
   outcome each, all 20 % slower, give α ≈ 1.15.
 
+For the speed factor, each physical pair also has a weight of its own (β's fit is unaffected):
+
+- it counts with at most the evidence of the median pair, 1 / (τ² + 1 / Σc) as a random effect
+  weighs it (τ² = σ_ref² / 10 is β's prior variance, Σc the pair's precision), and with at most
+  the median pair's information about the factor, M² times that: one well-sampled pair, or one
+  long walk, cannot set the factor alone;
+- a pair whose offset (what the speed factor does not explain) lies far beyond τ is an unusual
+  pair rather than evidence about your pace: its weight falls as a Student-t's with 4 degrees of
+  freedom would, (4 + 1) / (4 + offset² / (τ² + 1 / Σc)).
+
+So a pair 25 s faster than the model with 30 outcomes, beside five pairs of 40–160 s that show
+the model is right, leaves the speed factor at 0.99 or more, whether those pairs have 1, 3 or 10
+outcomes each.
+
 The estimate has two stages, both computed with EM:
 
 1. **Classes.** Each outcome gets the probability that the ordinary noise, the wide noise or (for
-   a miss without live data) a late train produced it, from a fit in which each pair's own
-   outcomes decide: β's prior is worth a tenth of an outcome. This fit starts once from the model
-   (β = 0) and once from each pair's median implied walk (a point: its value; just: the middle of
-   its band; room: its upper bound; missed: its lower bound), and the start that reaches the
-   higher penalised likelihood is kept. An outcome far from the other outcomes of its pair is an
-   outlier; outcomes that agree with each other are ordinary, however far they are from the
-   model.
-2. **Corrections.** The fit with the priors above, every outcome counted as its classes say.
+   a miss without live data) a late train produced it. First a fit in which each pair's own
+   outcomes decide (β's prior is worth a tenth of an outcome, and β is not held to its bounds)
+   finds each pair's level; it starts once from the model (β = 0) and once from each pair's
+   median implied walk (a point: its value; just: the middle of its band; room: its upper bound;
+   missed: its lower bound), and the start that reaches the higher penalised likelihood is kept.
+   Then each outcome is judged against the level the *other* outcomes of its pair and time bucket
+   show, with that same weak prior. Outcomes that agree with each other are ordinary, however far
+   they are from the model or beyond the bounds; an outcome far from the rest of its pair is an
+   outlier; and an outcome alone on its pair is judged against the model.
+2. **Corrections.** The fit with the priors above, every outcome counted as its classes say, β
+   held to its bounds.
 
-So a large error that the outcomes agree on is learned as M13 says, up to the bounds: at one pair
-with a 60 s walk and outcomes with seconds noted, a 120 s error gives β 63, 93, 111 and 116 s after
-10, 30, 100 and 300 outcomes, and a 210 s error 97, 153, 180 and 180 s. An error beyond what the
-bounds can reach (240 s on that pair) is learned more slowly at first (51 s after 10), because
-outcomes 60 s past the cap count partly as outliers. Room / just / missed without seconds carry
-less and are learned more slowly.
+So a large error that the outcomes agree on is learned as M13 says, up to the bounds, and a model
+that is further off is never corrected less: at one pair with a 60 s walk and outcomes with
+seconds noted, β after 10, 30, 100 and 300 outcomes is 63, 93, 111 and 116 s for a 120 s error,
+108, 160, 180 and 180 s for 210 s, and 122 s after 10 and then 180 s for 240 s; errors of 360 s and
+more reach 180 s after 10. Ten live misses where the model left 240 s give β ≈ 141 s (72 s where
+it left 120 s). Room / just / missed without seconds carry less and are learned more slowly. One
+outcome alone on its pair, far from the model (room with 11 s to spare where the model's walk is
+100 s longer than the time available), is an outlier and leaves the speed factor at 0.99 or
+more.
 
 In each EM iteration the E-step turns every outcome into a target value and a precision: the
 expected W under each noise (its value for a point, the mean of the normal truncated to its bound
 otherwise), weighted by the probability of that noise and its precision; under a late train, the
 current prediction. The probabilities are computed in log space, so they are never 0/0. The M-step
 is one pass of exact coordinate updates (every β, every a_p, then a_0), each clipped to its bounds.
-The second stage stops when no parameter moves more than 10⁻⁷ in an iteration, the first stage at
+In the speed factor's update every outcome's precision is multiplied by its pair's weight. The
+second stage stops when no parameter moves more than 10⁻⁷ in an iteration, the first stage at
 10⁻⁴; either stops at once on a step that is not finite, and after at most 5,000 (first stage:
 1,000) iterations. Records are processed in (`at`, id) order, so the result does not depend on the
 order they are stored in.
@@ -240,7 +261,10 @@ grow, from outcomes with seconds and from room / just / missed alone (generated 
 definitions of the outcomes); M13 at a single pair with nothing else logged and with other pairs
 pinning the speed factor; that the speed factor moves sooner across pairs of different lengths and
 never for one pair (in any number of time buckets) or pairs of the same length; that a large
-consistent error is learned steadily, also next to the implausibility bound; the bounds; the decay;
+consistent error is learned steadily and at least as far as a smaller one, also beyond the cap and
+next to the implausibility bound; that misses move the correction further the more time the model
+left; that one outcome on a long walk, and one deviating pair beside pairs that agree with the
+model, hardly move the speed factor; the bounds; the decay;
 the direction of each censored outcome; the weaker miss without live data; impossible outcomes;
 that one outlier cannot drag the fit; that an edited profile does not bias the speed factor; the
 attribution after a platform change; rounding; refusal; that the fit does not depend on the order

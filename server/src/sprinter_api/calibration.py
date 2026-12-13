@@ -51,8 +51,10 @@ SETTINGS_KEY = "calibration"
 DEFAULT_SETTINGS = CalibrationSettings(enabled=True, learn_from=None)
 
 
-def read_settings(store: OutcomeStore, account_id: str) -> CalibrationSettings:
-    raw = store.get_setting(account_id, SETTINGS_KEY)
+def read_settings(
+    store: OutcomeStore, account_id: str, *, background: bool = False
+) -> CalibrationSettings:
+    raw = store.get_setting(account_id, SETTINGS_KEY, background=background)
     if raw is None:
         return DEFAULT_SETTINGS
     try:
