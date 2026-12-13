@@ -111,7 +111,8 @@ function Message(props: { readonly text: string; readonly alert?: boolean }) {
 
 export function App(props: AppProps) {
   const route = useRoute();
-  const ask = props.account.state;
+  const account = props.account;
+  const ask = useCallback(() => account.state(), [account]);
   const auth = useAuth(ask);
   const status = auth.status;
   const store = props.store;
