@@ -730,6 +730,32 @@ class OutcomeStore:
                     self._reserved.pop(account_id, None)
         return ImportResult(added=added, skipped=len(ids) - added)
 
+    # -- fits ----------------------------------------------------------------------------------
+
+    def put_fit(self, account_id: str, snapshot_id: str, fitted_at: int, summary: str) -> None:
+        """Store the account's latest fit (replacing the one before); nothing when the account
+        no longer exists. For the background fit (``background=True`` reads)."""
+        with self._lock:
+            self._db(background=True).execute(
+                "INSERT INTO fits (account_id, snapshot_id, fitted_at, summary) "
+                "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) "
+                "ON CONFLICT (account_id) DO UPDATE SET snapshot_id = excluded.snapshot_id, "
+                "fitted_at = excluded.fitted_at, summary = excluded.summary",
+                (account_id, snapshot_id, fitted_at, summary, account_id),
+            )
+
+    def stored_fit(self, account_id: str) -> tuple[str, str] | None:
+        """The account's latest stored fit: (snapshot id, summary JSON)."""
+        with self._lock:
+            row = (
+                self._db()
+                .execute(
+                    "SELECT snapshot_id, summary FROM fits WHERE account_id = ?", (account_id,)
+                )
+                .fetchone()
+            )
+        return None if row is None else (str(row[0]), str(row[1]))
+
     # -- settings ------------------------------------------------------------------------------
 
     def get_setting(self, account_id: str, key: str, *, background: bool = False) -> str | None:
