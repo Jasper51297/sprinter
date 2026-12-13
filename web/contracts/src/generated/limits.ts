@@ -44,8 +44,8 @@ export const SEARCH_LIMITS = {
 } as const;
 
 /** What the outcome log accepts: record ids, station/platform/trip ids, platform codes,
- * display names, the record cap (409 beyond), seconds to spare, breakdown terms and the
- * import size in bytes (413 beyond). */
+ * display names, the record cap (409 beyond), seconds to spare, breakdown terms, the
+ * import size in bytes (413 beyond) and the most outcomes one list page holds. */
 export const OUTCOME_LIMITS = {
   "idPattern": "^[A-Za-z0-9_-]{1,64}$",
   "refIdPattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
@@ -63,5 +63,60 @@ export const OUTCOME_LIMITS = {
     "reserve",
     "calibration"
   ],
-  "importMaxBytes": 27262976
+  "importMaxBytes": 27262976,
+  "listPage": 500
+} as const;
+
+/** Account rules: usernames (a reserved one is refused as 'not available'), recovery
+ * codes per set, and the passkeys and sessions an account may hold. */
+export const ACCOUNT_LIMITS = {
+  "usernamePattern": "^[A-Za-z0-9_-]{3,24}$",
+  "reservedUsernames": [
+    "abuse",
+    "account",
+    "accounts",
+    "admin",
+    "administrator",
+    "anonymous",
+    "api",
+    "auth",
+    "contact",
+    "deleted",
+    "guest",
+    "help",
+    "hostmaster",
+    "info",
+    "me",
+    "moderator",
+    "none",
+    "ns",
+    "null",
+    "official",
+    "operator",
+    "owner",
+    "postmaster",
+    "privacy",
+    "prorail",
+    "ret",
+    "root",
+    "security",
+    "server",
+    "settings",
+    "sprinter",
+    "staff",
+    "support",
+    "system",
+    "undefined",
+    "unknown",
+    "webmaster"
+  ],
+  "reservedPrefixes": [
+    "admin",
+    "sprinter",
+    "support",
+    "official"
+  ],
+  "recoveryCodes": 8,
+  "maxPasskeys": 10,
+  "maxSessions": 20
 } as const;

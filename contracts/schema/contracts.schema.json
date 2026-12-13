@@ -40,6 +40,96 @@
       "title": "AccessPoint",
       "type": "object"
     },
+    "AccountEvent": {
+      "additionalProperties": false,
+      "description": "A security event of the account, as its owner sees it: who acted is \"you\", \"admin\" (an\nadmin) or \"system\" (the server itself), never another account.",
+      "properties": {
+        "action": {
+          "enum": [
+            "account.claimed",
+            "account.created",
+            "account.deleted",
+            "account.deleted-inactive",
+            "account.disabled",
+            "account.enabled",
+            "role.granted",
+            "role.revoked",
+            "passkey.added",
+            "passkey.removed",
+            "passkey.renamed",
+            "session.ended",
+            "sessions.ended",
+            "recovery.code-used",
+            "recovery.link-used",
+            "recovery.codes-replaced",
+            "link.recovery-created",
+            "link.invite-created",
+            "link.revoked",
+            "sign-up.settings-changed",
+            "admin.accounts-listed",
+            "admin.links-listed",
+            "admin.audit-read",
+            "admin.sign-up-read"
+          ],
+          "type": "string"
+        },
+        "actor": {
+          "enum": [
+            "you",
+            "admin",
+            "system"
+          ],
+          "type": "string"
+        },
+        "at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "action",
+        "actor"
+      ],
+      "title": "AccountEvent",
+      "type": "object"
+    },
+    "AccountEventsPage": {
+      "additionalProperties": false,
+      "description": "``GET /api/account/events``.",
+      "properties": {
+        "entries": {
+          "description": "Newest first.",
+          "items": {
+            "$ref": "#/$defs/AccountEvent"
+          },
+          "type": "array"
+        },
+        "nextBefore": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass as ?before= for older events."
+        }
+      },
+      "required": [
+        "entries",
+        "nextBefore"
+      ],
+      "title": "AccountEventsPage",
+      "type": "object"
+    },
     "AccountExport": {
       "additionalProperties": false,
       "description": "``GET /api/account/export``: everything the server holds about the account.",
@@ -290,7 +380,12 @@
                 "claim-unavailable",
                 "last-admin",
                 "last-passkey",
-                "confirmation-mismatch"
+                "confirmation-mismatch",
+                "calibration-pending",
+                "storage-full",
+                "claim-refused",
+                "passkey-limit",
+                "account-changed"
               ],
               "type": "string"
             },
@@ -339,6 +434,9 @@
             "role.revoked",
             "passkey.added",
             "passkey.removed",
+            "passkey.renamed",
+            "session.ended",
+            "sessions.ended",
             "recovery.code-used",
             "recovery.link-used",
             "recovery.codes-replaced",
@@ -463,6 +561,10 @@
           ],
           "description": "The signed-in account; null: signed out."
         },
+        "auditDays": {
+          "description": "Audit entries are kept this many days (privacy notice).",
+          "type": "integer"
+        },
         "claimable": {
           "description": "True while no admin exists and the server has a device-token hash: the first admin account can be claimed.",
           "type": "boolean"
@@ -513,6 +615,7 @@
         "signUp",
         "claimable",
         "inactiveDays",
+        "auditDays",
         "sessionIdleDays",
         "sessionMaxDays"
       ],
@@ -662,6 +765,52 @@
         "freeBet"
       ],
       "title": "Bet",
+      "type": "object"
+    },
+    "BulkAction": {
+      "additionalProperties": false,
+      "description": "``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in\n``[createdFrom, createdTo)`` that have no outcomes (admins are never touched).",
+      "properties": {
+        "action": {
+          "enum": [
+            "disable",
+            "delete"
+          ],
+          "type": "string"
+        },
+        "createdFrom": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "createdTo": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "createdFrom",
+        "createdTo"
+      ],
+      "title": "BulkAction",
+      "type": "object"
+    },
+    "BulkResult": {
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "description": "Accounts disabled or deleted.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "accounts"
+      ],
+      "title": "BulkResult",
       "type": "object"
     },
     "CalibrationSettings": {
@@ -3806,6 +3955,77 @@
         "acceptPrivacy"
       ],
       "title": "SignUpStart",
+      "type": "object"
+    },
+    "SignUpView": {
+      "additionalProperties": false,
+      "description": "``GET``/``PUT /api/admin/sign-up``: the settings, and how close sign-up is to its caps.",
+      "properties": {
+        "accounts": {
+          "description": "Accounts now.",
+          "type": "integer"
+        },
+        "createdLastDay": {
+          "description": "Accounts created within the last 24 hours.",
+          "type": "integer"
+        },
+        "maxAccounts": {
+          "type": "integer"
+        },
+        "maxAccountsHitAt": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When a sign-up was last refused for the account cap (null: never)."
+        },
+        "mode": {
+          "enum": [
+            "open",
+            "invite",
+            "closed"
+          ],
+          "type": "string"
+        },
+        "perAddressPerHour": {
+          "type": "integer"
+        },
+        "perDay": {
+          "type": "integer"
+        },
+        "perDayHitAt": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When a sign-up was last refused for the daily cap (null: never)."
+        }
+      },
+      "required": [
+        "mode",
+        "perAddressPerHour",
+        "perDay",
+        "maxAccounts",
+        "accounts",
+        "createdLastDay",
+        "perDayHitAt",
+        "maxAccountsHitAt"
+      ],
+      "title": "SignUpView",
       "type": "object"
     },
     "SnapshotFile": {

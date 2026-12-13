@@ -13,6 +13,12 @@ account has its own setting and its own fit (decision D19).
   is refused: the engine plans without calibration, and the view says so.
 - **The view** (``calibration_view``) names stations and platforms from the timetable in service
   and adds your history per station and platform pair (``pair_history``) to the fit.
+- **Compact records** (``fit_records``). The fit reads only some fields of a record. The log is
+  read page by page; each stored record is checked against the ``OutcomeRecord`` contract and
+  kept as a ``FitRecord``: the same attribute names for the fields the fit reads, station and
+  platform ids interned, the breakdown kept only when the record has no personal estimate (the
+  only case the fit reads it). A 20,000-record log takes about a seventh of the memory its
+  contract objects would.
 
 ``engine_host.py`` decides when the fit runs.
 """
@@ -21,15 +27,18 @@ from __future__ import annotations
 
 import logging
 import math
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
+from types import MappingProxyType
+from typing import Any, cast
 
 import numpy as np
 from pydantic import ValidationError
 
 from sprinter_contracts.calibration import CalibrationSettings
-from sprinter_contracts.outcome import OutcomeRecord
+from sprinter_contracts.common import Outcome, ProfileId
+from sprinter_contracts.outcome import BreakdownTerm, OutcomeRecord
 from sprinter_data.calibration import (
     ALPHA_MAX,
     ALPHA_MIN,
@@ -66,6 +75,106 @@ def read_settings(
 
 def write_settings(store: OutcomeStore, account_id: str, settings: CalibrationSettings) -> None:
     store.put_setting(account_id, SETTINGS_KEY, settings.model_dump_json(by_alias=True))
+
+
+_NO_BREAKDOWN: Mapping[BreakdownTerm, float] = MappingProxyType({})
+
+
+@dataclass(frozen=True, slots=True)
+class FitTransfer:
+    complex_id: str
+    from_platform_id: str
+    to_platform_id: str
+    inbound_arrival: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class FitPersonal:
+    movement_s: float
+    fixed_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class FitPredicted:
+    needed_s: float
+    available_s: float
+    breakdown: Mapping[BreakdownTerm, float]
+    personal: FitPersonal | None
+
+
+@dataclass(frozen=True, slots=True)
+class FitLive:
+    platform_code: str | None
+    platform_changed: bool
+    available_s: float | None
+    movement_s: float | None
+    age_s: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class FitRecord:
+    """The fields of an ``OutcomeRecord`` the fit and the history read, under the same names."""
+
+    id: str
+    at: int
+    transfer: FitTransfer
+    profile_id: ProfileId
+    predicted: FitPredicted
+    outcome: Outcome
+    spare_s: int | None
+    live: FitLive | None
+
+
+def compact(record: OutcomeRecord) -> FitRecord:
+    t, p, live = record.transfer, record.predicted, record.live
+    return FitRecord(
+        id=record.id,
+        at=record.at,
+        transfer=FitTransfer(
+            sys.intern(t.complex_id),
+            sys.intern(t.from_platform_id),
+            sys.intern(t.to_platform_id),
+            t.inbound_arrival,
+        ),
+        profile_id=record.profile_id,
+        predicted=FitPredicted(
+            needed_s=p.needed_s,
+            available_s=p.available_s,
+            breakdown=dict(p.breakdown) if p.personal is None else _NO_BREAKDOWN,
+            personal=None
+            if p.personal is None
+            else FitPersonal(p.personal.movement_s, p.personal.fixed_s),
+        ),
+        outcome=record.outcome,
+        spare_s=record.spare_s,
+        live=None
+        if live is None
+        else FitLive(
+            None if live.platform_code is None else sys.intern(live.platform_code),
+            live.platform_changed,
+            live.available_s,
+            live.movement_s,
+            live.age_s,
+        ),
+    )
+
+
+def fit_records(
+    store: OutcomeStore, account_id: str, *, background: bool = True
+) -> list[OutcomeRecord]:
+    """The account's records as ``FitRecord``s (typed as the records they stand for: the fit
+    reads nothing else). A stored record that no longer matches the contract is left out."""
+    out: list[FitRecord] = []
+    skipped = 0
+    for page in store.record_pages(account_id, background=background):
+        for raw, _ in page:
+            try:
+                out.append(compact(OutcomeRecord.model_validate_json(raw)))
+            except ValidationError:
+                skipped += 1
+    if skipped:
+        log.warning("outcome database: %d row(s) that do not match the contract left out", skipped)
+    return cast(list[OutcomeRecord], out)
 
 
 class SnapshotInterpreter:

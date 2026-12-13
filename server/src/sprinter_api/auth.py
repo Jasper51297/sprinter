@@ -39,7 +39,13 @@ class AuthDecision:
 
 
 class FailureThrottle:
-    """Failed attempts per key within a sliding window, and lockouts. Thread-safe."""
+    """Failed attempts per key within a sliding window, and lockouts. Thread-safe.
+
+    ``reserve`` counts an attempt as a failure *before* it is evaluated, and ``settle`` takes
+    it back when it succeeds, so concurrent attempts cannot all pass the check before any of them
+    is counted. A key whose window still holds failures is never dropped to make room; when
+    ``max_keys`` keys all have open windows, a new key is refused (``fail_closed``) or not
+    counted."""
 
     def __init__(
         self,
@@ -49,12 +55,16 @@ class FailureThrottle:
         lockout_s: float = 900.0,
         clock: Callable[[], float] = time.monotonic,
         name: str = "auth",
+        fail_closed: bool = False,
+        max_keys: int = MAX_TRACKED_CLIENTS,
     ) -> None:
         self._max_failures = max_failures
         self._window_s = window_s
         self._lockout_s = lockout_s
         self._clock = clock
         self._name = name
+        self._fail_closed = fail_closed
+        self._max_keys = max_keys
         self._failures: OrderedDict[str, deque[float]] = OrderedDict()
         self._locked_until: dict[str, float] = {}
         self._lock = threading.Lock()
@@ -73,6 +83,33 @@ class FailureThrottle:
         del self._locked_until[key]
         return None
 
+    def _times(self, key: str, now: float) -> deque[float] | None:
+        """The key's failures within the window (the caller holds the lock); None when there is
+        no room to track a new key."""
+        times = self._failures.get(key)
+        if times is None:
+            if len(self._failures) >= self._max_keys:
+                for k in [
+                    k for k, t in self._failures.items() if not t or now - t[-1] > self._window_s
+                ]:
+                    del self._failures[k]
+            if len(self._failures) >= self._max_keys:
+                return None
+            times = deque()
+            self._failures[key] = times
+        self._failures.move_to_end(key)
+        while times and now - times[0] > self._window_s:
+            times.popleft()
+        return times
+
+    def _lock_out(self, key: str, now: float, failures: int) -> int:
+        if len(self._locked_until) >= MAX_TRACKED_CLIENTS:
+            self._locked_until = {c: t for c, t in self._locked_until.items() if t > now}
+        self._locked_until[key] = now + self._lockout_s
+        self._failures.pop(key, None)
+        log.warning("%s: locked out after %d failures", self._name, failures)
+        return int(self._lockout_s)
+
     def succeeded(self, key: str) -> None:
         with self._lock:
             self._failures.pop(key, None)
@@ -83,21 +120,43 @@ class FailureThrottle:
             return self._fail(key, self._clock())
 
     def _fail(self, key: str, now: float) -> int | None:
-        times = self._failures.pop(key, deque())
+        times = self._times(key, now)
+        if times is None:
+            return int(self._lockout_s) if self._fail_closed else None
         times.append(now)
-        while times and now - times[0] > self._window_s:
-            times.popleft()
-        self._failures[key] = times  # re-insert as most recent
-        while len(self._failures) > MAX_TRACKED_CLIENTS:
-            self._failures.popitem(last=False)
         if len(times) < self._max_failures:
             return None
-        if len(self._locked_until) >= MAX_TRACKED_CLIENTS:
-            self._locked_until = {c: t for c, t in self._locked_until.items() if t > now}
-        self._locked_until[key] = now + self._lockout_s
-        self._failures.pop(key, None)
-        log.warning("%s: locked out after %d failures", self._name, len(times))
-        return int(self._lockout_s)
+        return self._lock_out(key, now, len(times))
+
+    def reserve(self, key: str) -> int | None:
+        """Count an attempt as failed before it is evaluated: None to go ahead, else the seconds
+        until ``key`` may try again (locked out, or out of attempts)."""
+        with self._lock:
+            now = self._clock()
+            locked = self._locked(key, now)
+            if locked is not None:
+                return locked
+            times = self._times(key, now)
+            if times is None:
+                return int(self._lockout_s) if self._fail_closed else None
+            if len(times) >= self._max_failures:
+                return self._lock_out(key, now, len(times))
+            times.append(now)
+            return None
+
+    def settle(self, key: str, ok: bool) -> int | None:
+        """The reserved attempt's result: a success takes it back (and clears the key's
+        failures); a failure stays counted, and locks the key out when it was the last one
+        allowed (the lockout in seconds)."""
+        with self._lock:
+            now = self._clock()
+            times = self._failures.get(key)
+            if ok:
+                self._failures.pop(key, None)
+                return None
+            if times is not None and len(times) >= self._max_failures:
+                return self._lock_out(key, now, len(times))
+            return None
 
     def attempt(self, key: str, ok: Callable[[], bool]) -> AuthDecision:
         """Evaluate ``ok`` unless ``key`` is locked out, and count the result: 200, 401 or 429.

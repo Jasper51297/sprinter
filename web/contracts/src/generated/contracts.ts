@@ -76,6 +76,62 @@ export interface AccessPoint {
   position_m: number;
 }
 /**
+ * A security event of the account, as its owner sees it: who acted is "you", "admin" (an
+ * admin) or "system" (the server itself), never another account.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccountEvent".
+ */
+export interface AccountEvent {
+  action:
+    | 'account.claimed'
+    | 'account.created'
+    | 'account.deleted'
+    | 'account.deleted-inactive'
+    | 'account.disabled'
+    | 'account.enabled'
+    | 'role.granted'
+    | 'role.revoked'
+    | 'passkey.added'
+    | 'passkey.removed'
+    | 'passkey.renamed'
+    | 'session.ended'
+    | 'sessions.ended'
+    | 'recovery.code-used'
+    | 'recovery.link-used'
+    | 'recovery.codes-replaced'
+    | 'link.recovery-created'
+    | 'link.invite-created'
+    | 'link.revoked'
+    | 'sign-up.settings-changed'
+    | 'admin.accounts-listed'
+    | 'admin.links-listed'
+    | 'admin.audit-read'
+    | 'admin.sign-up-read';
+  actor: 'you' | 'admin' | 'system';
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  at: number;
+  id: number;
+}
+/**
+ * ``GET /api/account/events``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccountEventsPage".
+ */
+export interface AccountEventsPage {
+  /**
+   * Newest first.
+   */
+  entries: AccountEvent[];
+  /**
+   * Pass as ?before= for older events.
+   */
+  nextBefore: number | null;
+}
+/**
  * ``GET /api/account/export``: everything the server holds about the account.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -137,6 +193,9 @@ export interface AuditEntry {
     | 'role.revoked'
     | 'passkey.added'
     | 'passkey.removed'
+    | 'passkey.renamed'
+    | 'session.ended'
+    | 'sessions.ended'
     | 'recovery.code-used'
     | 'recovery.link-used'
     | 'recovery.codes-replaced'
@@ -503,6 +562,11 @@ export interface ApiError {
         | 'last-admin'
         | 'last-passkey'
         | 'confirmation-mismatch'
+        | 'calibration-pending'
+        | 'storage-full'
+        | 'claim-refused'
+        | 'passkey-limit'
+        | 'account-changed'
       )
     | null;
   detail: string;
@@ -533,6 +597,10 @@ export interface AuthState {
    * The signed-in account; null: signed out.
    */
   account: AccountView | null;
+  /**
+   * Audit entries are kept this many days (privacy notice).
+   */
+  auditDays: number;
   /**
    * True while no admin exists and the server has a device-token hash: the first admin account can be claimed.
    */
@@ -608,6 +676,34 @@ export interface Bet {
   freeBet: boolean;
   pMake: number | null;
   savingIfMadeS: number;
+}
+/**
+ * ``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in
+ * ``[createdFrom, createdTo)`` that have no outcomes (admins are never touched).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "BulkAction".
+ */
+export interface BulkAction {
+  action: 'disable' | 'delete';
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  createdFrom: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  createdTo: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "BulkResult".
+ */
+export interface BulkResult {
+  /**
+   * Accounts disabled or deleted.
+   */
+  accounts: number;
 }
 /**
  * The learning loop in short (``GET /api/calibration`` has the details).
@@ -1770,6 +1866,34 @@ export interface SignUpStart {
    */
   invite?: string | null;
   username: string;
+}
+/**
+ * ``GET``/``PUT /api/admin/sign-up``: the settings, and how close sign-up is to its caps.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SignUpView".
+ */
+export interface SignUpView {
+  /**
+   * Accounts now.
+   */
+  accounts: number;
+  /**
+   * Accounts created within the last 24 hours.
+   */
+  createdLastDay: number;
+  maxAccounts: number;
+  /**
+   * When a sign-up was last refused for the account cap (null: never).
+   */
+  maxAccountsHitAt: number | null;
+  mode: 'open' | 'invite' | 'closed';
+  perAddressPerHour: number;
+  perDay: number;
+  /**
+   * When a sign-up was last refused for the daily cap (null: never).
+   */
+  perDayHitAt: number | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema

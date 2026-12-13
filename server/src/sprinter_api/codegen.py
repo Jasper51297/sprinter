@@ -7,8 +7,10 @@ is out of date):
   (``sprinter_engine.profiles``), typed with the generated ``MobilityProfile`` contract.
 - ``web/contracts/src/generated/limits.ts``: what the API accepts, read from the contracts and
   ``sprinter_api.limits``: the range of every number in a ``MobilityProfile``, the search
-  defaults, and the outcome log's id and platform-code patterns, name length, record cap,
-  breakdown terms and import size. The app's profile editor and its outcome code use these values.
+  defaults, the outcome log's id and platform-code patterns, name length, record cap, breakdown
+  terms, import size and list page, and the account rules: the username pattern, the reserved
+  usernames and prefixes, the number of recovery codes and the passkey and session caps. The
+  app's profile editor, its outcome code and its sign-up form use these values.
 - ``data/fixtures/snapshots/sample-search.json``: a recorded ``SearchView``, the answer of
   ``POST /api/search`` for Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026 08:00,
   the default Running profile without calibration, one-hour window, at most 3 transfers, on the
@@ -32,7 +34,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from sprinter_contracts import outcome
+from sprinter_contracts import account, outcome
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.search import (
     DEFAULT_MAX_TRANSFERS,
@@ -48,6 +50,7 @@ from sprinter_data.snapshot.build import ensure_snapshot
 from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
 from sprinter_engine.serialize import to_json
 
+from .app import LIST_PAGE
 from .engine_host import EngineHost, base_planner, build_loaded, sources_of
 from .limits import IMPORT_BODY_BYTES
 
@@ -112,6 +115,15 @@ def render_limits() -> str:
         "spareLimitS": outcome.SPARE_LIMIT_S,
         "breakdownTerms": list(outcome.BREAKDOWN_TERMS),
         "importMaxBytes": IMPORT_BODY_BYTES,
+        "listPage": LIST_PAGE,
+    }
+    accounts = {
+        "usernamePattern": account.USERNAME_INPUT,
+        "reservedUsernames": list(account.RESERVED_USERNAMES),
+        "reservedPrefixes": list(account.RESERVED_PREFIXES),
+        "recoveryCodes": account.RECOVERY_CODES,
+        "maxPasskeys": account.MAX_PASSKEYS,
+        "maxSessions": account.MAX_SESSIONS,
     }
 
     def block(value: dict[str, Any]) -> str:
@@ -126,9 +138,12 @@ def render_limits() -> str:
         "/** The search window and number of transfers: the API's defaults and maxima. */\n"
         "export const SEARCH_LIMITS = " + block(search) + "\n"
         "/** What the outcome log accepts: record ids, station/platform/trip ids, platform codes,\n"
-        " * display names, the record cap (409 beyond), seconds to spare, breakdown terms and the\n"
-        " * import size in bytes (413 beyond). */\n"
-        "export const OUTCOME_LIMITS = " + block(outcomes)
+        " * display names, the record cap (409 beyond), seconds to spare, breakdown terms, the\n"
+        " * import size in bytes (413 beyond) and the most outcomes one list page holds. */\n"
+        "export const OUTCOME_LIMITS = " + block(outcomes) + "\n"
+        "/** Account rules: usernames (a reserved one is refused as 'not available'), recovery\n"
+        " * codes per set, and the passkeys and sessions an account may hold. */\n"
+        "export const ACCOUNT_LIMITS = " + block(accounts)
     )
 
 

@@ -21,6 +21,7 @@ from api_helpers import (
     ORIGIN,
     STATIONS,
     account_id,
+    bare_account,
     install_delay_model,
     install_snapshot,
     make_account,
@@ -49,7 +50,7 @@ REPO = Path(__file__).resolve().parents[2]
 MONDAY_0800 = 1797231600  # 2026-12-14 08:00 Europe/Amsterdam
 LOGGED = MONDAY_0800 + 1800
 RUNNING = to_json(DEFAULT_PROFILES["running"])
-QUICK = HostOptions(calibration_debounce_s=0.0)
+QUICK = HostOptions(calibration_debounce_s=0.0, calibration_min_interval_s=0.0)
 
 
 @pytest.fixture(scope="session")
@@ -203,6 +204,7 @@ def test_an_older_database_gains_the_settings_table(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
     store = OutcomeStore(path)
+    bare_account(store, "acc")
     assert store.list_outcomes("acc") == []
     assert read_settings(store, "acc") == DEFAULT_SETTINGS
     store.put_setting("acc", "calibration", '{"enabled": false, "learnFrom": 5}')
@@ -332,9 +334,14 @@ def test_changes_are_debounced_and_searches_never_wait(data_dir: Path) -> None:
             assert release.wait(60)
         default_warmup(loaded)
 
-    options = HostOptions(calibration_debounce_s=1.0)
+    options = HostOptions(calibration_debounce_s=1.0, calibration_min_interval_s=0.0)
     with app(data_dir, options=options, warmup=warmup) as (client, host):
         plain = search(client)
+        post(client, outcome(plain, "first"))
+        host.wait_idle(120)
+        # The search builds the account's engine and keeps it.
+        assert search(client)["calibration"] == {"used": True, "outcomes": 1}
+        assert account_id(client) in host._engines
         fits = []
         learn = host._learn
 
@@ -346,16 +353,15 @@ def test_changes_are_debounced_and_searches_never_wait(data_dir: Path) -> None:
         blocking["on"] = True
         for i in range(5):  # within the debounce: one fit
             post(client, outcome(plain, f"o{i}"))
-        assert warming.wait(60)
+        assert warming.wait(60)  # the refit replaces the kept engine, warmed up first
         assert host.calibration_behind(account_id(client))
-        # While the calibrated engine warms up, the one in service answers.
-        assert search(client)["calibration"]["used"] is False
+        # While the new engine warms up, the account's engine in use answers.
+        assert search(client)["calibration"] == {"used": True, "outcomes": 1}
         assert client.get("/api/status", headers=AUTH).json()["calibration"]["updating"] is True
         release.set()
         host.wait_idle(120)
         assert len(fits) == 1
-        assert search(client)["calibration"] == {"used": True, "outcomes": 5}
-        # A change while a fit runs is learned from afterwards.
+        assert search(client)["calibration"] == {"used": True, "outcomes": 6}
         blocking["on"] = False
 
 
@@ -374,7 +380,7 @@ def test_a_fit_that_changes_nothing_keeps_the_engine(data_dir: Path) -> None:
         )
         host.wait_idle(120)
         again = host.planner(aid, loaded)
-        assert again.engine is first.engine and again.learned is not first.learned
+        assert again.engine is first.engine and again.summary is not first.summary
 
 
 def test_official_times_and_platform_changes_are_read_with_the_model(
@@ -463,10 +469,10 @@ def test_an_unreadable_outcome_log_leaves_the_engine_uncalibrated(
 ) -> None:
     with app(data_dir) as (client, _):
 
-        def unreadable(self: OutcomeStore, account: str) -> Any:
+        def unreadable(self: OutcomeStore, account: str, **kw: Any) -> Any:
             raise StoreError("outcome database cannot be read (DatabaseError)")
 
-        monkeypatch.setattr(OutcomeStore, "records", unreadable)
+        monkeypatch.setattr(OutcomeStore, "record_pages", unreadable)
         view = search(client)
         assert view["calibration"] == {"used": False, "outcomes": 0}
         status = client.get("/api/status", headers=AUTH).json()["calibration"]
@@ -542,7 +548,10 @@ def test_a_failing_fit_is_retried_with_back_off_not_in_a_loop(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     options = HostOptions(
-        calibration_debounce_s=0.0, calibration_retry_s=0.4, calibration_retry_max_s=0.8
+        calibration_debounce_s=0.0,
+        calibration_min_interval_s=0.0,
+        calibration_retry_s=0.4,
+        calibration_retry_max_s=0.8,
     )
     with app(data_dir, options=options) as (client, host):
         plain = search(client)
@@ -554,10 +563,10 @@ def test_a_failing_fit_is_retried_with_back_off_not_in_a_loop(
             return learn_(*args)
 
         def failing(*args: Any) -> Any:
-            raise RuntimeError("engine build failed")
+            raise RuntimeError("the fit failed")
 
         host._learn = counting  # type: ignore[method-assign]
-        monkeypatch.setattr(engine_host, "planner_with", failing)
+        monkeypatch.setattr(engine_host, "learn", failing)
         post(client, outcome(plain, "a"))
         host.wait_idle(120)
         assert len(fits) == 1  # no immediate retry
@@ -589,7 +598,7 @@ def test_an_unchanged_log_keeps_its_engine_as_time_passes(data_dir: Path) -> Non
         client.put("/api/calibration/settings", json=settings, headers=AUTH)
         host.wait_idle(120)
         again = host.planner(aid, loaded)
-        assert again.learned is not first.learned
+        assert again.summary is not first.summary
         assert again.engine is first.engine
 
 
@@ -703,6 +712,7 @@ def test_migrating_the_database_keeps_a_copy_of_the_old_one(tmp_path: Path) -> N
     path = tmp_path / "sprinter.db"
     _older_database(path, old)
     store = OutcomeStore(path)
+    bare_account(store, "acc")
     store.put_setting("acc", "x", "1")
     assert _version(path) == SCHEMA_VERSION
     backup = outcomes_module.backup_path(path, old)
@@ -849,18 +859,21 @@ def test_calibration_is_retried_when_the_outcome_log_comes_back(
 ) -> None:
     """The log cannot be read when the server starts: the engine plans without calibration, and
     the fit is tried again later instead of waiting for the next change."""
-    real = OutcomeStore.records
+    real = OutcomeStore.record_pages
     calls: list[int] = []
 
-    def flaky(self: OutcomeStore, account: str, *, background: bool = False) -> Any:
+    def flaky(self: OutcomeStore, account: str, **kw: Any) -> Any:
         calls.append(1)
         if len(calls) == 1:
             raise StoreError("outcome database unavailable")
-        return real(self, account, background=background)
+        return real(self, account, **kw)
 
-    monkeypatch.setattr(OutcomeStore, "records", flaky)
+    monkeypatch.setattr(OutcomeStore, "record_pages", flaky)
     options = HostOptions(
-        calibration_debounce_s=0.0, calibration_retry_s=0.3, calibration_retry_max_s=0.3
+        calibration_debounce_s=0.0,
+        calibration_min_interval_s=0.0,
+        calibration_retry_s=0.3,
+        calibration_retry_max_s=0.3,
     )
     with app(data_dir, options=options) as (client, host):
         assert search(client)["calibration"]["used"] is False
@@ -915,7 +928,12 @@ def test_one_accounts_outcomes_do_not_change_anothers_plans(data_dir: Path) -> N
 
 
 def test_calibrated_engines_are_kept_in_a_bounded_lru(data_dir: Path) -> None:
-    with app(data_dir, options=HostOptions(calibration_debounce_s=0.0, calibrated_engines=1)) as (
+    with app(
+        data_dir,
+        options=HostOptions(
+            calibration_debounce_s=0.0, calibration_min_interval_s=0.0, calibrated_engines=1
+        ),
+    ) as (
         alice,
         host,
     ):
@@ -941,7 +959,10 @@ def test_a_log_that_cannot_be_read_keeps_the_accounts_calibrated_engine(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     options = HostOptions(
-        calibration_debounce_s=0.0, calibration_retry_s=0.3, calibration_retry_max_s=0.3
+        calibration_debounce_s=0.0,
+        calibration_min_interval_s=0.0,
+        calibration_retry_s=0.3,
+        calibration_retry_max_s=0.3,
     )
     with app(data_dir, options=options) as (client, host):
         plain = search(client)
@@ -949,17 +970,17 @@ def test_a_log_that_cannot_be_read_keeps_the_accounts_calibrated_engine(
             post(client, outcome(plain, f"o{i}"))
         host.wait_idle(120)
         assert search(client)["calibration"] == {"used": True, "outcomes": 3}
-        real = OutcomeStore.records
+        real = OutcomeStore.record_pages
 
-        def unreadable(self: OutcomeStore, account: str, *, background: bool = False) -> Any:
+        def unreadable(self: OutcomeStore, account: str, **kw: Any) -> Any:
             raise StoreError("outcome database unavailable")
 
-        monkeypatch.setattr(OutcomeStore, "records", unreadable)
+        monkeypatch.setattr(OutcomeStore, "record_pages", unreadable)
         post(client, outcome(plain, "o3"))
         host.wait_idle(120)
         assert not host.calibration_behind(account_id(client))  # waiting for its retry
         assert search(client)["calibration"] == {"used": True, "outcomes": 3}  # kept
-        monkeypatch.setattr(OutcomeStore, "records", real)
+        monkeypatch.setattr(OutcomeStore, "record_pages", real)
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             if search(client)["calibration"]["outcomes"] == 4:

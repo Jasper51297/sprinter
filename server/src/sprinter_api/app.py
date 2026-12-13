@@ -14,8 +14,12 @@ works on the signed-in account's data only:
 - ``GET  /api/station-options``: ``StationOption[]`` for the station picker.
 - ``GET/POST /api/outcomes``, ``PATCH/DELETE /api/outcomes/{id}``, ``GET /api/outcomes/export``,
   ``POST /api/outcomes/import``: the account's outcome log (``StoredOutcome``,
-  ``OutcomeExport``). An id the account does not have answers 404. Every change makes the engine
-  host learn from the account's log again (``calibration.py``).
+  ``OutcomeExport``). An id the account does not have answers 404. ``GET /api/outcomes`` answers
+  one page, newest first: ``?offset=`` (default 0) and ``?limit=`` (1–500, default 500). The
+  export is streamed (``exports.py``) and the import parsed record by record (``importer.py``);
+  one of each runs at a time on the server (503 ``busy``). Above the database's size cap,
+  outcome writes answer 507 ``storage-full``. Every change makes the engine host learn from the
+  account's log again (``calibration.py``).
 - ``GET /api/calibration``: ``CalibrationView``, what the server learned from the account's
   outcomes.
 - ``GET/PUT /api/calibration/settings``: ``CalibrationSettings``, learning on or off and "learn
@@ -53,12 +57,12 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any, TypeVar
 
 import httpx
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -66,6 +70,7 @@ from sprinter_contracts import account as account_contracts
 from sprinter_contracts.account import SignUpSettings
 from sprinter_contracts.calibration import CalibrationSettings
 from sprinter_contracts.outcome import (
+    MAX_RECORDS,
     OUTCOME_ID,
     OutcomeExport,
     SpareUpdate,
@@ -85,9 +90,11 @@ from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
 from .calibration import read_settings, write_settings
 from .deps import Services, client, full_session, store_call
-from .engine_host import EngineHost, HostOptions, dumps
+from .engine_host import CalibrationPending, EngineHost, HostOptions, dumps
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
+from .exports import record_json, split, stream
 from .guard import BodyTooLarge, Guard
+from .importer import import_file
 from .limits import Limits, LimitSettings
 from .live import LiveBudgetSpent, LiveService
 from .outcomes import LogFull, OutcomeStore
@@ -97,6 +104,8 @@ log = logging.getLogger("sprinter.api")
 T = TypeVar("T")
 _STORED_LIST: TypeAdapter[list[StoredOutcome]] = TypeAdapter(list[StoredOutcome])
 OutcomeId = Annotated[str, PathParam(pattern=OUTCOME_ID)]
+LIST_PAGE = 500
+"""The most outcomes ``GET /api/outcomes`` answers at once."""
 Account = Annotated[Session, Depends(full_session)]
 REQUEST_MODELS = (
     SearchRequest,
@@ -175,6 +184,9 @@ def limit_settings(settings: Settings) -> LimitSettings:
         live_per_account_minute=settings.sprinter_live_per_account_minute,
         live_ns_calls_per_minute=settings.sprinter_live_ns_calls_per_minute,
         import_per_account_hour=settings.sprinter_imports_per_account_hour,
+        writes_per_account_minute=settings.sprinter_writes_per_account_minute,
+        reads_per_account_minute=settings.sprinter_reads_per_account_minute,
+        exports_per_account_hour=settings.sprinter_exports_per_account_hour,
     )
 
 
@@ -224,7 +236,9 @@ def create_app(
         HostOptions(calibrated_engines=settings.sprinter_calibrated_engines),
         clock=clock,
     )
-    outcomes = OutcomeStore(settings.paths.database)
+    outcomes = OutcomeStore(
+        settings.paths.database, max_bytes=settings.sprinter_max_database_mb * 1024 * 1024
+    )
     host.use_outcomes(outcomes)
     svc = Services(
         settings=settings,
@@ -232,6 +246,7 @@ def create_app(
         outcomes=outcomes,
         accounts=AccountStore(outcomes, sign_up_defaults(settings)),
         ceremonies=Ceremonies(),
+        account_ceremonies=Ceremonies(),
         host=host,
         limits=limits or Limits.build(limit_settings(settings)),
         device=device,
@@ -253,6 +268,7 @@ def create_app(
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            await asyncio.to_thread(host.stop)  # the worker ends before the store closes
             outcomes.close()
             if ns is not None:
                 await ns.aclose()
@@ -290,6 +306,9 @@ def create_app(
                 429, "rate-limited", "too many requests; wait a moment", retry_after_s=retry_after
             )
 
+    def write_limits(current: Account) -> None:
+        limited(svc.limits.write_account.hit(current.account.id))
+
     def routing_limits(request: Request, current: Account) -> None:
         """The account's limit, then the address's (a request the first refuses is not
         counted by the second)."""
@@ -310,9 +329,9 @@ def create_app(
 
         return call
 
-    def outcome_call(fn: Callable[..., T], *args: Any) -> T:
+    def outcome_call(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         try:
-            return store_call(fn, *args)
+            return store_call(fn, *args, **kwargs)
         except LogFull:
             raise ApiProblem(409, "outcome-log-full", "the outcome log is full") from None
 
@@ -330,6 +349,8 @@ def create_app(
             store_call, svc.accounts.profile, account_id, body.profile_id
         )
         loaded = await host.ready()
+        # The account's fit comes from the background worker; it is waited for outside the slots.
+        await run_in_threadpool(host.await_fit, account_id, loaded, host.options.fit_wait_s)
 
         def plan() -> bytes:
             return host.search(host.planner(account_id, loaded), body, profile)
@@ -343,6 +364,7 @@ def create_app(
             store_call, svc.accounts.profile, account_id, body.profile_id
         )
         loaded = await host.ready()
+        await run_in_threadpool(host.await_fit, account_id, loaded, host.options.fit_wait_s)
 
         def estimate() -> bytes:
             return host.reestimate(host.planner(account_id, loaded), body, profile)
@@ -351,6 +373,7 @@ def create_app(
 
     @api.get("/status")
     def status(current: Account) -> JSONResponse:
+        limited(svc.limits.read_account.hit(current.account.id))
         return JSONResponse(host.status(current.account.id))
 
     @api.get("/station-options")
@@ -363,12 +386,17 @@ def create_app(
     # ---- the account's outcome log (decisions D16, D19) -------------------------------------
 
     @api.get("/outcomes")
-    def list_outcomes(current: Account) -> Response:
-        """Newest first."""
-        items = outcome_call(outcomes.list_outcomes, current.account.id)
+    def list_outcomes(
+        current: Account,
+        offset: Annotated[int, Query(ge=0, le=MAX_RECORDS)] = 0,
+        limit: Annotated[int, Query(ge=1, le=LIST_PAGE)] = LIST_PAGE,
+    ) -> Response:
+        """One page, newest first."""
+        limited(svc.limits.read_account.hit(current.account.id))
+        items = outcome_call(outcomes.list_outcomes, current.account.id, offset=offset, limit=limit)
         return json_bytes(_STORED_LIST.dump_json(items))
 
-    @api.post("/outcomes", status_code=201)
+    @api.post("/outcomes", status_code=201, dependencies=[Depends(write_limits)])
     def add_outcome(body: StoredOutcome, current: Account) -> Response:
         """Stores the outcome under its record's id (replacing one with the same id)."""
         outcome_call(outcomes.put, current.account.id, body)
@@ -377,36 +405,35 @@ def create_app(
 
     @api.get("/outcomes/export")
     def export_outcomes(current: Account) -> Response:
-        export = OutcomeExport(
-            exported_at=int(clock()),
-            app_version=svc.server_version,
-            records=outcome_call(outcomes.records, current.account.id),
-        )
-        return json_bytes(export.model_dump_json().encode())
-
-    def import_file(account_id: str, raw: bytes) -> bytes:
-        try:
-            export = OutcomeExport.model_validate_json(raw)
-        except ValidationError as exc:
-            errors = exc.errors(include_url=False, include_context=False, include_input=False)
-            raise RequestValidationError(
-                [{**e, "loc": ("body", *e["loc"])} for e in errors]
-            ) from None
-        result = outcome_call(outcomes.import_records, account_id, export.records)
-        if result.added > 0:
-            host.outcomes_changed(account_id)
-        return result.model_dump_json().encode()
+        """The account's whole log, streamed (one export at a time on the server)."""
+        limited(svc.limits.export_account.hit(current.account.id))
+        if not svc.export_slot.acquire(blocking=False):
+            raise ApiProblem(503, "busy", "another export is running", retry_after_s=5)
+        empty = OutcomeExport(exported_at=int(clock()), app_version=svc.server_version, records=[])
+        head, tail = split(empty.model_dump_json(), '"records":[]')
+        body = stream(outcomes, current.account.id, head, tail, record_json, svc.export_slot)
+        return StreamingResponse(body, media_type="application/json")
 
     @api.post("/outcomes/import")
     async def import_outcomes(request: Request, current: Account) -> Response:
         """An ``OutcomeExport``. Adds the records whose id is new; importing the same file twice
-        adds nothing. The body is parsed straight into the contract (no intermediate JSON
-        objects), within the guard's 26 MiB limit. At most ``imports_per_account_hour``."""
-        limited(svc.limits.import_account.hit(current.account.id))
-        raw = await request.body()
-        return json_bytes(await run_in_threadpool(import_file, current.account.id, raw))
+        adds nothing. One import at a time on the server: the body is read only once the import
+        has the server's import slot (503 ``busy`` otherwise), within the guard's 26 MiB limit,
+        and parsed record by record (``importer.py``). At most ``imports_per_account_hour``."""
+        account_id = current.account.id
+        if not svc.import_slot.acquire(blocking=False):
+            raise ApiProblem(503, "busy", "another import is running", retry_after_s=5)
+        try:
+            limited(svc.limits.import_account.hit(account_id))
+            raw = await request.body()
+            result = await run_in_threadpool(outcome_call, import_file, outcomes, account_id, raw)
+        finally:
+            svc.import_slot.release()
+        if result.added > 0:
+            host.outcomes_changed(account_id)
+        return json_bytes(result.model_dump_json().encode())
 
-    @api.patch("/outcomes/{outcome_id}")
+    @api.patch("/outcomes/{outcome_id}", dependencies=[Depends(write_limits)])
     def set_spare(outcome_id: OutcomeId, body: SpareUpdate, current: Account) -> Response:
         updated = outcome_call(outcomes.set_spare, current.account.id, outcome_id, body.spare_s)
         if updated is None:
@@ -414,7 +441,7 @@ def create_app(
         host.outcomes_changed(current.account.id)
         return json_bytes(updated.model_dump_json().encode())
 
-    @api.delete("/outcomes/{outcome_id}", status_code=204)
+    @api.delete("/outcomes/{outcome_id}", status_code=204, dependencies=[Depends(write_limits)])
     def delete_outcome(outcome_id: OutcomeId, current: Account) -> Response:
         if not outcome_call(outcomes.delete, current.account.id, outcome_id):
             raise ApiProblem(404, "not-found", "no outcome with this id")
@@ -425,10 +452,16 @@ def create_app(
 
     @api.get("/calibration")
     def calibration(current: Account) -> Response:
+        limited(svc.limits.read_account.hit(current.account.id))
         loaded = host.loaded()
         if loaded is None:
             raise host.unavailable()
-        view = outcome_call(host.calibration_view, current.account.id, loaded)
+        try:
+            view = outcome_call(host.calibration_view, current.account.id, loaded)
+        except CalibrationPending:
+            raise ApiProblem(
+                503, "calibration-pending", "what was learned is being worked out", retry_after_s=2
+            ) from None
         if view is None:
             raise ApiProblem(503, "failed", "the outcome log is unavailable")
         try:
@@ -443,7 +476,7 @@ def create_app(
         stored = outcome_call(read_settings, outcomes, current.account.id)
         return json_bytes(stored.model_dump_json().encode())
 
-    @api.put("/calibration/settings")
+    @api.put("/calibration/settings", dependencies=[Depends(write_limits)])
     def set_calibration_settings(body: CalibrationSettings, current: Account) -> Response:
         """Stores the setting; the engine learns again in the background."""
         outcome_call(write_settings, outcomes, current.account.id, body)

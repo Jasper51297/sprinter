@@ -12,22 +12,25 @@ request scope; these dependencies only read it:
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import Request, Response
+from fastapi.exceptions import RequestValidationError
 
 from sprinter_data.settings import Settings
 
 from .accounts.passkeys import Ceremonies, RelyingParty, relying_party
 from .accounts.store import SESSION_MAX_S, AccountStore, Session
+from .accounts.tokens import HashBusy
 from .auth import DeviceAuth
-from .engine_host import EngineHost
+from .engine_host import CalibrationPending, EngineHost
 from .errors import ApiProblem
 from .guard import COOKIE, SESSION_SCOPE, client_of
 from .limits import Limits
-from .outcomes import LogFull, OutcomeStore, StoreError
+from .outcomes import AccountGone, LogFull, OutcomeStore, StorageFull, StoreError
 
 log = logging.getLogger("sprinter.api")
 
@@ -39,10 +42,17 @@ class Services:
     outcomes: OutcomeStore
     accounts: AccountStore
     ceremonies: Ceremonies
+    """Ceremonies without a session (sign-up, sign-in, claim), keyed by client address."""
+    account_ceremonies: Ceremonies
+    """Signed-in ceremonies (a new passkey, step-up), keyed by account."""
     host: EngineHost
     limits: Limits
     device: DeviceAuth
     server_version: str
+    import_slot: threading.Lock = field(default_factory=threading.Lock)
+    """One outcome import at a time on the server."""
+    export_slot: threading.Lock = field(default_factory=threading.Lock)
+    """One export at a time on the server."""
 
     def now(self) -> int:
         return int(self.clock())
@@ -115,8 +125,17 @@ def store_call[T](fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
     """A database call; its failures become contentless API errors."""
     try:
         return fn(*args, **kwargs)
-    except (ApiProblem, LogFull):
+    except (ApiProblem, LogFull, RequestValidationError, CalibrationPending):
         raise
+    except AccountGone:
+        raise ApiProblem(401, "signed-out", "this account no longer exists") from None
+    except HashBusy:
+        raise ApiProblem(
+            503, "busy", "the server is busy; try again shortly", retry_after_s=2
+        ) from None
+    except StorageFull:
+        log.error("database size cap reached: outcome writes refused")
+        raise ApiProblem(507, "storage-full", "the server's storage is full") from None
     except StoreError as exc:
         log.error("database unavailable: %s", exc)
         raise ApiProblem(503, "failed", "the database is unavailable") from None

@@ -33,7 +33,11 @@ Account (``/api/account``; a session):
   (step-up; 409 ``last-passkey`` for the last one).
 - ``GET /sessions``; ``DELETE /sessions/{id}``; ``POST /sessions/sign-out-others``.
 - ``POST /recovery-codes`` (step-up): 8 new codes, the older ones stop working.
-- ``GET /export``: ``AccountExport``.
+- ``GET /export``: ``AccountExport``, streamed.
+- ``GET /events?before=&limit=``: ``AccountEventsPage`` (``entries``), the account's own
+  security events (passkeys, recovery, sessions ended, and what admins did to it: disable,
+  enable, role, recovery links created and revoked), newest first; the actor is "you",
+  "admin" or "system", never another account.
 - ``POST /delete`` (step-up, ``DeleteAccount`` naming the username): hard delete (204); 409
   ``last-admin`` for the last enabled admin.
 
@@ -48,15 +52,18 @@ from __future__ import annotations
 
 import logging
 import secrets
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from sprinter_contracts.account import (
+    MAX_PASSKEYS,
     PUBLIC_ID,
+    RESERVED_PREFIXES,
+    RESERVED_USERNAMES,
     ActiveProfile,
     AuthState,
     ClaimFinish,
@@ -87,11 +94,15 @@ from ..deps import (
     store_call,
 )
 from ..errors import ApiProblem
+from ..exports import split, stored_json, stream
 from ..guard import SESSION_SCOPE, session_token
 from .passkeys import (
+    Ceremonies,
+    CeremoniesFull,
     CeremonyKind,
     PasskeyError,
     Pending,
+    RelyingParty,
     authentication_options,
     credential_id_of,
     registration_options,
@@ -112,16 +123,7 @@ log = logging.getLogger("sprinter.accounts")
 
 PublicIdPath = Annotated[str, PathParam(pattern=PUBLIC_ID)]
 DEFAULT_LABEL = "Passkey"
-RESERVED = frozenset(
-    {
-        "abuse", "account", "accounts", "admin", "administrator", "anonymous", "api", "auth",
-        "contact", "deleted", "guest", "help", "hostmaster", "info", "me", "moderator", "none",
-        "ns", "null", "official", "operator", "owner", "postmaster", "privacy", "prorail",
-        "ret", "root", "security", "server", "settings", "sprinter", "staff", "support",
-        "system", "undefined", "unknown", "webmaster",
-    }
-)  # fmt: skip
-RESERVED_PREFIXES = ("admin", "sprinter", "support", "official")
+RESERVED = frozenset(RESERVED_USERNAMES)
 
 
 def username_allowed(username: str) -> bool:
@@ -144,6 +146,7 @@ def auth_state(svc: Services, current: Session | None) -> AuthState:
         sign_up=mode,
         claimable=mode == "unavailable" and svc.device.configured,
         inactive_days=svc.settings.sprinter_inactive_days,
+        audit_days=svc.settings.sprinter_audit_days,
         session_idle_days=SESSION_IDLE_S // 86_400,
         session_max_days=SESSION_MAX_S // 86_400,
     )
@@ -159,9 +162,13 @@ def _limited(retry_after: int | None, code: ErrorCode = "rate-limited") -> None:
 
 
 def _take(
-    svc: Services, request: Request, body: PasskeyFinish | ClaimFinish, kind: CeremonyKind
+    svc: Services,
+    request: Request,
+    body: PasskeyFinish | ClaimFinish,
+    kind: CeremonyKind,
+    store: Ceremonies | None = None,
 ) -> Pending:
-    pending = svc.ceremonies.take(body.credential, kind)
+    pending = (store or svc.ceremonies).take(body.credential, kind)
     if pending is None or pending.rp != svc.relying_party(request):
         raise ApiProblem(400, "challenge-expired", "the passkey request expired; start again")
     return pending
@@ -169,6 +176,24 @@ def _take(
 
 def _options(public_key: dict[str, object]) -> Response:
     return json_response(PasskeyOptions.model_validate({"publicKey": public_key}))
+
+
+def _start(
+    store: Ceremonies, kind: CeremonyKind, rp: RelyingParty, key: str, **data: Any
+) -> Pending:
+    try:
+        return store.start(kind, rp, key=key, **data)
+    except CeremoniesFull:
+        raise ApiProblem(
+            503, "busy", "too many passkey requests at once", retry_after_s=5
+        ) from None
+
+
+def _end_previous(svc: Services, request: Request) -> None:
+    """End the session this browser held (a new one replaces it)."""
+    previous = request.scope.get(SESSION_SCOPE)
+    if isinstance(previous, Session):
+        store_call(svc.accounts.end_session, previous.token_hash)
 
 
 def auth_router() -> APIRouter:
@@ -216,8 +241,14 @@ def auth_router() -> APIRouter:
         )
         name = check_username(svc, body.username)
         handle = secrets.token_bytes(32)
-        pending = svc.ceremonies.start(
-            "signup", rp, username=name, user_handle=handle, invite_hash=invite_hash
+        pending = _start(
+            svc.ceremonies,
+            "signup",
+            rp,
+            address,
+            username=name,
+            user_handle=handle,
+            invite_hash=invite_hash,
         )
         return _options(registration_options(pending, name, handle, ()))
 
@@ -254,6 +285,7 @@ def auth_router() -> APIRouter:
             caps,
         )
         log.info("account created")
+        _end_previous(svc, request)
         result = SignUpResult(state=store_call(_state_for_token, svc, token), recovery_codes=codes)
         response = json_response(result, 201)
         set_session_cookie(response, token)
@@ -268,7 +300,7 @@ def auth_router() -> APIRouter:
         address = client(request)
         _limited(svc.limits.sign_in_options.hit(address))
         _limited(svc.limits.sign_in_failures.locked(address), "too-many-attempts")
-        pending = svc.ceremonies.start("signin", rp)
+        pending = _start(svc.ceremonies, "signin", rp, address)
         return _options(authentication_options(pending))
 
     @router.post("/signin/finish")
@@ -289,7 +321,8 @@ def auth_router() -> APIRouter:
 
         pending = svc.ceremonies.take(body.credential, "signin")
         if pending is None or pending.rp != svc.relying_party(request):
-            raise refuse("challenge")
+            # Not a credential failure: the request expired, or was replaced.
+            raise ApiProblem(400, "challenge-expired", "the passkey request expired; start again")
         credential_id = credential_id_of(body.credential)
         passkey = (
             None
@@ -300,7 +333,7 @@ def auth_router() -> APIRouter:
         if passkey is None or account is None:
             raise refuse("unknown passkey")
         handle = user_handle_of(body.credential)
-        if handle is not None and handle != account.user_handle:
+        if handle is None or handle != account.user_handle:  # discoverable: always sent
             raise refuse("user handle")
         try:
             assertion = verify_assertion(
@@ -315,10 +348,8 @@ def auth_router() -> APIRouter:
         store_call(
             svc.accounts.passkey_used, passkey.id, assertion.sign_count, assertion.backed_up, now
         )
-        previous = request.scope.get(SESSION_SCOPE)
-        if isinstance(previous, Session):
-            store_call(svc.accounts.end_session, previous.token_hash)
-        token = store_call(svc.accounts.create_session, account.id, now)
+        _end_previous(svc, request)
+        token = store_call(svc.accounts.create_session, account.id, now, passkey_id=passkey.id)
         response = json_response(store_call(_state_for_token, svc, token))
         set_session_cookie(response, token)
         return response
@@ -340,26 +371,46 @@ def auth_router() -> APIRouter:
 
     @router.post("/recover")
     def recover(body: RecoverWithCode, request: Request) -> Response:
+        """The attempt counts as failed before the code is hashed (``reserve``), and is taken
+        back when it succeeds; one attempt per client address at a time."""
         svc = services(request)
         address = client(request)
         name = body.username.lower()
-        by_address, by_account = svc.limits.recovery_address, svc.limits.recovery_account
-        _limited(by_address.locked(address), "too-many-attempts")
-        _limited(by_account.locked(name), "too-many-attempts")
-        account = store_call(svc.accounts.use_recovery_code, name, body.code, svc.now())
-        if account is None:
-            log.info("recovery code refused")
-            lockouts = [by_address.failed(address), by_account.failed(name)]
-            lockout = max((x for x in lockouts if x is not None), default=None)
-            if lockout is not None:
-                raise ApiProblem(
-                    429, "too-many-attempts", "too many failed attempts", retry_after_s=lockout
-                )
-            raise ApiProblem(401, "recovery-failed", "this username and code do not match")
-        by_address.succeeded(address)
-        by_account.succeeded(name)
+        limits = svc.limits
+        by_address, by_account = limits.recovery_address, limits.recovery_account
+        with limits.recovering_lock:
+            if address in limits.recovering:
+                raise ApiProblem(429, "too-many-attempts", "one attempt at a time", retry_after_s=1)
+            limits.recovering.add(address)
+        try:
+            _limited(by_address.reserve(address), "too-many-attempts")
+            locked = by_account.reserve(name)
+            if locked is not None:
+                by_address.settle(address, True)  # this one was never tried
+                _limited(locked, "too-many-attempts")
+            try:
+                account = store_call(svc.accounts.use_recovery_code, name, body.code, svc.now())
+            except BaseException:
+                by_address.settle(address, True)
+                by_account.settle(name, True)
+                raise
+            if account is None:
+                log.info("recovery code refused")
+                lockouts = [by_address.settle(address, False), by_account.settle(name, False)]
+                lockout = max((x for x in lockouts if x is not None), default=None)
+                if lockout is not None:
+                    raise ApiProblem(
+                        429, "too-many-attempts", "too many failed attempts", retry_after_s=lockout
+                    )
+                raise ApiProblem(401, "recovery-failed", "this username and code do not match")
+            by_address.settle(address, True)
+            by_account.settle(name, True)
+        finally:
+            with limits.recovering_lock:
+                limits.recovering.discard(address)
         if account.disabled:
             raise ApiProblem(403, "account-disabled", "this account is disabled")
+        _end_previous(svc, request)
         return recovery_session(svc, account.id)
 
     @router.post("/recover/link")
@@ -380,6 +431,7 @@ def auth_router() -> APIRouter:
         throttle.succeeded(address)
         if account.disabled:
             raise ApiProblem(403, "account-disabled", "this account is disabled")
+        _end_previous(svc, request)
         return recovery_session(svc, account.id)
 
     # ---- the claim of the first admin account -----------------------------------------------
@@ -390,7 +442,9 @@ def auth_router() -> APIRouter:
         rp = svc.relying_party(request)
         name = check_username(svc, body.username)
         handle = secrets.token_bytes(32)
-        pending = svc.ceremonies.start("claim", rp, username=name, user_handle=handle)
+        pending = _start(
+            svc.ceremonies, "claim", rp, client(request), username=name, user_handle=handle
+        )
         return _options(registration_options(pending, name, handle, ()))
 
     @router.post("/claim/finish")
@@ -420,6 +474,7 @@ def auth_router() -> APIRouter:
             None,
         )
         log.warning("the first admin account was claimed: the device token is retired")
+        _end_previous(svc, request)
         svc.host.outcomes_changed(account.id)
         result = SignUpResult(state=store_call(_state_for_token, svc, token), recovery_codes=codes)
         response = json_response(result, 201)
@@ -434,9 +489,14 @@ def auth_router() -> APIRouter:
     ) -> Response:
         svc = services(request)
         rp = svc.relying_party(request)
-        _limited(svc.limits.sign_in_options.hit(client(request)))
-        pending = svc.ceremonies.start(
-            "step-up", rp, account_id=current.account.id, session_hash=current.token_hash
+        _limited(svc.limits.ceremony_account.hit(current.account.id))
+        pending = _start(
+            svc.account_ceremonies,
+            "step-up",
+            rp,
+            current.account.id,
+            account_id=current.account.id,
+            session_hash=current.token_hash,
         )
         allow = [p.credential_id for p in store_call(svc.accounts.passkeys, current.account.id)]
         return _options(authentication_options(pending, allow))
@@ -449,7 +509,7 @@ def auth_router() -> APIRouter:
         address = client(request)
         throttle = svc.limits.sign_in_failures
         _limited(throttle.locked(address), "too-many-attempts")
-        pending = _take(svc, request, body, "step-up")
+        pending = _take(svc, request, body, "step-up", svc.account_ceremonies)
         credential_id = credential_id_of(body.credential)
         passkey = (
             None
@@ -509,9 +569,14 @@ def account_router() -> APIRouter:
         if not current.recovery_only and not current.stepped_up(svc.now()):
             raise ApiProblem(403, "step-up-required", "confirm with your passkey first")
         account = current.account
-        pending = svc.ceremonies.start(
+        _limited(svc.limits.ceremony_account.hit(account.id))
+        if store_call(svc.accounts.passkey_count, account.id) >= MAX_PASSKEYS:
+            raise ApiProblem(409, "passkey-limit", f"at most {MAX_PASSKEYS} passkeys")
+        pending = _start(
+            svc.account_ceremonies,
             "register",
             rp,
+            account.id,
             account_id=account.id,
             session_hash=current.token_hash,
             username=account.username,
@@ -527,7 +592,7 @@ def account_router() -> APIRouter:
         body: PasskeyFinish, request: Request, current: Annotated[Session, Depends(session)]
     ) -> Response:
         svc = services(request)
-        pending = _take(svc, request, body, "register")
+        pending = _take(svc, request, body, "register", svc.account_ceremonies)
         if pending.session_hash != current.token_hash or pending.account_id != current.account.id:
             raise ApiProblem(400, "challenge-expired", "the passkey request expired; start again")
         try:
@@ -563,7 +628,7 @@ def account_router() -> APIRouter:
     ) -> Response:
         svc = services(request)
         renamed = store_call(
-            svc.accounts.rename_passkey, current.account.id, passkey_id, body.label
+            svc.accounts.rename_passkey, current.account.id, passkey_id, body.label, svc.now()
         )
         if renamed is None:
             raise ApiProblem(404, "not-found", "no passkey with this id")
@@ -578,7 +643,10 @@ def account_router() -> APIRouter:
         svc = services(request)
         if not store_call(svc.accounts.remove_passkey, current.account.id, passkey_id, svc.now()):
             raise ApiProblem(404, "not-found", "no passkey with this id")
-        return Response(status_code=204)
+        response = Response(status_code=204)
+        if not store_call(svc.accounts.session_exists, current.token_hash):
+            clear_session_cookie(response)  # this session was opened with that passkey
+        return response
 
     # ---- sessions --------------------------------------------------------------------------
 
@@ -595,7 +663,9 @@ def account_router() -> APIRouter:
         current: Annotated[Session, Depends(full_session)],
     ) -> Response:
         svc = services(request)
-        if not store_call(svc.accounts.end_session_by_id, current.account.id, session_id):
+        if not store_call(
+            svc.accounts.end_session_by_id, current.account.id, session_id, svc.now()
+        ):
             raise ApiProblem(404, "not-found", "no session with this id")
         response = Response(status_code=204)
         if session_id == current.id:
@@ -607,7 +677,9 @@ def account_router() -> APIRouter:
         request: Request, current: Annotated[Session, Depends(full_session)]
     ) -> Response:
         svc = services(request)
-        store_call(svc.accounts.end_other_sessions, current.account.id, current.token_hash)
+        store_call(
+            svc.accounts.end_other_sessions, current.account.id, current.token_hash, svc.now()
+        )
         return Response(status_code=204)
 
     # ---- recovery codes, export, deletion ----------------------------------------------------
@@ -622,14 +694,39 @@ def account_router() -> APIRouter:
 
     @router.get("/export")
     def export(request: Request, current: Annotated[Session, Depends(full_session)]) -> Response:
+        """Streamed: the account's parts, then its outcomes page by page (``exports.py``)."""
         svc = services(request)
         account_id = current.account.id
-        outcomes = store_call(svc.outcomes.list_outcomes, account_id)
-        settings = store_call(read_settings, svc.outcomes, account_id)
-        data = store_call(svc.accounts.export, current, outcomes, settings, svc.now())
-        response = json_response(data)
-        response.headers["Content-Disposition"] = 'attachment; filename="sprinter-account.json"'
-        return response
+        _limited(svc.limits.export_account.hit(account_id))
+        if not svc.export_slot.acquire(blocking=False):
+            raise ApiProblem(503, "busy", "another export is running", retry_after_s=5)
+        try:
+            settings = store_call(read_settings, svc.outcomes, account_id)
+            data = store_call(svc.accounts.export, current, [], settings, svc.now())
+        except BaseException:
+            svc.export_slot.release()
+            raise
+        head, tail = split(data.model_dump_json(by_alias=True), '"outcomes":[]')
+        body = stream(svc.outcomes, account_id, head, tail, stored_json, svc.export_slot)
+        return StreamingResponse(
+            body,
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="sprinter-account.json"'},
+        )
+
+    @router.get("/events")
+    def events(
+        request: Request,
+        current: Annotated[Session, Depends(full_session)],
+        before: Annotated[int | None, Query(ge=1)] = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    ) -> Response:
+        """The account's own security events, newest first (``AccountEventsPage``)."""
+        svc = services(request)
+        _limited(svc.limits.read_account.hit(current.account.id))
+        return json_response(
+            store_call(svc.accounts.account_events, current.account.id, before, limit)
+        )
 
     @router.post("/delete", status_code=204)
     def delete(
@@ -661,6 +758,7 @@ def profiles_router() -> APIRouter:
         body: ProfilesUpdate, request: Request, current: Annotated[Session, Depends(full_session)]
     ) -> Response:
         svc = services(request)
+        _limited(svc.limits.write_account.hit(current.account.id))
         for profile in body.profiles:
             svc.host.check_profile(profile)
         view = store_call(svc.accounts.put_profiles, current.account.id, body.profiles)
@@ -671,6 +769,7 @@ def profiles_router() -> APIRouter:
         body: ActiveProfile, request: Request, current: Annotated[Session, Depends(full_session)]
     ) -> Response:
         svc = services(request)
+        _limited(svc.limits.write_account.hit(current.account.id))
         view = store_call(svc.accounts.set_active_profile, current.account.id, body.active)
         return json_response(view)
 

@@ -42,7 +42,8 @@ comes back soon after the volume does. When the database opens after a failure, 
 - The file is created with mode 0600 (SQLite gives its journal file the same mode), and
   ``secure_delete`` overwrites deleted records.
 - Every statement is parameterised.
-- One connection serves the process, behind a lock; it opens on first use.
+- One connection serves the process, behind a lock; it opens on first use and, once
+  ``close`` ran (at shutdown), never opens again.
 - At most ``MAX_STORED`` records are kept per account, the contract's ``MAX_RECORDS`` (20,000):
   the most one export or import file holds. Adding beyond that is refused (``LogFull``).
 """
@@ -58,7 +59,7 @@ import sqlite3
 import stat
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import TypeVar
 
@@ -81,6 +82,8 @@ RETRY_MAX_S = 1800.0
 """After a failure to open, migrate or back up the database: the first wait, and the longest."""
 EARLY_RETRY_S = 10.0
 """During the wait, a request may try again at most this often."""
+IMPORT_CHUNK = 500
+"""Records written per transaction by an import."""
 
 log = logging.getLogger("sprinter.outcomes")
 T = TypeVar("T")
@@ -109,7 +112,8 @@ _SCHEMA = (
     " last_seen_day INTEGER NOT NULL,"
     " disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),"
     " privacy_accepted INTEGER NOT NULL,"
-    " active_profile TEXT NOT NULL"
+    " active_profile TEXT NOT NULL,"
+    " outcome_count INTEGER NOT NULL DEFAULT 0"
     ")",
     "CREATE TABLE IF NOT EXISTS passkeys ("
     " id TEXT PRIMARY KEY NOT NULL,"
@@ -131,7 +135,8 @@ _SCHEMA = (
     " last_used INTEGER NOT NULL,"
     " expires INTEGER NOT NULL,"
     " reauth_at INTEGER,"
-    " recovery_only INTEGER NOT NULL CHECK (recovery_only IN (0, 1))"
+    " recovery_only INTEGER NOT NULL CHECK (recovery_only IN (0, 1)),"
+    " passkey_id TEXT REFERENCES passkeys (id) ON DELETE CASCADE"
     ")",
     "CREATE INDEX IF NOT EXISTS sessions_by_account ON sessions (account_id)",
     "CREATE TABLE IF NOT EXISTS recovery_codes ("
@@ -177,6 +182,29 @@ def _columns(conn: sqlite3.Connection, table: str) -> set[str] | None:
     return {str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")}
 
 
+_ADDED_COLUMNS = (
+    ("accounts", "outcome_count", "INTEGER NOT NULL DEFAULT 0"),
+    ("sessions", "passkey_id", "TEXT REFERENCES passkeys (id) ON DELETE CASCADE"),
+)
+"""Columns a schema 3 file may lack (``_add_missing_columns`` adds them)."""
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    for table, column, definition in _ADDED_COLUMNS:
+        cols = _columns(conn, table)
+        if cols is not None and column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            if column == "outcome_count":
+                conn.execute(
+                    "UPDATE accounts SET outcome_count = "
+                    "(SELECT COUNT(*) FROM outcomes o WHERE o.account_id = accounts.id)"
+                )
+
+
+_INDEXES = ("CREATE INDEX IF NOT EXISTS audit_by_target ON audit (target_id, id)",)
+"""Indexes a schema 3 file may lack (created on every open, cheaply when present)."""
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
     """Bring the tables to ``SCHEMA_VERSION`` (the caller holds a transaction). An ``outcomes``
     or ``settings`` table without ``account_id`` is rebuilt with it; its rows are unclaimed."""
@@ -212,6 +240,14 @@ class StoreError(RuntimeError):
 
 class LogFull(RuntimeError):
     """Adding these records would exceed ``MAX_STORED``."""
+
+
+class StorageFull(RuntimeError):
+    """The database has reached ``max_bytes``: outcome writes are refused."""
+
+
+class AccountGone(RuntimeError):
+    """The account was deleted (or never existed); nothing was written for it."""
 
 
 def _create_private(path: Path) -> None:
@@ -321,16 +357,19 @@ class OutcomeStore:
         path: Path,
         *,
         max_stored: int = MAX_STORED,
+        max_bytes: int | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._path = path
         self._max_stored = max_stored
+        self._max_bytes = max_bytes
         self._clock = clock
         self._lock = threading.Lock()
         self._conn: sqlite3.Connection | None = None
         self._retry_at: float | None = None
         self._retry_s = 0.0
         self._last_attempt = -math.inf
+        self._closed = False
         self.on_recover: Callable[[], None] | None = None
         """Called when the database opens after a failure."""
 
@@ -339,6 +378,8 @@ class OutcomeStore:
         backs off after a failure (a request, not ``background``, may try early)."""
         if self._conn is not None:
             return self._conn
+        if self._closed:
+            raise StoreError("outcome database closed")
         now = self._clock()
         if self._retry_at is not None and now < self._retry_at:
             early = not background and now - self._last_attempt >= EARLY_RETRY_S
@@ -377,6 +418,8 @@ class OutcomeStore:
                     f"outcome database has schema version {version}; this server knows "
                     f"{SCHEMA_VERSION}"
                 )
+            if version == 0:  # a new file: freed pages go back to the file system
+                conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
             if version < SCHEMA_VERSION:
                 if version >= 1:
                     backup_before_migration(conn, self._path, version)
@@ -384,6 +427,15 @@ class OutcomeStore:
                     conn.execute("BEGIN")
                     _migrate(conn)
                     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION:d}")
+            with conn:
+                conn.execute("BEGIN")
+                _add_missing_columns(conn)
+                for statement in _INDEXES:
+                    conn.execute(statement)
+            if int(conn.execute("PRAGMA auto_vacuum").fetchone()[0]) != 2:
+                # An older file: switch to incremental vacuum once (VACUUM rewrites the file).
+                conn.execute("PRAGMA auto_vacuum = INCREMENTAL")
+                conn.execute("VACUUM")
             conn.execute("PRAGMA foreign_keys = ON")
         except sqlite3.Error as exc:
             conn.close()
@@ -394,7 +446,9 @@ class OutcomeStore:
         return conn
 
     def close(self) -> None:
+        """Close the connection for good: the store does not open the file again."""
         with self._lock:
+            self._closed = True
             if self._conn is not None:
                 self._conn.close()
                 self._conn = None
@@ -426,45 +480,127 @@ class OutcomeStore:
             log.warning("outcome database: skipped a row that does not match the contract")
             return None
 
-    def list_outcomes(self, account_id: str, *, background: bool = False) -> list[StoredOutcome]:
-        """The account's outcomes, newest first (by ``at``, then by id descending)."""
+    def list_outcomes(
+        self,
+        account_id: str,
+        *,
+        offset: int = 0,
+        limit: int | None = None,
+        background: bool = False,
+    ) -> list[StoredOutcome]:
+        """The account's outcomes, newest first (by ``at``, then by id descending): ``limit``
+        of them from ``offset`` (all without a limit). The rows are read holding the store's
+        lock and checked against the contract after it is released."""
         with self._lock:
-            rows = self._db(background=background).execute(
-                "SELECT record, display FROM outcomes WHERE account_id = ? "
-                "ORDER BY at DESC, id DESC",
-                (account_id,),
+            rows = (
+                self._db(background=background)
+                .execute(
+                    "SELECT record, display FROM outcomes WHERE account_id = ? "
+                    "ORDER BY at DESC, id DESC LIMIT ? OFFSET ?",
+                    (account_id, -1 if limit is None else limit, offset),
+                )
+                .fetchall()
             )
-            items = [self._row(r, d) for r, d in rows.fetchall()]
+        items = [self._row(r, d) for r, d in rows]
         return [item for item in items if item is not None]
 
     def records(self, account_id: str, *, background: bool = False) -> list[OutcomeRecord]:
         return [item.record for item in self.list_outcomes(account_id, background=background)]
+
+    def record_pages(
+        self,
+        account_id: str,
+        *,
+        page: int = 1000,
+        newest_first: bool = False,
+        background: bool = False,
+    ) -> Iterator[list[tuple[str, str | None]]]:
+        """The account's records and display names as stored JSON text, oldest (or newest)
+        first, ``page`` rows at a time. The store's lock is held for each page only, so other
+        requests run between pages; a page reflects the log at the moment it is read."""
+        order, after_op = ("DESC", "<") if newest_first else ("ASC", ">")
+        after: tuple[int, str] | None = None
+        while True:
+            with self._lock:
+                db = self._db(background=background)
+                if after is None:
+                    rows = db.execute(
+                        "SELECT at, id, record, display FROM outcomes "  # noqa: S608
+                        f"WHERE account_id = ? ORDER BY at {order}, id {order} LIMIT ?",
+                        (account_id, page),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        "SELECT at, id, record, display FROM outcomes "  # noqa: S608
+                        f"WHERE account_id = ? AND (at, id) {after_op} (?, ?) "
+                        f"ORDER BY at {order}, id {order} LIMIT ?",
+                        (account_id, after[0], after[1], page),
+                    ).fetchall()
+            if not rows:
+                return
+            yield [(str(r[2]), None if r[3] is None else str(r[3])) for r in rows]
+            if len(rows) < page:
+                return
+            after = (int(rows[-1][0]), str(rows[-1][1]))
 
     def count(self, account_id: str) -> int:
         with self._lock:
             return self._count(self._db(), account_id)
 
     # -- writes -------------------------------------------------------------------------------
+    # Every write for an account checks, in its transaction, that the account still exists
+    # (``AccountGone`` otherwise), so a write that lands after a deletion leaves nothing behind,
+    # and keeps ``accounts.outcome_count`` in step.
+
+    @staticmethod
+    def _require_account(db: sqlite3.Connection, account_id: str) -> None:
+        if db.execute("SELECT 1 FROM accounts WHERE id = ?", (account_id,)).fetchone() is None:
+            raise AccountGone
+
+    def _require_room(self, db: sqlite3.Connection) -> None:
+        if self._max_bytes is None:
+            return
+        page_size = int(db.execute("PRAGMA page_size").fetchone()[0])
+        pages = int(db.execute("PRAGMA page_count").fetchone()[0])
+        free = int(db.execute("PRAGMA freelist_count").fetchone()[0])
+        if (pages - free) * page_size >= self._max_bytes:
+            raise StorageFull
+
+    @staticmethod
+    def _counted(db: sqlite3.Connection, account_id: str, delta: int) -> None:
+        if delta:
+            db.execute(
+                "UPDATE accounts SET outcome_count = MAX(0, outcome_count + ?) WHERE id = ?",
+                (delta, account_id),
+            )
 
     def put(self, account_id: str, item: StoredOutcome) -> None:
         """Store ``item`` under its record's id in the account's log, replacing a stored one
         with the same id."""
         record = item.record
         display = None if item.display is None else item.display.model_dump_json(by_alias=True)
+        text = record.model_dump_json()
         with self._lock:
             db = self._db()
-            exists = db.execute(
-                "SELECT 1 FROM outcomes WHERE account_id = ? AND id = ?", (account_id, record.id)
-            ).fetchone()
-            if exists is None and self._count(db, account_id) >= self._max_stored:
-                raise LogFull
-            db.execute(
-                "INSERT INTO outcomes (account_id, id, at, record, display) "
-                "VALUES (?, ?, ?, ?, ?) "
-                "ON CONFLICT (account_id, id) DO UPDATE SET at = excluded.at, "
-                "record = excluded.record, display = excluded.display",
-                (account_id, record.id, record.at, record.model_dump_json(), display),
-            )
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                self._require_account(db, account_id)
+                exists = db.execute(
+                    "SELECT 1 FROM outcomes WHERE account_id = ? AND id = ?",
+                    (account_id, record.id),
+                ).fetchone()
+                if exists is None:
+                    if self._count(db, account_id) >= self._max_stored:
+                        raise LogFull
+                    self._require_room(db)
+                db.execute(
+                    "INSERT INTO outcomes (account_id, id, at, record, display) "
+                    "VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT (account_id, id) DO UPDATE SET at = excluded.at, "
+                    "record = excluded.record, display = excluded.display",
+                    (account_id, record.id, record.at, text, display),
+                )
+                self._counted(db, account_id, 1 if exists is None else 0)
 
     def set_spare(
         self, account_id: str, outcome_id: str, spare_s: int | None
@@ -490,36 +626,77 @@ class OutcomeStore:
 
     def delete(self, account_id: str, outcome_id: str) -> bool:
         with self._lock:
-            cursor = self._db().execute(
-                "DELETE FROM outcomes WHERE account_id = ? AND id = ?", (account_id, outcome_id)
-            )
-            return cursor.rowcount > 0
-
-    def import_records(self, account_id: str, records: list[OutcomeRecord]) -> ImportResult:
-        """Add the records whose id is new to the account's log (without display names);
-        stored ids stay as they are, so importing the same file again adds nothing."""
-        with self._lock:
             db = self._db()
             with db:
                 db.execute("BEGIN IMMEDIATE")
-                room = self._max_stored - self._count(db, account_id)
-                added = 0
-                for record in records:
-                    exists = db.execute(
-                        "SELECT 1 FROM outcomes WHERE account_id = ? AND id = ?",
-                        (account_id, record.id),
-                    ).fetchone()
-                    if exists is not None:
-                        continue
-                    if added >= room:
-                        raise LogFull
+                gone = (
                     db.execute(
+                        "DELETE FROM outcomes WHERE account_id = ? AND id = ?",
+                        (account_id, outcome_id),
+                    ).rowcount
+                    > 0
+                )
+                self._counted(db, account_id, -1 if gone else 0)
+                return gone
+
+    def import_records(self, account_id: str, records: Sequence[OutcomeRecord]) -> ImportResult:
+        """Add the records whose id is new to the account's log (without display names);
+        stored ids stay as they are, so importing the same file again adds nothing."""
+        chunks = (records[i : i + IMPORT_CHUNK] for i in range(0, len(records), IMPORT_CHUNK))
+        return self.import_chunks(account_id, [r.id for r in records], chunks)
+
+    def import_chunks(
+        self, account_id: str, ids: Sequence[str], chunks: Iterable[Sequence[OutcomeRecord]]
+    ) -> ImportResult:
+        """``import_records`` for records given as their ids (all of them, in file order) and
+        then in chunks, so the caller can parse them chunk by chunk. When the new records would
+        pass the account's cap, nothing is added (``LogFull``). Each chunk is one transaction,
+        and the store's lock is released between chunks."""
+        unique = list(dict.fromkeys(ids))
+        stored = 0
+        with self._lock:
+            db = self._db()
+            self._require_account(db, account_id)
+            for i in range(0, len(unique), IMPORT_CHUNK):
+                part = unique[i : i + IMPORT_CHUNK]
+                marks = ",".join("?" * len(part))
+                stored += int(
+                    db.execute(
+                        "SELECT COUNT(*) FROM outcomes WHERE account_id = ? "  # noqa: S608
+                        f"AND id IN ({marks})",
+                        (account_id, *part),
+                    ).fetchone()[0]
+                )
+            if self._count(db, account_id) + len(unique) - stored > self._max_stored:
+                raise LogFull
+        added = 0
+        seen: set[str] = set()
+        for chunk in chunks:
+            rows = []
+            for record in chunk:
+                if record.id not in seen:
+                    seen.add(record.id)
+                    rows.append((account_id, record.id, record.at, record.model_dump_json()))
+            if not rows:
+                continue
+            with self._lock:
+                db = self._db()
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    self._require_account(db, account_id)
+                    self._require_room(db)
+                    before = db.total_changes
+                    db.executemany(
                         "INSERT INTO outcomes (account_id, id, at, record, display) "
-                        "VALUES (?, ?, ?, ?, NULL)",
-                        (account_id, record.id, record.at, record.model_dump_json()),
+                        "VALUES (?, ?, ?, ?, NULL) ON CONFLICT (account_id, id) DO NOTHING",
+                        rows,
                     )
-                    added += 1
-        return ImportResult(added=added, skipped=len(records) - added)
+                    new = db.total_changes - before
+                    if self._count(db, account_id) > self._max_stored:
+                        raise LogFull
+                    self._counted(db, account_id, new)
+                    added += new
+        return ImportResult(added=added, skipped=len(ids) - added)
 
     # -- settings ------------------------------------------------------------------------------
 
@@ -537,11 +714,15 @@ class OutcomeStore:
 
     def put_setting(self, account_id: str, key: str, value: str) -> None:
         with self._lock:
-            self._db().execute(
-                "INSERT INTO settings (account_id, key, value) VALUES (?, ?, ?) "
-                "ON CONFLICT (account_id, key) DO UPDATE SET value = excluded.value",
-                (account_id, key, value),
-            )
+            db = self._db()
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                self._require_account(db, account_id)
+                db.execute(
+                    "INSERT INTO settings (account_id, key, value) VALUES (?, ?, ?) "
+                    "ON CONFLICT (account_id, key) DO UPDATE SET value = excluded.value",
+                    (account_id, key, value),
+                )
 
     def get_server_setting(self, key: str) -> str | None:
         with self._lock:

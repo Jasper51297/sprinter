@@ -15,7 +15,10 @@
 - **Admin**: ``AdminAccount``, ``SignUpSettings``, ``LinkCreated``, ``LinkView``, ``AuditPage``.
 
 Usernames are 3–24 characters ``a–z 0–9 _ -``. A request may send capitals; the server stores
-and answers the lower-case form, so two names that differ only in case are the same name.
+and answers the lower-case form, so two names that differ only in case are the same name. The
+names in ``RESERVED_USERNAMES``, and names starting with one of ``RESERVED_PREFIXES``, are
+refused (422 ``username-invalid``, "not available"); the generated ``limits.ts`` carries both
+lists, so the app can say so before sending.
 Invite and recovery link tokens are 43 URL-safe characters; the app keeps them in the URL
 fragment (``#…``), which browsers never send to a server.
 """
@@ -37,6 +40,16 @@ PUBLIC_ID: Final = r"^[A-Za-z0-9_-]{16,64}$"
 LINK_TOKEN: Final = r"^[A-Za-z0-9_-]{32,64}$"  # noqa: S105 - a pattern, not a secret
 RECOVERY_CODES: Final = 8
 INVITE_MAX_HOURS: Final = 30 * 24
+MAX_PASSKEYS: Final = 10
+MAX_SESSIONS: Final = 20
+RESERVED_USERNAMES: Final = (
+    "abuse", "account", "accounts", "admin", "administrator", "anonymous", "api", "auth",
+    "contact", "deleted", "guest", "help", "hostmaster", "info", "me", "moderator", "none",
+    "ns", "null", "official", "operator", "owner", "postmaster", "privacy", "prorail",
+    "ret", "root", "security", "server", "settings", "sprinter", "staff", "support",
+    "system", "undefined", "unknown", "webmaster",
+)  # fmt: skip
+RESERVED_PREFIXES: Final = ("admin", "sprinter", "support", "official")
 
 UsernameInput = Annotated[str, StringConstraints(pattern=USERNAME_INPUT)]
 Username = Annotated[str, StringConstraints(pattern=USERNAME)]
@@ -66,6 +79,9 @@ AuditAction = Literal[
     "role.revoked",
     "passkey.added",
     "passkey.removed",
+    "passkey.renamed",
+    "session.ended",
+    "sessions.ended",
     "recovery.code-used",
     "recovery.link-used",
     "recovery.codes-replaced",
@@ -116,6 +132,7 @@ class AuthState(ApiContract):
     inactive_days: int = Field(
         description="An account not used for this many days is deleted (privacy notice)."
     )
+    audit_days: int = Field(description="Audit entries are kept this many days (privacy notice).")
     session_idle_days: int
     session_max_days: int
 
@@ -333,6 +350,36 @@ class SignUpSettings(ApiContract):
     max_accounts: Annotated[int, Field(strict=True, ge=1, le=100_000)]
 
 
+class SignUpView(ApiContract):
+    """``GET``/``PUT /api/admin/sign-up``: the settings, and how close sign-up is to its caps."""
+
+    mode: SignUpMode
+    per_address_per_hour: int
+    per_day: int
+    max_accounts: int
+    accounts: int = Field(description="Accounts now.")
+    created_last_day: int = Field(description="Accounts created within the last 24 hours.")
+    per_day_hit_at: Epoch | None = Field(
+        description="When a sign-up was last refused for the daily cap (null: never)."
+    )
+    max_accounts_hit_at: Epoch | None = Field(
+        description="When a sign-up was last refused for the account cap (null: never)."
+    )
+
+
+class BulkAction(ApiContract):
+    """``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in
+    ``[createdFrom, createdTo)`` that have no outcomes (admins are never touched)."""
+
+    action: Literal["disable", "delete"]
+    created_from: Epoch
+    created_to: Epoch
+
+
+class BulkResult(ApiContract):
+    accounts: int = Field(description="Accounts disabled or deleted.")
+
+
 class AuditEntry(ApiContract):
     id: int
     at: Epoch
@@ -346,6 +393,26 @@ class AuditEntry(ApiContract):
 class AuditPage(ApiContract):
     entries: list[AuditEntry] = Field(description="Newest first.")
     next_before: int | None = Field(description="Pass as ?before= for older entries.")
+
+
+EventActor = Literal["you", "admin", "system"]
+
+
+class AccountEvent(ApiContract):
+    """A security event of the account, as its owner sees it: who acted is "you", "admin" (an
+    admin) or "system" (the server itself), never another account."""
+
+    id: int
+    at: Epoch
+    action: AuditAction
+    actor: EventActor
+
+
+class AccountEventsPage(ApiContract):
+    """``GET /api/account/events``."""
+
+    entries: list[AccountEvent] = Field(description="Newest first.")
+    next_before: int | None = Field(description="Pass as ?before= for older events.")
 
 
 class AccountExport(ApiContract):

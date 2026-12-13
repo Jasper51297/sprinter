@@ -9,7 +9,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,8 @@ from api_helpers import (
     DEVICE,
     NOW,
     ORIGIN,
+    SAMPLE,
+    SAMPLE_ID,
     install_snapshot,
     make_account,
     running_app,
@@ -32,7 +34,6 @@ from passkey_helpers import SoftAuthenticator
 from sprinter_api.accounts.cleanup import run_cleanup
 from sprinter_api.accounts.store import DAY_S, SESSION_IDLE_S, SESSION_MAX_S
 from sprinter_api.accounts.tokens import token_hash
-from sprinter_api.engine_host import EngineHost
 from sprinter_api.limits import Limits, LimitSettings
 from sprinter_api.outcomes import SCHEMA_VERSION, backup_path
 from sprinter_contracts.account import AccountExport, AuthState, SignUpResult
@@ -118,6 +119,12 @@ def with_admin(tmp_path: Path, **kw: Any) -> Iterator[tuple[TestClient, SoftAuth
         yield client, device
 
 
+def sign_up_settings(admin: TestClient) -> dict[str, Any]:
+    """The settings part of ``GET /api/admin/sign-up`` (what ``PUT`` takes)."""
+    view = admin.get("/api/admin/sign-up", headers=AUTH).json()
+    return {k: view[k] for k in ("mode", "perAddressPerHour", "perDay", "maxAccounts")}
+
+
 def state(client: TestClient) -> dict[str, Any]:
     r = client.get("/api/auth/state")
     assert r.status_code == 200
@@ -164,7 +171,7 @@ def test_the_claim_takes_over_a_version_2_log_and_retires_the_token(tmp_path: Pa
         assert (r.status_code, r.json()["code"]) == (403, "sign-up-unavailable")
         # The migration kept a checked copy of the version 2 database.
         backup = backup_path(tmp_path / "sprinter.db", 2)
-        with sqlite3.connect(backup) as old:
+        with closing(sqlite3.connect(backup)) as old:
             assert old.execute("PRAGMA user_version").fetchone()[0] == 2
             assert old.execute("SELECT COUNT(*) FROM outcomes").fetchone()[0] == 3
         device = SoftAuthenticator()
@@ -195,7 +202,7 @@ def test_the_claim_takes_over_a_version_2_log_and_retires_the_token(tmp_path: Pa
         assert stranger.get("/api/outcomes", headers=DEVICE).status_code == 401
         after = state(stranger)
         assert (after["signUp"], after["claimable"]) == ("open", False)
-    with sqlite3.connect(tmp_path / "sprinter.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "sprinter.db")) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert (
             conn.execute("SELECT COUNT(*) FROM outcomes WHERE account_id = ''").fetchone()[0] == 0
@@ -235,7 +242,7 @@ def test_sign_up_in_each_mode(tmp_path: Path) -> None:
             assert r.status_code == 422, bad
 
         # Invite only: an invite link is needed, and works once.
-        settings = admin.get("/api/admin/sign-up", headers=AUTH).json()
+        settings = sign_up_settings(admin)
         r = admin.put("/api/admin/sign-up", json={**settings, "mode": "invite"}, headers=AUTH)
         assert r.json()["mode"] == "invite"
         r = other_client(admin).post(
@@ -374,7 +381,7 @@ def test_sign_in_sets_a_host_only_secure_cookie(tmp_path: Path) -> None:
         assert f"Max-Age={SESSION_MAX_S}" in header and "Path=/" in header
         # The server keeps only the token's SHA-256.
         token = browser.cookies.get("__Host-sprinter")
-        with sqlite3.connect(tmp_path / "sprinter.db") as conn:
+        with closing(sqlite3.connect(tmp_path / "sprinter.db")) as conn:
             hashes = [row[0] for row in conn.execute("SELECT token_hash FROM sessions")]
         assert token not in hashes and all(len(h) == 64 for h in hashes)
         # Each sign-in issues a new token and ends this browser's previous session.
@@ -551,15 +558,21 @@ def test_recovery_attempts_are_throttled_per_address_and_per_account(tmp_path: P
             401,
             {"detail": "this username and code do not match", "code": "recovery-failed"},
         )
-        # Per account: failures from many addresses lock the account's recovery out too.
+        # Per account the limit is soft: a stranger's few failures do not lock the owner out...
         for n in range(5):
             other_client(admin, f"203.0.113.{n}").post(
                 "/api/auth/recover", json=wrong, headers=AUTH
             )
+        owner = other_client(admin, "192.0.2.1")
+        assert owner.post("/api/auth/recover", json=right, headers=AUTH).status_code == 200
+        # ...but 30 failures within a day from many addresses pause it for an hour.
+        right = {"username": "alice", "code": codes[1]}
+        for n in range(30):
+            other_client(admin, f"198.18.0.{n}").post("/api/auth/recover", json=wrong, headers=AUTH)
         r = other_client(admin, "203.0.113.99").post("/api/auth/recover", json=right, headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (429, "too-many-attempts")
         account_id = services(admin).accounts.account_by_username("alice").id  # type: ignore[union-attr]
-        assert services(admin).accounts.recovery_codes_left(account_id) == 8  # nothing spent
+        assert services(admin).accounts.recovery_codes_left(account_id) == 7  # one spent above
 
 
 def test_recovery_links_from_an_admin(tmp_path: Path) -> None:
@@ -717,7 +730,7 @@ def test_admin_actions_and_the_last_admin(tmp_path: Path) -> None:
 def test_invite_links_expire_and_can_be_revoked(tmp_path: Path) -> None:
     now = [float(NOW)]
     with with_admin(tmp_path, clock=lambda: now[0]) as (admin, device):
-        settings = admin.get("/api/admin/sign-up", headers=AUTH).json()
+        settings = sign_up_settings(admin)
         admin.put("/api/admin/sign-up", json={**settings, "mode": "invite"}, headers=AUTH)
         invite = admin.post("/api/admin/invites", json={"validHours": 1}, headers=AUTH).json()
         assert invite["expiresAt"] == NOW + 3600
@@ -777,8 +790,14 @@ def test_passkeys_add_rename_remove(tmp_path: Path) -> None:
             == 422
         )
         first = listed[0]["id"]
-        assert admin.delete(f"/api/account/passkeys/{first}", headers=AUTH).status_code == 204
-        r = admin.delete(f"/api/account/passkeys/{pid}", headers=AUTH)
+        r = admin.delete(f"/api/account/passkeys/{first}", headers=AUTH)
+        assert r.status_code == 204
+        # This session was opened with that passkey (the claim): it ends with it.
+        assert "Max-Age=0" in r.headers["set-cookie"]
+        assert admin.get("/api/status").status_code == 401
+        laptop_browser = other_client(admin)
+        assert sign_in(laptop_browser, laptop).status_code == 200  # a passkey check too
+        r = laptop_browser.delete(f"/api/account/passkeys/{pid}", headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (409, "last-passkey")
         r = sign_in(other_client(admin), device)  # the removed passkey
         assert (r.status_code, r.json()["code"]) == (401, "passkey-failed")
@@ -858,13 +877,20 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
         step_up(browser, browser.cookies["__Host-sprinter"])
         r = browser.post("/api/account/delete", json={"confirmUsername": "bob"}, headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (422, "confirmation-mismatch")
+        host = services(admin).host
+        loaded = host.loaded()
+        if loaded is not None:  # the engine host knows the account until it is deleted
+            host.await_fit(aid, loaded, 30)
+        host.outcomes_changed(aid)
         r = browser.post("/api/account/delete", json={"confirmUsername": "ALICE"}, headers=AUTH)
         assert r.status_code == 204 and "Max-Age=0" in r.headers["set-cookie"]
+        for table in (host._summaries, host._full, host._engines, host._generation, host._due):
+            assert aid not in table
         assert services(admin).accounts.row_counts(aid) == dict.fromkeys(
             ("accounts", "passkeys", "sessions", "recovery_codes", "links", "profiles",
              "outcomes", "settings"), 0
         )  # fmt: skip
-        with sqlite3.connect(tmp_path / "sprinter.db") as conn:
+        with closing(sqlite3.connect(tmp_path / "sprinter.db")) as conn:
             for query in (
                 "SELECT COUNT(*) FROM outcomes WHERE account_id = ?",
                 "SELECT COUNT(*) FROM settings WHERE account_id = ?",
@@ -887,35 +913,44 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
 
 
 def test_inactive_accounts_are_deleted_but_never_the_last_admin(tmp_path: Path) -> None:
+    install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
     with running_app(tmp_path) as (client, host):
         svc = services(client)
         admin = svc.accounts.account_by_username("tester")
-        old, _ = make_account(client, "old")
+        old, old_token = make_account(client, "old")
+        edge, _ = make_account(client, "edge")
         recent, _ = make_account(client, "recent")
         assert admin is not None
-        with sqlite3.connect(tmp_path / "sprinter.db") as conn:
-            day = NOW // DAY_S
-            conn.execute(
-                "UPDATE accounts SET last_seen_day = ? WHERE id IN (?, ?)",
-                (day - 600, old.id, admin.id),
-            )
-            conn.execute(
-                "UPDATE accounts SET last_seen_day = ? WHERE id = ?", (day - 500, recent.id)
-            )
+        # The old account is known to the engine host: a fit and an engine.
         svc.outcomes.put(
             old.id, StoredOutcome.model_validate({"record": record("x"), "display": None})
         )
+        loaded = host.loaded()
+        assert loaded is not None
+        assert host.await_fit(old.id, loaded, 30) is not None
+        assert old.id in host._summaries
+        day = NOW // DAY_S
+        with closing(sqlite3.connect(tmp_path / "sprinter.db")) as conn:
+            for account, age in ((old, 549), (admin, 600), (edge, 548), (recent, 500)):
+                conn.execute(
+                    "UPDATE accounts SET last_seen_day = ? WHERE id = ?", (day - age, account.id)
+                )
+            conn.commit()
         deleted = run_cleanup(svc.accounts, host, NOW, 548, 365)
-        assert deleted == [old.id]
-        assert svc.accounts.account(old.id) is None and svc.accounts.account(admin.id) is not None
-        assert svc.accounts.account(recent.id) is not None
+        assert deleted == [old.id]  # 549 days: deleted; 548: kept; the last admin: kept
+        for kept in (admin, edge, recent):
+            assert svc.accounts.account(kept.id) is not None
+        assert svc.accounts.account(old.id) is None
         assert svc.outcomes.count(old.id) == 0
+        for table in (host._summaries, host._full, host._engines, host._generation):
+            assert old.id not in table  # forget() ran
+        use_session(client, old_token)
+        assert client.get("/api/status").status_code == 401
         entries = svc.accounts.audit_page(None, 10).entries
         assert entries[0].action == "account.deleted-inactive" and entries[0].actor_id is None
         # Old audit entries and ended sessions go too.
         run_cleanup(svc.accounts, host, NOW + 400 * DAY_S, 10_000, 365)
         assert svc.accounts.audit_page(None, 10).entries == []
-        assert isinstance(host, EngineHost)
 
 
 # ---- isolation ---------------------------------------------------------------------------------
@@ -1012,7 +1047,7 @@ def test_logs_and_the_audit_log_hold_no_secrets_or_journeys(
     for secret in ("secretname", "jasper", token, codes[0], codes[1], "outcome-private",
                    "stoparea:ut", "stoparea:asd", "rtd-6"):  # fmt: skip
         assert secret not in text, secret
-    with sqlite3.connect(tmp_path / "sprinter.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "sprinter.db")) as conn:
         rows = conn.execute("SELECT * FROM audit").fetchall()
         columns = [d[1] for d in conn.execute("PRAGMA table_info(audit)")]
     assert columns == ["id", "at", "actor_id", "action", "target_id"]

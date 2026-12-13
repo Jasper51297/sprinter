@@ -34,6 +34,9 @@ sizes (from the server settings, docs/deploy.md):
 | ``POST /api/live`` | account | 12 per minute |
 | calls to NS behind ``/api/live`` (cached answers are free) | the server | 60 per minute |
 | outcome import | account | 3 per hour |
+| changes to outcomes, the learning setting and profiles | account | 60 per minute |
+| outcome pages, status, the calibration view, account events | account | 120 per minute |
+| exports (``/api/outcomes/export``, ``/api/account/export``) | account | 10 per hour |
 | sign-ups completed | client address | the admin's cap (3 per hour) |
 | sign-up options | client address | 10 per hour |
 | sign-in and step-up options | client address | 30 per minute |
@@ -61,6 +64,9 @@ ROUTING_BODY_BYTES = 64 * 1024
 OUTCOME_BODY_BYTES = 16 * 1024
 IMPORT_BODY_BYTES = 26 * 1024 * 1024
 MAX_TRACKED_CLIENTS = 10_000
+RECOVERY_ACCOUNT_FAILURES = 30
+"""Failed recovery codes per username within 24 hours before that username's code recovery
+pauses for an hour (an admin's recovery link still works)."""
 
 _OUTCOME_ITEM = re.compile(r"^/api/outcomes/[^/]+$")
 PASSKEY_BODY_BYTES = 16 * 1024
@@ -91,7 +97,12 @@ def body_limit(method: str, path: str) -> int:
 
 
 class RateLimiter:
-    """Sliding-window request counter per client. Thread-safe."""
+    """Sliding-window request counter per key. Thread-safe.
+
+    At most ``max_keys`` keys are tracked. A key whose window still holds requests is never
+    dropped to make room (that would reset its count); keys whose windows have emptied are. When
+    every tracked key still has an open window, a new key is refused (``fail_closed``, for
+    sign-up and recovery) or let through without being counted."""
 
     def __init__(
         self,
@@ -99,12 +110,16 @@ class RateLimiter:
         window_s: float = 60.0,
         *,
         clock: Callable[[], float] = time.monotonic,
+        fail_closed: bool = False,
+        max_keys: int = MAX_TRACKED_CLIENTS,
     ) -> None:
         if limit < 1 or window_s <= 0:
             raise ValueError("a rate limit needs a positive limit and window")
         self._limit = limit
         self._window_s = window_s
         self._clock = clock
+        self._fail_closed = fail_closed
+        self._max_keys = max_keys
         self._hits: OrderedDict[str, deque[float]] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -117,16 +132,28 @@ class RateLimiter:
         """Like ``hit``, without counting a request."""
         return self._check(client, limit, count=False)
 
+    def _make_room(self, now: float) -> bool:
+        """Drop keys whose windows have emptied (the caller holds the lock); True when there is
+        room for one more key."""
+        if len(self._hits) < self._max_keys:
+            return True
+        for key in [k for k, t in self._hits.items() if not t or now - t[-1] >= self._window_s]:
+            del self._hits[key]
+        return len(self._hits) < self._max_keys
+
     def _check(self, client: str, limit: int | None, *, count: bool) -> int | None:
         allowed = self._limit if limit is None else limit
         now = self._clock()
         with self._lock:
-            times = self._hits.pop(client, None) or deque()
+            times = self._hits.get(client)
+            if times is None:
+                if not self._make_room(now):
+                    return math.ceil(self._window_s) if self._fail_closed else None
+                times = deque()
+                self._hits[client] = times
+            self._hits.move_to_end(client)
             while times and now - times[0] >= self._window_s:
                 times.popleft()
-            self._hits[client] = times  # most recently seen last
-            while len(self._hits) > MAX_TRACKED_CLIENTS:
-                self._hits.popitem(last=False)
             if len(times) >= allowed:
                 return max(1, math.ceil(times[0] + self._window_s - now))
             if count:
@@ -145,6 +172,10 @@ class LimitSettings:
     import_per_account_hour: int = 3
     sign_up_options_per_address_hour: int = 10
     sign_in_options_per_address_minute: int = 30
+    ceremonies_per_account_minute: int = 10
+    writes_per_account_minute: int = 60
+    reads_per_account_minute: int = 120
+    exports_per_account_hour: int = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,9 +187,13 @@ class Limits:
     live_account: RateLimiter
     live_ns: RateLimiter
     import_account: RateLimiter
+    write_account: RateLimiter
+    read_account: RateLimiter
+    export_account: RateLimiter
     sign_up_address: RateLimiter
     sign_up_options: RateLimiter
     sign_in_options: RateLimiter
+    ceremony_account: RateLimiter
     sign_in_failures: FailureThrottle = field(
         default_factory=lambda: FailureThrottle(name="passkey sign-in")
     )
@@ -168,6 +203,9 @@ class Limits:
     recovery_account: FailureThrottle = field(
         default_factory=lambda: FailureThrottle(name="recovery (account)")
     )
+    recovering: set[str] = field(default_factory=set)
+    """Client addresses with a recovery attempt in flight (one at a time each)."""
+    recovering_lock: threading.Lock = field(default_factory=threading.Lock)
     link_address: FailureThrottle = field(
         default_factory=lambda: FailureThrottle(name="recovery link")
     )
@@ -183,11 +221,26 @@ class Limits:
             live_account=RateLimiter(s.live_per_account_minute, 60, clock=clock),
             live_ns=RateLimiter(s.live_ns_calls_per_minute, 60, clock=clock),
             import_account=RateLimiter(s.import_per_account_hour, 3600, clock=clock),
-            sign_up_address=RateLimiter(3, 3600, clock=clock),
-            sign_up_options=RateLimiter(s.sign_up_options_per_address_hour, 3600, clock=clock),
+            write_account=RateLimiter(s.writes_per_account_minute, 60, clock=clock),
+            read_account=RateLimiter(s.reads_per_account_minute, 60, clock=clock),
+            export_account=RateLimiter(s.exports_per_account_hour, 3600, clock=clock),
+            sign_up_address=RateLimiter(3, 3600, clock=clock, fail_closed=True),
+            sign_up_options=RateLimiter(
+                s.sign_up_options_per_address_hour, 3600, clock=clock, fail_closed=True
+            ),
             sign_in_options=RateLimiter(s.sign_in_options_per_address_minute, 60, clock=clock),
+            ceremony_account=RateLimiter(s.ceremonies_per_account_minute, 60, clock=clock),
             sign_in_failures=FailureThrottle(clock=clock, name="passkey sign-in"),
-            recovery_address=FailureThrottle(clock=clock, name="recovery (client)"),
-            recovery_account=FailureThrottle(clock=clock, name="recovery (account)"),
-            link_address=FailureThrottle(clock=clock, name="recovery link"),
+            recovery_address=FailureThrottle(
+                clock=clock, name="recovery (client)", fail_closed=True
+            ),
+            recovery_account=FailureThrottle(
+                max_failures=RECOVERY_ACCOUNT_FAILURES,
+                window_s=86_400,
+                lockout_s=3600,
+                clock=clock,
+                name="recovery (account)",
+                fail_closed=True,
+            ),
+            link_address=FailureThrottle(clock=clock, name="recovery link", fail_closed=True),
         )

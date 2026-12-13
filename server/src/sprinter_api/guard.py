@@ -11,14 +11,17 @@ For every ``/api/`` request, before a single body byte is read:
    form cannot send that type, and the other methods need a CORS preflight the API never grants.
 3. **Claim routes** (``POST /api/auth/claim/options`` and ``…/finish``): 409
    (``claim-unavailable``) once an admin account exists, without looking at the token; else the
-   device token (``DeviceAuth``): 401 (with ``WWW-Authenticate``), 429 (locked out, with
-   ``Retry-After``) or 503 (no token hash configured).
+   device token (``DeviceAuth``): 401 ``claim-refused`` (with ``WWW-Authenticate``), 429
+   (locked out, with ``Retry-After``) or 503 (no token hash configured).
 4. **Session.** The ``__Host-sprinter`` cookie, when present and well formed, is looked up
    (``AccountStore.resolve_session``, in the threadpool). Routes outside ``PUBLIC_ROUTES`` and
    the claim need a session: 401 (``signed-out``) without one, and an ended session's cookie is
    cleared in that answer. A recovery-only session may use ``RECOVERY_ROUTES`` only: 403
-   (``recovery-only``) elsewhere. The session is put in the request scope for the routes. When
-   the database cannot be read, 503.
+   (``recovery-only``) elsewhere. A request to such a route that names an account in
+   ``X-Sprinter-Account`` other than the session's gets 409 (``account-changed``), so a tab that
+   missed a sign-in as someone else in another tab files nothing under the wrong account; the
+   public routes never answer 409 for it (the auth state says whose session it is). The session
+   is put in the request scope for the routes. When the database cannot be read, 503.
 5. **Declared size.** A ``Content-Length`` above the route's limit (``limits.body_limit``) gets
    413.
 
@@ -34,6 +37,7 @@ and duration, never paths with values, query strings, bodies, cookies or usernam
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import re
 import time
@@ -59,6 +63,8 @@ log = logging.getLogger("sprinter.api")
 access_log = logging.getLogger("sprinter.access")
 
 COOKIE = "__Host-sprinter"
+ACCOUNT_HEADER = "x-sprinter-account"
+"""The account id the app believes it is signed in as (optional)."""
 SESSION_SCOPE = "sprinter.session"
 UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
@@ -88,7 +94,7 @@ RECOVERY_ROUTES = frozenset(
 """What a recovery-only session may do."""
 AUTH_DETAIL = {401: "unauthorised", 429: "too many failed attempts", 503: "not configured"}
 AUTH_CODE: dict[int, ErrorCode] = {
-    401: "signed-out",
+    401: "claim-refused",
     429: "too-many-attempts",
     503: "not-configured",
 }
@@ -118,8 +124,40 @@ def declares_json(headers: Headers) -> bool:
 
 
 def client_of(scope: Scope) -> str:
+    """The key per-address limits count by: the client's address (as uvicorn derives it from
+    ``X-Forwarded-For`` behind the trusted proxy), or for IPv6 its /64 network, which one
+    subscriber usually holds whole."""
     client = scope.get("client")
-    return str(client[0]) if client else "unknown"
+    if not client:
+        return "unknown"
+    address = str(client[0])
+    if ":" in address:
+        try:
+            return str(ipaddress.IPv6Network(f"{address}/64", strict=False))
+        except ValueError:
+            return address
+    return address
+
+
+_untrusted_warned = False
+
+
+def warn_untrusted_forwarding(scope: Scope, headers: Headers) -> None:
+    """Log once when ``X-Forwarded-For`` arrives but the client address was not taken from it:
+    uvicorn did not trust the peer (``FORWARDED_ALLOW_IPS``), so every client behind that proxy
+    shares one address and every per-address limit becomes global."""
+    global _untrusted_warned
+    forwarded = headers.get("x-forwarded-for")
+    if _untrusted_warned or not forwarded:
+        return
+    client = scope.get("client")
+    peer = str(client[0]) if client else ""
+    if peer not in {part.strip() for part in forwarded.split(",")}:
+        _untrusted_warned = True
+        log.warning(
+            "X-Forwarded-For from a peer uvicorn does not trust: set SPRINTER_PROXY_IPS "
+            "(FORWARDED_ALLOW_IPS) to the proxy's address or subnet"
+        )
 
 
 def session_token(headers: Headers) -> str | None:
@@ -182,6 +220,7 @@ class Guard:
     async def _refusal(self, scope: Scope, headers: Headers) -> Refusal | None:
         """Why an /api request must not reach the app (None: it may); sets the session."""
         method = scope["method"]
+        warn_untrusted_forwarding(scope, headers)
         if not origin_allowed(headers, self._public_origin):
             return Refusal(403, "cross-origin request refused", "cross-origin", {})
         if method in UNSAFE and not declares_json(headers):
@@ -216,6 +255,13 @@ class Guard:
             return Refusal(503, "the account database is unavailable", "failed", {})
         scope[SESSION_SCOPE] = session
         if key not in PUBLIC_ROUTES and key not in CLAIM_ROUTES:
+            # Session routes only: the public ones (the auth state above all) tell the app whose
+            # session it is, so they never refuse for this header.
+            claimed = headers.get(ACCOUNT_HEADER)
+            if session is not None and claimed is not None and claimed != session.account.id:
+                return Refusal(
+                    409, "this tab is signed in as another account", "account-changed", {}
+                )
             if session is None:
                 extra = {"Set-Cookie": clear_cookie_header()} if token is not None else {}
                 return Refusal(401, "signed out", "signed-out", extra)

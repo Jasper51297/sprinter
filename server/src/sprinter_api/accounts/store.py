@@ -44,6 +44,7 @@ pages in ``sprinter.db``; a pre-migration copy (``sprinter.schema<version>.db``)
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 import sqlite3
 from collections.abc import Sequence
@@ -53,6 +54,10 @@ from typing import Any, Literal, cast
 from pydantic import ValidationError
 
 from sprinter_contracts.account import (
+    MAX_PASSKEYS,
+    MAX_SESSIONS,
+    AccountEvent,
+    AccountEventsPage,
     AccountExport,
     AccountView,
     AdminAccount,
@@ -65,6 +70,7 @@ from sprinter_contracts.account import (
     Role,
     SessionView,
     SignUpSettings,
+    SignUpView,
 )
 from sprinter_contracts.calibration import CalibrationSettings
 from sprinter_contracts.common import ProfileId
@@ -74,7 +80,7 @@ from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
 from sprinter_engine.serialize import to_json
 
 from ..errors import ApiProblem
-from ..outcomes import UNCLAIMED, OutcomeStore
+from ..outcomes import UNCLAIMED, AccountGone, OutcomeStore
 from .passkeys import NewPasskey
 from .tokens import hash_code, new_id, new_recovery_codes, new_salt, new_token, token_hash
 
@@ -87,6 +93,28 @@ RECOVERY_SESSION_S = 15 * 60
 STEP_UP_S = 300
 TOUCH_S = 60
 RECOVERY_LINK_S = DAY_S
+CAP_HITS_KEY = "sign_up_cap_hits"
+EVENT_ACTIONS: tuple[AuditAction, ...] = (
+    "account.claimed",
+    "account.created",
+    "account.disabled",
+    "account.enabled",
+    "role.granted",
+    "role.revoked",
+    "passkey.added",
+    "passkey.renamed",
+    "passkey.removed",
+    "recovery.code-used",
+    "recovery.link-used",
+    "recovery.codes-replaced",
+    "link.recovery-created",
+    "session.ended",
+    "sessions.ended",
+    "link.revoked",
+)
+"""The audit actions an account sees as its own security events."""
+DELETE_CHUNK = 1000
+"""Outcomes deleted per transaction when an account is deleted."""
 SIGN_UP_KEY = "sign_up"
 DEFAULT_ACTIVE: ProfileId = ProfileId.RUNNING
 _DUMMY_SALT = b"\x00" * 16
@@ -249,16 +277,35 @@ def _audit(
     )
 
 
+class _CapHit(Exception):
+    def __init__(self, cap: str) -> None:
+        super().__init__(cap)
+        self.cap = cap
+
+
+def _require_account(db: sqlite3.Connection, account_id: str) -> None:
+    if db.execute("SELECT 1 FROM accounts WHERE id = ?", (account_id,)).fetchone() is None:
+        raise AccountGone
+
+
 def _insert_session(
-    db: sqlite3.Connection, account_id: str, now: int, *, recovery_only: bool
+    db: sqlite3.Connection,
+    account_id: str,
+    now: int,
+    *,
+    recovery_only: bool,
+    passkey_id: str | None = None,
 ) -> str:
+    """A new session; the account's oldest sessions beyond ``MAX_SESSIONS`` end."""
+    _require_account(db, account_id)
     token = new_token()
+    digest = token_hash(token)
     expires = now + (RECOVERY_SESSION_S if recovery_only else SESSION_MAX_S)
     db.execute(
         "INSERT INTO sessions (token_hash, id, account_id, created, last_used, expires, "
-        "reauth_at, recovery_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "reauth_at, recovery_only, passkey_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            token_hash(token),
+            digest,
             new_id(),
             account_id,
             now,
@@ -266,7 +313,14 @@ def _insert_session(
             expires,
             None if recovery_only else now,
             int(recovery_only),
+            passkey_id,
         ),
+    )
+    db.execute(
+        "DELETE FROM sessions WHERE account_id = ? AND token_hash != ? AND token_hash NOT IN "
+        "(SELECT token_hash FROM sessions WHERE account_id = ? AND token_hash != ? "
+        "ORDER BY last_used DESC, created DESC, rowid DESC LIMIT ?)",
+        (account_id, digest, account_id, digest, MAX_SESSIONS - 1),
     )
     db.execute(
         "UPDATE accounts SET last_seen_day = MAX(last_seen_day, ?) WHERE id = ?",
@@ -409,10 +463,10 @@ class AccountStore:
                         "SELECT COUNT(*) FROM accounts WHERE created > ?", (now - DAY_S,)
                     ).fetchone()[0]
                 )
-                if total >= limits.max_accounts or recent >= limits.per_day:
-                    raise ApiProblem(
-                        429, "sign-up-limit", "no new accounts for now", retry_after_s=3600
-                    )
+                if total >= limits.max_accounts:
+                    raise _CapHit("maxAccounts")
+                if recent >= limits.per_day:
+                    raise _CapHit("perDay")
             if new.invite_hash is not None:
                 used = db.execute(
                     "UPDATE links SET used_at = ? WHERE token_hash = ? AND kind = 'invite' "
@@ -444,20 +498,23 @@ class AccountStore:
                     str(active),
                 ),
             )
-            self._insert_passkey(db, account_id, new.passkey, new.label, now)
+            passkey_id = self._insert_passkey(db, account_id, new.passkey, new.label, now)
             _replace_codes(db, account_id, salt, hashes)
             for profile in new.profiles:
                 self._put_profile(db, account_id, profile)
             if new.claim:
-                db.execute(
+                moved = db.execute(
                     "UPDATE outcomes SET account_id = ? WHERE account_id = ?",
                     (account_id, UNCLAIMED),
+                ).rowcount
+                db.execute(
+                    "UPDATE accounts SET outcome_count = ? WHERE id = ?", (moved, account_id)
                 )
                 db.execute(
                     "UPDATE settings SET account_id = ? WHERE account_id = ?",
                     (account_id, UNCLAIMED),
                 )
-            token = _insert_session(db, account_id, now, recovery_only=False)
+            token = _insert_session(db, account_id, now, recovery_only=False, passkey_id=passkey_id)
             _audit(
                 db,
                 now,
@@ -469,15 +526,86 @@ class AccountStore:
             assert account is not None  # noqa: S101 - inserted above
             return account, token
 
-        account, token = self._db.transaction(create)
+        try:
+            account, token = self._db.transaction(create)
+        except _CapHit as hit:
+            self._note_cap_hit(hit.cap, now)
+            raise ApiProblem(
+                429, "sign-up-limit", "no new accounts for now", retry_after_s=3600
+            ) from None
         return account, token, codes
+
+    def _note_cap_hit(self, cap: str, now: int) -> None:
+        def write(db: sqlite3.Connection) -> None:
+            row = db.execute(
+                "SELECT value FROM server_settings WHERE key = ?", (CAP_HITS_KEY,)
+            ).fetchone()
+            hits = {} if row is None else json.loads(str(row[0]))
+            hits[cap] = now
+            db.execute(
+                "INSERT INTO server_settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (CAP_HITS_KEY, json.dumps(hits)),
+            )
+
+        self._db.transaction(write)
+
+    def sign_up_view(self, now: int) -> SignUpView:
+        """The sign-up settings, the number of accounts, and when a cap last refused a
+        sign-up."""
+        settings = self.sign_up_settings()
+
+        def read(db: sqlite3.Connection) -> tuple[int, int, dict[str, Any]]:
+            total = int(db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0])
+            recent = int(
+                db.execute(
+                    "SELECT COUNT(*) FROM accounts WHERE created > ?", (now - DAY_S,)
+                ).fetchone()[0]
+            )
+            row = db.execute(
+                "SELECT value FROM server_settings WHERE key = ?", (CAP_HITS_KEY,)
+            ).fetchone()
+            hits = {} if row is None else json.loads(str(row[0]))
+            return total, recent, hits if isinstance(hits, dict) else {}
+
+        total, recent, hits = self._db.run(read)
+
+        def at(key: str) -> int | None:
+            value = hits.get(key)
+            return value if isinstance(value, int) and value >= 0 else None
+
+        return SignUpView(
+            **settings.model_dump(),
+            accounts=total,
+            created_last_day=recent,
+            per_day_hit_at=at("perDay"),
+            max_accounts_hit_at=at("maxAccounts"),
+        )
 
     # -- sessions -------------------------------------------------------------------------------
 
-    def create_session(self, account_id: str, now: int, *, recovery_only: bool = False) -> str:
-        """A new session (and its token) for the account."""
+    def create_session(
+        self,
+        account_id: str,
+        now: int,
+        *,
+        recovery_only: bool = False,
+        passkey_id: str | None = None,
+    ) -> str:
+        """A new session (and its token) for the account, opened with ``passkey_id`` (removing
+        that passkey ends the session)."""
         return self._db.transaction(
-            lambda db: _insert_session(db, account_id, now, recovery_only=recovery_only)
+            lambda db: _insert_session(
+                db, account_id, now, recovery_only=recovery_only, passkey_id=passkey_id
+            )
+        )
+
+    def session_exists(self, digest: str) -> bool:
+        return self._db.run(
+            lambda db: (
+                db.execute("SELECT 1 FROM sessions WHERE token_hash = ?", (digest,)).fetchone()
+                is not None
+            )
         )
 
     def resolve_session(self, token: str, now: int) -> Session | None:
@@ -518,25 +646,33 @@ class AccountStore:
     def end_session(self, digest: str) -> None:
         self._db.run(lambda db: db.execute("DELETE FROM sessions WHERE token_hash = ?", (digest,)))
 
-    def end_session_by_id(self, account_id: str, session_id: str) -> bool:
-        return self._db.run(
-            lambda db: (
+    def end_session_by_id(self, account_id: str, session_id: str, now: int) -> bool:
+        def end(db: sqlite3.Connection) -> bool:
+            gone = (
                 db.execute(
-                    "DELETE FROM sessions WHERE account_id = ? AND id = ?", (account_id, session_id)
+                    "DELETE FROM sessions WHERE account_id = ? AND id = ?",
+                    (account_id, session_id),
                 ).rowcount
                 > 0
             )
-        )
+            if gone:
+                _audit(db, now, account_id, "session.ended", account_id)
+            return gone
 
-    def end_other_sessions(self, account_id: str, keep: str) -> int:
-        return self._db.run(
-            lambda db: (
+        return self._db.transaction(end)
+
+    def end_other_sessions(self, account_id: str, keep: str, now: int) -> int:
+        def end(db: sqlite3.Connection) -> int:
+            gone = int(
                 db.execute(
                     "DELETE FROM sessions WHERE account_id = ? AND token_hash != ?",
                     (account_id, keep),
                 ).rowcount
             )
-        )
+            _audit(db, now, account_id, "sessions.ended", account_id)
+            return gone
+
+        return self._db.transaction(end)
 
     def stepped_up(self, digest: str, now: int) -> None:
         self._db.run(
@@ -623,15 +759,25 @@ class AccountStore:
         the account ends and a new full session starts: its token is returned."""
 
         def add(db: sqlite3.Connection) -> tuple[Passkey, str | None]:
+            _require_account(db, account_id)
             if db.execute(
                 "SELECT 1 FROM passkeys WHERE credential_id = ?", (new.credential_id,)
             ).fetchone():
                 raise ApiProblem(409, "passkey-failed", "this passkey is already registered")
+            count = int(
+                db.execute(
+                    "SELECT COUNT(*) FROM passkeys WHERE account_id = ?", (account_id,)
+                ).fetchone()[0]
+            )
+            if count >= MAX_PASSKEYS:
+                raise ApiProblem(409, "passkey-limit", f"at most {MAX_PASSKEYS} passkeys")
             passkey_id = self._insert_passkey(db, account_id, new, label, now)
             token = None
             if recovery_session is not None:
                 db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
-                token = _insert_session(db, account_id, now, recovery_only=False)
+                token = _insert_session(
+                    db, account_id, now, recovery_only=False, passkey_id=passkey_id
+                )
             _audit(db, now, account_id, "passkey.added", account_id)
             row = db.execute(
                 f"SELECT {_PASSKEY} FROM passkeys WHERE id = ?",  # noqa: S608 - fixed column list
@@ -642,28 +788,45 @@ class AccountStore:
         return self._db.transaction(add)
 
     def passkey_used(self, passkey_id: str, sign_count: int, backed_up: bool, now: int) -> None:
+        """Record a use; the signature counter only moves forward."""
         self._db.run(
             lambda db: db.execute(
-                "UPDATE passkeys SET sign_count = ?, backed_up = ?, last_used = ? WHERE id = ?",
+                "UPDATE passkeys SET sign_count = MAX(sign_count, ?), backed_up = ?, "
+                "last_used = ? WHERE id = ?",
                 (sign_count, int(backed_up), now, passkey_id),
             )
         )
 
-    def rename_passkey(self, account_id: str, passkey_id: str, label: str) -> Passkey | None:
+    def rename_passkey(
+        self, account_id: str, passkey_id: str, label: str, now: int
+    ) -> Passkey | None:
         def rename(db: sqlite3.Connection) -> Passkey | None:
-            db.execute(
+            changed = db.execute(
                 "UPDATE passkeys SET label = ? WHERE account_id = ? AND id = ?",
                 (label, account_id, passkey_id),
-            )
+            ).rowcount
+            if changed:
+                _audit(db, now, account_id, "passkey.renamed", account_id)
             row = db.execute(
-                f"SELECT {_PASSKEY} FROM passkeys WHERE account_id = ? AND id = ?",  # noqa: S608 - fixed column list
+                f"SELECT {_PASSKEY} FROM passkeys WHERE account_id = ? AND id = ?",  # noqa: S608
                 (account_id, passkey_id),
             ).fetchone()
             return None if row is None else _passkey(row)
 
-        return self._db.run(rename)
+        return self._db.transaction(rename)
+
+    def passkey_count(self, account_id: str) -> int:
+        return self._db.run(
+            lambda db: int(
+                db.execute(
+                    "SELECT COUNT(*) FROM passkeys WHERE account_id = ?", (account_id,)
+                ).fetchone()[0]
+            )
+        )
 
     def remove_passkey(self, account_id: str, passkey_id: str, now: int) -> bool:
+        """Remove a passkey (not the last one); the sessions it opened end with it."""
+
         def remove(db: sqlite3.Connection) -> bool:
             found = db.execute(
                 "SELECT 1 FROM passkeys WHERE account_id = ? AND id = ?", (account_id, passkey_id)
@@ -693,6 +856,7 @@ class AccountStore:
         hashes = [hash_code(c, salt) for c in codes]
 
         def write(db: sqlite3.Connection) -> None:
+            _require_account(db, account_id)
             _replace_codes(db, account_id, salt, hashes)
             _audit(db, now, account_id, "recovery.codes-replaced", account_id)
 
@@ -809,6 +973,9 @@ class AccountStore:
             ).fetchone()
             if row is None or row[0] is None:
                 return None
+            target = _get_account(db, str(row[0]))
+            if target is None or target.disabled:
+                return target  # a disabled account's link stays unspent
             used = db.execute(
                 "UPDATE links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL",
                 (now, digest),
@@ -847,10 +1014,12 @@ class AccountStore:
 
     def revoke_link(self, link_id: str, actor: str, now: int) -> bool:
         def revoke(db: sqlite3.Connection) -> bool:
-            gone = db.execute("DELETE FROM links WHERE id = ?", (link_id,)).rowcount > 0
-            if gone:
-                _audit(db, now, actor, "link.revoked", None)
-            return gone
+            row = db.execute("SELECT account_id FROM links WHERE id = ?", (link_id,)).fetchone()
+            if row is None:
+                return False
+            db.execute("DELETE FROM links WHERE id = ?", (link_id,))
+            _audit(db, now, actor, "link.revoked", None if row[0] is None else str(row[0]))
+            return True
 
         return self._db.transaction(revoke)
 
@@ -894,6 +1063,35 @@ class AccountStore:
             )
 
         return self._db.run(read)
+
+    def account_events(self, account_id: str, before: int | None, limit: int) -> AccountEventsPage:
+        """The account's own security events (``EVENT_ACTIONS`` about it), newest first; the
+        actor as "you", "admin" or "system"."""
+        marks = ",".join("?" * len(EVENT_ACTIONS))
+
+        def read(db: sqlite3.Connection) -> list[tuple[Any, ...]]:
+            query = (
+                "SELECT id, at, actor_id, action FROM audit WHERE target_id = ? "  # noqa: S608
+                f"AND action IN ({marks}) AND id < ? ORDER BY id DESC LIMIT ?"
+            )
+            args = (account_id, *EVENT_ACTIONS, before or 2**62, limit + 1)
+            return [tuple(r) for r in db.execute(query, args).fetchall()]
+
+        rows = self._db.run(read)
+        more = len(rows) > limit
+        rows = rows[:limit]
+        events = [
+            AccountEvent(
+                id=int(r[0]),
+                at=int(r[1]),
+                action=r[3],
+                actor="system" if r[2] is None else ("you" if r[2] == account_id else "admin"),
+            )
+            for r in rows
+        ]
+        return AccountEventsPage(
+            entries=events, next_before=events[-1].id if more and events else None
+        )
 
     def audit_of(self, account_id: str) -> list[AuditEntry]:
         return self._db.run(
@@ -949,6 +1147,7 @@ class AccountStore:
 
     def put_profiles(self, account_id: str, profiles: Sequence[MobilityProfile]) -> ProfilesView:
         def write(db: sqlite3.Connection) -> None:
+            _require_account(db, account_id)
             for profile in profiles:
                 self._put_profile(db, account_id, profile)
 
@@ -968,8 +1167,7 @@ class AccountStore:
     def admin_accounts(self) -> list[AdminAccount]:
         def read(db: sqlite3.Connection) -> list[AdminAccount]:
             rows = db.execute(
-                f"SELECT {_ACCOUNT}, "  # noqa: S608 - fixed column list
-                "(SELECT COUNT(*) FROM outcomes o WHERE o.account_id = a.id), "
+                f"SELECT {_ACCOUNT}, a.outcome_count, "  # noqa: S608 - fixed column list
                 "(SELECT COUNT(*) FROM passkeys p WHERE p.account_id = a.id), "
                 "(SELECT COUNT(*) FROM sessions s WHERE s.account_id = a.id) "
                 "FROM accounts a ORDER BY a.created DESC, a.id"
@@ -1037,7 +1235,30 @@ class AccountStore:
         now: int,
         action: AuditAction = "account.deleted",
     ) -> bool:
-        """Hard delete of the account and every row it owns; False when there is none."""
+        """Hard delete of the account and every row it owns; False when there is none. Its
+        outcomes go first, ``DELETE_CHUNK`` at a time (the store's lock is released between
+        chunks); the rest, the account row and the audit entry in one transaction. Freed pages
+        are then given back to the file system (``PRAGMA incremental_vacuum``)."""
+        target = self.account(target_id)
+        if target is None:
+            return False
+        self._db.run(lambda db: _keep_an_admin(db, target))
+        while True:
+
+            def chunk(db: sqlite3.Connection) -> int:
+                gone = db.execute(
+                    "DELETE FROM outcomes WHERE rowid IN (SELECT rowid FROM outcomes "
+                    "WHERE account_id = ? LIMIT ?)",
+                    (target_id, DELETE_CHUNK),
+                ).rowcount
+                db.execute(
+                    "UPDATE accounts SET outcome_count = MAX(0, outcome_count - ?) WHERE id = ?",
+                    (gone, target_id),
+                )
+                return int(gone)
+
+            if self._db.transaction(chunk) < DELETE_CHUNK:
+                break
 
         def delete(db: sqlite3.Connection) -> bool:
             target = _get_account(db, target_id)
@@ -1048,7 +1269,41 @@ class AccountStore:
             _audit(db, now, actor, action, target_id)
             return True
 
-        return self._db.transaction(delete)
+        deleted = self._db.transaction(delete)
+        if deleted:
+            # The pragma frees pages as its rows are read: read them all.
+            self._db.run(lambda db: db.execute("PRAGMA incremental_vacuum").fetchall())
+        return deleted
+
+    def bulk(
+        self,
+        actor: str,
+        action: Literal["disable", "delete"],
+        created_from: int,
+        created_to: int,
+        now: int,
+    ) -> list[str]:
+        """Disable or delete the user accounts created in ``[created_from, created_to)`` that
+        have no outcomes; never an admin. Each is audited; the ids are returned."""
+
+        def pick(db: sqlite3.Connection) -> list[str]:
+            return [
+                str(r[0])
+                for r in db.execute(
+                    "SELECT id FROM accounts WHERE role = 'user' AND outcome_count = 0 "
+                    "AND created >= ? AND created < ? AND id != ? ORDER BY created, id",
+                    (created_from, created_to, actor),
+                ).fetchall()
+            ]
+
+        done = []
+        for account_id in self._db.run(pick):
+            if action == "delete":
+                if self.delete_account(actor, account_id, now):
+                    done.append(account_id)
+            elif self.set_disabled(actor, account_id, True, now):
+                done.append(account_id)
+        return done
 
     # -- cleanup --------------------------------------------------------------------------------
 
@@ -1076,9 +1331,17 @@ class AccountStore:
         return deleted
 
     def purge(self, now: int, audit_days: int) -> None:
-        """Ended sessions, expired links and audit entries older than ``audit_days``."""
+        """Ended sessions, expired links, audit entries older than ``audit_days``, and outcomes
+        and settings of accounts that no longer exist (none are written after a deletion; this
+        catches anything older)."""
 
         def purge(db: sqlite3.Connection) -> None:
+            for table in ("outcomes", "settings"):
+                db.execute(
+                    f"DELETE FROM {table} WHERE account_id != ? "  # noqa: S608 - fixed names
+                    "AND account_id NOT IN (SELECT id FROM accounts)",
+                    (UNCLAIMED,),
+                )
             db.execute(
                 "DELETE FROM sessions WHERE expires <= ? OR (recovery_only = 0 AND last_used <= ?)",
                 (now, now - SESSION_IDLE_S),

@@ -1,0 +1,398 @@
+"""Accounts under attack: bounded scrypt and one recovery at a time per address, challenge
+stores that one client cannot flush, caps on sessions and passkeys, the bulk clean-up and cap
+records, the account-change guard, the account's own events, and the smaller hardening (passkey
+removal ends its sessions, userHandle required, old sessions end, the counter only moves
+forward, a disabled account's link stays unspent)."""
+
+from __future__ import annotations
+
+import hashlib
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from api_helpers import (
+    AUTH,
+    NOW,
+    REPO,
+    account_id,
+    running_app,
+    services,
+    step_up,
+    use_session,
+)
+from passkey_helpers import SoftAuthenticator
+from sprinter_api.accounts import tokens
+from sprinter_api.accounts.passkeys import Ceremonies, CeremoniesFull, RelyingParty
+from sprinter_api.limits import Limits, LimitSettings
+from sprinter_contracts.account import (
+    MAX_PASSKEYS,
+    MAX_SESSIONS,
+    RESERVED_PREFIXES,
+    RESERVED_USERNAMES,
+)
+from test_api_accounts import (
+    PRIVACY,
+    other_client,
+    real_step_up,
+    record,
+    sign_in,
+    sign_up,
+    state,
+    with_admin,
+)
+
+RP = RelyingParty("sprinter.example.org", "https://sprinter.example.org")
+
+
+# ---- S1: recovery cannot exhaust memory -----------------------------------------------------
+
+
+def test_one_recovery_at_a_time_per_address_and_bounded_hashing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    running = [0, 0]
+    lock = threading.Lock()
+    real = tokens.hashlib.scrypt
+
+    def slow(*a: Any, **kw: Any) -> bytes:
+        with lock:
+            running[0] += 1
+            running[1] = max(running[1], running[0])
+        time.sleep(0.05)
+        try:
+            return real(*a, **kw)
+        finally:
+            with lock:
+                running[0] -= 1
+
+    monkeypatch.setattr(tokens.hashlib, "scrypt", slow)
+    with with_admin(tmp_path) as (admin, _):
+        codes: list[int] = []
+        barrier = threading.Barrier(12)
+
+        def attempt(i: int, address: str) -> None:
+            c = other_client(admin, address)
+            barrier.wait()
+            r = c.post(
+                "/api/auth/recover", json={"username": f"nobody{i}", "code": "x"}, headers=AUTH
+            )
+            codes.append(r.status_code)
+
+        # Twelve at once from one address: one is hashed at a time, and at most five count.
+        threads = [threading.Thread(target=attempt, args=(i, "203.0.113.1")) for i in range(12)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        assert codes.count(401) <= 5 and set(codes) <= {401, 429}
+        # From many addresses at once, at most HASHING_AT_ONCE hashes run together.
+        running[1] = 0
+        codes.clear()
+        barrier = threading.Barrier(12)
+        threads = [threading.Thread(target=attempt, args=(i, f"198.51.100.{i}")) for i in range(12)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        assert running[1] <= tokens.HASHING_AT_ONCE
+        assert set(codes) <= {401, 503}
+
+
+# ---- M3: challenges -------------------------------------------------------------------------
+
+
+def test_a_key_cannot_flush_another_keys_challenges() -> None:
+    store = Ceremonies(max_pending=10, per_key=3)
+    victim = store.start("signin", RP, key="victim")
+    for _ in range(50):  # one key keeps at most three pending
+        store.start("signin", RP, key="attacker")
+    assert len(store) == 4
+    for i in range(6):
+        store.start("signin", RP, key=f"addr{i}")
+    with pytest.raises(CeremoniesFull):  # full of live challenges: new ones are refused
+        store.start("signin", RP, key="late")
+    credential = {"response": {"clientDataJSON": _client_data(victim.challenge)}}
+    assert store.take(credential, "signin") is victim
+
+
+def _client_data(challenge: bytes) -> str:
+    import base64
+    import json
+
+    raw = json.dumps(
+        {
+            "type": "webauthn.get",
+            "challenge": base64.urlsafe_b64encode(challenge).rstrip(b"=").decode(),
+            "origin": RP.origin,
+        }
+    ).encode()
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def test_ceremonies_are_limited_and_kept_apart(tmp_path: Path) -> None:
+    limits = Limits.build(LimitSettings(ceremonies_per_account_minute=5))
+    with with_admin(tmp_path, limits=limits) as (admin, _):
+        victim_device = SoftAuthenticator()
+        sign_up(other_client(admin, "198.51.100.7"), victim_device, "victim")
+        victim = other_client(admin, "198.51.100.7")
+        options = victim.post("/api/auth/signin/options", headers=AUTH).json()
+        # A signed-in account asking for registration options: rate-limited, and never more
+        # than four pending; none of it touches the anonymous store.
+        attacker = other_client(admin, "203.0.113.9")
+        sign_up(attacker, SoftAuthenticator(), "attacker")
+        step_up(attacker, attacker.cookies["__Host-sprinter"])
+        answers = [
+            attacker.post("/api/account/passkeys/options", headers=AUTH).status_code
+            for _ in range(8)
+        ]
+        assert answers.count(200) == 5 and answers.count(429) == 3
+        assert len(services(admin).account_ceremonies) <= 5
+        # Anonymous sign-in options from another address do not evict the victim's.
+        for _ in range(30):
+            other_client(admin, "203.0.113.10").post("/api/auth/signin/options", headers=AUTH)
+        r = victim.post(
+            "/api/auth/signin/finish", json={"credential": victim_device.get(options)}, headers=AUTH
+        )
+        assert r.status_code == 200
+        # An expired or unknown challenge is not a credential failure: no lockout follows.
+        late = other_client(admin, "192.0.2.50")
+        for _ in range(8):
+            stale = victim_device.get(options)  # its challenge was spent above
+            r = late.post("/api/auth/signin/finish", json={"credential": stale}, headers=AUTH)
+            assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")
+        assert sign_in(late, victim_device).status_code == 200
+
+
+# ---- M4: caps ---------------------------------------------------------------------------------
+
+
+def test_sessions_and_passkeys_have_caps(tmp_path: Path) -> None:
+    with with_admin(tmp_path) as (admin, _):
+        device = SoftAuthenticator()
+        browser = other_client(admin)
+        sign_up(browser, device, "hoarder")
+        aid = account_id(admin, "hoarder")
+        first = browser.cookies["__Host-sprinter"]
+        for _ in range(MAX_SESSIONS + 5):
+            assert sign_in(other_client(admin), device).status_code == 200
+        assert services(admin).accounts.row_counts(aid)["sessions"] == MAX_SESSIONS
+        use_session(browser, first)
+        assert browser.get("/api/status").status_code == 401  # the oldest went first
+        assert sign_in(browser, device).status_code == 200
+        extra = SoftAuthenticator()
+        for _ in range(MAX_PASSKEYS - 1):
+            r = browser.post("/api/account/passkeys/options", headers=AUTH)
+            created = browser.post(
+                "/api/account/passkeys/finish",
+                json={"credential": extra.create(r.json())},
+                headers=AUTH,
+            )
+            assert created.status_code == 201
+        r = browser.post("/api/account/passkeys/options", headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (409, "passkey-limit")
+        assert len(browser.get("/api/account/sessions").json()) <= MAX_SESSIONS
+
+
+# ---- M7: bulk clean-up and cap records ----------------------------------------------------------
+
+
+def test_bulk_clean_up_and_cap_records(tmp_path: Path) -> None:
+    now = [float(NOW)]
+    with with_admin(tmp_path, clock=lambda: now[0]) as (admin, device):
+        for i in range(4):
+            sign_up(other_client(admin, f"198.51.100.{i}"), SoftAuthenticator(), f"spam{i}")
+        keeper = other_client(admin, "192.0.2.9")
+        sign_up(keeper, SoftAuthenticator(), "keeper")
+        assert (
+            keeper.post(
+                "/api/outcomes", json={"record": record("k"), "display": None}, headers=AUTH
+            ).status_code
+            == 201
+        )
+        caps = {"mode": "open", "perAddressPerHour": 100, "perDay": 6, "maxAccounts": 100}
+        assert admin.put("/api/admin/sign-up", json=caps, headers=AUTH).status_code == 200
+        late = other_client(admin, "198.51.100.99")
+        r = late.post(
+            "/api/auth/signup/options", json={"username": "toolate", **PRIVACY}, headers=AUTH
+        )
+        credential = SoftAuthenticator().create(r.json())
+        r = late.post("/api/auth/signup/finish", json={"credential": credential}, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (429, "sign-up-limit")
+        view = admin.get("/api/admin/sign-up", headers=AUTH).json()
+        assert view["perDayHitAt"] == NOW and view["maxAccountsHitAt"] is None
+        assert (view["accounts"], view["createdLastDay"]) == (6, 6)
+        body = {"action": "disable", "createdFrom": NOW - 10, "createdTo": NOW + 10}
+        assert admin.post("/api/admin/accounts/bulk", json=body, headers=AUTH).json() == {
+            "accounts": 4
+        }
+        listed = {
+            a["username"]: a
+            for a in admin.get("/api/admin/accounts", headers=AUTH).json()["accounts"]
+        }
+        assert all(listed[f"spam{i}"]["disabled"] for i in range(4))
+        assert not listed["keeper"]["disabled"] and not listed["jasper"]["disabled"]
+        body = {**body, "action": "delete"}
+        assert admin.post("/api/admin/accounts/bulk", json=body, headers=AUTH).json() == {
+            "accounts": 4
+        }
+        names = {
+            a["username"] for a in admin.get("/api/admin/accounts", headers=AUTH).json()["accounts"]
+        }
+        assert names == {"jasper", "keeper"}
+        bad = {**body, "createdTo": NOW - 20}
+        assert admin.post("/api/admin/accounts/bulk", json=bad, headers=AUTH).status_code == 422
+        del device
+
+
+# ---- the account-change guard and the account's own events --------------------------------------
+
+
+def test_a_request_for_another_account_is_refused(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        me = account_id(client)
+        assert client.get("/api/status", headers={"X-Sprinter-Account": me}).status_code == 200
+        assert client.get("/api/status").status_code == 200  # no header: as before
+        r = client.post(
+            "/api/outcomes",
+            json={"record": record("x"), "display": None},
+            headers={**AUTH, "X-Sprinter-Account": "someone-else-entirely"},
+        )
+        assert (r.status_code, r.json()["code"]) == (409, "account-changed")
+        assert client.get("/api/outcomes", headers=AUTH).json() == []  # nothing filed
+        # The auth state (and the other public routes) never refuse for the header: it is how
+        # the app learns whose session it is.
+        r = client.get("/api/auth/state", headers={"X-Sprinter-Account": "someone-else-entirely"})
+        assert r.status_code == 200 and r.json()["account"]["id"] == me
+        r = client.post(
+            "/api/auth/signin/options", headers={**AUTH, "X-Sprinter-Account": "someone-else"}
+        )
+        assert r.status_code == 200
+
+
+def test_the_account_sees_its_own_security_events(tmp_path: Path) -> None:
+    with with_admin(tmp_path) as (admin, admin_device):
+        device = SoftAuthenticator()
+        browser = other_client(admin)
+        codes = sign_up(browser, device, "alice")["recoveryCodes"]
+        aid = account_id(admin, "alice")
+        passkeys = browser.get("/api/account/passkeys").json()
+        browser.patch(
+            f"/api/account/passkeys/{passkeys[0]['id']}", json={"label": "Phone"}, headers=AUTH
+        )
+        assert real_step_up(admin, admin_device).status_code == 200
+        admin.put(f"/api/admin/accounts/{aid}/disabled", json={"disabled": True}, headers=AUTH)
+        admin.put(f"/api/admin/accounts/{aid}/disabled", json={"disabled": False}, headers=AUTH)
+        spare = admin.post(f"/api/admin/accounts/{aid}/recovery-link", headers=AUTH).json()
+        admin.delete(f"/api/admin/links/{spare['id']}", headers=AUTH)
+        admin.post(f"/api/admin/accounts/{aid}/recovery-link", headers=AUTH)
+        recovered = other_client(admin, "192.0.2.77")
+        assert (
+            recovered.post(
+                "/api/auth/recover", json={"username": "alice", "code": codes[0]}, headers=AUTH
+            ).status_code
+            == 200
+        )
+        assert sign_in(browser, device).status_code == 200
+        browser.post("/api/account/sessions/sign-out-others", headers=AUTH)
+        page = browser.get("/api/account/events?limit=4", headers=AUTH).json()
+        assert len(page["entries"]) == 4 and page["nextBefore"] is not None
+        older = browser.get(f"/api/account/events?before={page['nextBefore']}", headers=AUTH).json()
+        events = page["entries"] + older["entries"]
+        seen = [(e["action"], e["actor"]) for e in events]
+        assert seen == [
+            ("sessions.ended", "you"),
+            ("recovery.code-used", "you"),
+            ("link.recovery-created", "admin"),
+            ("link.revoked", "admin"),
+            ("link.recovery-created", "admin"),
+            ("account.enabled", "admin"),
+            ("account.disabled", "admin"),
+            ("passkey.renamed", "you"),
+            ("account.created", "you"),
+        ]
+        text = str(page) + str(older)
+        assert "jasper" not in text and account_id(admin, "jasper") not in text
+        assert set(events[0]) == {"id", "at", "action", "actor"}
+
+
+# ---- the smaller hardening ------------------------------------------------------------------
+
+
+def test_sign_in_needs_the_user_handle(tmp_path: Path) -> None:
+    with with_admin(tmp_path) as (admin, _):
+        device = SoftAuthenticator()
+        sign_up(other_client(admin), device, "dave")
+        fresh = other_client(admin, "10.0.0.2")
+        r = fresh.post("/api/auth/signin/options", headers=AUTH)
+        credential = device.get(r.json())
+        del credential["response"]["userHandle"]
+        r = fresh.post("/api/auth/signin/finish", json={"credential": credential}, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (401, "passkey-failed")
+
+
+def test_signing_up_or_recovering_ends_the_session_the_browser_held(tmp_path: Path) -> None:
+    with with_admin(tmp_path) as (admin, _):
+        device = SoftAuthenticator()
+        browser = other_client(admin)
+        codes = sign_up(browser, device, "erin")["recoveryCodes"]
+        old = browser.cookies["__Host-sprinter"]
+        aid = account_id(admin, "erin")
+        assert (
+            browser.post(
+                "/api/auth/recover", json={"username": "erin", "code": codes[0]}, headers=AUTH
+            ).status_code
+            == 200
+        )
+        assert not services(admin).accounts.session_exists(hashlib.sha256(old.encode()).hexdigest())
+        held = browser.cookies["__Host-sprinter"]
+        sign_up(browser, SoftAuthenticator(), "frank")
+        assert not services(admin).accounts.session_exists(
+            hashlib.sha256(held.encode()).hexdigest()
+        )
+        del aid
+
+
+def test_the_signature_counter_only_moves_forward(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        svc = services(client)
+        passkey = svc.accounts.passkeys(account_id(client))[0]
+        svc.accounts.passkey_used(passkey.id, 10, False, NOW)
+        svc.accounts.passkey_used(passkey.id, 3, False, NOW)
+        assert svc.accounts.passkeys(account_id(client))[0].sign_count == 10
+
+
+def test_a_disabled_accounts_recovery_link_stays_unspent(tmp_path: Path) -> None:
+    with with_admin(tmp_path) as (admin, admin_device):
+        sign_up(other_client(admin), SoftAuthenticator(), "gina")
+        aid = account_id(admin, "gina")
+        link = admin.post(f"/api/admin/accounts/{aid}/recovery-link", headers=AUTH).json()
+        admin.put(f"/api/admin/accounts/{aid}/disabled", json={"disabled": True}, headers=AUTH)
+        r = other_client(admin).post(
+            "/api/auth/recover/link", json={"token": link["token"]}, headers=AUTH
+        )
+        assert (r.status_code, r.json()["code"]) == (403, "account-disabled")
+        admin.put(f"/api/admin/accounts/{aid}/disabled", json={"disabled": False}, headers=AUTH)
+        r = other_client(admin).post(
+            "/api/auth/recover/link", json={"token": link["token"]}, headers=AUTH
+        )
+        assert r.status_code == 200
+        del admin_device
+
+
+def test_the_reserved_names_reach_the_app() -> None:
+    limits = (REPO / "web/contracts/src/generated/limits.ts").read_text(encoding="utf-8")
+    assert "export const ACCOUNT_LIMITS" in limits
+    for name in (*RESERVED_USERNAMES, *RESERVED_PREFIXES):
+        assert f'"{name}"' in limits
+    from sprinter_api.accounts.routes import username_allowed
+
+    assert not username_allowed("Admin-team") and username_allowed("jasper")
+
+
+def test_the_auth_state_names_the_audit_retention(tmp_path: Path) -> None:
+    with running_app(tmp_path, sprinter_audit_days=90) as (client, _):
+        assert state(client)["auditDays"] == 90

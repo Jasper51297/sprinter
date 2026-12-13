@@ -482,6 +482,11 @@ ErrorCode = Literal[
     "last-admin",
     "last-passkey",
     "confirmation-mismatch",
+    "calibration-pending",
+    "storage-full",
+    "claim-refused",
+    "passkey-limit",
+    "account-changed",
 ]
 
 

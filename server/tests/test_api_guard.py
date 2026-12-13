@@ -41,7 +41,7 @@ from sprinter_api.limits import (
     ROUTING_BODY_BYTES,
     body_limit,
 )
-from sprinter_api.outcomes import MAX_STORED, OutcomeStore
+from sprinter_api.outcomes import MAX_STORED
 from sprinter_contracts.outcome import (
     BREAKDOWN_TERMS,
     MAX_RECORDS,
@@ -225,12 +225,14 @@ def test_every_api_route_needs_a_session(tmp_path: Path) -> None:
         ("DELETE", "/api/account/sessions/{session_id}"),
         ("POST", "/api/account/sessions/sign-out-others"),
         ("POST", "/api/account/recovery-codes"), ("GET", "/api/account/export"),
+        ("GET", "/api/account/events"),
         ("POST", "/api/account/delete"),
         ("GET", "/api/profiles"), ("PUT", "/api/profiles"), ("PUT", "/api/profiles/active"),
         ("GET", "/api/admin/accounts"), ("PUT", "/api/admin/accounts/{account_id}/disabled"),
         ("PUT", "/api/admin/accounts/{account_id}/role"),
         ("DELETE", "/api/admin/accounts/{account_id}"),
         ("POST", "/api/admin/accounts/{account_id}/recovery-link"),
+        ("POST", "/api/admin/accounts/bulk"),
         ("POST", "/api/admin/invites"), ("GET", "/api/admin/links"),
         ("DELETE", "/api/admin/links/{link_id}"), ("GET", "/api/admin/sign-up"),
         ("PUT", "/api/admin/sign-up"), ("GET", "/api/admin/audit"),
@@ -344,23 +346,16 @@ def test_unhandled_errors_are_contentless(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    secret = OutcomeRecord.model_validate(record("secret-outcome-id"))
     with running_app(tmp_path) as (client, host):
-        # More records than an export may hold: the contract refuses them inside the route.
-        monkeypatch.setattr(
-            OutcomeStore, "records", lambda self, account: [secret] * (MAX_RECORDS + 1)
-        )
-        r = client.get("/api/outcomes/export", headers=AUTH)
-        assert r.status_code == 500
-        assert r.json() == {"detail": "internal error", "code": "failed"}
-        assert r.headers["Content-Security-Policy"]
 
         def boom(*_: Any) -> dict[str, Any]:
-            raise RuntimeError("stoparea:secret-station 399185453@20261214")
+            raise RuntimeError("stoparea:secret-station 399185453@20261214 secret-outcome-id")
 
         monkeypatch.setattr(host, "status", boom)
         r = client.get("/api/status", headers=AUTH)
-        assert (r.status_code, r.json()["code"]) == (500, "failed")
+        assert r.status_code == 500
+        assert r.json() == {"detail": "internal error", "code": "failed"}
+        assert r.headers["Content-Security-Policy"]
 
         def invalid(*_: Any) -> dict[str, Any]:
             OutcomeRecord.model_validate({"id": "secret value with spaces"})
@@ -369,7 +364,6 @@ def test_unhandled_errors_are_contentless(
         monkeypatch.setattr(host, "status", invalid)
         assert client.get("/api/status", headers=AUTH).status_code == 500
     text = caplog.text
-    assert "GET /api/outcomes/export failed (ValidationError)" in text
     assert "GET /api/status failed (RuntimeError)" in text
     assert "GET /api/status failed (ValidationError)" in text
     assert "Traceback" not in text
