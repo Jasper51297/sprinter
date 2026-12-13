@@ -365,3 +365,54 @@ def test_an_accounts_fits_keep_a_minimum_interval(data_dir: Path) -> None:
         host.wait_idle(60)
         assert len(starts) == 2
         assert starts[1] - starts[0] >= 1.4
+
+
+class _SlowOverlayBuild:
+    """A ``Timetables`` stand-in: the planned timetable is built; an overlay's build waits for
+    ``gate`` and then fails."""
+
+    def __init__(self) -> None:
+        self.planned = object()
+        self.builds: list[object] = []
+        self.entered = threading.Event()
+        self.gate = threading.Event()
+
+    def cached(self, overlay: object = None) -> object:
+        return self.planned if overlay is None else None
+
+    def timetable(self, overlay: object = None) -> object:
+        self.builds.append(overlay)
+        if overlay is None:
+            return self.planned
+        self.entered.set()
+        self.gate.wait(30)
+        raise RuntimeError("the overlay does not fit the snapshot")
+
+
+def test_shared_timetables_never_hold_a_planned_search_and_remember_a_failed_overlay() -> None:
+    inner = _SlowOverlayBuild()
+    shared = eh.SharedTimetables(inner)  # type: ignore[arg-type]
+    first, second = object(), object()
+    failures: list[BaseException] = []
+
+    def build() -> None:
+        try:
+            shared.timetable(first)  # type: ignore[arg-type]
+        except BaseException as exc:  # the test inspects it
+            failures.append(exc)
+
+    worker = threading.Thread(target=build)
+    worker.start()
+    assert inner.entered.wait(10)
+    started = time.perf_counter()
+    assert shared.timetable() is inner.planned  # while the overlay build runs
+    assert time.perf_counter() - started < 0.5
+    inner.gate.set()
+    worker.join(10)
+    assert [type(e) for e in failures] == [RuntimeError]
+    with pytest.raises(eh.TimetableUnavailable):
+        shared.timetable(first)  # type: ignore[arg-type]
+    assert inner.builds == [first]  # not built again
+    with pytest.raises(RuntimeError):
+        shared.timetable(second)  # type: ignore[arg-type]  # another overlay is tried
+    assert inner.builds == [first, second]

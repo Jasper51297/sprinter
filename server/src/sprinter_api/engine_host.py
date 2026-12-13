@@ -176,22 +176,50 @@ class Sources:
     """(mtime_ns, size) of the delay model file; None when there is none."""
 
 
-@dataclass(frozen=True, slots=True, eq=False)
+class TimetableUnavailable(Exception):
+    """The timetable with this overlay could not be built before; it is not tried again."""
+
+
 class SharedTimetables:
     """The timetables of one snapshot, shared by the engine in service and every calibrated
-    engine built on it (``sprinter_engine.engine.TimetableSource``). A lock makes each
-    timetable built once, however many searches ask for it at the same moment."""
+    engine built on it (``sprinter_engine.engine.TimetableSource``).
 
-    inner: Timetables
-    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    A built timetable is returned without a lock. Builds are serialised, the planned one and the
+    overlay ones under separate locks, so a planned search never waits behind an overlay build;
+    each is built once however many searches ask for it at the same moment. When the timetable
+    with an overlay cannot be built, that overlay is remembered and later asks for it raise
+    ``TimetableUnavailable`` at once (the search then runs on planned times)."""
+
+    __slots__ = ("_failed", "_planned_lock", "_realtime_lock", "inner")
+
+    def __init__(self, inner: Timetables) -> None:
+        self.inner = inner
+        self._planned_lock = threading.Lock()
+        self._realtime_lock = threading.Lock()
+        self._failed: RealtimeOverlay | None = None
 
     @classmethod
     def of(cls, snapshot: TimetableSnapshot) -> SharedTimetables:
-        return cls(Timetables(snapshot, {t.id: i for i, t in enumerate(snapshot.trips)}))
+        return cls(Timetables(snapshot))
 
     def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
-        with self.lock:
-            return self.inner.timetable(overlay)
+        built = self.inner.cached(overlay)
+        if built is not None:
+            return built
+        if overlay is None:
+            with self._planned_lock:
+                return self.inner.timetable(None)
+        with self._realtime_lock:
+            built = self.inner.cached(overlay)
+            if built is not None:
+                return built
+            if self._failed is overlay:
+                raise TimetableUnavailable
+            try:
+                return self.inner.timetable(overlay)
+            except Exception:
+                self._failed = overlay
+                raise
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -1101,9 +1129,10 @@ class EngineHost:
             try:
                 result = engine.search(query, pick.overlay)
             except Exception as exc:
-                log.warning(
-                    "search with realtime data failed (%s): planned times", type(exc).__name__
-                )
+                if not isinstance(exc, TimetableUnavailable):  # that one was logged already
+                    log.warning(
+                        "search with realtime data failed (%s): planned times", type(exc).__name__
+                    )
                 result = engine.search(query)
                 realtime = planned("unavailable").status
         return dumps(
