@@ -87,6 +87,7 @@ export function sampleFor(request: SearchRequest): SearchView {
 export const NOTHING_LEARNED: CalibrationView = {
   settings: { enabled: true, learnFrom: null },
   inUse: false,
+  refused: false,
   updating: false,
   fittedAt: SAMPLE_NOW,
   outcomes: 0,

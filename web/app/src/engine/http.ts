@@ -88,7 +88,7 @@ export const STORAGE_TEXT =
 export const DEFAULT_TIMEOUT_MS = 15_000;
 /** Search and re-estimate: the server may wait up to 20 s for its engine to warm up. */
 export const PLANNING_TIMEOUT_MS = 40_000;
-/** Import: up to 23 MiB up, then 20,000 records stored. */
+/** Import: up to 26 MiB up, then 20,000 records stored. */
 export const IMPORT_TIMEOUT_MS = 120_000;
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

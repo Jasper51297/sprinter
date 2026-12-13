@@ -19,9 +19,11 @@ Limits:
 - Display names: 1–60 characters, no control characters.
 - Platform codes (``PLATFORM_CODE``): 1–16 characters ``A–Z a–z 0–9`` and ``. _ / -``,
   starting with a letter or digit (``5a``, ``1-2``).
-- Numbers are JSON numbers (never text), finite; the breakdown holds only the eight terms of a
-  ``TransferBreakdown`` (``BREAKDOWN_TERMS``). The age of live data is a whole number of seconds
-  from 0 to 2^32 - 1.
+- Numbers are JSON numbers (never text), finite, and seconds lie within one day (``DAY_S``):
+  available times and breakdown terms from -86,400 to 86,400; times needed and the parts of a
+  personal estimate from 0 to 86,400. The breakdown holds only the
+  eight terms of a ``TransferBreakdown`` (``BREAKDOWN_TERMS``). The age of live data is a whole
+  number of seconds from 0 to 2^32 - 1.
 - ``MAX_RECORDS`` (20,000) bounds an export file, an import file and the server's store alike,
   so everything the server stores can be exported, and every export can be imported again.
 """
@@ -37,6 +39,8 @@ from .common import FORMAT_VERSION, Contract, Epoch, Outcome, ProfileId, Service
 
 MAX_RECORDS: Final = 20_000
 SPARE_LIMIT_S: Final = 600
+DAY_S: Final = 86_400
+"""The physical bound on every number of seconds in a record."""
 OUTCOME_ID: Final = r"^[A-Za-z0-9_-]{1,64}$"
 PLATFORM_CODE: Final = r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$"
 REF_ID: Final = r"^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$"
@@ -45,9 +49,10 @@ RefId = Annotated[str, StringConstraints(pattern=REF_ID)]
 DisplayText = Annotated[
     str, StringConstraints(min_length=1, max_length=60, pattern=r"^[^\x00-\x1f\x7f]+$")
 ]
-Finite = Annotated[float, Field(strict=True, allow_inf_nan=False)]
-"""A finite JSON number (never text)."""
-NonNegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+Finite = Annotated[float, Field(strict=True, ge=-DAY_S, le=DAY_S, allow_inf_nan=False)]
+"""A JSON number of seconds (never text) within one day either way."""
+NonNegative = Annotated[float, Field(strict=True, ge=0, le=DAY_S, allow_inf_nan=False)]
+"""A JSON number of seconds from 0 to one day."""
 PlatformCodeText = Annotated[str, StringConstraints(pattern=PLATFORM_CODE)]
 SpareSeconds = Annotated[int, Field(strict=True, ge=-SPARE_LIMIT_S, le=SPARE_LIMIT_S)]
 StrictEpoch = Annotated[Epoch, Field(strict=True)]
@@ -80,13 +85,29 @@ class TransferRef(Contract):
     )
 
 
+class PersonalPrediction(Contract):
+    """The personal model's estimate with your profile as you had it set (uncalibrated parts)."""
+
+    movement_s: NonNegative = Field(
+        description="Along the platforms plus the path: on_platform + horizontal + vertical."
+    )
+    fixed_s: NonNegative = Field(description="Getting off plus the ticket gates: alight + gates.")
+
+
 class PredictedTransfer(Contract):
-    needed_s: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
+    needed_s: NonNegative
     available_s: Finite
     breakdown: Annotated[
         dict[BreakdownTerm, Finite],
         Field(description="Seconds per term of the estimate (TransferBreakdown, snake_case)."),
     ]
+    personal: PersonalPrediction | None = Field(
+        default=None,
+        description="Your personal estimate for this transfer, also when the prediction above is "
+        "the official change time (the search's personalNeeded). Null or absent: no path for your "
+        "profile, or not recorded; the calibration fit then leaves an official-time prediction "
+        "out.",
+    )
 
 
 class LiveContext(Contract):
@@ -105,6 +126,12 @@ class LiveContext(Contract):
     needed_s: NonNegative | None = Field(
         description="Your time needed to the changed platform as the server re-estimated it "
         "(null: no platform change, or no estimate)."
+    )
+    movement_s: NonNegative | None = Field(
+        default=None,
+        description="The movement in that re-estimate, with your profile: on_platform + "
+        "horizontal + vertical (null or absent: no platform change, no estimate, or not "
+        "recorded).",
     )
     age_s: AgeSeconds | None = Field(
         default=None,

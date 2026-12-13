@@ -5,20 +5,26 @@ profile p, the movement you needed is
 
     W = α_p × M + β_k + ε,    α_p = 1 + a_p,    ε ~ N(0, σ²)
 
-with M the uncalibrated model's movement and σ the observation's spread. The engine uses the
-same form: ``needed = fixed + max(0, α × M + β)``. The fit treats the corrected walk as linear;
-the engine's floor at 0 can only matter for walks shorter than 30 s / 0.7 ≈ 43 s.
+with M your uncalibrated personal model's movement and ε the observation's noise: normal with
+spread σ, or for an outlier ``observe.OUTLIER_SPREAD`` times wider (``observe.py``). The engine
+uses the same form: ``needed = fixed + max(0, α × M + β)``. The fit treats the corrected walk as
+linear; the engine's floor at 0 can only matter for walks shorter than 30 s / 0.7 ≈ 43 s.
 
-**Priors (decision M13).** Each parameter is shrunk toward "the model as it is" with a normal
-prior worth ``PRIOR_OUTCOMES`` (10) of the most precise observations (live data, seconds noted;
-``observe.SIGMA_REFERENCE_S``):
+**Priors (decision M13).** "The model as it is" is the prior centre. Each prior is worth
+``PRIOR_OUTCOMES`` (10) of the most precise observations (live data, seconds noted;
+σ_ref = ``observe.SIGMA_REFERENCE_S``):
 
-- β_k ~ N(0, σ_ref² / 10): with n such outcomes on the pair, β reaches n / (n + 10) of what
-  they show, so half after 10.
-- The speed factor borrows strength across profiles: a shared a_0 ~ N(0, σ_ref² / (10 M̄²)) and
-  a_p ~ N(a_0, σ_ref² / (10 M̄_p²)), where M̄² is the weighted mean of M² over the outcomes that
-  inform it (all, or the profile's). Every outcome informs α, so it moves sooner than one
-  pair's β. A profile without outcomes of its own gets α = 1 + a_0.
+- β_k ~ N(0, σ_ref² / 10): n such outcomes on a pair give β n / (n + 10) of what they show, so
+  half after 10.
+- The speed factor: a shared a_0 ~ N(0, s × σ_ref² / (10 M̄²)) and per profile
+  a_p ~ N(a_0, s × σ_ref² / (10 M̄²)), M̄² the weighted mean of M² over the outcomes used. A
+  profile without outcomes of its own gets 1 + a_0.
+
+The spread s = 1 − 1/K grows with how widely the outcomes spread over pairs, K = (Σ n_k)² / Σ n_k²
+being the effective number of pairs and time buckets (n_k their age-weighted counts). With all
+outcomes on one pair, K = 1 and s = 0: the speed factor stays at 1, and the total correction
+there, (α − 1) × M + β, follows M13 exactly. With outcomes on many pairs that agree, the speed
+factor moves sooner than any one pair's β, because it learns from all of them.
 
 **Caps (decision M14).** α_p and 1 + a_0 stay within [``ALPHA_MIN``, ``ALPHA_MAX``]; β within
 [``BETA_MIN_S``, ``BETA_MAX_S``]. The upper bound on β is a data-quality guard: a pair that
@@ -27,23 +33,30 @@ seems to need three extra minutes points at a wrong path or platform, not at you
 **Weights (decision M15).** Each outcome's likelihood is weighted by 0.5 ** (age / 1 year); the
 ``n`` handed to the engine is the sum of these weights (the effective count).
 
-**Estimate.** The maximum of the weighted, penalised censored likelihood, found with EM: the
-E-step replaces each observation by the expected W given its bound and the current parameters
-(for a miss without fresh live data, a mixture with the chance that the miss says nothing); the
-M-step is one pass of exact coordinate updates (every β, then every a_p, then a_0), each clipped
-to its cap. Records are processed in (``at``, id) order, so the result does not depend on the
-order they arrive in.
+**Estimate.** The maximum of the weighted, penalised likelihood, found with EM. The E-step gives
+each observation the probability that the ordinary noise, the wide noise or (for a miss without
+live data) a late inbound train produced it, in log space so it is never 0/0, and turns it into a
+precision and a target: the expected W under each noise (its value for a point, the mean of the
+normal truncated to its bound otherwise), weighted by probability and precision; under a late
+train, the current prediction. The M-step is one pass of exact coordinate updates (every β, every
+a_p, then a_0), each clipped to its cap. It stops when no parameter moved more than
+``TOLERANCE``, at once on a step that is not finite, or after ``MAX_ITERATIONS``. Records are
+processed in (``at``, id) order, so the result does not depend on the order they arrive in.
+
+**What the engine gets** is rounded: α to 0.001, β to 0.1 s, counts to 0.01, so a log that has
+not changed gives the same state a moment later. A result that is not finite is refused
+(``rejected``): the engine then plans without calibration.
 """
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
 import numpy as np
+import numpy.typing as npt
 
 from sprinter_contracts.common import ProfileId
 from sprinter_contracts.outcome import OutcomeRecord
@@ -52,6 +65,7 @@ from sprinter_engine.types import CalibrationState, PairCalibrationEntry, Person
 
 from . import normal
 from .observe import (
+    OUTLIER_SPREAD,
     SIGMA_REFERENCE_S,
     Excluded,
     Exclusion,
@@ -60,8 +74,13 @@ from .observe import (
     observe,
 )
 
+F64 = npt.NDArray[np.float64]
+I64 = npt.NDArray[np.int64]
+
 PRIOR_OUTCOMES: Final = 10.0
 """Decision M13: every prior is worth this many precise outcomes."""
+MIN_SPREAD: Final = 1e-9
+"""The speed factor's prior spread with all outcomes on one pair (practically: it stays put)."""
 ALPHA_MIN: Final = 0.7
 ALPHA_MAX: Final = 1.4
 """Decision M14: the speed factor's range."""
@@ -94,7 +113,7 @@ class PairEstimate:
     bucket: TimeBucket
     correction_s: float
     sigma_s: float
-    """Posterior spread of the correction (approximate: censored outcomes count as precise)."""
+    """Prior-and-data spread of the correction (approximate: every outcome counts as precise)."""
     outcomes: int
     effective: float
 
@@ -102,7 +121,7 @@ class PairEstimate:
 @dataclass(frozen=True, slots=True)
 class CalibrationFit:
     state: CalibrationState | None
-    """What the engine plans with; None when no outcome was used."""
+    """What the engine plans with; None when no outcome was used or the result was refused."""
     overall: SpeedEstimate
     profiles: dict[str, SpeedEstimate]
     pairs: dict[str, PairEstimate]
@@ -112,6 +131,8 @@ class CalibrationFit:
     used_ids: frozenset[str]
     excluded: dict[Exclusion, int]
     iterations: int
+    rejected: bool = False
+    """True when the estimate was not finite and was refused."""
 
     @property
     def used(self) -> int:
@@ -122,44 +143,95 @@ class CalibrationFit:
         return self.overall.effective
 
 
-def _bincount(index: np.ndarray, values: np.ndarray, size: int) -> np.ndarray:
+def _log0(x: F64) -> F64:
+    """log x, with log 0 = -inf (and no warning)."""
+    return np.log(x, out=np.full_like(x, -np.inf), where=x > 0)
+
+
+def _bincount(index: I64, values: F64, size: int) -> F64:
     return np.bincount(index, weights=values, minlength=size).astype(np.float64)
 
 
-def _impute(
-    kind: np.ndarray,
-    lower: np.ndarray,
-    upper: np.ndarray,
-    sigma: np.ndarray,
-    informative: np.ndarray,
-    mu: np.ndarray,
-) -> np.ndarray:
-    """E[W | the observation, W ~ N(mu, sigma²)] for every observation."""
-    y = lower.copy()  # points
-    below = kind == 1
+@dataclass(frozen=True, slots=True)
+class _Data:
+    kind: I64
+    lower: F64
+    upper: F64
+    sigma: F64
+    log_ordinary: F64
+    log_outlier: F64
+    log_explained: F64
+    """-inf where nothing but W explains the outcome."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Part:
+    log_likelihood: F64
+    """log of the outcome's likelihood given mu, for this noise."""
+    expected: F64
+    """E[W | the outcome, this noise]."""
+
+
+def _part(d: _Data, mu: F64, sigma: F64) -> _Part:
+    """The outcome's likelihood and the expected W under normal noise with ``sigma``."""
+    log_m = np.empty_like(mu)
+    expected = d.lower.copy()  # points: the value itself
+    point = d.kind == 0
+    if point.any():
+        z = (d.lower[point] - mu[point]) / sigma[point]
+        log_m[point] = normal.log_pdf(z) - np.log(sigma[point])
+    below = d.kind == 1
     if below.any():
-        zu = (upper[below] - mu[below]) / sigma[below]
-        y[below] = mu[below] + sigma[below] * normal.mean_below(zu)
-    between = kind == 2
+        zu = (d.upper[below] - mu[below]) / sigma[below]
+        log_m[below] = normal.log_cdf(zu)
+        expected[below] = mu[below] + sigma[below] * normal.mean_below(zu)
+    between = d.kind == 2
     if between.any():
-        zl = (lower[between] - mu[between]) / sigma[between]
-        zu = (upper[between] - mu[between]) / sigma[between]
-        y[between] = mu[between] + sigma[between] * normal.mean_between(zl, zu)
-    above = kind == 3
+        zl = (d.lower[between] - mu[between]) / sigma[between]
+        zu = (d.upper[between] - mu[between]) / sigma[between]
+        log_m[between] = normal.log_mass_between(zl, zu)
+        expected[between] = mu[between] + sigma[between] * normal.mean_between(zl, zu)
+    above = d.kind == 3
     if above.any():
-        zl = (lower[above] - mu[above]) / sigma[above]
-        share = informative[above]
-        p_above = normal.cdf(-zl)
-        # The chance that the bound is what produced the outcome (not an unseen delay).
-        rho = share * p_above / (share * p_above + (1 - share))
-        y[above] = mu[above] + rho * sigma[above] * normal.mean_above(zl)
-    return y
+        zl = (d.lower[above] - mu[above]) / sigma[above]
+        log_m[above] = normal.log_cdf(-zl)
+        expected[above] = mu[above] + sigma[above] * normal.mean_above(zl)
+    return _Part(log_m, expected)
+
+
+def _e_step(d: _Data, mu: F64) -> tuple[F64, F64]:
+    """The precision (per s²) and the target value each outcome gives the M-step.
+
+    The responsibilities of the ordinary noise, the wide noise and (for misses without live
+    data) a late inbound train are computed in log space, so they never become 0/0. Under the
+    last one W keeps its current prediction mu."""
+    wide = d.sigma * OUTLIER_SPREAD
+    ordinary = _part(d, mu, d.sigma)
+    outlier = _part(d, mu, wide)
+    log_o = d.log_ordinary + ordinary.log_likelihood
+    log_w = d.log_outlier + outlier.log_likelihood
+    log_total = np.logaddexp(np.logaddexp(log_o, log_w), d.log_explained)
+    r_o = np.exp(log_o - log_total)
+    r_w = np.exp(log_w - log_total)
+    r_e = np.exp(d.log_explained - log_total)
+    p_o = r_o / d.sigma**2
+    p_w = r_w / wide**2
+    p_e = r_e / d.sigma**2
+    precision = p_o + p_w + p_e
+    target = (p_o * ordinary.expected + p_w * outlier.expected + p_e * mu) / precision
+    return precision, target
 
 
 _KIND_CODE = {"point": 0, "below": 1, "between": 2, "above": 3}
 
 
-def _no_fit(observations: tuple[Observation, ...], excluded: Counter[Exclusion]) -> CalibrationFit:
+def _no_fit(
+    observations: tuple[Observation, ...],
+    excluded: Counter[Exclusion],
+    *,
+    rejected: bool = False,
+    iterations: int = 0,
+) -> CalibrationFit:
     none = SpeedEstimate(1.0, 0, 0.0)
     return CalibrationFit(
         state=None,
@@ -169,7 +241,8 @@ def _no_fit(observations: tuple[Observation, ...], excluded: Counter[Exclusion])
         observations=observations,
         used_ids=frozenset(),
         excluded=dict(excluded),
-        iterations=0,
+        iterations=iterations,
+        rejected=rejected,
     )
 
 
@@ -209,30 +282,28 @@ def _fit(
     k = np.array([key_index[o.pair_key] for o in used], dtype=np.int64)
     p = np.array([profile_index[o.profile_id] for o in used], dtype=np.int64)
     movement = np.array([o.movement_s for o in used])
-    kind = np.array([_KIND_CODE[o.kind] for o in used], dtype=np.int64)
-    lower = np.array([o.lower_s for o in used])
-    upper = np.array([o.upper_s for o in used])
-    sigma = np.array([o.sigma_s for o in used])
-    informative = np.array([o.informative for o in used])
+    data = _Data(
+        kind=np.array([_KIND_CODE[o.kind] for o in used], dtype=np.int64),
+        lower=np.array([o.lower_s for o in used]),
+        upper=np.array([o.upper_s for o in used]),
+        sigma=np.array([o.sigma_s for o in used]),
+        log_ordinary=np.log(np.array([o.ordinary for o in used])),
+        log_outlier=np.log(np.array([o.outlier for o in used])),
+        log_explained=_log0(np.array([o.explained for o in used])),
+    )
     weight = np.array([o.weight for o in used])
-    c = weight / sigma**2
     n_keys, n_profiles = len(keys), len(PROFILES)
 
     ref2 = SIGMA_REFERENCE_S**2
-    lam_beta = PRIOR_OUTCOMES / ref2
-    w_profile = _bincount(p, weight, n_profiles)
     mean_m2 = max(1.0, float(np.sum(weight * movement**2) / np.sum(weight)))
-    m2_profile = np.where(
-        w_profile > 0,
-        _bincount(p, weight * movement**2, n_profiles) / np.where(w_profile > 0, w_profile, 1),
-        mean_m2,
-    )
-    lam_shared = PRIOR_OUTCOMES * mean_m2 / ref2
-    lam_profile = PRIOR_OUTCOMES * np.maximum(1.0, m2_profile) / ref2
+    w_key = _bincount(k, weight, n_keys)
+    pairs_effective = float(np.sum(w_key)) ** 2 / float(np.sum(w_key**2))
+    spread = max(MIN_SPREAD, 1 - 1 / pairs_effective)
+    lam_beta = PRIOR_OUTCOMES / ref2
+    lam_speed = PRIOR_OUTCOMES * mean_m2 / (spread * ref2)
+    w_profile = _bincount(p, weight, n_profiles)
     has_data = w_profile > 0
 
-    c_key = _bincount(k, c, n_keys)
-    c_m2_profile = _bincount(p, c * movement**2, n_profiles)
     a_lo, a_hi = ALPHA_MIN - 1, ALPHA_MAX - 1
 
     beta = np.zeros(n_keys)
@@ -241,7 +312,10 @@ def _fit(
     iterations = 0
     for iterations in range(1, MAX_ITERATIONS + 1):  # noqa: B007 - the count is reported
         mu = (1 + a[p]) * movement + beta[k]
-        y = _impute(kind, lower, upper, sigma, informative, mu)
+        precision, y = _e_step(data, mu)
+        c = weight * precision
+        c_key = _bincount(k, c, n_keys)
+        c_m2_profile = _bincount(p, c * movement**2, n_profiles)
         new_beta = np.clip(
             _bincount(k, c * (y - (1 + a[p]) * movement), n_keys) / (c_key + lam_beta),
             BETA_MIN_S,
@@ -249,15 +323,15 @@ def _fit(
         )
         s = y - movement - new_beta[k]
         new_a = np.clip(
-            (_bincount(p, c * s * movement, n_profiles) + lam_profile * a0)
-            / (c_m2_profile + lam_profile),
+            (_bincount(p, c * s * movement, n_profiles) + lam_speed * a0)
+            / (c_m2_profile + lam_speed),
             a_lo,
             a_hi,
         )
+        n_with = int(np.sum(has_data))
         new_a0 = float(
             np.clip(
-                np.sum((lam_profile * new_a)[has_data])
-                / (lam_shared + np.sum(lam_profile[has_data])),
+                lam_speed * float(np.sum(new_a[has_data])) / (lam_speed * (1 + n_with)),
                 a_lo,
                 a_hi,
             )
@@ -269,20 +343,23 @@ def _fit(
             abs(new_a0 - a0),
         )
         beta, a, a0 = new_beta, new_a, new_a0
-        if moved < TOLERANCE:
+        if not np.isfinite(moved) or moved < TOLERANCE:
             break
 
-    total_effective = float(np.sum(weight))
+    if not (np.all(np.isfinite(beta)) and np.all(np.isfinite(a)) and np.isfinite(a0)):
+        return _no_fit(every, excluded, rejected=True, iterations=iterations)
+
+    total_effective = round(float(np.sum(weight)), 2)
     profiles = {
         pid: SpeedEstimate(
-            factor=float(1 + a[i]),
+            factor=round(float(1 + a[i]), 3),
             outcomes=int(np.sum(p == i)),
-            effective=float(w_profile[i]),
+            effective=round(float(w_profile[i]), 2),
         )
         for i, pid in enumerate(PROFILES)
     }
-    w_key = _bincount(k, weight, n_keys)
     count_key = np.bincount(k, minlength=n_keys)
+    ordinary_c_key = _bincount(k, weight / data.sigma**2, n_keys)
     pairs: dict[str, PairEstimate] = {}
     for i, key in enumerate(keys):
         complex_id, from_id, to_id, bucket = key.split("|")
@@ -291,10 +368,10 @@ def _fit(
             from_platform_id=from_id,
             to_platform_id=to_id,
             bucket=bucket,  # type: ignore[arg-type]
-            correction_s=float(beta[i]),
-            sigma_s=float(1 / math.sqrt(c_key[i] + lam_beta)),
+            correction_s=round(float(beta[i]), 1),
+            sigma_s=round(float(1 / np.sqrt(ordinary_c_key[i] + lam_beta)), 1),
             outcomes=int(count_key[i]),
-            effective=float(w_key[i]),
+            effective=round(float(w_key[i]), 2),
         )
     state = CalibrationState(
         # Every outcome informs every profile's factor through the shared one.
@@ -309,7 +386,7 @@ def _fit(
     )
     return CalibrationFit(
         state=state,
-        overall=SpeedEstimate(float(1 + a0), len(used), total_effective),
+        overall=SpeedEstimate(round(float(1 + a0), 3), len(used), total_effective),
         profiles=profiles,
         pairs=pairs,
         observations=every,

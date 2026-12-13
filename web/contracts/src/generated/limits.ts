@@ -63,5 +63,5 @@ export const OUTCOME_LIMITS = {
     "reserve",
     "calibration"
   ],
-  "importMaxBytes": 24117248
+  "importMaxBytes": 27262976
 } as const;

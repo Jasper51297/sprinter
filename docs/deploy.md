@@ -100,8 +100,8 @@ In NPM, *Hosts -> Proxy Hosts -> Add Proxy Host*:
 - **Block common exploits:** on. **Websockets support:** off (not used).
 - **SSL tab:** request a Let's Encrypt certificate; enable **Force SSL**, **HTTP/2** and
   **HSTS** (the app also sends HSTS).
-- **Advanced tab:** `client_max_body_size 24m;`. The largest body the API accepts is an outcome
-  import of 23 MiB (it checks the limit of each route itself); without this line nginx refuses
+- **Advanced tab:** `client_max_body_size 27m;`. The largest body the API accepts is an outcome
+  import of 26 MiB (it checks the limit of each route itself); without this line nginx refuses
   any body over 1 MiB with 413, so importing a larger outcome file fails. Optionally also
   `proxy_hide_header X-Powered-By;`. Keep NPM's access log in mind: journeys never appear in
   URLs, but it records client IPs.
@@ -156,8 +156,20 @@ the new image. To run one exact build regardless, pin its digest instead of a ta
 **Roll back.** Set `SPRINTER_IMAGE` back to the previous tag and run
 `docker compose up -d --no-build`. The `sprinter-data` volume is kept. The outcome log carries a
 schema version: an API older than the log's schema answers 503 on `/api/outcomes` and leaves
-the file alone, so after a rollback across a schema change the log is unavailable until the
-newer image runs again.
+the file alone. Before an API changes the log to a newer schema, it copies it to
+`/data/sprinter.schema<old version>.db` (schema 1: `sprinter.schema1.db`). To roll back across
+a schema change with a working log, put that copy in place before starting the older image:
+
+```sh
+docker compose stop api
+docker compose run --rm --no-deps --entrypoint cp api /data/sprinter.schema1.db /data/sprinter.db
+docker compose up -d --no-build
+```
+
+The copy holds the log as it was when the newer API first opened it: outcomes logged since are
+not in it, and the older API refuses their newer fields on import. Keep an export
+(`GET /api/outcomes/export`, History's Export JSON) of the newer log for when the newer image
+runs again.
 
 **Which image runs.**
 
@@ -193,15 +205,15 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
 
 | What | Value | Where it is set |
 |---|---|---|
-| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes` and `PATCH /api/outcomes/{id}`; 23 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
+| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes` and `PATCH /api/outcomes/{id}`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
 | Rate limit | 30 searches and re-estimates per client in any 60 s (429 with `Retry-After`) | `sprinter_api/limits.py` |
 | Concurrency | 2 searches or re-estimates at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
 | Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
-| Learning | the outcome log is fitted again 2 s after the latest change to it or to the learning setting; a changed fit puts a new, warmed-up engine on the same timetable in service, like a reload | `HostOptions.calibration_debounce_s` |
+| Learning | the outcome log is fitted again 2 s after the latest change to it or to the learning setting; a changed fit puts a new, warmed-up engine on the same timetable in service, like a reload. A failed fit is tried again after 60 s, doubling up to 30 minutes | `HostOptions.calibration_debounce_s`, `calibration_retry_s`, `calibration_retry_max_s` |
 | Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
-| Outcome log | at most 20,000 records (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 22.13 MiB (records of the largest allowed size, live context included; about 10.1 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
+| Outcome log | at most 20,000 records (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
 | Memory | `mem_limit: 1g` for the api container | `compose.yaml` |
 
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
@@ -214,9 +226,11 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
   caches 32); 511 MiB after two such searches running together with an import of 20,000
   records of about 1 KB each (19.04 MiB, records without live context); 552 MiB after exporting
   and listing them; 571 MiB through an engine reload. The 1 GiB limit leaves room for that
-  peak. An import of 20,000 of the largest records (22.13 MiB, with live context) was measured
+  peak. An import of 20,000 records of 1,159 bytes each (22.13 MiB, with live context) was measured
   outside the container only (uvicorn on macOS, no snapshot loaded): importing it, exporting it
-  and listing it raised the process's resident memory by at most about 250 MiB over idle. More service days
+  and listing it raised the process's resident memory by at most about 250 MiB over idle; the
+  largest records the contract allows (1,309 bytes, 24.99 MiB at the cap) were not measured
+  this way. More service days
   (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again before raising them.
 - **Outcome log.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
   container user (uid 10001). It also holds the learning setting (table `settings`). Its schema

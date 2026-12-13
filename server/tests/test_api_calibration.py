@@ -3,8 +3,11 @@ builds, /api/calibration, and the calibration parts of /api/status and /api/sear
 
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
+import stat
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +21,12 @@ from api_helpers import (
     install_snapshot,
     running_app,
 )
-from sprinter_api.calibration import DEFAULT_SETTINGS, read_settings
+from sprinter_api import calibration as calibration_module
+from sprinter_api import engine_host
+from sprinter_api import outcomes as outcomes_module
+from sprinter_api.calibration import DEFAULT_SETTINGS, acceptable, read_settings
 from sprinter_api.engine_host import HostOptions, Loaded, default_warmup
-from sprinter_api.outcomes import SCHEMA_VERSION, OutcomeStore
+from sprinter_api.outcomes import SCHEMA_VERSION, OutcomeStore, StoreError
 from sprinter_contracts.calibration import CalibrationSettings, CalibrationView
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.outcome import BREAKDOWN_TERMS as BREAKDOWN
@@ -30,6 +36,8 @@ from sprinter_data.verify.load import load_snapshot
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.serialize import to_json
 from sprinter_engine.time_ams import time_bucket
+from sprinter_engine.transfer import TransferInputError
+from sprinter_engine.types import CalibrationState, PairCalibrationEntry, PersonalCalibration
 
 REPO = Path(__file__).resolve().parents[2]
 MONDAY_0800 = 1797231600  # 2026-12-14 08:00 Europe/Amsterdam
@@ -54,7 +62,8 @@ def data_dir(tmp_path: Path, fixture_snapshot: Path) -> Path:
 
 def app(data_dir: Path, **kw: Any) -> Any:
     kw.setdefault("options", QUICK)
-    return running_app(data_dir, sprinter_stations_dir=STATIONS, clock=lambda: LOGGED, **kw)
+    kw.setdefault("clock", lambda: LOGGED)
+    return running_app(data_dir, sprinter_stations_dir=STATIONS, **kw)
 
 
 def search(client: Any) -> dict[str, Any]:
@@ -87,6 +96,7 @@ def outcome(
     leg, ride = first_bet(view)
     lookup = view["lookup"]
     b = leg["needed"]["breakdown"]
+    own = leg["personalNeeded"]["breakdown"]
     live = kw.pop("live", True)
     return {
         "record": {
@@ -114,6 +124,10 @@ def outcome(
                     "door_lead": b["doorLead"],
                     "reserve": b["reserve"],
                     "calibration": b["calibration"],
+                },
+                "personal": {
+                    "movement_s": own["onPlatform"] + own["horizontal"] + own["vertical"],
+                    "fixed_s": own["alight"] + own["gates"],
                 },
             },
             "outcome": outcome,
@@ -220,9 +234,10 @@ def test_outcomes_feed_back_into_the_engine(data_dir: Path) -> None:
 
         view = calibration(client)
         assert view["inUse"] and view["outcomes"] == view["outcomesUsed"] == 12
-        assert view["overall"]["factor"] < 1
+        # One pair says nothing about your pace in general: the pair's correction carries it.
+        assert view["overall"]["factor"] == 1
         running = next(p for p in view["profiles"] if p["profileId"] == "running")
-        assert running["outcomes"] == 12 and running["factor"] < view["overall"]["factor"]
+        assert running["outcomes"] == 12 and running["factor"] == 1
         station = view["stations"][0]
         assert station["name"] == "Rotterdam Centraal"
         assert (station["outcomes"], station["room"], station["timed"]) == (12, 12, 12)
@@ -370,49 +385,49 @@ def test_official_times_and_platform_changes_are_read_with_the_model(
             and p.code not in ("6", to_code)
         )
 
-        def changed(rid: str, code: str) -> dict[str, Any]:
+        def changed(rid: str, code: str, movement: float | None) -> dict[str, Any]:
             body = outcome(plain, rid, spare=30)
-            body["record"]["live"].update(platform_code=code, platform_changed=True)
+            body["record"]["live"].update(
+                platform_code=code, platform_changed=True, movement_s=movement
+            )
             return body
 
-        def official(rid: str, from_platform: str | None = None) -> dict[str, Any]:
+        def official(rid: str, personal: bool) -> dict[str, Any]:
             body = outcome(plain, rid)
-            body["record"]["predicted"].update(
+            predicted = body["record"]["predicted"]
+            predicted.update(
                 needed_s=180, breakdown={**dict.fromkeys(BREAKDOWN, 0), "reserve": 180}
             )
-            if from_platform is not None:
-                body["record"]["transfer"]["from_platform_id"] = from_platform
+            if not personal:
+                del predicted["personal"]
             return body
 
         for body in (
-            changed("moved", str(other.code)),
-            changed("lost", "99z"),
-            official("official"),
-            official("gone", "no-such-platform"),
+            changed("moved", str(other.code), 95.0),
+            changed("no-estimate", str(other.code), None),
+            changed("lost", "99z", 95.0),
+            official("official", personal=True),
+            official("guessed", personal=False),
         ):
             post(client, body)
         host.wait_idle(120)
         view = calibration(client)
         assert view["outcomesUsed"] == 2
         assert view["leftOut"] == [
-            {"reason": "no-model", "outcomes": 1},
+            {"reason": "no-estimate-for-new-platform", "outcomes": 1},
+            {"reason": "no-profile-estimate", "outcomes": 1},
             {"reason": "platform-unknown", "outcomes": 1},
         ]
         pairs = {
-            (p["fromPlatform"]["id"], p["toPlatform"]["code"]): p
-            for station in view["stations"]
-            for p in station["pairs"]
+            p["toPlatform"]["code"]: p for station in view["stations"] for p in station["pairs"]
         }
-        moved = next(p for (_, code), p in pairs.items() if code == other.code)
+        moved = pairs[other.code]
         assert moved["outcomes"] == 1 and moved["timed"] == 1 and moved["corrections"]
-        logged = next(
-            p for (frm, code), p in pairs.items() if code == to_code and frm != "no-such-platform"
-        )
-        # The official-time outcome and the one whose new platform is unknown stay on the pair.
-        assert logged["outcomes"] == 2 and len(logged["corrections"]) == 1
+        # The official-time outcome with your estimate counts; the ones left out stay in the
+        # history on the logged pair.
+        logged = pairs[to_code]
+        assert logged["outcomes"] == 4 and len(logged["corrections"]) == 1
         assert logged["corrections"][0]["outcomes"] == 1
-        unknown = pairs[("no-such-platform", to_code)]
-        assert unknown["fromPlatform"] == {"id": "no-such-platform", "code": None, "mode": None}
 
 
 def test_without_live_data_a_miss_weighs_less(tmp_path: Path, fixture_snapshot: Path) -> None:
@@ -443,3 +458,229 @@ def test_an_unreadable_outcome_log_leaves_the_engine_uncalibrated(data_dir: Path
         assert status["learning"] == "unavailable" and not status["inUse"]
         r = client.get("/api/calibration", headers=AUTH)
         assert r.status_code == 503 and r.json()["code"] == "failed"
+
+
+# ---- robustness -------------------------------------------------------------------------------
+
+
+def test_a_refused_calibration_leaves_searches_working(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine refuses the state (as it would a value that is not finite): searches go on
+    without calibration, after a fit and after a restart, and the view says so."""
+    real = engine_host.create_transfer_models
+
+    def refusing(snapshot: Any, stations: Any = None, calibration: Any = None) -> Any:
+        if calibration is not None:
+            raise TransferInputError("calibration for profile 'running' is invalid")
+        return real(snapshot, stations)
+
+    monkeypatch.setattr(engine_host, "create_transfer_models", refusing)
+    with app(data_dir) as (client, host):
+        plain = search(client)
+        post(client, outcome(plain, "a"))
+        host.wait_idle(120)
+        assert not host.calibration_behind()
+        view = calibration(client)
+        assert view["refused"] and not view["inUse"] and view["outcomesUsed"] == 1
+        assert search(client)["calibration"] == {"used": False, "outcomes": 0}
+    # A restart (or a new timetable) with the same log: the engine is built without it.
+    with app(data_dir) as (client, host):
+        assert host.state == "ready"
+        assert search(client)["result"] == plain["result"]
+        assert client.get("/api/status", headers=AUTH).json()["calibration"]["inUse"] is False
+
+
+def test_a_fit_that_is_not_finite_is_refused(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sprinter_data.calibration import normal
+
+    with app(data_dir) as (client, host):
+        plain = search(client)
+        monkeypatch.setattr(
+            normal,
+            "mean_below",
+            lambda z: [float("nan")] * len(z),  # type: ignore[misc]
+        )
+        post(client, outcome(plain, "a", spare=None))  # room without seconds: uses mean_below
+        host.wait_idle(120)
+        view = calibration(client)  # never a 500: the refused fit shows the model as it is
+        assert view["refused"] and view["overall"]["factor"] == 1
+        assert all(not p["corrections"] for s in view["stations"] for p in s["pairs"])
+        assert search(client)["calibration"]["used"] is False
+
+
+@pytest.mark.allows_server_errors
+def test_a_failing_fit_is_retried_with_back_off_not_in_a_loop(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = HostOptions(
+        calibration_debounce_s=0.0, calibration_retry_s=0.4, calibration_retry_max_s=0.8
+    )
+    with app(data_dir, options=options) as (client, host):
+        plain = search(client)
+        fits: list[int] = []
+        learn_ = host._learn
+
+        def counting(*args: Any) -> Any:
+            fits.append(1)
+            return learn_(*args)
+
+        def failing(*args: Any) -> Any:
+            raise RuntimeError("engine build failed")
+
+        host._learn = counting  # type: ignore[method-assign]
+        monkeypatch.setattr(engine_host, "with_learned", failing)
+        post(client, outcome(plain, "a"))
+        host.wait_idle(120)
+        assert len(fits) == 1  # no immediate retry
+        assert not host.calibration_behind()  # handled: it waits for its retry
+        assert search(client)["calibration"]["used"] is False  # the engine in service answers
+        time.sleep(2.0)
+        assert 2 <= len(fits) <= 5  # retries after 0.4 s, then every 0.8 s
+        # Once building works again, the retry succeeds and calibration is in use.
+        monkeypatch.undo()
+        time.sleep(1.2)
+        host.wait_idle(120)
+        assert search(client)["calibration"] == {"used": True, "outcomes": 1}
+
+
+def test_an_unchanged_log_keeps_its_engine_as_time_passes(data_dir: Path) -> None:
+    now = [LOGGED]
+    with app(data_dir, clock=lambda: now[0]) as (client, host):
+        plain = search(client)
+        for i in range(5):
+            post(client, outcome(plain, f"o{i}"))
+        host.wait_idle(120)
+        first = host.loaded()
+        assert first is not None and first.calibration is not None
+        now[0] += 3600  # an hour later every weight is a little smaller
+        settings = {"enabled": True, "learnFrom": None}
+        client.put("/api/calibration/settings", json=settings, headers=AUTH)
+        host.wait_idle(120)
+        again = host.loaded()
+        assert again is not None and again is not first
+        assert again.engine is first.engine
+
+
+def test_outcome_numbers_have_physical_bounds(tmp_path: Path, fixture_snapshot: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        for path, value in (
+            (("predicted", "available_s"), 1e300),
+            (("predicted", "available_s"), -86_401),
+            (("predicted", "needed_s"), 86_401),
+            (("predicted", "breakdown", "horizontal"), 1e30),
+            (("live", "available_s"), 1e300),
+            (("live", "movement_s"), -1),
+            (("predicted", "personal", "movement_s"), 86_401),
+        ):
+            body: dict[str, Any] = {
+                "record": {
+                    "id": "b",
+                    "at": LOGGED,
+                    "transfer": {
+                        "complex_id": "stoparea:1",
+                        "from_platform_id": "a",
+                        "to_platform_id": "b",
+                        "inbound_trip_id": "x@20261214",
+                        "onward_trip_id": "y@20261214",
+                        "service_date": "20261214",
+                    },
+                    "profile_id": "running",
+                    "predicted": {
+                        "needed_s": 60,
+                        "available_s": 120,
+                        "breakdown": {"alight": 8},
+                        "personal": {"movement_s": 40, "fixed_s": 8},
+                    },
+                    "outcome": "room",
+                    "live": {
+                        "platform_code": None,
+                        "platform_changed": False,
+                        "available_s": 120,
+                        "needed_s": None,
+                        "movement_s": None,
+                    },
+                },
+                "display": None,
+            }
+            target = body["record"]
+            for part in path[:-1]:
+                target = target[part]
+            target[path[-1]] = value
+            r = client.post("/api/outcomes", json=body, headers=AUTH)
+            assert r.status_code == 422, path
+
+
+def test_migrating_the_database_keeps_a_copy_of_the_old_one(tmp_path: Path) -> None:
+    path = tmp_path / "sprinter.db"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE outcomes (id TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL,"
+                 " record TEXT NOT NULL, display TEXT)")  # fmt: skip
+    conn.execute("INSERT INTO outcomes VALUES ('a', 1, '{}', NULL)")
+    conn.execute("PRAGMA user_version = 1")
+    conn.commit()
+    conn.close()
+    OutcomeStore(path).put_setting("x", "1")
+    backup = tmp_path / "sprinter.schema1.db"
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+    old = sqlite3.connect(backup)
+    assert old.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert old.execute("SELECT id FROM outcomes").fetchall() == [("a",)]
+    assert old.execute("SELECT name FROM sqlite_master WHERE name = 'settings'").fetchall() == []
+    old.close()
+
+
+def test_without_a_copy_the_database_is_not_migrated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "sprinter.db"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE outcomes (id TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL,"
+                 " record TEXT NOT NULL, display TEXT)")  # fmt: skip
+    conn.execute("PRAGMA user_version = 1")
+    conn.commit()
+    conn.close()
+    real = outcomes_module._create_private
+
+    def no_room(target: Path) -> None:
+        if target.name.endswith(".schema1.db"):
+            raise OSError("no space left")
+        real(target)
+
+    monkeypatch.setattr(outcomes_module, "_create_private", no_room)
+    with pytest.raises(StoreError, match="no backup"):
+        OutcomeStore(path).list_outcomes()
+    check = sqlite3.connect(path)
+    assert check.execute("PRAGMA user_version").fetchone()[0] == 1
+    check.close()
+    assert not (tmp_path / "sprinter.schema1.db").exists()
+
+
+def test_a_state_outside_its_bounds_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    def state(alpha: float = 0.9, beta: float = -10, n: float = 2) -> CalibrationState:
+        return CalibrationState(
+            personal={"running": PersonalCalibration(alpha, 3)},
+            pairs={"stoparea:1|a|b|weekend": PairCalibrationEntry(beta, 5, n)},
+        )
+
+    assert acceptable(state())
+    for bad in (
+        state(alpha=float("nan")),
+        state(alpha=1.5),
+        state(alpha=0.69),
+        state(beta=180.1),
+        state(beta=-30.1),
+        state(n=float("inf")),
+        state(n=-1),  # within the caps, but the engine's own checks refuse it
+    ):
+        assert not acceptable(bad)
+    good = calibration_module.fit_calibration([], LOGGED, None)  # type: ignore[arg-type]
+    monkeypatch.setattr(
+        calibration_module,
+        "fit_calibration",
+        lambda *a, **k: dataclasses.replace(good, state=state(beta=500)),
+    )
+    learned = calibration_module.learn([], DEFAULT_SETTINGS, LOGGED, None)  # type: ignore[arg-type]
+    assert learned.refused and learned.state is None

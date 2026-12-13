@@ -282,7 +282,8 @@ Every transfer in every itinerary carries:
 - Risk is **unknown** (`pMake = null`) in these cases:
   - no delay model is loaded;
   - the inbound train is a metro;
-  - the geometry is heuristic and nothing is logged for that platform pair;
+  - the geometry is heuristic and that platform pair has fewer than one logged outcome, counted
+    with their age weights over all time buckets (rule R3);
   - the only path needs a lift (decision M4);
   - the delay model has no usable entry, not even a global one.
 - Otherwise the chance is P(inbound delay + model error ≤ slack):
@@ -482,19 +483,30 @@ from your outcome log.
   leaves the previous engine in service and is not tried again until it changes.
 - **Calibration** (`sprinter_api/calibration.py`). Every engine the host builds starts with a fit
   of the outcome log (`docs/transfer-model.md`, "How calibration is fitted"): all stored
-  outcomes, the server's clock, the setting, and the new timetable's uncalibrated transfer
-  models, read with each profile's default parameters. When learning is on, the transfer and
-  risk models get the fitted `CalibrationState`; when it is off, or nothing was learned, the
-  engine is built without one, exactly as `make verify` builds it. After any change to the
-  outcomes (add, seconds, delete, an import that added records) or to the setting, the fit runs
-  again once no further change has come for 2 s (`calibration_debounce_s`), in a background
-  thread. When the state the engine plans with differs, the host builds a new engine on the same
-  timetable, runs the warm-up search on it and puts it in service; searches meanwhile use the
-  engine in service. A fit that leaves the state as it was keeps the engine. One load or fit
-  runs at a time; a change that arrives during one is fitted when it ends. An outcome log that
-  cannot be read leaves the engine without calibration (logged as a warning) until the next
-  change. The fit is held in memory only; `GET /api/calibration` serves it with the history per
-  station and platform pair, `StatusView.calibration` and `SearchView.calibration` summarise it.
+  outcomes, the server's clock, the setting, and the new timetable's platforms (to read a live
+  platform code). When learning is on, the transfer and risk models get the fitted
+  `CalibrationState`; when it is off, or nothing was learned, the engine is built without one,
+  exactly as `make verify` builds it.
+  - **Refused states.** A state that is not finite, lies outside the bounds or fails
+    `validate_calibration` is refused before the engine sees it; a state the engine still
+    refuses while being built is caught too. Either way the engine is built without calibration
+    (a warning is logged), so a load or reload never fails because of the outcome log, and the
+    view and the status say so (`refused`, `inUse`).
+  - **After a change** to the outcomes (add, seconds, delete, an import that added records) or to
+    the setting, the fit runs again once no further change has come for 2 s
+    (`calibration_debounce_s`), in a background thread. When the state the engine plans with
+    differs, the host builds a new engine on the same timetable, runs the warm-up search on it
+    and puts it in service; searches meanwhile use the engine in service. The state is rounded
+    (`docs/transfer-model.md`), so a fit of an unchanged log keeps the engine. One load or fit
+    runs at a time; a change that arrives during one is fitted when it ends.
+  - **Failures.** A fit that fails counts as handled: the engine in service stays, an error is
+    logged, and the fit is tried again after 60 s, doubling up to 30 minutes
+    (`calibration_retry_s`, `calibration_retry_max_s`), until it works or the outcomes or the
+    setting change again. An outcome log that cannot be read leaves the engine without
+    calibration (logged as a warning) until the next change.
+  - The fit is held in memory only; `GET /api/calibration` serves it with the history per
+    station and platform pair, `StatusView.calibration` and `SearchView.calibration` summarise
+    it.
 - **Warm-up.** The warm-up search (Running profile, one hour, at most 3 transfers, from 08:00
   on the first service day, for the first of Schiedam Centrum → Utrecht Centraal, Rotterdam
   Centraal → Amsterdam Centraal and Utrecht Centraal → Amsterdam Centraal the snapshot has;

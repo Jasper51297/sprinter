@@ -196,6 +196,7 @@ export function LiveScreen(props: {
           // While a try is planned there is no estimate yet; after the last one, none at all.
           reestimatedNeededS:
             re === null || re.code !== changedCode || re.retryAt !== null ? undefined : re.neededS,
+          reestimatedMovementS: re === null || re.code !== changedCode ? null : re.movementS,
         });
   const fb = leg.fallback;
   const fallbackText =

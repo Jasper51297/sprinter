@@ -12,7 +12,9 @@ import { downloadJson } from '../download.ts';
 import { failureText } from '../engine/http.ts';
 import {
   correctionText,
+  leftOutText,
   outcomesText,
+  REFUSED_TEXT,
   platformNameText,
   tallyText,
   verdictOf,
@@ -91,6 +93,9 @@ function LegacyNotice() {
 }
 
 function learningText(view: CalibrationView): string {
+  if (view.refused) {
+    return REFUSED_TEXT;
+  }
   if (!view.settings.enabled) {
     return 'Learning is off (Settings): searches use the model as it is.';
   }
@@ -123,6 +128,13 @@ function BeatTheModel(props: {
             outcomes where you noted seconds. {learningText(view)}
             {view.updating && ' Your server is learning from your latest changes.'}
           </p>
+          {view.leftOut.length > 0 && (
+            <ul className="sub">
+              {view.leftOut.map((l) => (
+                <li key={l.reason}>{leftOutText(l)}</li>
+              ))}
+            </ul>
+          )}
           {view.stations.length === 0 ? (
             <p>No outcomes yet.</p>
           ) : (

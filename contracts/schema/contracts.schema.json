@@ -346,6 +346,10 @@
           },
           "type": "array"
         },
+        "refused": {
+          "description": "True when what was fitted failed its checks (not finite, or outside the caps): searches plan without it, and the factors shown are 1.",
+          "type": "boolean"
+        },
         "settings": {
           "$ref": "#/$defs/CalibrationSettings"
         },
@@ -364,6 +368,7 @@
       "required": [
         "settings",
         "inUse",
+        "refused",
         "updating",
         "fittedAt",
         "outcomes",
@@ -964,11 +969,13 @@
           "type": "integer"
         },
         "reason": {
-          "description": "before-reset: logged before ``learnFrom``; no-model: an official-time prediction for a pair the current timetable has no path for; platform-unknown: live data moved the train to a platform the current timetable does not know.",
+          "description": "before-reset: logged before ``learnFrom``; no-profile-estimate: logged without your profile's estimate (an official-time prediction without ``predicted.personal``); no-estimate-for-new-platform: live data moved the train to another platform and the record has no estimate for it; platform-unknown: that platform is not in the current timetable; implausible: the outcome implies a walk below 0 s or above 10 minutes.",
           "enum": [
             "before-reset",
-            "no-model",
-            "platform-unknown"
+            "no-profile-estimate",
+            "no-estimate-for-new-platform",
+            "platform-unknown",
+            "implausible"
           ],
           "type": "string"
         }
@@ -1001,6 +1008,8 @@
         "available_s": {
           "anyOf": [
             {
+              "maximum": 86400,
+              "minimum": -86400,
               "type": "number"
             },
             {
@@ -1009,9 +1018,24 @@
           ],
           "description": "Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train)."
         },
+        "movement_s": {
+          "anyOf": [
+            {
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The movement in that re-estimate, with your profile: on_platform + horizontal + vertical (null or absent: no platform change, no estimate, or not recorded)."
+        },
         "needed_s": {
           "anyOf": [
             {
+              "maximum": 86400,
               "minimum": 0,
               "type": "number"
             },
@@ -1803,6 +1827,30 @@
       "title": "PathSegment",
       "type": "object"
     },
+    "PersonalPrediction": {
+      "additionalProperties": false,
+      "description": "The personal model's estimate with your profile as you had it set (uncalibrated parts).",
+      "properties": {
+        "fixed_s": {
+          "description": "Getting off plus the ticket gates: alight + gates.",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "number"
+        },
+        "movement_s": {
+          "description": "Along the platforms plus the path: on_platform + horizontal + vertical.",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "movement_s",
+        "fixed_s"
+      ],
+      "title": "PersonalPrediction",
+      "type": "object"
+    },
     "PlatformInfo": {
       "additionalProperties": false,
       "properties": {
@@ -1931,10 +1979,14 @@
       "additionalProperties": false,
       "properties": {
         "available_s": {
+          "maximum": 86400,
+          "minimum": -86400,
           "type": "number"
         },
         "breakdown": {
           "additionalProperties": {
+            "maximum": 86400,
+            "minimum": -86400,
             "type": "number"
           },
           "description": "Seconds per term of the estimate (TransferBreakdown, snake_case).",
@@ -1953,8 +2005,21 @@
           "type": "object"
         },
         "needed_s": {
+          "maximum": 86400,
           "minimum": 0,
           "type": "number"
+        },
+        "personal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PersonalPrediction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Your personal estimate for this transfer, also when the prediction above is the official change time (the search's personalNeeded). Null or absent: no path for your profile, or not recorded; the calibration fit then leaves an official-time prediction out."
         }
       },
       "required": [

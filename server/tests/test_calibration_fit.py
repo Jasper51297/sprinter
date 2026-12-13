@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
 
+from sprinter_api.calibration import DEFAULT_SETTINGS, acceptable, calibration_view, learn
 from sprinter_contracts.outcome import OutcomeRecord
 from sprinter_data.calibration import (
     ALPHA_MAX,
@@ -18,12 +23,12 @@ from sprinter_data.calibration import (
     BETA_MIN_S,
     CalibrationFit,
     Excluded,
-    ModelParts,
     fit_calibration,
     normal,
     observe,
     pair_history,
 )
+from sprinter_data.calibration import fit as fit_module
 from sprinter_data.calibration.observe import (
     JUST_MARGIN_S,
     ROOM_MARGIN_S,
@@ -41,17 +46,9 @@ RESERVE = 3.0
 
 @dataclass
 class FakeModel:
-    """The transfer model as a table: movement per (from, to) platform pair."""
+    """The timetable as the fit sees it: which platform a live platform code means."""
 
-    movement: dict[tuple[str, str], float] = field(default_factory=dict)
     codes: dict[str, str] = field(default_factory=dict)
-    fixed: float = ALIGHT + GATES
-    calls: int = 0
-
-    def parts(self, **kw: Any) -> ModelParts | None:
-        self.calls += 1
-        m = self.movement.get((kw["from_platform_id"], kw["to_platform_id"]))
-        return None if m is None else ModelParts(movement_s=m, fixed_s=self.fixed)
 
     def platform_id(self, complex_id: str, code: str) -> str | None:
         return self.codes.get(code.lower())
@@ -72,7 +69,10 @@ def make(
     live: dict[str, Any] | None = None,
     calibration: float = 0.0,
     official: bool = False,
+    personal: tuple[float, float] | None = None,
 ) -> OutcomeRecord:
+    """An outcome as the app logs it. ``official``: the prediction shown was the official change
+    time; ``personal``: (movement, fixed) of your own estimate, recorded with it."""
     if official:
         breakdown = {"reserve": 180.0}
         needed = 180.0
@@ -88,6 +88,13 @@ def make(
             "calibration": calibration,
         }
         needed = ALIGHT + movement + GATES + RESERVE + calibration
+    predicted: dict[str, Any] = {
+        "needed_s": max(0.0, needed),
+        "available_s": available,
+        "breakdown": breakdown,
+    }
+    if personal is not None:
+        predicted["personal"] = {"movement_s": personal[0], "fixed_s": personal[1]}
     return OutcomeRecord.model_validate(
         {
             "id": rid,
@@ -102,11 +109,7 @@ def make(
                 "inbound_arrival": arrival,
             },
             "profile_id": profile,
-            "predicted": {
-                "needed_s": max(0.0, needed),
-                "available_s": available,
-                "breakdown": breakdown,
-            },
+            "predicted": predicted,
             "outcome": outcome,
             "spare_s": spare,
             "live": live,
@@ -115,13 +118,18 @@ def make(
 
 
 def live_of(
-    available: float | None, *, age: int | None = 5, code: str | None = None
+    available: float | None,
+    *,
+    age: int | None = 5,
+    code: str | None = None,
+    movement: float | None = None,
 ) -> dict[str, Any]:
     return {
         "platform_code": code,
         "platform_changed": code is not None,
         "available_s": available,
         "needed_s": None,
+        "movement_s": movement,
         "age_s": age,
     }
 
@@ -188,6 +196,16 @@ def test_normal_helpers_match_closed_forms() -> None:
     xs = np.linspace(lo, hi, 200001)
     dens = np.exp(-(xs**2) / 2)
     assert between[4] == pytest.approx(float(np.sum(xs * dens) / np.sum(dens)), abs=1e-4)
+    # log P(a ≤ Z ≤ b): in the tails (where the mass underflows), around the centre, mirrored.
+    a = np.array([-40.0, -1.0, 39.0, -3.0])
+    b = np.array([-39.0, 1.0, 40.0, 2.0])
+    mass = normal.log_mass_between(a, b)
+    assert np.all(np.isfinite(mass))
+    assert mass[1] == pytest.approx(math.log(math.erf(1 / math.sqrt(2))), rel=1e-6)
+    assert mass[0] == pytest.approx(mass[2], rel=1e-9)
+    assert mass[3] == pytest.approx(
+        math.log(0.5 * (math.erf(2 / math.sqrt(2)) + math.erf(3 / math.sqrt(2)))), rel=1e-6
+    )
 
 
 # ---- observations -------------------------------------------------------------------------------
@@ -206,7 +224,9 @@ def test_observation_bounds_follow_the_outcome() -> None:
     assert not isinstance(just, Excluded) and just.kind == "between"
     assert (just.lower_s, just.upper_s) == (budget - JUST_MARGIN_S, budget)
     assert not isinstance(missed, Excluded) and missed.kind == "above"
-    assert missed.lower_s == budget and missed.informative == 1
+    assert missed.lower_s == budget
+    # Every outcome may be an outlier (5 %); only a miss without live data may be a late train.
+    assert (missed.ordinary, missed.outlier, missed.explained) == (0.95, 0.05, 0)
     assert not isinstance(spare, Excluded) and spare.kind == "point"
     assert spare.observed_movement_s == budget - 25
     assert spare.sigma_s == pytest.approx(SIGMA_REFERENCE_S)
@@ -221,7 +241,9 @@ def test_the_breakdown_gives_movement_and_fixed_part_without_the_calibration_ter
     assert not isinstance(plain, Excluded)
     assert plain.movement_s == pytest.approx(72)
     assert plain.fixed_s == ALIGHT + GATES  # reserve and door lead are margins, not observed
-    assert model.calls == 0  # a personal breakdown needs no model
+    # The personal estimate recorded with the outcome comes first.
+    own = observe(make("b", movement=72, personal=(55.0, 12.0), live=live_of(120)), T0, model)
+    assert not isinstance(own, Excluded) and (own.movement_s, own.fixed_s) == (55, 12)
 
 
 def test_without_live_data_the_planned_time_is_used_and_noisier() -> None:
@@ -231,33 +253,79 @@ def test_without_live_data_the_planned_time_is_used_and_noisier() -> None:
     assert not isinstance(seen, Excluded) and not seen.live
     assert seen.available_s == 150 and seen.sigma_s == pytest.approx(sigma_point(False))
     assert not isinstance(stale, Excluded) and not stale.live and stale.available_s == 140
-    # A miss without fresh live data only bounds W, and only half the time.
+    # A miss without fresh live data only bounds W, and half the time a late train explains it.
     miss = observe(make("c", outcome="missed", spare=-30, available=150), T0, model)
     assert not isinstance(miss, Excluded)
-    assert miss.kind == "above" and miss.informative == 0.5
+    assert miss.kind == "above" and miss.explained == 0.5
+    assert miss.ordinary + miss.outlier == pytest.approx(0.5)
 
 
-def test_official_time_predictions_take_the_model() -> None:
-    model = FakeModel(movement={("p1", "p2"): 95.0})
-    seen = observe(make("a", official=True, live=live_of(200)), T0, model)
+def test_official_time_predictions_need_your_profile_s_estimate() -> None:
+    """The server never estimates with default profile values: the outcome carries yours."""
+    model = FakeModel()
+    seen = observe(make("a", official=True, personal=(95.0, 18.0), live=live_of(200)), T0, model)
     assert not isinstance(seen, Excluded)
-    assert seen.movement_s == 95 and seen.fixed_s == ALIGHT + GATES
-    gone = observe(make("b", official=True, to="p9", live=live_of(200)), T0, model)
-    assert gone == Excluded("b", "no-model")
+    assert seen.movement_s == 95 and seen.fixed_s == 18
+    gone = observe(make("b", official=True, live=live_of(200)), T0, model)
+    assert gone == Excluded("b", "no-profile-estimate")
+
+
+def test_an_edited_profile_does_not_bias_the_speed_factor() -> None:
+    """You set Running to 4.5 m/s and walk at 4.5 m/s. Half the outcomes showed the official time;
+    every outcome carries your own estimate, so the fit sees you exactly as fast as your profile.
+    (Estimating the official ones with the default 3.2 m/s would make α about 0.78.)"""
+    rng = random.Random(5)  # noqa: S311 - test data
+    records = []
+    for j in range(30):
+        metres = 150 + 15 * j
+        own = metres / 4.5  # your profile's estimate: your true pace
+        for i in range(20):
+            walk = own + rng.gauss(0, 8)
+            slack = rng.uniform(12, 60)
+            available = ALIGHT + GATES + walk + slack
+            records.append(
+                make(
+                    f"r{j}-{i}",
+                    frm=f"f{j}",
+                    to=f"t{j}",
+                    movement=own,
+                    available=available,
+                    outcome="room",
+                    spare=round(slack),
+                    live=live_of(available),
+                    official=i % 2 == 0,
+                    personal=(own, ALIGHT + GATES),
+                )
+            )
+    assert fit(records).profiles["running"].factor == pytest.approx(1, abs=0.02)
+    # Without your estimate, official-time outcomes are left out rather than guessed.
+    stripped = [
+        r.model_copy(update={"predicted": r.predicted.model_copy(update={"personal": None})})
+        for r in records
+    ]
+    result = fit(stripped)
+    assert result.excluded == {"no-profile-estimate": 300}
+    assert result.profiles["running"].factor == pytest.approx(1, abs=0.02)
 
 
 def test_a_platform_changed_live_is_attributed_to_the_platform_walked_to() -> None:
-    model = FakeModel(movement={("p1", "p7"): 140.0}, codes={"7": "p7"})
-    rec = make("a", movement=60, outcome="room", spare=10, live=live_of(200, code="7"))
+    model = FakeModel(codes={"7": "p7", "2": "p2"})
+    rec = make(
+        "a", movement=60, outcome="room", spare=10, live=live_of(200, code="7", movement=140)
+    )
     seen = observe(rec, T0, model)
     assert not isinstance(seen, Excluded)
     assert seen.platform_changed and seen.to_platform_id == "p7"
-    assert seen.movement_s == 140  # the model's movement for the pair actually walked
+    assert seen.movement_s == 140  # the re-estimate's movement to the platform walked to
     assert seen.fixed_s == ALIGHT + GATES  # your own getting-off time from the breakdown
     assert seen.pair_key == key("p1", "p7")
-    unknown = observe(make("b", live=live_of(200, code="99")), T0, model)
+    same = observe(make("s", live=live_of(200, code="2")), T0, model)
+    assert not isinstance(same, Excluded) and not same.platform_changed
+    no_estimate = observe(make("n", live=live_of(200, code="7")), T0, model)
+    assert no_estimate == Excluded("n", "no-estimate-for-new-platform")
+    unknown = observe(make("b", live=live_of(200, code="99", movement=80)), T0, model)
     assert unknown == Excluded("b", "platform-unknown")
-    result = fit([rec, make("b", live=live_of(200, code="99"))], model)
+    result = fit([rec, make("b", live=live_of(200, code="99", movement=80))], model)
     assert key("p1", "p7") in result.pairs and key() not in result.pairs
     assert result.excluded == {"platform-unknown": 1}
 
@@ -271,6 +339,28 @@ def test_the_time_bucket_is_taken_when_the_walk_starts() -> None:
     assert not isinstance(logged_only, Excluded) and logged_only.bucket == "weekday-offpeak"
 
 
+@pytest.mark.parametrize(
+    ("what", "record"),
+    [
+        # 300 s to spare on 120 s: a walk of -188 s.
+        ("room with more to spare than available", make("a", outcome="room", spare=300)),
+        ("room on a negative budget", make("b", outcome="room", available=5, live=live_of(5))),
+        ("just on a negative budget", make("c", outcome="just", available=5, live=live_of(5))),
+        # A walk of over 10 minutes inside a station is not a walk.
+        (
+            "a miss with more than ten minutes",
+            make("d", outcome="missed", available=900, live=live_of(900)),
+        ),
+        (
+            "seconds noted that imply a walk over ten minutes",
+            make("e", outcome="missed", spare=-50, available=700, live=live_of(700)),
+        ),
+    ],
+)
+def test_impossible_outcomes_are_left_out(what: str, record: OutcomeRecord) -> None:
+    assert observe(record, T0, FakeModel()) == Excluded(record.id, "implausible"), what
+
+
 # ---- the fit ------------------------------------------------------------------------------------
 
 
@@ -280,16 +370,46 @@ def test_no_outcomes_no_calibration() -> None:
     assert result.overall.factor == 1
 
 
-def test_shrinkage_reaches_half_way_after_ten_outcomes() -> None:
-    """Decision M13: a pair's correction is worth n / (n + 10) of what its outcomes show."""
+def test_one_pair_alone_follows_m13_exactly() -> None:
+    """Decision M13 as you experience it: outcomes on one pair only, nothing else logged. The
+    total correction there, (α − 1) × M + β, is n / (n + 10) of what precise outcomes show."""
+    for n in (1, 3, 10, 30):
+        result = fit([timed(f"t{i}", 60, 60 + 30) for i in range(n)])
+        alpha = result.profiles["running"].factor
+        total = (alpha - 1) * 60 + result.pairs[key()].correction_s
+        assert alpha == 1  # one pair says nothing about your pace in general
+        assert total == pytest.approx(30 * n / (n + 10), abs=0.4), n
+    # Without live data the same seconds are noisier: half only after about 38.
+    for n, share in ((10, 0.2), (38, 0.5)):
+        records = [
+            make(f"t{i}", movement=60, available=ALIGHT + 110, outcome="room", spare=20)
+            for i in range(n)
+        ]
+        result = fit(records)
+        total = (result.profiles["running"].factor - 1) * 60 + result.pairs[key()].correction_s
+        assert total == pytest.approx(30 * share, abs=1.0), n
+
+
+def test_with_other_pairs_pinning_the_speed_factor_a_pair_still_follows_m13() -> None:
     bg = background()
     for n, expected in ((1, 1 / 11), (10, 0.5), (30, 0.75), (90, 0.9)):
-        target = [timed(f"t{i}", 60, 60 + 30) for i in range(n)]
-        result = fit(bg + target)
-        beta = result.pairs[key()].correction_s
-        # α absorbs a little of it (it is also learned from these outcomes).
-        assert beta == pytest.approx(30 * expected, abs=1.5), n
+        result = fit(bg + [timed(f"t{i}", 60, 60 + 30) for i in range(n)])
+        assert result.pairs[key()].correction_s == pytest.approx(30 * expected, abs=1.5), n
         assert result.pairs[key()].effective == pytest.approx(n)
+
+
+def test_the_speed_factor_moves_sooner_when_outcomes_span_pairs() -> None:
+    """One outcome on each of 20 pairs, all 20 % slower: the speed factor, learned from all of
+    them, moves most of the way, where one pair's correction would move 1/11."""
+    factors = []
+    for pairs in (5, 20):
+        records = [
+            timed(f"m{j}", 40 + 5 * j, 1.2 * (40 + 5 * j), frm=f"f{j}", to=f"t{j}")
+            for j in range(pairs)
+        ]
+        factors.append(fit(records).profiles["running"].factor)
+    assert 1.05 < factors[0] < factors[1] < 1.2
+    assert factors[1] > 1 + 0.2 * 0.7
 
 
 def test_the_fit_recovers_alpha_and_beta_as_outcomes_grow() -> None:
@@ -355,17 +475,20 @@ def test_one_profile_moves_the_shared_factor_half_as_far() -> None:
     del records
 
 
-def test_caps_hold() -> None:
-    slow = [timed(f"s{i}", 60, 60 * 3, frm="b", to=f"c{i % 30}") for i in range(600)]
-    fast = [timed(f"f{i}", 120, 120 * 0.2, frm="b", to=f"c{i % 30}") for i in range(600)]
+def test_caps_hold(monkeypatch: pytest.MonkeyPatch) -> None:
+    slow = [timed(f"s{i}", 60, 60 * 1.8, frm="b", to=f"c{i % 30}") for i in range(600)]
+    fast = [timed(f"f{i}", 120, 120 * 0.5, frm="b", to=f"c{i % 30}") for i in range(600)]
     assert fit(slow).profiles["running"].factor == pytest.approx(ALPHA_MAX)
     assert fit(slow).overall.factor <= ALPHA_MAX
     assert fit(fast).profiles["running"].factor == pytest.approx(ALPHA_MIN)
     bg = background()
-    far = fit(bg + [timed(f"t{i}", 60, 60 + 900, slack=0) for i in range(200)])
-    near = fit(bg + [timed(f"t{i}", 60, 0, slack=0) for i in range(200)])
-    assert far.pairs[key()].correction_s == pytest.approx(BETA_MAX_S)
+    near = fit(bg + [timed(f"t{i}", 60, 15, slack=0) for i in range(300)])
     assert near.pairs[key()].correction_s == pytest.approx(BETA_MIN_S)
+    # The +180 s guard: evidence that far counts as outliers, so it is checked with a lower bound.
+    monkeypatch.setattr(fit_module, "BETA_MAX_S", 20.0)
+    capped = fit(bg + [timed(f"t{i}", 60, 60 + 40, slack=0) for i in range(300)])
+    assert capped.pairs[key()].correction_s == pytest.approx(20)
+    assert BETA_MAX_S == 180
 
 
 def test_older_outcomes_fade() -> None:
@@ -386,7 +509,7 @@ def test_older_outcomes_fade() -> None:
     assert mixed.pairs[key()].correction_s < 10
     old_weight = 0.5 ** (two_years / YEAR)
     assert mixed.state is not None
-    assert mixed.state.pairs[key()].n == pytest.approx(10 + 10 * old_weight)
+    assert mixed.state.pairs[key()].n == pytest.approx(10 + 10 * old_weight, abs=0.005)
 
 
 def test_censoring_points_the_right_way() -> None:
@@ -472,8 +595,9 @@ def test_a_miss_without_live_data_is_weak_evidence() -> None:
     with_live, without = misses(True), misses(False)
     assert with_live > 2 * without > 0
 
-    # Ten misses where the model left four minutes to spare: with live data they push the
-    # correction to its cap; without, they could all be late inbound trains.
+    # Ten misses where the model left four minutes to spare: so far from the model that even with
+    # live data they count as outliers and move the pair a little; without live data they could
+    # all be late inbound trains and move nothing.
     def unexpected(live: bool) -> float:
         records = [
             make(
@@ -488,7 +612,7 @@ def test_a_miss_without_live_data_is_weak_evidence() -> None:
         ]
         return fit(bg + records).pairs[key()].correction_s
 
-    assert unexpected(True) > 100  # half-way to +252 s after ten (decision M13)
+    assert 5 < unexpected(True) < 20
     assert unexpected(False) < 1
 
 
@@ -531,13 +655,13 @@ def test_the_fit_is_deterministic() -> None:
 
 
 def test_pair_history_counts_every_outcome_and_compares_with_the_model() -> None:
-    model = FakeModel(movement={("p1", "p7"): 100.0}, codes={"7": "p7"})
+    model = FakeModel(codes={"7": "p7"})
     records = [
         timed("a", 60, 50),  # 10 s faster than the model
         timed("b", 60, 54),
         timed("c", 60, 80),
         make("d", outcome="missed"),
-        make("e", outcome="room", live=live_of(300, code="7"), spare=40),
+        make("e", outcome="room", live=live_of(300, code="7", movement=100), spare=40),
         make("f", outcome="room", live=live_of(300, code="99")),
     ]
     result = fit(records, model, learn_from=T0 + 1)  # learning reset: history still counts all
@@ -552,3 +676,208 @@ def test_pair_history_counts_every_outcome_and_compares_with_the_model() -> None
     changed = history[("p1", "p7")]
     assert changed.outcomes == 1 and changed.timed == 1
     assert changed.median_vs_model_s == pytest.approx(300 - ALIGHT - 40 - 100)
+
+
+# ---- robustness ---------------------------------------------------------------------------------
+
+
+def test_one_outlier_cannot_drag_the_fit() -> None:
+    """Twenty ordinary outcomes on five pairs, plus one that is far off. Its pull is that of
+    the wide noise (1/25 of an ordinary outcome), so the speed factor barely moves."""
+    history = [
+        timed(f"t{i}", 40 + 10 * (i % 5), 40 + 10 * (i % 5), frm=f"f{i % 5}", to="x")
+        for i in range(20)
+    ]
+    outliers = [
+        # A miss with four minutes to spare on a 60 s walk (live data).
+        make("m", movement=60, available=300, outcome="missed", live=live_of(300)),
+        # Room where the walk alone takes longer than the time available.
+        make("r", movement=60, available=40, outcome="room", live=live_of(40)),
+        # Seconds noted that imply a 9-minute walk.
+        make("w", movement=60, available=ALIGHT + 560, outcome="room", spare=10, live=live_of(568)),
+    ]
+    for outlier in outliers:
+        result = fit([*history, outlier])
+        assert result.profiles["running"].factor == pytest.approx(1, abs=0.03), outlier.id
+        assert abs(result.pairs[key()].correction_s) < 5, outlier.id
+
+
+def _censored_outcomes(
+    rng: random.Random, pairs: int, per_pair: int, alpha: float
+) -> tuple[list[OutcomeRecord], dict[str, float]]:
+    """Room / just / missed without seconds, generated from the definitions of the outcomes
+    (not from this module's helpers): the walk is alpha × M + β + N(0, 15 s); room is more than
+    10 s to spare, just 0 to 10 s, missed less than nothing. Live data measured the time."""
+    records: list[OutcomeRecord] = []
+    truth: dict[str, float] = {}
+    for j in range(pairs):
+        movement = 40.0 + 10 * (j // 2 % 12)
+        beta = (15.0, -15.0, 10.0, -10.0, 20.0, -20.0, 0.0, 0.0)[j % 8]
+        truth[f"stoparea:9|a{j}|b{j}|{time_bucket(T0)}"] = beta
+        for i in range(per_pair):
+            walk = alpha * movement + beta + rng.gauss(0, 15)
+            available = 9 + alpha * movement + beta + rng.uniform(-40, 50)
+            to_spare = available - 9 - walk
+            outcome = "missed" if to_spare < 0 else "just" if to_spare <= 10 else "room"
+            records.append(
+                OutcomeRecord.model_validate(
+                    {
+                        "id": f"c{j}-{i}",
+                        "at": T0,
+                        "transfer": {
+                            "complex_id": "stoparea:9",
+                            "from_platform_id": f"a{j}",
+                            "to_platform_id": f"b{j}",
+                            "inbound_trip_id": "x@20261214",
+                            "onward_trip_id": "y@20261214",
+                            "service_date": "20261214",
+                        },
+                        "profile_id": "brisk",
+                        "predicted": {
+                            "needed_s": 9 + movement,
+                            "available_s": available,
+                            "breakdown": {"alight": 9, "horizontal": movement},
+                        },
+                        "outcome": outcome,
+                        "live": {
+                            "platform_code": None,
+                            "platform_changed": False,
+                            "available_s": available,
+                            "needed_s": None,
+                        },
+                    }
+                )
+            )
+    return records, truth
+
+
+def test_the_fit_recovers_alpha_and_beta_from_censored_outcomes() -> None:
+    errors = []
+    for pairs, per_pair in ((16, 15), (32, 200)):
+        alpha_error = beta_error = 0.0
+        for seed in (1, 2):
+            rng = random.Random(seed)  # noqa: S311 - test data
+            records, truth = _censored_outcomes(rng, pairs, per_pair, 0.85)
+            result = fit(records)
+            alpha_error += abs(result.profiles["brisk"].factor - 0.85) / 2
+            beta_error += max(abs(result.pairs[k].correction_s - b) for k, b in truth.items()) / 2
+        errors.append((alpha_error, beta_error))
+    assert errors[1][0] < 0.02 and errors[1][1] < 6
+    assert errors[1][1] < errors[0][1]
+
+
+def test_an_unchanged_log_gives_the_same_state_an_hour_later() -> None:
+    """Ageing changes the weights continuously; the state the engine gets is rounded, so it
+    stays the same and the engine is not rebuilt for nothing."""
+    records = [timed(f"t{i}", 50 + i, 60 + i, frm=f"f{i % 4}", to="x") for i in range(12)]
+    now = fit_calibration(records, T0 + 86400, FakeModel()).state
+    later = fit_calibration(records, T0 + 86400 + 3600, FakeModel()).state
+    assert now is not None and later is not None
+    assert (now.personal, now.pairs) == (later.personal, later.pairs)
+
+
+def test_a_result_that_is_not_finite_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        normal, "mean_below", lambda z: np.full_like(np.asarray(z, dtype=float), np.nan)
+    )
+    result = fit([make("r", outcome="room", available=200, live=live_of(200))])
+    assert result.rejected and result.state is None
+    assert result.overall.factor == 1
+
+
+_seconds = st.floats(-86_400, 86_400, allow_nan=False, allow_infinity=False)
+_positive = st.floats(0, 86_400, allow_nan=False, allow_infinity=False)
+_record = st.fixed_dictionaries(
+    {
+        "outcome": st.sampled_from(["room", "just", "missed"]),
+        "spare": st.one_of(st.none(), st.integers(-600, 600)),
+        "available": st.one_of(_seconds, st.sampled_from([0.0, 1e-300, -1e-300, 86_400.0])),
+        "needed": _positive,
+        "terms": st.lists(_seconds, min_size=8, max_size=8),
+        "official": st.booleans(),
+        "personal": st.one_of(st.none(), st.tuples(_positive, _positive)),
+        "live": st.one_of(
+            st.none(),
+            st.fixed_dictionaries(
+                {
+                    "available": st.one_of(st.none(), _seconds),
+                    "age": st.one_of(st.none(), st.integers(0, 2**32 - 1)),
+                    "code": st.sampled_from([None, "7", "99"]),
+                    "movement": st.one_of(st.none(), _positive),
+                }
+            ),
+        ),
+        "pair": st.integers(0, 3),
+        "profile": st.sampled_from(["relaxed", "brisk", "running", "sprint"]),
+        "age_days": st.integers(0, 3650),
+    }
+)
+
+
+def _adversarial(i: int, r: dict[str, Any]) -> OutcomeRecord:
+    terms = dict(zip(("alight", "on_platform", "horizontal", "vertical", "gates", "door_lead",
+                      "reserve", "calibration"), r["terms"], strict=True))  # fmt: skip
+    if r["official"]:
+        terms = {"reserve": r["needed"]}
+    live = r["live"]
+    return OutcomeRecord.model_validate(
+        {
+            "id": f"x{i}",
+            "at": T0 - r["age_days"] * 86400,
+            "transfer": {
+                "complex_id": "stoparea:1",
+                "from_platform_id": "p1",
+                "to_platform_id": f"p{2 + r['pair']}",
+                "inbound_trip_id": "in@20261214",
+                "onward_trip_id": "out@20261214",
+                "service_date": "20261214",
+            },
+            "profile_id": r["profile"],
+            "predicted": {
+                "needed_s": r["needed"],
+                "available_s": r["available"],
+                "breakdown": terms,
+                "personal": None
+                if r["personal"] is None
+                else {"movement_s": r["personal"][0], "fixed_s": r["personal"][1]},
+            },
+            "outcome": r["outcome"],
+            "spare_s": r["spare"],
+            "live": None
+            if live is None
+            else {
+                "platform_code": live["code"],
+                "platform_changed": live["code"] is not None,
+                "available_s": live["available"],
+                "needed_s": None,
+                "movement_s": live["movement"],
+                "age_s": live["age"],
+            },
+        }
+    )
+
+
+@settings(max_examples=300, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(st.lists(_record, min_size=1, max_size=25))
+def test_any_outcomes_give_a_finite_state_within_the_caps(raw: list[dict[str, Any]]) -> None:
+    """Whatever the contract lets through, the fit's state is finite and within its caps, and
+    what the API shows of it can be written as JSON."""
+    records = [_adversarial(i, r) for i, r in enumerate(raw)]
+    result = fit(records, FakeModel(codes={"7": "p7"}))
+    assert result.iterations <= fit_module.MAX_ITERATIONS
+    if result.state is not None:
+        assert acceptable(result.state)
+        for p in result.state.personal.values():
+            assert ALPHA_MIN <= p.alpha <= ALPHA_MAX and math.isfinite(p.n)
+        for e in result.state.pairs.values():
+            assert BETA_MIN_S <= e.beta_s <= BETA_MAX_S and math.isfinite(e.n)
+    for h in pair_history(records, result.observations):
+        assert h.median_vs_model_s is None or math.isfinite(h.median_vs_model_s)
+    learned = learn(records, DEFAULT_SETTINGS, T0, FakeModel(codes={"7": "p7"}))  # type: ignore[arg-type]
+    view = calibration_view(
+        learned,
+        SimpleNamespace(complexes=(), platforms=()),
+        DEFAULT_SETTINGS,
+        False,  # type: ignore[arg-type]
+    )
+    json.dumps(view, allow_nan=False)

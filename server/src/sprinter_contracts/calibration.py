@@ -23,7 +23,13 @@ from .search import ApiContract, StrictEpoch
 TimeBucket = Literal["weekday-peak", "weekday-offpeak", "weekend"]
 """The engine's time-of-day bucket: weekday 06:30–09:00 and 16:00–18:30 (Europe/Amsterdam) are
 peak, the rest of the weekday off-peak, Saturday and Sunday weekend."""
-LeftOutReason = Literal["before-reset", "no-model", "platform-unknown"]
+LeftOutReason = Literal[
+    "before-reset",
+    "no-profile-estimate",
+    "no-estimate-for-new-platform",
+    "platform-unknown",
+    "implausible",
+]
 
 
 class CalibrationSettings(ApiContract):
@@ -100,9 +106,12 @@ class StationSummary(ApiContract):
 
 class LeftOut(ApiContract):
     reason: LeftOutReason = Field(
-        description="before-reset: logged before ``learnFrom``; no-model: an official-time "
-        "prediction for a pair the current timetable has no path for; platform-unknown: live "
-        "data moved the train to a platform the current timetable does not know."
+        description="before-reset: logged before ``learnFrom``; no-profile-estimate: logged "
+        "without your profile's estimate (an official-time prediction without "
+        "``predicted.personal``); no-estimate-for-new-platform: live data moved the train to "
+        "another platform and the record has no estimate for it; platform-unknown: that platform "
+        "is not in the current timetable; implausible: the outcome implies a walk below 0 s or "
+        "above 10 minutes."
     )
     outcomes: int
 
@@ -112,6 +121,10 @@ class CalibrationView(ApiContract):
 
     settings: CalibrationSettings
     in_use: bool = Field(description="True when searches plan with what was learned now.")
+    refused: bool = Field(
+        description="True when what was fitted failed its checks (not finite, or outside the "
+        "caps): searches plan without it, and the factors shown are 1."
+    )
     updating: bool = Field(description="True while a change waits to be learned from.")
     fitted_at: Epoch = Field(description="Server time of the fit shown.")
     outcomes: int = Field(description="Outcomes on the server.")

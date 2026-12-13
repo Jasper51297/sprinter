@@ -58,6 +58,11 @@ describe('buildOutcomeRecord', () => {
           reserve: 3,
           calibration: 0,
         },
+        // Your own estimate with your profile as set (here the same as the prediction).
+        personal: {
+          movement_s: 6.25 + LEG.needed.breakdown.horizontal + LEG.needed.breakdown.vertical,
+          fixed_s: 8,
+        },
       },
       outcome: 'just',
       spare_s: null,
@@ -72,6 +77,36 @@ describe('buildOutcomeRecord', () => {
     });
     // What the app builds is what the server accepts.
     expect(acceptedRecord(stored?.record)).toEqual(stored?.record);
+  });
+
+  it('records your own estimate when the prediction shown was the official change time', () => {
+    const official = SAMPLE.result.baseline[1]!.legs[1] as TransferLeg;
+    expect(official.needed.breakdown.reserve).toBe(official.needed.seconds); // NS's time
+    const own = official.personalNeeded!.breakdown;
+    const stored = buildOutcomeRecord({
+      id: 'official-1',
+      at: SAMPLE_NOW,
+      leg: official,
+      lookup: SAMPLE.lookup,
+      profileId: 'running',
+      outcome: 'room',
+    });
+    expect(stored?.record.predicted.needed_s).toBe(180);
+    expect(stored?.record.predicted.personal).toEqual({
+      movement_s: own.onPlatform + own.horizontal + own.vertical,
+      fixed_s: own.alight + own.gates,
+    });
+    // Without a personal estimate (no path for your profile) there is none to record.
+    const none = buildOutcomeRecord({
+      id: 'official-2',
+      at: SAMPLE_NOW,
+      leg: { ...official, personalNeeded: null },
+      lookup: SAMPLE.lookup,
+      profileId: 'running',
+      outcome: 'room',
+    });
+    expect(none?.record.predicted.personal).toBeNull();
+    expect(acceptedRecord(stored?.record)).not.toBeNull();
   });
 
   it('keeps display names within the server limit (60 characters, no control characters)', () => {
@@ -121,6 +156,11 @@ describe("acceptedRecord: the server's OutcomeRecord rules", () => {
     // Records from before the inbound arrival was recorded.
     expect(acceptedRecord(variant((r) => delete transfer(r)['inbound_arrival']))).not.toBeNull();
     expect(acceptedRecord(variant((r) => (transfer(r)['inbound_arrival'] = null)))).not.toBeNull();
+    expect(
+      acceptedRecord(
+        variant((r) => delete (r['predicted'] as Record<string, unknown>)['personal']),
+      ),
+    ).not.toBeNull();
   });
 
   it.each([
@@ -154,6 +194,40 @@ describe("acceptedRecord: the server's OutcomeRecord rules", () => {
     ['an unknown profile', (r: Record<string, unknown>) => (r['profile_id'] = 'jog')],
     ['spare seconds beyond 600', (r: Record<string, unknown>) => (r['spare_s'] = 601)],
     ['a fractional time', (r: Record<string, unknown>) => (r['at'] = 1.5)],
+    [
+      'a time beyond one day',
+      (r: Record<string, unknown>) => {
+        (r['predicted'] as Record<string, number>)['available_s'] = 1e300;
+      },
+    ],
+    [
+      'a negative movement in your estimate',
+      (r: Record<string, unknown>) => {
+        (r['predicted'] as Record<string, unknown>)['personal'] = { movement_s: -1, fixed_s: 8 };
+      },
+    ],
+    [
+      'an unknown field in your estimate',
+      (r: Record<string, unknown>) => {
+        (r['predicted'] as Record<string, unknown>)['personal'] = {
+          movement_s: 40,
+          fixed_s: 8,
+          pace: 3,
+        };
+      },
+    ],
+    [
+      'a live movement as text',
+      (r: Record<string, unknown>) => {
+        r['live'] = {
+          platform_code: null,
+          platform_changed: false,
+          available_s: null,
+          needed_s: null,
+          movement_s: '40',
+        };
+      },
+    ],
     [
       'an inbound arrival as text',
       (r: Record<string, unknown>) => {

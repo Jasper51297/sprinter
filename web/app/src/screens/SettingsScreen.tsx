@@ -11,7 +11,7 @@ import type {
 } from '@sprinter/contracts';
 import { useEffect, useState, type FormEvent } from 'react';
 import { failureText } from '../engine/http.ts';
-import { outcomesText, speedLine } from '../domain/calibration.ts';
+import { leftOutText, outcomesText, REFUSED_TEXT, speedLine } from '../domain/calibration.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge, formatDateTime } from '../domain/time.ts';
 import { useApp } from '../state.tsx';
@@ -37,13 +37,10 @@ function datasetLine(d: DatasetStatus, elapsedS: number): string {
   return `built ${formatDateTime(d.builtAt)}${age}`;
 }
 
-const LEFT_OUT: Readonly<Record<CalibrationView['leftOut'][number]['reason'], string>> = {
-  'before-reset': 'logged before the reset',
-  'no-model': 'for platforms the current timetable has no path between',
-  'platform-unknown': 'where live data named a platform the current timetable does not know',
-};
-
 function learningStatus(view: CalibrationView): string {
+  if (view.refused) {
+    return `On. ${REFUSED_TEXT}`;
+  }
   if (!view.settings.enabled) {
     return 'Off: searches use the model as it is. What was learned is kept and shown below.';
   }
@@ -159,10 +156,7 @@ function Learning() {
       {view.leftOut.length > 0 && (
         <ul className="sub">
           {view.leftOut.map((l) => (
-            <li key={l.reason}>
-              Not learned from: {l.outcomes} {l.outcomes === 1 ? 'outcome' : 'outcomes'}{' '}
-              {LEFT_OUT[l.reason]}.
-            </li>
+            <li key={l.reason}>{leftOutText(l)}</li>
           ))}
         </ul>
       )}

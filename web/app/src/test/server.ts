@@ -103,6 +103,7 @@ export interface MemoryOutcomes extends OutcomeLog {
 export const EMPTY_CALIBRATION: CalibrationView = {
   settings: { enabled: true, learnFrom: null },
   inUse: false,
+  refused: false,
   updating: false,
   fittedAt: 0,
   outcomes: 0,

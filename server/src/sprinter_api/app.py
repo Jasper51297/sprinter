@@ -308,7 +308,7 @@ def create_app(
     async def import_outcomes(request: Request) -> Response:
         """An ``OutcomeExport``. Adds the records whose id is new; importing the same file twice
         adds nothing. The body is parsed straight into the contract (no intermediate JSON
-        objects), within the guard's 23 MiB limit."""
+        objects), within the guard's 26 MiB limit."""
         raw = await request.body()
         return json_bytes(await run_in_threadpool(import_file, raw))
 
@@ -337,7 +337,12 @@ def create_app(
         view = store_call(host.calibration_view, loaded)
         if view is None:
             raise ApiProblem(503, "failed", "the outcome log is unavailable")
-        return json_bytes(dumps(view))
+        try:
+            body = dumps(view)
+        except ValueError:  # a number that is not finite: never a 500
+            log.error("calibration view has a number that is not finite")
+            raise ApiProblem(503, "failed", "what was learned cannot be shown") from None
+        return json_bytes(body)
 
     @api.get("/calibration/settings")
     def calibration_settings() -> Response:

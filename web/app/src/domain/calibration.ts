@@ -7,6 +7,7 @@
  * for the same), over the outcomes where you noted seconds: negative means you were faster.
  */
 import type {
+  CalibrationView,
   LearnedCorrection,
   PairCorrection,
   PlatformName,
@@ -133,3 +134,23 @@ export function learnedNote(learned: LearnedCorrection | null | undefined): stri
   }
   return `learned from your outcomes: ${parts.join('; ')}`;
 }
+
+type LeftOut = CalibrationView['leftOut'][number];
+
+const LEFT_OUT: Readonly<Record<LeftOut['reason'], string>> = {
+  'before-reset': 'logged before the reset',
+  'no-profile-estimate': "logged without your profile's estimate",
+  'no-estimate-for-new-platform':
+    'where the train moved to another platform and no estimate for the new one was recorded',
+  'platform-unknown': 'where live data named a platform the current timetable does not know',
+  implausible: 'that would mean a walk under 0 s or over 10 minutes',
+};
+
+/** 'Not used for learning: 3 outcomes logged without your profile's estimate.' */
+export function leftOutText(l: LeftOut): string {
+  return `Not used for learning: ${l.outcomes} ${l.outcomes === 1 ? 'outcome' : 'outcomes'} ${LEFT_OUT[l.reason]}.`;
+}
+
+/** Said whenever what was fitted failed its checks. */
+export const REFUSED_TEXT =
+  'What was learned did not pass its checks, so searches use the model as it is.';

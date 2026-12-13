@@ -161,7 +161,7 @@ def test_export_import_round_trip_is_idempotent(tmp_path: Path) -> None:
             == 422
         )
 
-        # Larger than the 16 KiB of a single outcome, within the 23 MiB import limit.
+        # Larger than the 16 KiB of a single outcome, within the 26 MiB import limit.
         many = {**file, "records": [record(f"bulk{i}") for i in range(400)]}
         assert len(json.dumps(many)) > 64 * 1024
         r = client.post("/api/outcomes/import", json=many, headers=AUTH)
@@ -187,22 +187,23 @@ LIVE = {
 def test_live_context_is_stored_exported_and_imported(tmp_path: Path) -> None:
     """An outcome logged in live mode keeps what live data showed, through export and import;
     a record without it (logged from a search, or older) stays valid and reads back as null."""
+    stored = {**LIVE, "movement_s": None}  # optional; written back as null
     with running_app(tmp_path) as (client, _):
         logged = {"record": record("live", live=LIVE), "display": DISPLAY}
         r = client.post("/api/outcomes", json=logged, headers=AUTH)
-        assert (r.status_code, r.json()["record"]["live"]) == (201, LIVE)
+        assert (r.status_code, r.json()["record"]["live"]) == (201, stored)
         plain = {"record": record("plain", at=NOW - 1), "display": None}
         assert client.post("/api/outcomes", json=plain, headers=AUTH).status_code == 201
         patched = client.patch("/api/outcomes/live", json={"spare_s": 4}, headers=AUTH)
-        assert patched.json()["record"]["live"] == LIVE
+        assert patched.json()["record"]["live"] == stored
         export = client.get("/api/outcomes/export", headers=AUTH).json()
-        assert [x.get("live") for x in export["records"]] == [LIVE, None]
+        assert [x.get("live") for x in export["records"]] == [stored, None]
 
     with running_app(tmp_path / "other") as (client, _):
         r = client.post("/api/outcomes/import", json=export, headers=AUTH)
         assert r.json() == {"added": 2, "skipped": 0}
         listed = client.get("/api/outcomes", headers=AUTH).json()
-        assert [o["record"]["live"] for o in listed] == [LIVE, None]
+        assert [o["record"]["live"] for o in listed] == [stored, None]
 
 
 @pytest.mark.parametrize(
@@ -219,6 +220,9 @@ def test_live_context_is_stored_exported_and_imported(tmp_path: Path) -> None:
         ({**LIVE, "age_s": 7.5}, "body.record.live.age_s"),
         ({**LIVE, "age_s": "75"}, "body.record.live.age_s"),
         ({**LIVE, "age_s": 2**32}, "body.record.live.age_s"),
+        ({**LIVE, "movement_s": -1}, "body.record.live.movement_s"),
+        ({**LIVE, "movement_s": 86_401}, "body.record.live.movement_s"),
+        ({**LIVE, "available_s": 86_401}, "body.record.live.available_s"),
     ],
 )
 def test_live_context_is_validated(tmp_path: Path, live: dict[str, Any], field: str) -> None:

@@ -115,6 +115,10 @@ class HostOptions:
     """How long a request waits for a free slot."""
     calibration_debounce_s: float = 2.0
     """How long after the latest change to the outcomes or the setting the fit runs again."""
+    calibration_retry_s: float = 60.0
+    calibration_retry_max_s: float = 1800.0
+    """After a failed fit: the first retry, doubling up to the maximum, until a fit works or the
+    outcomes or setting change again."""
 
 
 def current_snapshot_dir(paths: DataPaths) -> Path | None:
@@ -205,9 +209,7 @@ def _delay_model(sources: Sources, path: Path) -> DelayModel | None:
         return None
 
 
-Learner = Callable[
-    [TimetableSnapshot, TransferModels, Mapping[tuple[int, str], int]], tuple[Learned | None, int]
-]
+Learner = Callable[[TimetableSnapshot, Mapping[tuple[int, str], int]], tuple[Learned | None, int]]
 """Fits the outcome log against a timetable's uncalibrated models: (the fit, the generation of
 outcome changes it saw)."""
 
@@ -225,6 +227,29 @@ def _engine_for(
     return models, create_engine(snapshot, models, create_risk_model(snapshot, delay, calibration))
 
 
+def _calibrated(
+    snapshot: TimetableSnapshot,
+    stations: Mapping[str, StationArtefact],
+    delay: DelayModel | None,
+    base: TransferModels,
+    learned: Learned | None,
+) -> tuple[TransferModels, SprinterEngine, Learned | None]:
+    """The engine with ``learned``'s state; without calibration when the engine refuses it
+    (``learned`` is then marked refused)."""
+    state = None if learned is None else learned.state
+    if learned is not None and state is not None:
+        try:
+            models, engine = _engine_for(snapshot, stations, delay, base, state)
+            return models, engine, learned
+        except Exception as exc:  # e.g. TransferInputError: plan without calibration
+            log.warning(
+                "calibration refused by the engine (%s): planning without it", type(exc).__name__
+            )
+            learned = replace(learned, refused=True)
+    models, engine = _engine_for(snapshot, stations, delay, base, None)
+    return models, engine, learned
+
+
 def build_loaded(
     sources: Sources, stations_dir: Path, delay_model: Path, learner: Learner | None = None
 ) -> Loaded:
@@ -239,10 +264,8 @@ def build_loaded(
     for i, p in enumerate(snapshot.platforms):
         if p.code is not None:
             by_code.setdefault((p.complex_idx, p.code.lower()), i)
-    learned, generation = (None, 0) if learner is None else learner(snapshot, base, by_code)
-    models, engine = _engine_for(
-        snapshot, stations, delay, base, None if learned is None else learned.state
-    )
+    learned, generation = (None, 0) if learner is None else learner(snapshot, by_code)
+    models, engine, learned = _calibrated(snapshot, stations, delay, base, learned)
     return Loaded(
         sources=sources,
         manifest=manifest,
@@ -264,12 +287,8 @@ def with_learned(loaded: Loaded, learned: Learned | None, generation: int) -> Lo
     """``loaded`` with a new fit; a new engine only when what it plans with changed."""
     if same_state(loaded.calibration, None if learned is None else learned.state):
         return replace(loaded, learned=learned, calibration_generation=generation)
-    models, engine = _engine_for(
-        loaded.snapshot,
-        loaded.stations,
-        loaded.delay_model,
-        loaded.base_models,
-        None if learned is None else learned.state,
+    models, engine, learned = _calibrated(
+        loaded.snapshot, loaded.stations, loaded.delay_model, loaded.base_models, learned
     )
     return replace(
         loaded, engine=engine, models=models, learned=learned, calibration_generation=generation
@@ -344,6 +363,10 @@ class EngineHost:
         self._outcomes: OutcomeStore | None = None
         self._cal_generation = 0
         self._cal_timer: threading.Timer | None = None
+        self._cal_failed: int | None = None
+        """The generation whose fit failed; it waits for ``_cal_retry``."""
+        self._cal_retry: threading.Timer | None = None
+        self._cal_retry_s = 0.0
 
     # -- loading ------------------------------------------------------------------------------
 
@@ -405,10 +428,7 @@ class EngineHost:
         self._outcomes = store
 
     def _learn(
-        self,
-        snapshot: TimetableSnapshot,
-        base: TransferModels,
-        by_code: Mapping[tuple[int, str], int],
+        self, snapshot: TimetableSnapshot, by_code: Mapping[tuple[int, str], int]
     ) -> tuple[Learned | None, int]:
         with self._lock:
             generation = self._cal_generation
@@ -419,16 +439,17 @@ class EngineHost:
             records = store.records()
             settings = read_settings(store)
             learned = learn(
-                records, settings, int(self._clock()), SnapshotInterpreter(snapshot, base, by_code)
+                records, settings, int(self._clock()), SnapshotInterpreter(snapshot, by_code)
             )
         except Exception as exc:  # never let the outcome log stop the engine
             log.warning("calibration not updated (%s): planning without it", type(exc).__name__)
             return None, generation
         log.info(
-            "calibration fitted: %d of %d outcomes used, learning %s",
+            "calibration fitted: %d of %d outcomes used, learning %s%s",
             learned.fit.used,
             learned.outcomes,
             "on" if settings.enabled else "off",
+            ", refused" if learned.refused else "",
         )
         return learned, generation
 
@@ -436,6 +457,9 @@ class EngineHost:
         """The outcomes or the setting changed: fit again after ``calibration_debounce_s``."""
         with self._lock:
             self._cal_generation += 1
+            if self._cal_retry is not None:
+                self._cal_retry.cancel()
+                self._cal_retry = None
         self._schedule_calibration(self.options.calibration_debounce_s)
 
     def calibration_behind(self) -> bool:
@@ -444,11 +468,12 @@ class EngineHost:
             return self._behind()
 
     def _behind(self) -> bool:
+        """A change waits for a fit (a generation whose fit failed waits for its retry)."""
         current = self._current
         return (
             self._outcomes is not None
             and current is not None
-            and current.calibration_generation != self._cal_generation
+            and self._cal_generation not in (current.calibration_generation, self._cal_failed)
         )
 
     def _schedule_calibration(self, delay_s: float) -> None:
@@ -481,10 +506,10 @@ class EngineHost:
 
     def _load_calibration(self, current: Loaded) -> None:
         started = time.perf_counter()
+        with self._lock:
+            attempted = self._cal_generation
         try:
-            learned, generation = self._learn(
-                current.snapshot, current.base_models, current.platform_by_code
-            )
+            learned, generation = self._learn(current.snapshot, current.platform_by_code)
             loaded = with_learned(current, learned, generation)
             if loaded.engine is not current.engine:
                 try:
@@ -493,15 +518,50 @@ class EngineHost:
                     log.warning("warm-up search failed (%s)", type(exc).__name__)
             with self._lock:
                 self._current = loaded
+                self._cal_failed = None
+                self._cal_retry_s = 0.0
             if loaded.engine is not current.engine:
                 log.info(
                     "engine in service with new calibration (%.0f ms)",
                     (time.perf_counter() - started) * 1000,
                 )
         except Exception as exc:
-            log.error("calibration failed (%s); the engine in service stays", type(exc).__name__)
+            # Handled: this generation waits for a retry with back-off, never a loop.
+            with self._lock:
+                self._cal_failed = attempted
+                self._cal_retry_s = min(
+                    self.options.calibration_retry_max_s,
+                    max(self.options.calibration_retry_s, 2 * self._cal_retry_s),
+                )
+                delay_s = self._cal_retry_s
+            log.error(
+                "calibration failed (%s); the engine in service stays, retry in %.0f s",
+                type(exc).__name__,
+                delay_s,
+            )
+            self._schedule_retry(delay_s, attempted)
         finally:
             self._finish_load()
+
+    def _schedule_retry(self, delay_s: float, generation: int) -> None:
+        def retry() -> None:
+            with self._lock:
+                if self._cal_retry is not threading.current_thread():
+                    return
+                self._cal_retry = None
+                if self._cal_failed != generation:
+                    return
+                self._cal_failed = None
+            self._recalibrate()
+
+        timer = threading.Timer(delay_s, retry)
+        timer.name = "sprinter-calibration-retry"
+        timer.daemon = True
+        with self._lock:
+            if self._cal_retry is not None:
+                self._cal_retry.cancel()
+            self._cal_retry = timer
+        timer.start()
 
     def _finish_load(self) -> None:
         with self._lock:

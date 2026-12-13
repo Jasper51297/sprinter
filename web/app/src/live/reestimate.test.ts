@@ -36,7 +36,7 @@ describe('retryDelayMs: when a failed re-estimate is tried again', () => {
   });
 
   it('says when it tries again', () => {
-    const state = { code: '12', neededS: null, retryAt: 1010 };
+    const state = { code: '12', neededS: null, movementS: null, retryAt: 1010 };
     expect(retryText({ ...state, problem: failure('timeout') }, 1000)).toBe(
       'Trying again in 10 s.',
     );

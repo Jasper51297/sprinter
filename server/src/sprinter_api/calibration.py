@@ -4,10 +4,12 @@
   table under ``calibration``. Without a stored value, learning is on and uses every outcome. A
   stored value that no longer matches the contract counts as the default (and is logged).
 - **The fit** (``learn``) runs ``sprinter_data.calibration.fit_calibration`` over every stored
-  outcome with the server's clock and a ``SnapshotInterpreter``: the uncalibrated personal model
-  of the timetable in service, with the default parameters of each profile. It runs whether
-  learning is on or off, so the view shows what would be used; the engine gets its
-  ``CalibrationState`` only when learning is on.
+  outcome with the server's clock and a ``SnapshotInterpreter``, which names the platform a live
+  platform code means in the timetable in service. It runs whether learning is on or off, so the
+  view shows what would be used; the engine gets its ``CalibrationState`` only when learning is
+  on, and only when the state passes the engine's own checks (``validate_calibration``) with
+  every number finite and within the caps. A state that does not is refused: the engine plans
+  without calibration, and the view says so.
 - **The view** (``calibration_view``) names stations and platforms from the timetable in service
   and adds your history per station and platform pair (``pair_history``) to the fit.
 
@@ -17,8 +19,9 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -27,15 +30,17 @@ from pydantic import ValidationError
 from sprinter_contracts.calibration import CalibrationSettings
 from sprinter_contracts.outcome import OutcomeRecord
 from sprinter_data.calibration import (
+    ALPHA_MAX,
+    ALPHA_MIN,
+    BETA_MAX_S,
+    BETA_MIN_S,
     CalibrationFit,
-    ModelParts,
     PairHistory,
     fit_calibration,
     pair_history,
 )
-from sprinter_engine.profiles import DEFAULT_PROFILES
-from sprinter_engine.transfer import TransferModels
-from sprinter_engine.types import CalibrationState, TimetableSnapshot, TransferContext
+from sprinter_engine.transfer import validate_calibration
+from sprinter_engine.types import CalibrationState, TimetableSnapshot
 
 from .outcomes import OutcomeStore
 
@@ -61,69 +66,14 @@ def write_settings(store: OutcomeStore, settings: CalibrationSettings) -> None:
 
 
 class SnapshotInterpreter:
-    """``TransferInterpreter`` over a timetable and its uncalibrated transfer models."""
+    """``TransferInterpreter`` over the timetable in service."""
 
     def __init__(
-        self,
-        snapshot: TimetableSnapshot,
-        base: TransferModels,
-        platform_by_code: Mapping[tuple[int, str], int],
+        self, snapshot: TimetableSnapshot, platform_by_code: Mapping[tuple[int, str], int]
     ) -> None:
         self._snapshot = snapshot
-        self._personal = base.aggressive
         self._by_code = platform_by_code
         self._complexes = {c.id: i for i, c in enumerate(snapshot.complexes)}
-        self._platforms = {p.id: i for i, p in enumerate(snapshot.platforms)}
-        self._trips = {t.id: i for i, t in enumerate(snapshot.trips)}
-        self._cache: dict[tuple[str, ...], ModelParts | None] = {}
-
-    def parts(
-        self,
-        *,
-        complex_id: str,
-        from_platform_id: str,
-        to_platform_id: str,
-        profile_id: str,
-        inbound_trip_id: str,
-        onward_trip_id: str,
-        at: int,
-    ) -> ModelParts | None:
-        key = (complex_id, from_platform_id, to_platform_id, profile_id, inbound_trip_id,
-               onward_trip_id)  # fmt: skip
-        if key in self._cache:
-            return self._cache[key]
-        cx = self._complexes.get(complex_id)
-        frm = self._platforms.get(from_platform_id)
-        to = self._platforms.get(to_platform_id)
-        profile = DEFAULT_PROFILES.get(profile_id)
-        parts = None
-        if (
-            cx is not None
-            and frm is not None
-            and to is not None
-            and profile is not None
-            and self._snapshot.platforms[frm].complex_idx == cx
-        ):
-            # A trip the timetable no longer has counts by its platform's mode (gates).
-            estimate = self._personal.estimate(
-                TransferContext(
-                    complex_idx=cx,
-                    from_platform_idx=frm,
-                    to_platform_idx=to,
-                    profile=profile,
-                    at=at,
-                    inbound_trip_idx=self._trips.get(inbound_trip_id, -1),
-                    onward_trip_idx=self._trips.get(onward_trip_id, -1),
-                )
-            )
-            if estimate is not None:
-                b = estimate.breakdown
-                parts = ModelParts(
-                    movement_s=b.on_platform + b.horizontal + b.vertical,
-                    fixed_s=b.alight + b.gates,
-                )
-        self._cache[key] = parts
-        return parts
 
     def platform_id(self, complex_id: str, code: str) -> str | None:
         cx = self._complexes.get(complex_id)
@@ -140,11 +90,34 @@ class Learned:
     history: tuple[PairHistory, ...]
     outcomes: int
     fitted_at: int
+    refused: bool = False
+    """True when the fitted state failed the checks (or the engine refused it)."""
 
     @property
     def state(self) -> CalibrationState | None:
-        """What the engine plans with: None when learning is off or nothing was learned."""
-        return self.fit.state if self.settings.enabled else None
+        """What the engine plans with: None when learning is off, nothing was learned, or the
+        state was refused."""
+        if self.refused or not self.settings.enabled:
+            return None
+        return self.fit.state
+
+
+def acceptable(state: CalibrationState) -> bool:
+    """Every number finite and within the caps, and the engine's own checks pass."""
+    factors = [p.alpha for p in state.personal.values()]
+    corrections = [e.beta_s for e in state.pairs.values()]
+    counts = [p.n for p in state.personal.values()] + [e.n for e in state.pairs.values()]
+    if not all(math.isfinite(x) for x in (*factors, *corrections, *counts)):
+        return False
+    if not all(ALPHA_MIN <= a <= ALPHA_MAX for a in factors):
+        return False
+    if not all(BETA_MIN_S <= b <= BETA_MAX_S for b in corrections):
+        return False
+    try:
+        validate_calibration(state)
+    except ValueError:
+        return False
+    return True
 
 
 def learn(
@@ -154,13 +127,18 @@ def learn(
     interpreter: SnapshotInterpreter,
 ) -> Learned:
     fit = fit_calibration(records, now, interpreter, learn_from=settings.learn_from)
-    return Learned(
+    learned = Learned(
         settings=settings,
         fit=fit,
         history=tuple(pair_history(records, fit.observations)),
         outcomes=len(records),
         fitted_at=now,
+        refused=fit.rejected,
     )
+    if fit.state is not None and not acceptable(fit.state):
+        log.warning("calibration refused: the fitted state is not finite or not within its caps")
+        return replace(learned, refused=True)
+    return learned
 
 
 def same_state(a: CalibrationState | None, b: CalibrationState | None) -> bool:
@@ -177,8 +155,10 @@ def calibration_view(
     learned: Learned, snapshot: TimetableSnapshot, settings: CalibrationSettings, updating: bool
 ) -> dict[str, Any]:
     """A ``CalibrationView`` (camelCase JSON). ``settings`` is the stored setting now, which a
-    pending fit has not caught up with yet when ``updating``."""
+    pending fit has not caught up with yet when ``updating``. A refused fit shows the model as it
+    is (factors 1, no corrections); the history is shown either way."""
     fit = learned.fit
+    shown = not learned.refused
     complexes = {c.id: c for c in snapshot.complexes}
     platforms = {p.id: p for p in snapshot.platforms}
 
@@ -191,7 +171,7 @@ def calibration_view(
         }
 
     corrections: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
-    for estimate in fit.pairs.values():
+    for estimate in fit.pairs.values() if shown else ():
         corrections.setdefault(
             (estimate.complex_id, estimate.from_platform_id, estimate.to_platform_id), []
         ).append(
@@ -245,7 +225,7 @@ def calibration_view(
     ) -> dict[str, Any]:
         return {
             "profileId": profile_id,
-            "factor": factor,
+            "factor": factor if shown else 1.0,
             "outcomes": outcomes,
             "effectiveOutcomes": effective,
         }
@@ -253,6 +233,7 @@ def calibration_view(
     return {
         "settings": settings.model_dump(mode="json", by_alias=True),
         "inUse": learned.state is not None,
+        "refused": learned.refused,
         "updating": updating,
         "fittedAt": learned.fitted_at,
         "outcomes": learned.outcomes,

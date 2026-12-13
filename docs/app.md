@@ -253,11 +253,16 @@ the names the history list shows (at most 60 characters each, no control charact
 transfer and the prediction are those of the search. An outcome logged in live mode also records
 what live data showed at that moment (`live`): the platform it named for the onward train,
 whether that differs from the plan, the available time from the live arrival and departure, the
-server's re-estimate of the time needed after a platform change (null without one), and the
-data's age in whole seconds when you logged it (`age_s`: the logging time minus the fetch time
+server's re-estimate of the time needed after a platform change and that estimate's movement
+(along the platforms plus the path; both null without one), and the data's age in whole seconds
+when you logged it (`age_s`: the logging time minus the fetch time
 of the oldest train state used; null without live data). Live mode calls data older than 60 s
 STALE. Every record also carries `inbound_arrival`, the inbound train's arrival as the search had
-it; the server takes the time of day of the walk from it.
+it (the server takes the time of day of the walk from it), and `predicted.personal`: your own
+estimate for the transfer with your profile as set (its movement, and getting off plus the
+gates), taken from the search's `personalNeeded`, also when the prediction shown was the
+official change time; null when your profile has no path there. The server learns from your
+estimate, never from default profile values.
 
 The History screen starts with **Where you beat the model** (`GET /api/calibration`): every
 station with outcomes, most outcomes first, and under it each platform pair. For each: how your
@@ -267,16 +272,19 @@ outcomes where you noted seconds ("8 s faster than the model (median of 5 with s
 made it / missed; and per pair the correction the server learned, per time of day ("−6 s on
 weekday peak (from 6.8 outcomes)", or "none yet"). A station where you were faster has a green
 edge, slower an amber one. Counts weighted by age have one decimal below 10. A line above the
-stations says whether searches use what was learned, that learning is off, or that nothing was
-learned yet, and when the server is still learning from a recent change. When the summary cannot
-be loaded, the screen says why and still shows the list.
+stations says whether searches use what was learned, that learning is off, that nothing was
+learned yet, or that what was learned did not pass its checks (searches then use the model as it
+is), and when the server is still learning from a recent change. Lines under it count the
+outcomes not used for learning and say why, for example "Not used for learning: 3 outcomes
+logged without your profile's estimate." When the summary cannot be loaded, the screen says why
+and still shows the list.
 
 Under **Your outcomes**, the History screen lists your records from the server, newest first;
 records without names (imported ones) show the station's name from the station list and the
 platform and trip ids.
 **Export JSON** downloads the server's export (`GET /api/outcomes/export`); **Import JSON** sends
 a file as it is to `POST /api/outcomes/import`, which adds the records whose id is new. The app
-refuses a file larger than 23 MiB (the server's limit) or one that is not JSON; every other check
+refuses a file larger than 26 MiB (the server's limit) or one that is not JSON; every other check
 is the server's, and its refusal (422, with the failing field names) is shown. The server learns
 from these records (`docs/transfer-model.md`, "How calibration is fitted"); the app only shows
 what it learned. The wording lives in `web/app/src/domain/calibration.ts`.
@@ -309,7 +317,8 @@ sent with every search and re-estimate.
   outcomes; the switch **"Plan with what was learned from my outcomes"**
   (`PUT /api/calibration/settings`); your speed factors (the shared one, and each profile with
   outcomes of its own); since when outcomes count, after a reset; how many outcomes were not
-  learned from and why; and **Reset learning**, which asks once more and then learns only from
+  used for learning and why (the same lines as in History); that what was learned did not pass
+  its checks, when that happens; and **Reset learning**, which asks once more and then learns only from
   outcomes logged from then on, without deleting any. A change shows at once; when the server
   refuses it, the previous setting comes back with the reason;
 - the app version, and an "Install the new version (reloads)" button when one is ready. The app

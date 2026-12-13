@@ -14,7 +14,7 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 | OVapi contact string | server `.env` | Identifies the operator to OVapi; not secret, but personal. |
 | Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
 | Station maps | image (`/app/stations`) | Public data, reviewed in git. |
-| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
+| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. Before a schema migration, a copy of the older file, `/data/sprinter.schema<version>.db` (mode 0600). The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
 | Learning setting | the same database, table `settings` (key `calibration`): learning on or off, and the time from which outcomes count. Written through `PUT /api/calibration/settings`. | Says little by itself; it travels with the outcome log. |
 | What was learned | the API process's memory only: speed factors, corrections per platform pair and time bucket, and the history per station and pair, recomputed from the outcome log. Served by `GET /api/calibration`. | Derived from the outcome log: it shows which stations and platforms you use. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
@@ -58,13 +58,17 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   is a `CalibrationSettings` contract (a JSON boolean and an epoch or null, unknown fields
   refused) within the 4096-byte body limit; it is stored with a parameterised statement. A
   change starts a fit in the background after a 2 s pause, at most one at a time, so repeated
-  changes cost one fit, not one each.
+  changes cost one fit, not one each; a failed fit is retried after 60 s, doubling up to 30
+  minutes, never in a loop. Records cannot drive the fit to numbers that are not finite: every
+  number of seconds in a record lies within one day, impossible outcomes are left out, the fit
+  works in log space, and a state that is not finite or not within its bounds is refused, so
+  the engine plans without it and `GET /api/calibration` shows the model as it is.
 - **Path traversal.** The API's only path parameter is an outcome id, which must match
   `^[A-Za-z0-9_-]{1,64}$`. The app's files are served by Starlette's `StaticFiles` from
   `SPRINTER_STATIC_DIR`.
 - **Oversized requests.** Each method and route has a body limit: 64 KiB for
   `POST /api/search` and `POST /api/reestimate`, 16 KiB for `POST /api/outcomes` and
-  `PATCH /api/outcomes/{id}`, 23 MiB for `POST /api/outcomes/import`, 4096 bytes for every
+  `PATCH /api/outcomes/{id}`, 26 MiB for `POST /api/outcomes/import`, 4096 bytes for every
   other request. A `Content-Length` above the limit gets 413 before the body is read. The guard
   also counts the bytes the app actually reads, whatever the headers say (a chunked body
   included), and the read that passes the limit ends the request with 413.
@@ -72,8 +76,9 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
   a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
   most a 4-hour window and 5 transfers. The outcome log holds at most 20,000 records, the most
-  an export or import file holds; an export at that cap stays within the import limit (22.13
-  MiB for records of the largest allowed size), so every export can be imported again.
+  an export or import file holds; an export at that cap stays within the import limit (24.99
+  MiB for records of the largest allowed size), so every export can be imported again. Every
+  number of seconds in a record lies within one day either way (`DAY_S`).
 - **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`); the measured
   peak is 571 MiB (`docs/deploy.md`).
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the

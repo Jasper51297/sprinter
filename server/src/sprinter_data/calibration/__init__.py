@@ -22,7 +22,6 @@ from .history import PairHistory, pair_history
 from .observe import (
     Excluded,
     Exclusion,
-    ModelParts,
     Observation,
     TransferInterpreter,
     observe,
@@ -37,7 +36,6 @@ __all__ = [
     "CalibrationFit",
     "Excluded",
     "Exclusion",
-    "ModelParts",
     "Observation",
     "PairEstimate",
     "PairHistory",

@@ -218,6 +218,10 @@ export interface CalibrationView {
   outcomesUsed: number;
   overall: SpeedFactor;
   profiles: SpeedFactor[];
+  /**
+   * True when what was fitted failed its checks (not finite, or outside the caps): searches plan without it, and the factors shown are 1.
+   */
+  refused: boolean;
   settings: CalibrationSettings;
   /**
    * Every station with outcomes, most outcomes first.
@@ -235,9 +239,14 @@ export interface CalibrationView {
 export interface LeftOut {
   outcomes: number;
   /**
-   * before-reset: logged before ``learnFrom``; no-model: an official-time prediction for a pair the current timetable has no path for; platform-unknown: live data moved the train to a platform the current timetable does not know.
+   * before-reset: logged before ``learnFrom``; no-profile-estimate: logged without your profile's estimate (an official-time prediction without ``predicted.personal``); no-estimate-for-new-platform: live data moved the train to another platform and the record has no estimate for it; platform-unknown: that platform is not in the current timetable; implausible: the outcome implies a walk below 0 s or above 10 minutes.
    */
-  reason: 'before-reset' | 'no-model' | 'platform-unknown';
+  reason:
+    | 'before-reset'
+    | 'no-profile-estimate'
+    | 'no-estimate-for-new-platform'
+    | 'platform-unknown'
+    | 'implausible';
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -684,6 +693,10 @@ export interface LiveContext {
    */
   available_s: number | null;
   /**
+   * The movement in that re-estimate, with your profile: on_platform + horizontal + vertical (null or absent: no platform change, no estimate, or not recorded).
+   */
+  movement_s?: number | null;
+  /**
    * Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate).
    */
   needed_s: number | null;
@@ -911,6 +924,26 @@ export interface PredictedTransfer {
     [k: string]: number | undefined;
   };
   needed_s: number;
+  /**
+   * Your personal estimate for this transfer, also when the prediction above is the official change time (the search's personalNeeded). Null or absent: no path for your profile, or not recorded; the calibration fit then leaves an official-time prediction out.
+   */
+  personal?: PersonalPrediction | null;
+}
+/**
+ * The personal model's estimate with your profile as you had it set (uncalibrated parts).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PersonalPrediction".
+ */
+export interface PersonalPrediction {
+  /**
+   * Getting off plus the ticket gates: alight + gates.
+   */
+  fixed_s: number;
+  /**
+   * Along the platforms plus the path: on_platform + horizontal + vertical.
+   */
+  movement_s: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema

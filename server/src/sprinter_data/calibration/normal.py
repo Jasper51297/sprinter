@@ -104,3 +104,24 @@ def mean_between(a: F64, b: F64) -> F64:
         mass = cdf(h_) - cdf(l_)
         out[middle] = (np.exp(log_pdf(l_)) - np.exp(log_pdf(h_))) / mass
     return np.where(flip, -out, out)
+
+
+def log_mass_between(a: F64, b: F64) -> F64:
+    """log P(a ≤ Z ≤ b) for a standard normal Z and a < b (both finite), without underflow."""
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    flip = a > 0  # mirror right-tail intervals onto the left
+    lo = np.where(flip, -b, a)
+    hi = np.where(flip, -a, b)
+    out = np.empty_like(lo)
+    left = hi <= 0
+    if left.any():
+        # Φ(hi) − Φ(lo) = Φ(hi) (1 − Φ(lo) / Φ(hi))
+        log_hi = log_cdf(hi[left])
+        ratio = np.exp(log_cdf(lo[left]) - log_hi)
+        out[left] = log_hi + np.log1p(-np.minimum(ratio, 1 - 1e-16))
+    middle = ~left
+    if middle.any():
+        # lo ≤ 0 < hi: the interval holds the centre, so the mass is not small.
+        out[middle] = np.log(np.maximum(cdf(hi[middle]) - cdf(lo[middle]), 1e-300))
+    return out

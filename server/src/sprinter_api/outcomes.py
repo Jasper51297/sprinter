@@ -8,8 +8,11 @@ Two tables:
   ``CalibrationSettings``, see ``calibration.py``).
 
 ``PRAGMA user_version`` holds the schema version (``SCHEMA_VERSION``). Every schema statement
-is ``CREATE … IF NOT EXISTS``, so an older database gets the missing tables on first use; a
-database with a newer version than this code knows is refused rather than changed.
+is ``CREATE … IF NOT EXISTS``, so an older database gets the missing tables on first use. Before
+it is changed, a copy is written next to it as ``sprinter.schema<old version>.db`` (mode 0600,
+never overwritten), so an older server can be put back with the database it knows; when the copy
+cannot be written, the database is not changed (``StoreError``). A database with a newer version
+than this code knows is refused rather than changed.
 
 - The file is created with mode 0600 (SQLite gives its journal file the same mode), and
   ``secure_delete`` overwrites deleted records.
@@ -101,6 +104,8 @@ class OutcomeStore:
                     f"{SCHEMA_VERSION}"
                 )
             if version < SCHEMA_VERSION:
+                if version >= 1:
+                    self._backup(conn, version)
                 with conn:
                     conn.execute("BEGIN")
                     for statement in _SCHEMA:
@@ -111,6 +116,25 @@ class OutcomeStore:
             raise
         self._conn = conn
         return conn
+
+    def _backup(self, conn: sqlite3.Connection, version: int) -> None:
+        """Copy the database to ``<stem>.schema<version>.db`` before migrating it."""
+        target = self._path.with_name(f"{self._path.stem}.schema{version:d}.db")
+        if target.exists():
+            return
+        try:
+            _create_private(target)
+            copy = sqlite3.connect(target)
+            try:
+                conn.backup(copy)
+            finally:
+                copy.close()
+        except (OSError, sqlite3.Error) as exc:
+            target.unlink(missing_ok=True)
+            raise StoreError(
+                f"outcome database not migrated: no backup could be written ({type(exc).__name__})"
+            ) from None
+        log.info("outcome database: schema %d copied to %s before migrating", version, target.name)
 
     def close(self) -> None:
         with self._lock:

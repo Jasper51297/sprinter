@@ -107,6 +107,31 @@ describe('history: where you beat the model', () => {
     expect(screen.getByRole('heading', { name: 'Your outcomes' })).toBeInTheDocument();
   });
 
+  it('says which outcomes were not used for learning, and when what was learned was refused', async () => {
+    const outcomes = memoryOutcomes([], {
+      ...LEARNED_CALIBRATION,
+      inUse: false,
+      refused: true,
+      leftOut: [
+        { reason: 'no-profile-estimate', outcomes: 3 },
+        { reason: 'implausible', outcomes: 1 },
+      ],
+    });
+    await renderApp({ hash: '#/history', outcomes });
+    const summary = await screen.findByRole('region', { name: 'Where you beat the model' });
+    expect(
+      await within(summary).findByText(
+        "Not used for learning: 3 outcomes logged without your profile's estimate.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(summary).getByText(
+        'Not used for learning: 1 outcome that would mean a walk under 0 s or over 10 minutes.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(summary).getByText(/did not pass its checks/)).toBeInTheDocument();
+  });
+
   it('says when learning is off or nothing was learned, and when the summary fails', async () => {
     const off = memoryOutcomes([], {
       ...LEARNED_CALIBRATION,
@@ -165,7 +190,7 @@ describe('settings: learning from your outcomes', () => {
     expect(within(section).getByText(/Learning from outcomes logged since/)).toBeInTheDocument();
     expect(
       within(section).getByText(
-        'Not learned from: 1 outcome where live data named a platform the current timetable does not know.',
+        'Not used for learning: 1 outcome where live data named a platform the current timetable does not know.',
       ),
     ).toBeInTheDocument();
 
@@ -208,6 +233,17 @@ describe('settings: learning from your outcomes', () => {
       await within(section).findByText('Not changed: Your server is busy.'),
     ).toBeInTheDocument();
     expect(within(section).getByRole('checkbox')).toBeChecked(); // the refusal undoes it
+  });
+
+  it('says when what was learned was refused', async () => {
+    const outcomes = memoryOutcomes([], { ...LEARNED_CALIBRATION, inUse: false, refused: true });
+    await renderApp({ hash: '#/settings', outcomes });
+    const section = await screen.findByRole('region', { name: 'Learning from your outcomes' });
+    expect(
+      await within(section).findByText(
+        'On. What was learned did not pass its checks, so searches use the model as it is.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows why what was learned could not be loaded', async () => {
