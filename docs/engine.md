@@ -157,8 +157,11 @@ arriving later on another. Not always:
   NS forbids X → Z (type 3), arriving on X is worth less. So a label whose train has such a
   favourable rule is never dropped for another train's label, and a label whose train has an
   unfavourable rule never drops another train's label. The same holds for the trains being
-  ridden in a pattern. When boarding, the search also tries later trains of the pattern that
-  have a favourable rule further along, as long as they can still beat the destination's best.
+  ridden in a pattern. When boarding after a change, the search also tries later trains of the
+  pattern that have a favourable rule further along, as long as they can still beat the
+  destination's best. At the origin, a later train has a run of its own (see "One run per
+  departure" below); trains of one pattern that leave the origin at the same moment share a run,
+  and that run boards each of them.
 
   This protection is needed only briefly. An arrival at least the largest official change time
   earlier (the largest of the ModeConfig change times, the NS station times and the type 2

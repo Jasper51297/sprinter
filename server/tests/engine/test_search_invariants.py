@@ -227,6 +227,37 @@ def test_a_train_whose_change_is_forbidden_does_not_hide_a_later_one() -> None:
     assert [trains(b) for b in r.baseline] == [["1", "3", "4"]]
 
 
+@pytest.mark.parametrize(
+    ("type_", "from_trip", "min_s", "onward", "expected"),
+    [
+        # A designated connection from IC 2 makes the 44 s change official; IC 1 needs 180 s.
+        (0, "IC 2", None, "08:10:44", ["2", "3"]),
+        (0, "IC 1", None, "08:10:44", ["1", "3"]),
+        # IC 1 may not change, or needs 400 s; IC 2 makes it in 200 s with the 180 s default.
+        (3, "IC 1", None, "08:13:20", ["2", "3"]),
+        (2, "IC 1", 400, "08:13:20", ["2", "3"]),
+    ],
+)
+def test_tries_every_train_of_a_line_that_leaves_the_origin_at_the_same_moment(
+    type_: Any, from_trip: str, min_s: int | None, onward: str, expected: list[str]
+) -> None:
+    """IC 1 and IC 2 run at the same times on the same platforms, so they share the range run
+    of their departure; a rule naming either one decides which train the journey takes."""
+    net = (
+        network()
+        .station("o", "O", ["1"])
+        .station("x", "X", ["1"])
+        .station("d", "D", ["1"])
+        .trip("IC 1", [("o", "1", "08:00"), ("x", "1", "08:10")])
+        .trip("IC 2", [("o", "1", "08:00"), ("x", "1", "08:10")])
+        .trip("IC 3", [("x", "1", onward), ("d", "1", "08:20")])
+        .rule("x", "1", "1", type_, min_s=min_s, from_trip=from_trip)
+        .build()
+    )
+    query = q(net, "o", "d", "07:55", window_s=600, profile=RELAXED, max_transfers=1)
+    assert [trains(b) for b in engine_for(net).search(query).baseline] == [expected]
+
+
 # -- realtime skipped stops and boarding restrictions keep FIFO --------------------
 
 

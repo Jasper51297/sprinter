@@ -8,8 +8,9 @@
   is at least as good on arrival and band. Comparable: same inbound mode, and the arriving trip
   cannot matter for an official rule (a trip-specific favourable rule protects a label unless an
   arrival at least the rule horizon earlier exists; an unfavourable rule stops it dominating).
-- Boarding: the earliest catchable trip of a pattern; after a transfer also later trips while
-  they improve the band; trips the diagnosis must keep (``keep_trips``); and later trips with a
+- Boarding: the earliest catchable trip of a pattern. At the origin also the later trips that
+  leave at the same moment, which share its run. After a transfer also later trips while they
+  improve the band; trips the diagnosis must keep (``keep_trips``); and later trips with a
   favourable rule further along while they can still beat the destination.
 - Time range: per run, each pattern's trips are narrowed by binary search to those that leave
   between the run's start and ``board_until``; patterns without such trips are skipped, and a
@@ -296,7 +297,7 @@ def next_mark(epoch: float) -> float:
 # reference-counts arrays it takes out of tuples or passes to functions, and in the inner loops
 # that would cost more than the search itself. The sections below are, in order: a run from a
 # seed, a round, scanning a pattern, alighting, creating a label, marking a station, boarding
-# (three phases around one try), the change time of the pass's transfer model and adding a
+# (four phases around one try), the change time of the pass's transfer model and adding a
 # route entry. Small scalar-only helpers are separate functions.
 # ---------------------------------------------------------------------------------------------
 
@@ -717,7 +718,7 @@ def _kernel(
                         node = node_next[node]
                         if lab_dead[label] == 1:
                             continue
-                        # ---- board: three phases around one try ------------------------------
+                        # ---- board: four phases around one try -------------------------------
                         end = pat_hi[pat]
                         lo = pat_lo[pat]
                         hi = end
@@ -737,6 +738,7 @@ def _kernel(
                         tp = end
                         first = -1
                         bound = -1.0
+                        tie_dep = 0.0
                         while True:
                             if phase == 1:
                                 # The earliest catchable trip; after a transfer, later ones too
@@ -749,6 +751,15 @@ def _kernel(
                                     phase = 2
                                     i = tp + 1
                                     continue
+                            elif phase == 4:
+                                # From the origin: the later trips that leave this stop at the
+                                # same moment as the boarded one. A run starts at each distinct
+                                # departure time, so they have no run of their own, and a
+                                # trip-specific rule further along can make any of them the
+                                # better train. A route entry covers each one that no rule sets
+                                # apart from an earlier entry's trip.
+                                if i >= end or departure[trip_first[pat_trips[i]] + pos] != tie_dep:
+                                    break
                             elif phase == 2:
                                 # Diagnosis: a trip that must stay reachable, later on this pattern.
                                 if n_keep == 0 or i >= end:
@@ -1045,7 +1056,10 @@ def _kernel(
                                 ):
                                     tp = i
                                     if not transfer:
-                                        break
+                                        phase = 4
+                                        tie_dep = departure[trip_first[pat_trips[i]] + pos]
+                                        i = tp + 1
+                                        continue
                                     phase = 2
                                     i = tp + 1
                                     continue
@@ -1057,7 +1071,7 @@ def _kernel(
                                     i = tp + 1
                                     continue
                                 i += 1
-                            else:
+                            else:  # phases 3 and 4
                                 if result == -2:
                                     break
                                 i += 1

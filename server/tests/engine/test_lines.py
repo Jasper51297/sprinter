@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from hypothesis import HealthCheck, assume, given, settings
+from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
 from sprinter_contracts.realtime import RealtimeOverlay
@@ -157,8 +157,46 @@ def _needed_fns(models: Any, snap: Any, profile: Any) -> tuple[Any, Any]:
     return official, personal_or_official
 
 
+# IC 1 and IC 2 leave S1 at 08:30 together and reach S0 at 08:40; only IC 2 has a designated
+# connection there (to IC 11, 44 s later), so the journey must take IC 2.
+LEAVING_TOGETHER: dict[str, Any] = {
+    "lines": [
+        {
+            "stops": [
+                {"st": 1, "pl": 0, "travel": 600, "dwell": 0},
+                {"st": 0, "pl": 0, "travel": 60, "dwell": 0},
+            ],
+            "first": 30600,
+            "trips": [{"gap": 0, "slow": 0}, {"gap": 0, "slow": 0}],
+        },
+        {
+            "stops": [
+                {"st": 0, "pl": 0, "travel": 600, "dwell": 0},
+                {"st": 2, "pl": 0, "travel": 60, "dwell": 0},
+            ],
+            "first": 31244,
+            "trips": [{"gap": 0, "slow": 0}],
+        },
+    ],
+    "rules": [
+        {"st": 0, "from": 0, "to": 0, "type": 0, "min_s": 0, "from_trip": 1, "to_trip": None}
+    ],
+    "walks": [],
+    "calibration": None,
+    "overlay": None,
+    "profile": "relaxed",
+    "respect": False,
+    "from": 0,
+    "to": 0,
+    "start": 30000,
+    "window": 3369,
+    "max_transfers": 1,
+}
+
+
 @settings(max_examples=1500, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(cases)
+@example(LEAVING_TOGETHER)
 def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, Any]) -> None:
     b = network()
     for s in range(STATIONS):
