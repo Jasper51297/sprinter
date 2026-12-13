@@ -25,6 +25,7 @@ account has its own setting and its own fit (decision D19).
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import sys
@@ -300,6 +301,23 @@ def state_from_json(value: Any) -> CalibrationState | None:
 
 def _median(values: Sequence[float]) -> float | None:
     return float(np.median(values)) if values else None
+
+
+VIEW_UNAVAILABLE = ""
+"""``view_json`` of a fit whose view has a number that is not finite."""
+
+
+def view_json(learned: Learned, snapshot: TimetableSnapshot) -> str:
+    """The fit's ``CalibrationView`` as compact JSON without ``settings`` and ``updating`` (they
+    are added when it is served: ``engine_host.EngineHost.calibration_view``);
+    ``VIEW_UNAVAILABLE`` when a number in it is not finite."""
+    view = calibration_view(learned, snapshot, learned.settings, False)
+    del view["settings"], view["updating"]
+    try:
+        return json.dumps(view, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    except ValueError:
+        log.error("calibration view has a number that is not finite")
+        return VIEW_UNAVAILABLE
 
 
 def calibration_view(

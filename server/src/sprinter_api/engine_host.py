@@ -13,20 +13,26 @@ its own outcomes (``calibration.py``): a ``Planner`` is the engine in service pl
 fit over it. Fits run only in one background worker thread, one at a time for all accounts,
 over the account's stored outcomes and setting against the timetable's uncalibrated transfer
 models; a request never fits. The host keeps a small ``FitSummary`` per account (up to
-``MAX_SUMMARIES``, the least recently active dropped first) and the full fit, which the
-calibration view needs, for ``MAX_FULL_FITS`` accounts. Every fit is also stored in the database
-(``OutcomeStore.put_fit``, the summary with its ``CalibrationState``).
+``MAX_SUMMARIES``, the least recently active dropped first). Every fit is also stored in the
+database (``OutcomeStore.put_fit``): the summary with its ``CalibrationState``, the account's
+calibration view as JSON (``calibration.view_json``) and the ``log_version`` it read. The view
+is served from that store (the last ``MAX_VIEWS`` in memory too), with the setting stored now
+and whether a fit is pending added, so a view never asks for a fit.
 
 When the host holds no summary of an account on the engine in service (after a restart, or
-when it was dropped), the stored fit is read and planned with at once, as a *provisional*
-summary, while the worker fits the account again. A new timetable turns every summary the host
-holds into a provisional one on the new engine, and queues those accounts' fits, the most
-recently active first. An account with neither a summary nor a stored fit (its first fit) has
-its fit put ahead of the queue; one request per account waits for it on the event loop, never
-in a threadpool thread, up to ``fit_wait_s``, and every other request plans without
-calibration meanwhile. The calibration view waits the same way, up to ``view_wait_s``, for the
-full fit, then answers 503 ``calibration-pending``. A stored state that the checks or the engine
-refuse plans without calibration.
+when it was dropped), the stored fit is read. When it was fitted on this snapshot and on the
+log as it is now (its ``log_version``), it is current: the account plans with it and nothing is
+fitted again. Otherwise it is planned with at once as a *provisional* summary while the worker
+fits the account again. A new timetable turns every summary the host holds into a provisional
+one on the new engine and queues those accounts' fits, the most recently active first. An
+account with neither a summary nor a stored fit (its first fit) has its fit queued as urgent
+(due ``URGENT_LEAD_S`` ago: ahead of the fits queued since, behind those that waited longer,
+so queued fits age and none is passed over for ever); one request per account waits for it on
+the event loop, never in a threadpool thread, up to ``fit_wait_s``, and every other request
+goes on without it meanwhile (a search without calibration, the calibration view with 503
+``calibration-pending``). A stored state that the checks or the engine refuse plans without
+calibration and is fitted again. Every fit, asked for or not, starts no sooner than
+``calibration_min_interval_s`` after the account's previous one.
 
 An account whose summary has no ``CalibrationState`` (no outcomes, learning off, or refused)
 plans with the engine in service itself. Otherwise the account gets an engine built with that
@@ -110,18 +116,19 @@ from sprinter_engine.types import (
 )
 
 from .calibration import (
+    VIEW_UNAVAILABLE,
     Learned,
     SnapshotInterpreter,
-    calibration_view,
     fit_records,
     learn,
     read_settings,
     same_state,
     state_from_json,
     state_json,
+    view_json,
 )
 from .errors import ApiProblem
-from .outcomes import OutcomeStore
+from .outcomes import OutcomeStore, StoredFit
 from .overlay import OverlaySource, planned
 from .views import build_lookup, station_options
 
@@ -160,11 +167,9 @@ class HostOptions:
     calibration_min_interval_s: float = 10.0
     """An account's fit runs no sooner than this after its previous fit began."""
     fit_wait_s: float = 2.0
-    """How long a search or re-estimate waits (on the event loop) for the fit of an account the
-    host knows nothing about yet; it then plans without calibration and the fit stays queued."""
-    view_wait_s: float = 2.0
-    """How long the calibration view waits (on the event loop) for the account's full fit (then
-    503 ``calibration-pending``)."""
+    """How long a search, re-estimate or calibration view waits (on the event loop) for the fit
+    of an account the host knows nothing about yet; it then goes on without it (the fit stays
+    queued)."""
 
 
 def current_snapshot_dir(paths: DataPaths) -> Path | None:
@@ -264,7 +269,7 @@ class Loaded:
 @dataclass(frozen=True, slots=True, eq=False)
 class FitSummary:
     """What an account plans with on one engine in service: the small part of a fit, kept for
-    every account (the full fit, with its observations and history, only for a few)."""
+    every account (the full fit, with its observations and history, is not kept)."""
 
     loaded: Loaded
     generation: int
@@ -316,9 +321,11 @@ class FitSummary:
         )
 
     @classmethod
-    def stored(cls, loaded: Loaded, generation: int, payload: str) -> FitSummary | None:
-        """A provisional summary on ``loaded`` from a stored one; None when it cannot be read
-        (a stored state that is not acceptable plans without calibration)."""
+    def stored(
+        cls, loaded: Loaded, generation: int, payload: str, *, provisional: bool = True
+    ) -> FitSummary | None:
+        """A summary on ``loaded`` from a stored one; None when it cannot be read (a stored
+        state that is not acceptable plans without calibration)."""
         try:
             value = json.loads(payload)
             raw_state = value["state"]
@@ -332,7 +339,8 @@ class FitSummary:
                 outcomes=int(value["outcomes"]),
                 used=int(value["used"]),
                 effective=float(value["effective"]),
-                provisional=True,
+                # A stored state that is no longer accepted is fitted again.
+                provisional=provisional or (raw_state is not None and state is None),
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -510,13 +518,13 @@ def engine_profile(profile: ProfileContract) -> MobilityProfile:
 
 MAX_SUMMARIES = 4096
 """Fit summaries kept (one per account; each holds the account's ``CalibrationState``)."""
-MAX_FULL_FITS = 8
-"""Full fits kept for the calibration view (each holds the observations and history of a log:
-about 10 MiB for 20,000 outcomes)."""
+MAX_VIEWS = 64
+"""Calibration views (JSON) kept in memory; the others are read from the database."""
 MAX_FORGOTTEN = 10_000
 """Deleted account ids remembered, so a fit that ends after the deletion is not kept."""
-URGENT_LEAD_S = 1e6
-"""A fit a request waits for is queued as due this long ago, ahead of every other due fit."""
+URGENT_LEAD_S = 30.0
+"""A first fit a request waits for is queued as due this long ago: ahead of the fits due since,
+behind those that have waited longer (queued fits age, so none is passed over for ever)."""
 
 
 class LogUnavailable(Exception):
@@ -524,7 +532,11 @@ class LogUnavailable(Exception):
 
 
 class CalibrationPending(Exception):
-    """The account's full fit is not ready yet; it is queued."""
+    """The account has no calibration view yet; its fit is queued."""
+
+
+class ViewUnavailable(Exception):
+    """The account's calibration view cannot be shown (a number in it is not finite)."""
 
 
 class EngineHost:
@@ -555,10 +567,10 @@ class EngineHost:
         self._slots: asyncio.Semaphore | None = None
         self._slots_loop: asyncio.AbstractEventLoop | None = None
         self._outcomes: OutcomeStore | None = None
-        # Per account: the generation of changes, the fit summary, a few full fits, the engine.
+        # Per account: the generation of changes, the fit summary, a few views, the engine.
         self._generation: dict[str, int] = {}
         self._summaries: OrderedDict[str, FitSummary] = OrderedDict()
-        self._full: OrderedDict[str, tuple[Loaded, int, Learned]] = OrderedDict()
+        self._views: OrderedDict[str, str] = OrderedDict()
         self._engines: OrderedDict[str, Planner] = OrderedDict()
         self._build_lock = threading.Lock()
         self._forgotten: OrderedDict[str, None] = OrderedDict()
@@ -568,11 +580,10 @@ class EngineHost:
         self._retry_s: dict[str, float] = {}
         self._cal_failed: dict[str, int] = {}
         """The generation whose fit failed; it waits for its retry."""
-        self._want_full: set[str] = set()
         self._last_fit: dict[str, float] = {}
-        # Requests waiting on the event loop for an account's fit (False) or full fit (True):
-        # one per account and kind; the worker wakes them through their loop.
-        self._waiters: dict[tuple[str, bool], tuple[asyncio.AbstractEventLoop, asyncio.Event]] = {}
+        # Requests waiting on the event loop for an account's first fit, one per account; the
+        # worker wakes them through their loop.
+        self._waiters: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Event]] = {}
         self._running: str | None = None
         self._worker: threading.Thread | None = None
         self._stopping = False
@@ -669,7 +680,6 @@ class EngineHost:
                 # background, the most recently active first; engines are built by searches.
                 previous = list(self._summaries.items())  # least recently active first
                 self._engines.clear()
-                self._full.clear()
                 self._summaries = OrderedDict(
                     (a, replace(summary, loaded=loaded, provisional=True))
                     for a, summary in previous
@@ -720,7 +730,7 @@ class EngineHost:
             self._wake.notify_all()
 
     def _learn(self, account_id: str, loaded: Loaded) -> Learned | None:
-        """The account's full fit on ``loaded``; None without an outcome log. ``LogUnavailable``
+        """The account's fit on ``loaded``; None without an outcome log. ``LogUnavailable``
         when the log cannot be read or fitted. Runs in the worker only."""
         store = self._outcomes
         if store is None:
@@ -761,15 +771,13 @@ class EngineHost:
         while len(self._summaries) > MAX_SUMMARIES:
             self._summaries.popitem(last=False)
 
-    def _keep_full(
-        self, account_id: str, loaded: Loaded, generation: int, learned: Learned
-    ) -> None:
-        if loaded is not self._current or account_id in self._forgotten:
+    def _keep_view(self, account_id: str, view: str) -> None:
+        if account_id in self._forgotten:
             return
-        self._full[account_id] = (loaded, generation, learned)
-        self._full.move_to_end(account_id)
-        while len(self._full) > MAX_FULL_FITS:
-            self._full.popitem(last=False)
+        self._views[account_id] = view
+        self._views.move_to_end(account_id)
+        while len(self._views) > MAX_VIEWS:
+            self._views.popitem(last=False)
 
     def _keep_engine(self, account_id: str, planner: Planner) -> None:
         """A search's planner: kept when it has an engine of its own (never during a load)."""
@@ -785,24 +793,24 @@ class EngineHost:
         while len(self._engines) > self.options.calibrated_engines:
             self._engines.popitem(last=False)
 
-    def _ask(self, account_id: str, *, full: bool = False, urgent: bool = False) -> None:
-        """Queue a fit of the account now unless one is queued, running or waiting for its
-        retry; ``urgent`` (a request waits for it) puts it ahead of every other due fit, a
-        queued one included (the caller holds the lock)."""
+    def _ask(self, account_id: str, *, urgent: bool = False) -> None:
+        """Queue a fit of the account unless one is queued, running or waiting for its retry,
+        no sooner than ``calibration_min_interval_s`` after its previous fit began. ``urgent``
+        (a request waits for the account's first fit) queues it as due ``URGENT_LEAD_S`` ago,
+        moving a queued one forward (the caller holds the lock)."""
         if account_id in self._forgotten or self._stopping or self._outcomes is None:
             return
-        if full:
-            self._want_full.add(account_id)
         if account_id in self._retry_at or self._running == account_id:
             return
         now = time.monotonic()
-        if urgent:
-            due = now - URGENT_LEAD_S
-            self._due[account_id] = min(self._due.get(account_id, due), due)
-        elif account_id in self._due:
+        due = now - URGENT_LEAD_S if urgent else now
+        last = self._last_fit.get(account_id)
+        if last is not None:
+            due = max(due, last + self.options.calibration_min_interval_s)
+        queued = self._due.get(account_id)
+        if queued is not None and queued <= due:
             return
-        else:
-            self._due[account_id] = now
+        self._due[account_id] = due
         self._start_worker()
         self._wake.notify_all()
 
@@ -817,28 +825,39 @@ class EngineHost:
             return summary
 
     def _stored_summary(self, account_id: str, loaded: Loaded) -> FitSummary | None:
-        """The account's stored fit as a provisional summary on ``loaded`` (kept, and the fit
-        queued); None without one. Reads the database: call it in the threadpool."""
+        """The account's stored fit as a summary on ``loaded`` (kept, with its view); None
+        without one. A stored fit of this snapshot and of the log as it is now
+        (``log_version``) is current and is not fitted again; any other is provisional and its
+        fit is queued. Reads the database: call it in the threadpool."""
         store = self._outcomes
         if store is None:
             return None
         try:
-            row = store.stored_fit(account_id)
+            found = store.stored_fit(account_id)
         except Exception as exc:  # the log may be unavailable: plan without it
             log.warning("stored calibration not read (%s)", type(exc).__name__)
             return None
-        if row is None:
+        if found is None:
             return None
+        row, version = found
+        current = (
+            row.log_version == version
+            and row.snapshot_id == loaded.manifest.snapshot_id
+            and row.view is not None
+        )
         with self._lock:
             generation = self._generation.get(account_id, 0)
-        summary = FitSummary.stored(loaded, generation, row[1])
+        summary = FitSummary.stored(loaded, generation, row.summary, provisional=not current)
         if summary is None:
             log.warning("stored calibration not readable: planning without it until refitted")
         with self._lock:
-            if summary is not None:
+            if summary is not None and self._summaries.get(account_id) is None:
                 self._keep_summary(account_id, summary)
-            self._ask(account_id)
+                if row.view is not None:
+                    self._keep_view(account_id, row.view)
             kept = self._summaries.get(account_id)
+            if kept is None or kept.loaded is not loaded or kept.provisional:
+                self._ask(account_id)
             return kept if kept is not None and kept.loaded is loaded else None
 
     def summary_now(self, account_id: str, loaded: Loaded) -> FitSummary | None:
@@ -854,10 +873,11 @@ class EngineHost:
         return summary
 
     async def fit_for(self, account_id: str, loaded: Loaded) -> FitSummary | None:
-        """The account's fit summary on ``loaded`` for a search: the one the host holds or the
-        stored one at once (a provisional one is refitted in the background). Without either,
-        the fit is put first in the queue and one request per account waits for it on the event
-        loop, up to ``fit_wait_s``; further requests meanwhile plan without calibration."""
+        """The account's fit summary on ``loaded`` for a search or the calibration view: the
+        one the host holds or the stored one at once (a provisional one is refitted in the
+        background). Without either (its first fit), the fit is queued as urgent and one request
+        per account waits for it on the event loop, up to ``fit_wait_s``; further requests
+        meanwhile go on without it."""
         if self._outcomes is None:
             return None
         summary = self.known(account_id, loaded)
@@ -865,31 +885,18 @@ class EngineHost:
             summary = await run_in_threadpool(self._stored_summary, account_id, loaded)
         if summary is not None:
             return summary
-        await self._wait(account_id, full=False, timeout_s=self.options.fit_wait_s)
+        await self._wait(account_id, timeout_s=self.options.fit_wait_s)
         return self.known(account_id, loaded)
 
-    async def full_fit(self, account_id: str, loaded: Loaded) -> None:
-        """Wait on the event loop, up to ``view_wait_s``, for the account's full fit on
-        ``loaded`` (put first in the queue); one request per account waits, others return at
-        once."""
-        if self._outcomes is None:
-            return
-        with self._lock:
-            full = self._full.get(account_id)
-            if full is not None and full[0] is loaded:
-                return
-        await self._wait(account_id, full=True, timeout_s=self.options.view_wait_s)
-
-    async def _wait(self, account_id: str, *, full: bool, timeout_s: float) -> None:
-        key = (account_id, full)
+    async def _wait(self, account_id: str, *, timeout_s: float) -> None:
         loop = asyncio.get_running_loop()
         event = asyncio.Event()
         with self._lock:
-            if key in self._waiters or account_id in self._forgotten or self._stopping:
-                self._ask(account_id, full=full)
+            if account_id in self._waiters or account_id in self._forgotten or self._stopping:
+                self._ask(account_id)
                 return
-            self._waiters[key] = (loop, event)
-            self._ask(account_id, full=full, urgent=True)
+            self._waiters[account_id] = (loop, event)
+            self._ask(account_id, urgent=True)
         try:
             async with asyncio.timeout(timeout_s):
                 await event.wait()
@@ -897,13 +904,13 @@ class EngineHost:
             pass
         finally:
             with self._lock:
-                if self._waiters.get(key, (None, None))[1] is event:
-                    del self._waiters[key]
+                if self._waiters.get(account_id, (None, None))[1] is event:
+                    del self._waiters[account_id]
 
     def _notify(self, account_id: str | None) -> None:
         """Wake the requests waiting for the account (every account with None); the caller
         holds the lock."""
-        for (waiting, _), (loop, event) in list(self._waiters.items()):
+        for waiting, (loop, event) in list(self._waiters.items()):
             if account_id is None or waiting == account_id:
                 with contextlib.suppress(RuntimeError):  # the loop is closed
                     loop.call_soon_threadsafe(event.set)
@@ -985,7 +992,7 @@ class EngineHost:
             for table in (
                 self._generation,
                 self._summaries,
-                self._full,
+                self._views,
                 self._engines,
                 self._due,
                 self._retry_at,
@@ -994,7 +1001,6 @@ class EngineHost:
                 self._last_fit,
             ):
                 table.pop(account_id, None)
-            self._want_full.discard(account_id)
             self._notify(account_id)
 
     def calibration_behind(self, account_id: str) -> bool:
@@ -1073,8 +1079,6 @@ class EngineHost:
             known = self._summaries.get(account_id)
             previous = self._engines.get(account_id)
             retrying = account_id in self._cal_failed
-            full_wanted = account_id in self._want_full
-            have_full = account_id in self._full and self._full[account_id][0] is loaded
             if loaded is None or account_id in self._forgotten:
                 return
             self._last_fit[account_id] = time.monotonic()
@@ -1085,10 +1089,10 @@ class EngineHost:
             and known.generation == attempted
             and not known.unavailable
             and not known.provisional
-            and (have_full or not full_wanted)
         ):
             return  # this generation is fitted already
         try:
+            version = self._log_version(account_id)  # read before the log: never newer than it
             try:
                 learned = self._learn(account_id, loaded)
             except LogUnavailable:
@@ -1108,6 +1112,8 @@ class EngineHost:
             built = planner_with(loaded, summary, kept)
             summary = built.summary or summary
             planner = built if kept is not None else None
+            shown = replace(learned, refused=True) if summary.refused else learned
+            view = view_json(shown, loaded.snapshot)
             if (
                 planner is not None
                 and kept is not None
@@ -1120,8 +1126,7 @@ class EngineHost:
                     log.warning("warm-up search failed (%s)", type(exc).__name__)
             with self._lock:
                 self._keep_summary(account_id, summary)
-                self._keep_full(account_id, loaded, attempted, learned)
-                self._want_full.discard(account_id)
+                self._keep_view(account_id, view)
                 if planner is not None and account_id in self._engines:
                     if planner.engine is loaded.engine:
                         self._engines.pop(account_id, None)
@@ -1131,7 +1136,7 @@ class EngineHost:
                 self._retry_s.pop(account_id, None)
                 stored = account_id not in self._forgotten
             if stored:
-                self._store_fit(account_id, loaded, summary)
+                self._store_fit(account_id, loaded, summary, view, version)
             if (
                 planner is not None
                 and previous is not None
@@ -1149,15 +1154,34 @@ class EngineHost:
                 delay_s,
             )
 
-    def _store_fit(self, account_id: str, loaded: Loaded, summary: FitSummary) -> None:
+    def _log_version(self, account_id: str) -> int | None:
+        store = self._outcomes
+        try:
+            return None if store is None else store.log_version(account_id)
+        except Exception:  # the fit itself reports an unreadable log
+            return None
+
+    def _store_fit(
+        self,
+        account_id: str,
+        loaded: Loaded,
+        summary: FitSummary,
+        view: str,
+        version: int | None,
+    ) -> None:
         """Store the fit so a restart or a new timetable plans with it at once."""
         store = self._outcomes
         if store is None:
             return
+        fit = StoredFit(
+            snapshot_id=loaded.manifest.snapshot_id,
+            fitted_at=int(self._clock()),
+            summary=summary.payload(),
+            view=view,
+            log_version=version,
+        )
         try:
-            store.put_fit(
-                account_id, loaded.manifest.snapshot_id, int(self._clock()), summary.payload()
-            )
+            store.put_fit(account_id, fit)
         except Exception as exc:  # the fit stays in use; it is stored with the next one
             log.warning("calibration not stored (%s)", type(exc).__name__)
 
@@ -1177,27 +1201,35 @@ class EngineHost:
                 self._wake.notify_all()
         return delay_s
 
-    def calibration_view(self, account_id: str, loaded: Loaded) -> dict[str, Any] | None:
-        """The account's ``CalibrationView`` from its full fit. Never fits or waits: without a
-        full fit on this engine it asks the worker for one and raises ``CalibrationPending``
-        (``full_fit`` waits for it first). None without an outcome log, or when it could not be
-        read. Reads the setting from the database (the threadpool)."""
+    def calibration_view(self, account_id: str, loaded: Loaded) -> bytes | None:
+        """The account's ``CalibrationView`` (JSON) from the view stored with its latest fit,
+        with the setting stored now and whether a fit is pending (``updating``). Never fits or
+        waits: without a stored view it queues the fit and raises ``CalibrationPending``
+        (``fit_for`` waits for a first fit before). None without an outcome log, or when it
+        could not be read. Reads the database (the threadpool)."""
         store = self._outcomes
         if store is None:
             return None
         with self._lock:
-            full = self._full.get(account_id)
             summary = self._summaries.get(account_id)
-            if full is None or full[0] is not loaded:
-                if summary is not None and summary.loaded is loaded and summary.unavailable:
-                    return None
-                self._ask(account_id, full=True)
-                raise CalibrationPending
-            learned = full[2]
-            if summary is not None and summary.loaded is loaded and summary.refused:
-                learned = replace(learned, refused=True)
+            if summary is not None and summary.loaded is loaded and summary.unavailable:
+                return None
+            view = self._views.get(account_id)
+        if view is None:
+            found = store.stored_fit(account_id)
+            view = None if found is None else found[0].view
+            with self._lock:
+                if view is None:
+                    self._ask(account_id)
+                    raise CalibrationPending
+                self._keep_view(account_id, view)
+        if view == VIEW_UNAVAILABLE:
+            raise ViewUnavailable
+        with self._lock:
             behind = self._behind(account_id)
-        return calibration_view(learned, loaded.snapshot, read_settings(store, account_id), behind)
+        settings = read_settings(store, account_id).model_dump_json(by_alias=True)
+        head = f'{{"settings":{settings},"updating":{"true" if behind else "false"},'
+        return head.encode() + view[1:].encode()
 
     def _calibration_status(self, account_id: str, loaded: Loaded | None) -> dict[str, Any]:
         """Never fits: without a summary on the engine in service the fit is queued and the

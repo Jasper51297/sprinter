@@ -491,8 +491,8 @@ outcome log (decision D19).
   On a change it builds a new engine in a background thread, runs one warm-up search on it and
   then puts it in service; searches meanwhile use the previous engine. Data that fails to load
   leaves the previous engine in service and is not tried again until it changes. A new engine
-  drops every account's full fit and calibrated engine (they belong to the previous timetable);
-  each account plans with its last fit's state until it is fitted again.
+  drops every account's calibrated engine (it belongs to the previous timetable); each account
+  plans with its last fit's state until it is fitted again.
 - **Calibration per account** (`sprinter_api/calibration.py`). An account's *planner* is the
   engine in service plus the account's fit of its outcome log (`docs/transfer-model.md`, "How
   calibration is fitted"): all its stored outcomes, the server's clock, its setting, and the
@@ -501,24 +501,32 @@ outcome log (decision D19).
   `CalibrationState`; otherwise with the engine in service, exactly as `make verify` builds it.
   - **Fits run in one background worker only**, one at a time for the whole server, and at most
     one queued per account; no request fits or waits in a threadpool thread.
-  - **Stored fits.** Every fit is stored in the database (table `fits`: the snapshot id it was
-    fitted on, and its summary with the `CalibrationState`), and goes with its account. When the
-    host holds nothing for an account (after a restart), the stored fit is read and planned with
-    at once, as a provisional summary, while the worker fits the account again; the status says
-    `updating` meanwhile. A stored state that the checks or the engine refuse plans without
-    calibration.
-  - **First fits.** An account with neither (its first fit) has its fit put ahead of every
-    other queued fit, and one request per account waits for it on the event loop, up to
-    `fit_wait_s` (2 s), before it takes a search slot; further requests of that account plan
-    without calibration at once, and say so (`SearchView.calibration.used`). `GET /api/status`
-    never waits: it queues the fit and answers `updating`. `GET /api/calibration` waits the same
-    way for the full fit, up to `view_wait_s` (2 s), then answers 503 `calibration-pending`.
+  - **Stored fits.** Every fit is stored in the database (table `fits`): the snapshot id it was
+    fitted on, its summary with the `CalibrationState`, the account's calibration view as JSON,
+    and the account's `log_version` it read (a counter every write to the account's outcomes or
+    setting moves on). It goes with its account. When the host holds nothing for an account
+    (after a restart), the stored fit is read: if it is of this snapshot and of the log as it is
+    now, the account plans with it and nothing is fitted again; otherwise it is planned with at
+    once, as a provisional summary, while the worker fits the account again (the status says
+    `updating` meanwhile). A stored state that the checks or the engine refuse plans without
+    calibration and is fitted again.
+  - **The calibration view** (`GET /api/calibration`) is served from the stored view (the last
+    64 also in memory), with the setting stored now and `updating` added; it never asks for a
+    fit, and it is refreshed by every fit of the account.
+  - **First fits.** An account with neither (its first fit) has its fit queued as urgent: due
+    30 s ago (`URGENT_LEAD_S`), so it goes ahead of the fits queued since but behind any that
+    has waited longer, and no queued fit is passed over for ever. One request per account waits
+    for it on the event loop, up to `fit_wait_s` (2 s), before it takes a search slot; further
+    requests of that account go on without it at once (a search without calibration, saying so
+    in `SearchView.calibration.used`; the view with 503 `calibration-pending`). `GET
+    /api/status` never waits: it queues the fit and answers `updating`. Every fit, asked for or
+    not, starts no sooner than `calibration_min_interval_s` (10 s) after the account's previous
+    one.
   - **What is kept.** For every account, a small summary of its latest fit (the
     `CalibrationState` and the counts the status shows), up to 4,096, the least recently active
-    account's dropped first; the full fit, with its observations and history per pair (about
-    10 MiB for 20,000 outcomes), for the `MAX_FULL_FITS` (8) accounts fitted most recently, for
-    the calibration view. The fit reads the log page by page into compact records
-    (`fit_records`): the fields it uses only, ids interned.
+    account's dropped first, and the calibration views of the 64 accounts fitted or viewed most
+    recently. A fit's observations and history are not kept. The fit reads the log page by page
+    into compact records (`fit_records`): the fields it uses only, ids interned.
   - **Calibrated engines** are kept for the `calibrated_engines` (4, at least 1,
     `SPRINTER_CALIBRATED_ENGINES`) accounts that searched most recently. Only a search keeps
     one; the status and the calibration view never build an engine. Every calibrated engine
@@ -549,8 +557,8 @@ outcome log (decision D19).
     a fit or a search that ends after the deletion keeps nothing for it.
   - **A new timetable.** When a new snapshot starts loading, the calibrated engines are dropped
     first, so they are not held next to the new engine; while it loads, searches build
-    calibrated engines without keeping them. Once it is in service, every full fit is dropped,
-    every summary becomes a provisional one on the new engine, the accounts that had one are
+    calibrated engines without keeping them. Once it is in service, every summary becomes a
+    provisional one on the new engine (its stored view is shown until it is fitted again), the accounts that had one are
     fitted again in the background, the most recently active first, and calibrated engines are
     built again by their accounts' next searches.
   - At shutdown the worker stops before the outcome store closes; a closed store never opens

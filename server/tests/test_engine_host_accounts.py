@@ -28,7 +28,7 @@ from api_helpers import (
 )
 from sprinter_api import engine_host as eh
 from sprinter_api.calibration import compact, fit_records, learn, read_settings, same_state
-from sprinter_api.engine_host import MAX_FULL_FITS, EngineHost, HostOptions
+from sprinter_api.engine_host import MAX_VIEWS, EngineHost, HostOptions
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.outcome import OutcomeRecord
 from sprinter_data.settings import DataPaths
@@ -62,7 +62,7 @@ def restarted(host: EngineHost, client: Any = None) -> None:
     fits go too (as before an account's first fit)."""
     with host._lock:
         host._summaries.clear()
-        host._full.clear()
+        host._views.clear()
         host._engines.clear()
     if client is not None:
         services(client).outcomes.run(lambda db: db.execute("DELETE FROM fits"))
@@ -70,13 +70,13 @@ def restarted(host: EngineHost, client: Any = None) -> None:
 
 def test_status_and_the_calibration_view_never_fit_in_the_request(data_dir: Path) -> None:
     options = HostOptions(
-        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, view_wait_s=0.2
+        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=0.2
     )
     with app(data_dir, options=options) as (client, host):
         view = search(client)
         post(client, outcome(view, "a"))
         host.wait_idle(60)
-        restarted(host)
+        restarted(host, client)  # nothing kept or stored: the account's first fit
         threads: list[str] = []
         release = threading.Event()
         real = host._learn
@@ -90,9 +90,8 @@ def test_status_and_the_calibration_view_never_fit_in_the_request(data_dir: Path
         started = time.perf_counter()
         status = client.get("/api/status", headers=AUTH).json()["calibration"]
         assert time.perf_counter() - started < 5  # answered from what is known
-        # The stored fit is in use while the worker fits again.
-        assert (status["updating"], status["inUse"], status["learning"]) == (True, True, "on")
-        r = client.get("/api/calibration", headers=AUTH)
+        assert (status["updating"], status["inUse"], status["learning"]) == (True, False, "on")
+        r = client.get("/api/calibration", headers=AUTH)  # waits 0.2 s for the first fit
         assert (r.status_code, r.json()["code"]) == (503, "calibration-pending")
         assert int(r.headers["Retry-After"]) > 0
         release.set()
@@ -110,7 +109,7 @@ def test_fits_are_deduplicated_and_run_one_at_a_time(data_dir: Path) -> None:
         for k, c in enumerate(users):
             post(c, outcome(view, f"o{k}"))
         host.wait_idle(60)
-        restarted(host)
+        restarted(host, client)  # nothing stored: each needs a fit
         calls: list[str] = []
         running = [0, 0]  # now, most at once
         lock = threading.Lock()
@@ -211,21 +210,60 @@ def test_fits_read_compact_records_that_fit_the_same(data_dir: Path) -> None:
         assert small < big / 2
 
 
-def test_full_fits_are_kept_for_a_few_accounts_only(data_dir: Path) -> None:
+def test_views_come_from_the_stored_fit_and_never_queue_a_refit(data_dir: Path) -> None:
     with app(data_dir, options=QUICK) as (client, host):
         view = search(client)
-        users = [other(client, f"user{k}") for k in range(MAX_FULL_FITS + 3)]
+        users = [other(client, f"user{k}") for k in range(MAX_VIEWS + 3)]
         for k, c in enumerate(users):
             post(c, outcome(view, f"o{k}"))
-        host.wait_idle(120)
-        assert len(host._full) == MAX_FULL_FITS
-        assert len(host._summaries) >= len(users)
-        assert not any(hasattr(s, "learned") for s in host._summaries.values())
-        # An account whose full fit was dropped gets it again from the worker.
-        evicted = users[0]
-        aid = next(a for a in host._summaries if a not in host._full and a != account_id(client))
-        assert aid == evicted.get("/api/auth/state").json()["account"]["id"]
-        assert calibration(evicted)["outcomesUsed"] == 1
+        host.wait_idle(240)
+        assert len(host._views) == MAX_VIEWS and len(host._summaries) >= len(users)
+        dropped = [c for c in users if account_id_of(c) not in host._views]
+        assert dropped
+        calls: list[str] = []
+        real = host._learn
+
+        def counting(account: str, loaded: Any) -> Any:
+            calls.append(account)
+            return real(account, loaded)
+
+        host._learn = counting  # type: ignore[method-assign]
+        for c in [*dropped, *users[-3:]] * 3:  # views in loops, from memory or the database
+            assert calibration(c)["outcomesUsed"] == 1
+        host.wait_idle(60)
+        assert calls == []  # no view asked for a fit
+        # A refit (after a change) refreshes the view.
+        post(users[0], outcome(view, "again", spare=20))
+        host.wait_idle(60)
+        assert calibration(users[0])["outcomesUsed"] == 2
+
+
+def account_id_of(c: TestClient) -> str:
+    found: str = c.get("/api/auth/state").json()["account"]["id"]
+    return found
+
+
+def test_queued_fits_age_and_keep_their_minimum_interval(data_dir: Path) -> None:
+    options = HostOptions(calibration_debounce_s=0.0, calibration_min_interval_s=10.0)
+    with app(data_dir, options=options) as (client, host):
+        post(client, outcome(search(client), "a"))
+        host.wait_idle(60)
+        host.outcomes_changed(account_id(client))
+        with host._lock:  # the worker waits out the account's minimum interval
+            due = host._due[account_id(client)]
+        assert due >= time.monotonic() + 5
+        with host._lock:
+            now = time.monotonic()
+            host._due.clear()
+            host._due["waited-long"] = now - eh.URGENT_LEAD_S - 5  # queued, ordinary, aged
+            host._ask("first-fit", urgent=True)  # a request waits for this one
+            host._due["queued-now"] = now
+            host._last_fit["recent"] = now
+            host._ask("recent", urgent=True)  # asked, but within its minimum interval
+            first, second = host._next(), host._next()
+            assert (first, second) == ("waited-long", "first-fit")
+            assert host._due["recent"] >= now + 10
+            host._due.clear()
 
 
 def test_only_searches_keep_calibrated_engines(data_dir: Path) -> None:
@@ -298,7 +336,7 @@ def test_a_refit_that_ends_after_deletion_keeps_nothing(data_dir: Path) -> None:
         assert r.status_code == 204
         release.set()
         host.wait_idle(60)
-        for table in (host._summaries, host._full, host._engines, host._generation):
+        for table in (host._summaries, host._views, host._engines, host._generation):
             assert vid not in table
         host.outcomes_changed(vid)  # a write that was in flight
         assert vid not in host._due and vid not in host._generation
@@ -447,20 +485,22 @@ def test_a_restart_plans_calibrated_at_once_from_the_stored_fit(data_dir: Path) 
         view = search(client)
         post(client, outcome(view, "a"))
         host.wait_idle(60)
-        stored = services(client).outcomes.stored_fit(account_id(client))
-        assert stored is not None and stored[0] == host.loaded().manifest.snapshot_id  # type: ignore[union-attr]
+        found = services(client).outcomes.stored_fit(account_id(client))
+        assert found is not None
+        loaded = host.loaded()
+        assert loaded is not None and found[0].snapshot_id == loaded.manifest.snapshot_id
+        assert found[0].log_version == found[1]  # fitted on the log as it is
     with app(data_dir) as (client, host):  # a restart: a new process on the same data
         gate, order = _blocked_learn(host)
         answer, took = _timed(lambda: search(client))
         assert answer["calibration"] == {"used": True, "outcomes": 1}
-        assert took < 1.5  # did not wait for the fit
+        assert took < 1.5  # did not wait for a fit
         status = client.get("/api/status", headers=AUTH).json()["calibration"]
-        assert (status["inUse"], status["updating"], status["outcomesUsed"]) == (True, True, 1)
-        gate.set()
+        assert (status["inUse"], status["updating"], status["outcomesUsed"]) == (True, False, 1)
+        assert calibration(client)["outcomesUsed"] == 1  # the stored view
         host.wait_idle(60)
-        assert order == [account_id(client)]  # fitted again in the background
-        status = client.get("/api/status", headers=AUTH).json()["calibration"]
-        assert (status["inUse"], status["updating"]) == (True, False)
+        assert order == []  # the stored fit is current: nothing to fit again
+        gate.set()
         # The stored fit goes with its account.
         user = other(client, "leaver")
         post(user, outcome(view, "b"))
@@ -471,6 +511,36 @@ def test_a_restart_plans_calibrated_at_once_from_the_stored_fit(data_dir: Path) 
         r = user.post("/api/account/delete", json={"confirmUsername": "leaver"}, headers=AUTH)
         assert r.status_code == 204
         assert services(client).outcomes.stored_fit(uid) is None
+
+
+def test_a_restart_refits_only_what_changed_since_its_fit(data_dir: Path) -> None:
+    with app(data_dir) as (client, host):
+        view = search(client)
+        post(client, outcome(view, "a"))
+        host.wait_idle(60)
+        changed = other(client, "changed")
+        post(changed, outcome(view, "b"))
+        host.wait_idle(60)
+        cid = account_id(client, "changed")
+        # A change that the fit had not seen when the process stopped (the debounce was cut
+        # short): the log's version moved past the stored fit's.
+        services(client).outcomes.run(
+            lambda db: db.execute(
+                "UPDATE accounts SET log_version = log_version + 1 WHERE id = ?", (cid,)
+            )
+        )
+    with app(data_dir) as (client, host):
+        gate, order = _blocked_learn(host)
+        changed = TestClient(client.app, base_url=client.base_url)
+        _, token = make_account(client, "changed")
+        use_session(changed, token)
+        for c in (client, changed):
+            assert c.get("/api/status", headers=AUTH).status_code == 200
+        status = changed.get("/api/status", headers=AUTH).json()["calibration"]
+        assert (status["inUse"], status["updating"]) == (True, True)  # provisional meanwhile
+        gate.set()
+        host.wait_idle(60)
+        assert order == [account_id(client, "changed")]  # the current one was not refitted
 
 
 def test_a_stored_fit_that_cannot_be_used_plans_without_calibration(data_dir: Path) -> None:

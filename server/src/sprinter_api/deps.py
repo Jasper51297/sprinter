@@ -26,7 +26,7 @@ from .accounts.passkeys import Ceremonies, RelyingParty, SignedCeremonies, relyi
 from .accounts.store import SESSION_MAX_S, AccountStore, Session
 from .accounts.tokens import HashBusy
 from .auth import DeviceAuth
-from .engine_host import CalibrationPending, EngineHost
+from .engine_host import CalibrationPending, EngineHost, ViewUnavailable
 from .errors import ApiProblem
 from .guard import COOKIE, SESSION_SCOPE, client_of
 from .limits import Limits
@@ -126,7 +126,7 @@ def store_call[T](fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
     """A database call; its failures become contentless API errors."""
     try:
         return fn(*args, **kwargs)
-    except (ApiProblem, LogFull, RequestValidationError, CalibrationPending):
+    except (ApiProblem, LogFull, RequestValidationError, CalibrationPending, ViewUnavailable):
         raise
     except AccountGone:
         raise ApiProblem(401, "signed-out", "this account no longer exists") from None

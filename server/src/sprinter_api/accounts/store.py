@@ -541,7 +541,9 @@ class AccountStore:
                     (account_id, UNCLAIMED),
                 ).rowcount
                 db.execute(
-                    "UPDATE accounts SET outcome_count = ? WHERE id = ?", (moved, account_id)
+                    "UPDATE accounts SET outcome_count = ?, log_version = log_version + 1 "
+                    "WHERE id = ?",
+                    (moved, account_id),
                 )
                 db.execute(
                     "UPDATE settings SET account_id = ? WHERE account_id = ?",
