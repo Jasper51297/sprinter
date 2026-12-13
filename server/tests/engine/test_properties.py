@@ -142,6 +142,25 @@ calibration_ = st.one_of(
         }
     ),
 )
+capped_calibration_ = st.fixed_dictionaries(
+    {
+        # Decision M14: α within 0.7–1.4, β from −30 s; +180 s is the fit's data-quality bound.
+        "alpha": st.integers(70, 140),
+        "pairs": st.lists(
+            st.fixed_dictionaries(
+                {
+                    "station": st.integers(0, STATIONS - 1),
+                    "from": st.integers(0, 3),
+                    "to": st.integers(0, 3),
+                    "beta_s": st.integers(-30, 180),
+                    "bucket": st.sampled_from(["weekday-peak", "weekday-offpeak", "weekend"]),
+                }
+            ),
+            min_size=1,
+            max_size=8,
+        ),
+    }
+)
 cases = st.fixed_dictionaries(
     {
         "platforms": st.lists(st.integers(1, 3), min_size=STATIONS, max_size=STATIONS),
@@ -337,6 +356,20 @@ def build(c: dict[str, Any]) -> Built | None:
 @settings(max_examples=1000, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(cases)
 def test_pass_1_is_the_reference_pass_2_never_worse_every_transfer_fits(c: dict[str, Any]) -> None:
+    check_invariants(c)
+
+
+@settings(max_examples=300, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(cases, capped_calibration_)
+def test_invariants_hold_under_any_calibration_within_the_caps(
+    c: dict[str, Any], calibration: dict[str, Any]
+) -> None:
+    """What the learning loop can produce: needed ≤ available for every emitted transfer, pass 2
+    never worse than pass 1, and the fixed terms never shortened."""
+    check_invariants({**c, "calibration": calibration})
+
+
+def check_invariants(c: dict[str, Any]) -> None:
     built = build(c)
     assume(built is not None)
     assert built is not None

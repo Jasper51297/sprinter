@@ -262,6 +262,24 @@ def test_unknown_with_heuristic_geometry_until_outcomes_are_logged() -> None:
     assert create_risk_model(SNAP, ON_TIME, cal).assess(heuristic).p_make is not None
     no_pair = replace(heuristic, from_platform_idx=None, to_platform_idx=None)
     assert create_risk_model(SNAP, ON_TIME, cal).assess(no_pair).p_make is None
+    # Rule R3 counts outcomes with their age weights: one old outcome is not enough, ...
+    faded = CalibrationState(
+        pairs={
+            "stoparea:rtd|rtd-6|rtd-14|weekend": PairCalibrationEntry(0, 10, 0.4),
+            "stoparea:rtd|rtd-6|rtd-14|weekday-peak": PairCalibrationEntry(0, 10, 0.5),
+        }
+    )
+    old = create_risk_model(SNAP, ON_TIME, faded).assess(heuristic)
+    assert (old.p_make, old.drivers[0].kind) == (None, "heuristic-geometry")
+    assert "fewer than one logged outcome" in old.drivers[0].detail
+    # ... but together over the time buckets they may be.
+    enough = CalibrationState(
+        pairs={
+            "stoparea:rtd|rtd-6|rtd-14|weekend": PairCalibrationEntry(0, 10, 0.5),
+            "stoparea:rtd|rtd-6|rtd-14|weekday-peak": PairCalibrationEntry(0, 10, 0.5),
+        }
+    )
+    assert create_risk_model(SNAP, ON_TIME, enough).assess(heuristic).p_make is not None
 
 
 def test_unknown_when_the_only_path_needs_a_lift() -> None:

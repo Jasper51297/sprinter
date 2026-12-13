@@ -40,8 +40,9 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 
 1. **No delay model loaded**, or the inbound trip is **metro** (the delay model covers rail only)
    → `pMake = null`, band `unknown`, driver `no-delay-history`.
-2. **Heuristic geometry with no logged outcome** for the pair (in any time bucket) →
-   `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
+2. **Heuristic geometry with fewer than one logged outcome** for the pair: the calibration's
+   age-weighted counts summed over the time buckets are below 1 (`KNOWN_GEOMETRY_OUTCOMES`), so one
+   years-old outcome is not enough → `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
    (decision M4) → `pMake = null`, band `unknown`, driver `lift-required`.
 3. Otherwise, use the most specific entry with `n ≥ 30`: series_station_bucket → station_bucket
    → station, else the global entry (with any `n > 0`). With no usable entry at all →

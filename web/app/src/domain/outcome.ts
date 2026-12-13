@@ -4,9 +4,11 @@
  * Records follow the `OutcomeRecord` contract and are stored on the server (`OutcomeLog`). The
  * transfer and the prediction are those of the search the transfer came from; an outcome logged
  * in live mode also records what live data showed and how old it was then (`live`, see
- * `liveObservationOf` in live.ts). The
- * names shown in the history list (`display`) come from the same search and are kept within the
- * server's limits (`OUTCOME_LIMITS`). Calibration from these records is not part of the app.
+ * `liveObservationOf` in live.ts). The record also carries when the inbound train arrived as
+ * the search had it (`inbound_arrival`): the server's learning loop takes the time of day of the
+ * walk from it. The names shown in the history list (`display`) come from the same search and
+ * are kept within the server's limits (`OUTCOME_LIMITS`). The server learns from these records;
+ * the app only shows what it learned (`domain/calibration.ts`).
  */
 import {
   OUTCOME_LIMITS,
@@ -54,6 +56,8 @@ export function buildOutcomeRecord(args: {
   readonly outcome: Outcome;
   /** Set when logged in live mode: what live data showed (see `liveObservationOf`). */
   readonly live?: LiveObservation | null;
+  /** When the inbound train arrived as the search had it (the ride before the transfer). */
+  readonly inboundArrival?: Epoch | null;
 }): StoredOutcome | null {
   const { leg, lookup } = args;
   const complex = lookup.complexes[leg.complexIdx];
@@ -73,8 +77,12 @@ export function buildOutcomeRecord(args: {
     inbound_trip_id: inbound.id,
     onward_trip_id: onward.id,
     service_date: inbound.serviceDate,
+    inbound_arrival: args.inboundArrival ?? null,
   };
   const b = leg.needed.breakdown;
+  // Your own estimate with your profile as set, also when the prediction is the official time
+  // (the server learns from it; it never estimates with default profile values).
+  const own = leg.personalNeeded?.breakdown;
   const predicted: PredictedTransfer = {
     needed_s: leg.needed.seconds,
     available_s: leg.availableS,
@@ -88,6 +96,13 @@ export function buildOutcomeRecord(args: {
       reserve: b.reserve,
       calibration: b.calibration,
     },
+    personal:
+      own === undefined
+        ? null
+        : {
+            movement_s: own.onPlatform + own.horizontal + own.vertical,
+            fixed_s: own.alight + own.gates,
+          },
   };
   const display: OutcomeDisplay = {
     station: displayText(stationName(lookup, leg.complexIdx)),
@@ -183,8 +198,10 @@ const RECORD_KEYS = [
   'live',
 ];
 const LIVE_KEYS = ['platform_code', 'platform_changed', 'available_s', 'needed_s'];
-/** Optional in the contract: records without it stay valid. */
-const LIVE_OPTIONAL_KEYS = ['age_s'];
+/** Optional in the contract: records without them stay valid. */
+const LIVE_OPTIONAL_KEYS = ['age_s', 'movement_s'];
+/** Seconds in a record lie within one day (the contract's DAY_S). */
+const DAY_S = 86_400;
 const TRANSFER_KEYS = [
   'complex_id',
   'from_platform_id',
@@ -192,6 +209,7 @@ const TRANSFER_KEYS = [
   'inbound_trip_id',
   'onward_trip_id',
   'service_date',
+  'inbound_arrival',
 ] as const;
 const ID = new RegExp(OUTCOME_LIMITS.idPattern);
 const REF = new RegExp(OUTCOME_LIMITS.refIdPattern);
@@ -200,11 +218,25 @@ const TERMS: readonly string[] = OUTCOME_LIMITS.breakdownTerms;
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const finite = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= DAY_S;
+const seconds = (v: unknown): boolean => finite(v) && v >= 0;
 const wholeSeconds = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 2 ** 32;
 const onlyKeys = (v: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(v).every((k) => keys.includes(k));
+
+function acceptedPersonal(v: unknown): boolean {
+  if (v === undefined || v === null) {
+    return true;
+  }
+  return (
+    isObj(v) &&
+    onlyKeys(v, ['movement_s', 'fixed_s']) &&
+    seconds(v['movement_s']) &&
+    seconds(v['fixed_s'])
+  );
+}
 
 function acceptedLive(v: unknown): boolean {
   if (v === undefined || v === null) {
@@ -219,12 +251,14 @@ function acceptedLive(v: unknown): boolean {
   }
   const code = v['platform_code'];
   const needed = v['needed_s'];
+  const movement = v['movement_s'] ?? null;
   const age = v['age_s'] ?? null;
   return (
     (code === null || (typeof code === 'string' && PLATFORM_CODE.test(code))) &&
     typeof v['platform_changed'] === 'boolean' &&
     (v['available_s'] === null || finite(v['available_s'])) &&
-    (needed === null || (finite(needed) && needed >= 0)) &&
+    (needed === null || seconds(needed)) &&
+    (movement === null || seconds(movement)) &&
     (age === null || wholeSeconds(age))
   );
 }
@@ -248,12 +282,15 @@ export function acceptedRecord(v: unknown): OutcomeRecord | null {
     TRANSFER_KEYS.slice(0, 5).every((k) => typeof t[k] === 'string' && REF.test(t[k])) &&
     typeof t['service_date'] === 'string' &&
     /^\d{8}$/.test(t['service_date']) &&
+    (t['inbound_arrival'] === undefined ||
+      t['inbound_arrival'] === null ||
+      wholeSeconds(t['inbound_arrival'])) &&
     (PROFILE_ORDER as readonly unknown[]).includes(profile) &&
     (OUTCOMES as readonly unknown[]).includes(outcome) &&
     isObj(p) &&
-    onlyKeys(p, ['needed_s', 'available_s', 'breakdown']) &&
-    finite(p['needed_s']) &&
-    p['needed_s'] >= 0 &&
+    onlyKeys(p, ['needed_s', 'available_s', 'breakdown', 'personal']) &&
+    seconds(p['needed_s']) &&
+    acceptedPersonal(p['personal']) &&
     finite(p['available_s']) &&
     isObj(p['breakdown']) &&
     Object.entries(p['breakdown']).every(([k, n]) => TERMS.includes(k) && finite(n)) &&

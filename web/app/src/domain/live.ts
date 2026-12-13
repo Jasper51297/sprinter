@@ -75,6 +75,8 @@ export interface LiveAssessment {
   readonly inboundDelayS: Seconds | null;
   readonly onwardDelayS: Seconds | null;
   readonly neededS: Seconds | null;
+  /** After a platform change: the movement of the re-estimate; null otherwise or without one. */
+  readonly movementS: Seconds | null;
   readonly slackS: Seconds | null;
   /** Onward departure minus inbound arrival when live data lists either train at the station. */
   readonly liveAvailableS: Seconds | null;
@@ -126,6 +128,8 @@ export function assessLive(input: {
   readonly now: Epoch;
   /** After a platform change: undefined = not computed yet, null = no estimate possible. */
   readonly reestimatedNeededS?: Seconds | null | undefined;
+  /** That re-estimate's movement (along the platforms plus the path); null or absent: none. */
+  readonly reestimatedMovementS?: Seconds | null | undefined;
 }): LiveAssessment {
   const { target: t, response, now } = input;
   const stateOf = (n: string | null): LiveTrainState | undefined =>
@@ -168,6 +172,7 @@ export function assessLive(input: {
     inboundDelayS: delay(inStop?.actual_arrival ?? null, inStop?.planned_arrival ?? null),
     onwardDelayS: delay(outStop?.actual_departure ?? null, outStop?.planned_departure ?? null),
     neededS,
+    movementS: changed ? (input.reestimatedMovementS ?? null) : null,
     slackS,
     liveAvailableS: inStop === undefined && outStop === undefined ? null : availableS,
     afterWhistle,
@@ -351,8 +356,8 @@ const PLATFORM_CODE = new RegExp(OUTCOME_LIMITS.platformCodePattern);
 /**
  * What live mode shows for an outcome logged there. `context` is `OutcomeRecord.live` without
  * the data's age: the platform the live data names, whether it differs from the plan, the live
- * available time, and the server's re-estimate of the time needed after a change (null without
- * one). `fetchedAt` is when the oldest live train state used was fetched (null without live
+ * available time, and the server's re-estimate of the time needed after a change and its
+ * movement with your profile (null without one). `fetchedAt` is when the oldest live train state used was fetched (null without live
  * data); `buildOutcomeRecord` turns it into the age at the moment the outcome is logged.
  */
 export interface LiveObservation {
@@ -368,6 +373,7 @@ export function liveObservationOf(a: LiveAssessment): LiveObservation {
       platform_changed: a.platform.changed,
       available_s: a.liveAvailableS,
       needed_s: a.platform.changed ? a.neededS : null,
+      movement_s: a.platform.changed ? a.movementS : null,
     },
     fetchedAt: a.fetchedAt,
   };

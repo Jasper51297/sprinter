@@ -7,6 +7,16 @@ engine with ``sprinter_engine``'s public API. Station maps or a delay model that
 are left out (heuristic geometry, unknown risk; the status shows them as missing); a snapshot
 that cannot be read leaves the previous engine in service.
 
+**Calibration.** With an outcome log attached (``use_outcomes``), every engine is built with
+what the server learned from your outcomes (``calibration.py``): the fit runs over the stored
+outcomes and the setting, against the new timetable's uncalibrated transfer models, and the
+engine's transfer and risk models get its ``CalibrationState`` when learning is on. After a
+change to the outcomes or the setting (``outcomes_changed``), the fit runs again once no further
+change came for ``calibration_debounce_s``, in a background thread; when what the engine plans
+with differs, a new engine is built on the same timetable, warmed up and put in service like a
+reload. Searches meanwhile use the engine in service. An outcome log that cannot be read leaves
+the engine without calibration until the next change.
+
 **Reloads.** ``check`` compares the snapshot pointer, the manifest's modification time and the
 delay model's modification time and size with those of the engine in service, at most every
 ``check_every_s`` seconds (the app calls it from a background task). On a change it builds the
@@ -36,8 +46,8 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
@@ -59,9 +69,24 @@ from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.serialize import profile_from_json, to_json
 from sprinter_engine.snapshot import snapshot_from_tables
 from sprinter_engine.transfer import TransferInputError, TransferModels, validate_profile
-from sprinter_engine.types import MobilityProfile, Query, TimetableSnapshot, TransferContext
+from sprinter_engine.types import (
+    CalibrationState,
+    MobilityProfile,
+    Query,
+    TimetableSnapshot,
+    TransferContext,
+)
 
+from .calibration import (
+    Learned,
+    SnapshotInterpreter,
+    calibration_view,
+    learn,
+    read_settings,
+    same_state,
+)
 from .errors import ApiProblem
+from .outcomes import OutcomeStore
 from .overlay import OverlaySource, planned
 from .views import build_lookup, station_options
 
@@ -88,6 +113,12 @@ class HostOptions:
     """Searches and re-estimates running at the same time."""
     slot_wait_s: float = 5.0
     """How long a request waits for a free slot."""
+    calibration_debounce_s: float = 2.0
+    """How long after the latest change to the outcomes or the setting the fit runs again."""
+    calibration_retry_s: float = 60.0
+    calibration_retry_max_s: float = 1800.0
+    """After a failed fit: the first retry, doubling up to the maximum, until a fit works or the
+    outcomes or setting change again."""
 
 
 def current_snapshot_dir(paths: DataPaths) -> Path | None:
@@ -132,6 +163,18 @@ class Loaded:
     station_options: bytes
     platform_by_code: dict[tuple[int, str], int] = field(repr=False)
     """(complex index, lower-case platform code) → the first such platform."""
+    stations: Mapping[str, StationArtefact] = field(repr=False)
+    base_models: TransferModels = field(repr=False)
+    """The uncalibrated transfer models: what outcomes are interpreted against."""
+    learned: Learned | None = None
+    """The latest fit over the outcome log; None without an outcome log (or when it failed)."""
+    calibration_generation: int = 0
+    """The host's count of outcome changes this fit has seen."""
+
+    @property
+    def calibration(self) -> CalibrationState | None:
+        """What the engine plans with."""
+        return None if self.learned is None else self.learned.state
 
 
 def sources_of(snapshot_dir: Path, delay_model: Path) -> Sources | None:
@@ -166,18 +209,63 @@ def _delay_model(sources: Sources, path: Path) -> DelayModel | None:
         return None
 
 
-def build_loaded(sources: Sources, stations_dir: Path, delay_model: Path) -> Loaded:
-    """Read the snapshot, station maps and delay model and build the engine (no warm-up)."""
+Learner = Callable[[TimetableSnapshot, Mapping[tuple[int, str], int]], tuple[Learned | None, int]]
+"""Fits the outcome log against a timetable's uncalibrated models: (the fit, the generation of
+outcome changes it saw)."""
+
+
+def _engine_for(
+    snapshot: TimetableSnapshot,
+    stations: Mapping[str, StationArtefact],
+    delay: DelayModel | None,
+    base: TransferModels,
+    calibration: CalibrationState | None,
+) -> tuple[TransferModels, SprinterEngine]:
+    models = (
+        base if calibration is None else create_transfer_models(snapshot, stations, calibration)
+    )
+    return models, create_engine(snapshot, models, create_risk_model(snapshot, delay, calibration))
+
+
+def _calibrated(
+    snapshot: TimetableSnapshot,
+    stations: Mapping[str, StationArtefact],
+    delay: DelayModel | None,
+    base: TransferModels,
+    learned: Learned | None,
+) -> tuple[TransferModels, SprinterEngine, Learned | None]:
+    """The engine with ``learned``'s state; without calibration when the engine refuses it
+    (``learned`` is then marked refused)."""
+    state = None if learned is None else learned.state
+    if learned is not None and state is not None:
+        try:
+            models, engine = _engine_for(snapshot, stations, delay, base, state)
+            return models, engine, learned
+        except Exception as exc:  # e.g. TransferInputError: plan without calibration
+            log.warning(
+                "calibration refused by the engine (%s): planning without it", type(exc).__name__
+            )
+            learned = replace(learned, refused=True)
+    models, engine = _engine_for(snapshot, stations, delay, base, None)
+    return models, engine, learned
+
+
+def build_loaded(
+    sources: Sources, stations_dir: Path, delay_model: Path, learner: Learner | None = None
+) -> Loaded:
+    """Read the snapshot, station maps and delay model, fit the outcome log with ``learner``
+    (none: no calibration) and build the engine (no warm-up)."""
     manifest, tables = read_snapshot(sources.snapshot_dir)
     snapshot = snapshot_from_tables(manifest, tables)
     stations = _station_maps(stations_dir)
     delay = _delay_model(sources, delay_model)
-    models = create_transfer_models(snapshot, stations)
-    engine = create_engine(snapshot, models, create_risk_model(snapshot, delay))
+    base = create_transfer_models(snapshot, stations)
     by_code: dict[tuple[int, str], int] = {}
     for i, p in enumerate(snapshot.platforms):
         if p.code is not None:
             by_code.setdefault((p.complex_idx, p.code.lower()), i)
+    learned, generation = (None, 0) if learner is None else learner(snapshot, by_code)
+    models, engine, learned = _calibrated(snapshot, stations, delay, base, learned)
     return Loaded(
         sources=sources,
         manifest=manifest,
@@ -188,6 +276,22 @@ def build_loaded(sources: Sources, stations_dir: Path, delay_model: Path) -> Loa
         delay_model=delay,
         station_options=dumps(station_options(snapshot)),
         platform_by_code=by_code,
+        stations=stations,
+        base_models=base,
+        learned=learned,
+        calibration_generation=generation,
+    )
+
+
+def with_learned(loaded: Loaded, learned: Learned | None, generation: int) -> Loaded:
+    """``loaded`` with a new fit; a new engine only when what it plans with changed."""
+    if same_state(loaded.calibration, None if learned is None else learned.state):
+        return replace(loaded, learned=learned, calibration_generation=generation)
+    models, engine, learned = _calibrated(
+        loaded.snapshot, loaded.stations, loaded.delay_model, loaded.base_models, learned
+    )
+    return replace(
+        loaded, engine=engine, models=models, learned=learned, calibration_generation=generation
     )
 
 
@@ -256,6 +360,17 @@ class EngineHost:
         self._thread: threading.Thread | None = None
         self._slots: asyncio.Semaphore | None = None
         self._slots_loop: asyncio.AbstractEventLoop | None = None
+        self._outcomes: OutcomeStore | None = None
+        self._cal_generation = 0
+        self._cal_timer: threading.Timer | None = None
+        self._cal_failed: int | None = None
+        """The generation whose fit failed; it waits for ``_cal_retry``."""
+        self._cal_redo = False
+        """A fit is due although no change came (the last one could not read the log)."""
+        self._cal_unavailable = False
+        """The latest fit could not read the outcome log."""
+        self._cal_retry: threading.Timer | None = None
+        self._cal_retry_s = 0.0
 
     # -- loading ------------------------------------------------------------------------------
 
@@ -289,17 +404,217 @@ class EngineHost:
                 target=self._load, args=(sources,), name="sprinter-engine-load", daemon=True
             )
             self._thread = thread
-        thread.start()
+            thread.start()  # under the lock: ``wait_idle`` never sees an unstarted thread
         return True
 
     def wait_idle(self, timeout: float | None = None) -> None:
-        """Wait for a running load (tests and tools)."""
-        thread = self._thread
-        if thread is not None:
-            thread.join(timeout)
+        """Wait for a running load and for a calibration that is due (tests and tools)."""
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            with self._lock:
+                timer, thread = self._cal_timer, self._thread
+                busy = self._loading or timer is not None
+            remaining = None if deadline is None else deadline - time.monotonic()
+            if not busy or (remaining is not None and remaining <= 0):
+                return
+            if timer is not None:
+                timer.join(remaining)
+            elif thread is not None:
+                thread.join(remaining)
 
     def _build(self, sources: Sources) -> Loaded:
-        return build_loaded(sources, self._paths.stations, self._paths.delay_model)
+        return build_loaded(sources, self._paths.stations, self._paths.delay_model, self._learn)
+
+    # -- calibration --------------------------------------------------------------------------
+
+    def use_outcomes(self, store: OutcomeStore) -> None:
+        """Learn from this outcome log (``create_app`` attaches its store); learn again when it
+        recovers from a failure."""
+        self._outcomes = store
+        store.on_recover = self.outcomes_changed
+
+    def _learn(
+        self, snapshot: TimetableSnapshot, by_code: Mapping[tuple[int, str], int]
+    ) -> tuple[Learned | None, int]:
+        with self._lock:
+            generation = self._cal_generation
+        store = self._outcomes
+        if store is None:
+            return None, generation
+        try:
+            records = store.records(background=True)
+            settings = read_settings(store, background=True)
+            learned = learn(
+                records, settings, int(self._clock()), SnapshotInterpreter(snapshot, by_code)
+            )
+        except Exception as exc:  # never let the outcome log stop the engine
+            log.warning("calibration not updated (%s): planning without it", type(exc).__name__)
+            with self._lock:
+                self._cal_unavailable = True
+            return None, generation
+        with self._lock:
+            self._cal_unavailable = False
+        log.info(
+            "calibration fitted: %d of %d outcomes used, learning %s%s",
+            learned.fit.used,
+            learned.outcomes,
+            "on" if settings.enabled else "off",
+            ", refused" if learned.refused else "",
+        )
+        return learned, generation
+
+    def outcomes_changed(self) -> None:
+        """The outcomes or the setting changed: fit again after ``calibration_debounce_s``."""
+        with self._lock:
+            self._cal_generation += 1
+            if self._cal_retry is not None:
+                self._cal_retry.cancel()
+                self._cal_retry = None
+        self._schedule_calibration(self.options.calibration_debounce_s)
+
+    def calibration_behind(self) -> bool:
+        """True while a change has not been learned from yet."""
+        with self._lock:
+            return self._behind()
+
+    def _behind(self) -> bool:
+        """A change, or a fit that could not read the outcome log, waits for a fit; a generation
+        whose fit failed waits for its retry."""
+        current = self._current
+        if self._outcomes is None or current is None or self._cal_generation == self._cal_failed:
+            return False
+        return current.calibration_generation != self._cal_generation or self._cal_redo
+
+    def _retry_later(self, generation: int) -> float:
+        """Mark ``generation``'s fit as failed and schedule its retry with back-off; returns the
+        delay. The caller holds no lock."""
+        with self._lock:
+            self._cal_failed = generation
+            self._cal_redo = True
+            self._cal_retry_s = min(
+                self.options.calibration_retry_max_s,
+                max(self.options.calibration_retry_s, 2 * self._cal_retry_s),
+            )
+            delay_s = self._cal_retry_s
+        self._schedule_retry(delay_s, generation)
+        return delay_s
+
+    def _schedule_calibration(self, delay_s: float) -> None:
+        timer = threading.Timer(delay_s, self._recalibrate)
+        timer.name = "sprinter-calibration-timer"
+        timer.daemon = True
+        with self._lock:
+            if self._cal_timer is not None:
+                self._cal_timer.cancel()
+            self._cal_timer = timer
+            timer.start()
+
+    def _recalibrate(self) -> None:
+        with self._lock:
+            if self._cal_timer is threading.current_thread():
+                self._cal_timer = None
+            current = self._current
+            # A load in progress checks again when it ends (``_finish_load``).
+            if self._loading or current is None or not self._behind():
+                return
+            self._loading = True
+            thread = threading.Thread(
+                target=self._load_calibration,
+                args=(current,),
+                name="sprinter-calibration",
+                daemon=True,
+            )
+            self._thread = thread
+            thread.start()
+
+    def _load_calibration(self, current: Loaded) -> None:
+        started = time.perf_counter()
+        with self._lock:
+            attempted = self._cal_generation
+        try:
+            learned, generation = self._learn(current.snapshot, current.platform_by_code)
+            if self._cal_unavailable:
+                # The outcome log could not be read: keep what is in service, try again later.
+                delay_s = self._retry_later(attempted)
+                log.warning("outcome log unavailable: calibration retried in %.0f s", delay_s)
+                return
+            loaded = with_learned(current, learned, generation)
+            if loaded.engine is not current.engine:
+                try:
+                    self._warmup(loaded)
+                except Exception as exc:  # the engine may still answer other queries
+                    log.warning("warm-up search failed (%s)", type(exc).__name__)
+            with self._lock:
+                self._current = loaded
+                self._cal_failed = None
+                self._cal_redo = False
+                self._cal_retry_s = 0.0
+            if loaded.engine is not current.engine:
+                log.info(
+                    "engine in service with new calibration (%.0f ms)",
+                    (time.perf_counter() - started) * 1000,
+                )
+        except Exception as exc:
+            # Handled: this generation waits for a retry with back-off, never a loop.
+            delay_s = self._retry_later(attempted)
+            log.error(
+                "calibration failed (%s); the engine in service stays, retry in %.0f s",
+                type(exc).__name__,
+                delay_s,
+            )
+        finally:
+            self._finish_load()
+
+    def _schedule_retry(self, delay_s: float, generation: int) -> None:
+        def retry() -> None:
+            with self._lock:
+                if self._cal_retry is not threading.current_thread():
+                    return
+                self._cal_retry = None
+                if self._cal_failed != generation:
+                    return
+                self._cal_failed = None
+            self._recalibrate()
+
+        timer = threading.Timer(delay_s, retry)
+        timer.name = "sprinter-calibration-retry"
+        timer.daemon = True
+        with self._lock:
+            if self._cal_retry is not None:
+                self._cal_retry.cancel()
+            self._cal_retry = timer
+            timer.start()
+
+    def _finish_load(self) -> None:
+        with self._lock:
+            self._loading = False
+            again = self._behind() and self._cal_timer is None
+        if again:
+            self._schedule_calibration(0)
+
+    def calibration_view(self, loaded: Loaded) -> dict[str, Any] | None:
+        """A ``CalibrationView``, or None when nothing was fitted (no outcome log, or it could
+        not be read)."""
+        store = self._outcomes
+        if loaded.learned is None or store is None:
+            return None
+        return calibration_view(
+            loaded.learned, loaded.snapshot, read_settings(store), self.calibration_behind()
+        )
+
+    def _calibration_status(self, loaded: Loaded | None) -> dict[str, Any]:
+        learned = None if loaded is None else loaded.learned
+        return {
+            "learning": "unavailable"
+            if learned is None
+            else ("on" if learned.settings.enabled else "off"),
+            "inUse": learned is not None and learned.state is not None,
+            "outcomesUsed": 0 if learned is None else learned.fit.used,
+            "effectiveOutcomes": 0 if learned is None else learned.fit.effective,
+            "updating": self.calibration_behind(),
+        }
+
+    # -- loading (continued) ------------------------------------------------------------------
 
     def _load(self, sources: Sources) -> None:
         started = time.perf_counter()
@@ -320,6 +635,11 @@ class EngineHost:
                 self._warming = None
                 self._state = "ready"
                 self._failed = None
+                unavailable = self._cal_unavailable and self._outcomes is not None
+                if not unavailable:
+                    self._cal_redo = False
+            if unavailable:  # planning without calibration until the outcome log can be read
+                self._retry_later(loaded.calibration_generation)
             log.info(
                 "engine in service: snapshot %s (load %.0f ms, warm-up %.0f ms)",
                 loaded.manifest.snapshot_id,
@@ -334,8 +654,7 @@ class EngineHost:
                 if self._current is None:
                     self._state = "failed"
         finally:
-            with self._lock:
-                self._loading = False
+            self._finish_load()
 
     # -- serving ------------------------------------------------------------------------------
 
@@ -429,6 +748,12 @@ class EngineHost:
                 "result": to_json(result),
                 "lookup": build_lookup(loaded.snapshot, result),
                 "realtime": realtime,
+                "calibration": {
+                    "used": loaded.calibration is not None,
+                    "outcomes": 0
+                    if loaded.learned is None or loaded.calibration is None
+                    else loaded.learned.fit.used,
+                },
             }
         )
 
@@ -487,6 +812,7 @@ class EngineHost:
             "engineReady": self._current is not None,
             "serverTime": now,
             "overlayAsOf": None if latest is None else latest.as_of,
+            "calibration": self._calibration_status(loaded),
         }
         if loaded is None:
             return {

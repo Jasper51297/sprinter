@@ -14,7 +14,9 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 | OVapi contact string | server `.env` | Identifies the operator to OVapi; not secret, but personal. |
 | Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
 | Station maps | image (`/app/stations`) | Public data, reviewed in git. |
-| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
+| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. Before a schema migration, a copy of the older file, `/data/sprinter.schema<version>.db` (mode 0600): the outcome log as it was before the migration, including outcomes deleted since. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
+| Learning setting | the same database, table `settings` (key `calibration`): learning on or off, and the time from which outcomes count. Written through `PUT /api/calibration/settings`. | Says little by itself; it travels with the outcome log. |
+| What was learned | the API process's memory only: speed factors, corrections per platform pair and time bucket, and the history per station and pair, recomputed from the outcome log. Served by `GET /api/calibration`. | Derived from the outcome log: it shows which stations and platforms you use. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
 | Mobility profiles, device token, latest search result | the phone (IndexedDB); profiles are sent with each search and re-estimate, the token with every `/api` request | The token is the only credential; the latest search shows where you travel. |
 
@@ -51,12 +53,24 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   characters `A–Z a–z 0–9 _ -` (so every stored id can be addressed in a URL), station,
   platform and trip ids of 1–64 characters from a fixed ASCII set, display names of at most 60
   characters without control characters, finite JSON numbers, known enums and breakdown terms.
+- **The learning routes.** `GET /api/calibration` and `GET`/`PUT /api/calibration/settings`
+  sit behind the same device token, origin check and lockout as every `/api` route. The setting
+  is a `CalibrationSettings` contract (a JSON boolean and an epoch or null, unknown fields
+  refused) within the 4096-byte body limit; it is stored with a parameterised statement. A
+  change starts a fit in the background after a 2 s pause, at most one at a time, so repeated
+  changes cost one fit, not one each; a failed fit is retried after 60 s, doubling up to 30
+  minutes, never in a loop. When the outcome database itself cannot be opened, migrated or backed
+  up, the store answers 503 at once for 60 s (doubling up to 30 minutes); a request may try once
+  early, at most every 10 s. Records cannot drive the fit to numbers that are not finite: every
+  number of seconds in a record lies within one day, impossible outcomes are left out, the fit
+  works in log space, and a state that is not finite or not within its bounds is refused, so
+  the engine plans without it and `GET /api/calibration` shows the model as it is.
 - **Path traversal.** The API's only path parameter is an outcome id, which must match
   `^[A-Za-z0-9_-]{1,64}$`. The app's files are served by Starlette's `StaticFiles` from
   `SPRINTER_STATIC_DIR`.
 - **Oversized requests.** Each method and route has a body limit: 64 KiB for
   `POST /api/search` and `POST /api/reestimate`, 16 KiB for `POST /api/outcomes` and
-  `PATCH /api/outcomes/{id}`, 23 MiB for `POST /api/outcomes/import`, 4096 bytes for every
+  `PATCH /api/outcomes/{id}`, 26 MiB for `POST /api/outcomes/import`, 4096 bytes for every
   other request. A `Content-Length` above the limit gets 413 before the body is read. The guard
   also counts the bytes the app actually reads, whatever the headers say (a chunked body
   included), and the read that passes the limit ends the request with 413.
@@ -64,8 +78,9 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
   a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
   most a 4-hour window and 5 transfers. The outcome log holds at most 20,000 records, the most
-  an export or import file holds; an export at that cap stays within the import limit (22.13
-  MiB for records of the largest allowed size), so every export can be imported again.
+  an export or import file holds; an export at that cap stays within the import limit (24.99
+  MiB for records of the largest allowed size), so every export can be imported again. Every
+  number of seconds in a record lies within one day either way (`DAY_S`).
 - **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`); the measured
   peak is 571 MiB (`docs/deploy.md`).
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
@@ -95,7 +110,8 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   query strings name trains and dates).
 - Anything that identifies a journey travels in a POST body (`/api/search`,
   `/api/reestimate`, `/api/live`, `/api/outcomes`), never in a URL, so it does not show up in
-  NPM's access log either. The only identifier in a URL is an outcome record's random id
+  NPM's access log either. The fit logs counts only (outcomes used of outcomes stored, learning
+  on or off) and the class of an error, never stations, platforms or trips. The only identifier in a URL is an outcome record's random id
   (`PATCH`/`DELETE /api/outcomes/{id}`).
 - The server keeps search requests and results in memory only while answering. Every `/api`
   answer without its own caching rule carries `Cache-Control: no-store`.
@@ -116,7 +132,10 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   the hash and restarting the API.
 - The outcome log is not encrypted at rest: anyone who can read the `sprinter-data` volume
   (or a backup of it) can read `sprinter.db`. Deleted records are overwritten
-  (`secure_delete`).
+  (`secure_delete`) in `sprinter.db`, but not in a migration copy
+  (`sprinter.schema<version>.db`): it holds the outcome log as it was before the migration,
+  including outcomes deleted since, until it is deleted by hand. Delete it once the new version
+  runs well (`docs/deploy.md`).
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
 - The NS quota is not published; a bug that loops on `/api/live` is bounded by the 15 s cache
   per train, and there is no global request budget.

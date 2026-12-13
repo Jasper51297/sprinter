@@ -19,6 +19,8 @@ class PairCalibration:
     beta_s: float
     n: float
     """Logged outcomes behind beta_s (0 = none)."""
+    alpha_n: float = 0
+    """Logged outcomes behind alpha (0 = none)."""
 
 
 NO_CALIBRATION = PairCalibration(alpha=1, beta_s=0, n=0)
@@ -48,6 +50,7 @@ def pair_calibration(
         alpha=1 if personal is None else personal.alpha,
         beta_s=0 if pair is None else pair.beta_s,
         n=0 if pair is None else pair.n,
+        alpha_n=0 if personal is None else personal.n,
     )
 
 

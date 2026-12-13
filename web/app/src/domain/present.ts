@@ -4,6 +4,7 @@
  */
 import type {
   Itinerary,
+  LearnedCorrection,
   Mode,
   Risk,
   RiskDriver,
@@ -13,6 +14,7 @@ import type {
   TransferLeg,
 } from '@sprinter/contracts';
 import type { RiskBand, Seconds, SlackBand } from '../engine/api.ts';
+import { learnedNote } from './calibration.ts';
 
 /** Shown on every aggressive option (CLAUDE.md rule 8). */
 export const ESTIMATE_LABEL = 'Sprinter estimate — not NS information';
@@ -76,9 +78,14 @@ export const MODE_LABEL: Readonly<Record<Mode, string>> = {
   ferry: 'Ferry',
 };
 
-/** Rows of the time breakdown, in the order of docs/transfer-model.md. */
+/**
+ * Rows of the time breakdown, in the order of docs/transfer-model.md. The learned correction's
+ * note says what it rests on (`learned` of the estimate; a search saved by an earlier app version
+ * has none).
+ */
 export function breakdownRows(
   b: TransferBreakdown,
+  learned?: LearnedCorrection | null,
 ): readonly { key: keyof TransferBreakdown; label: string; seconds: Seconds; note?: string }[] {
   return [
     { key: 'alight', label: 'Getting off the train', seconds: b.alight },
@@ -96,7 +103,12 @@ export function breakdownRows(
           : 'operator rule, never reduced',
     },
     { key: 'reserve', label: 'Your reserve', seconds: b.reserve },
-    { key: 'calibration', label: 'Learned correction', seconds: b.calibration },
+    {
+      key: 'calibration',
+      label: 'Learned correction',
+      seconds: b.calibration,
+      note: learnedNote(learned),
+    },
   ];
 }
 

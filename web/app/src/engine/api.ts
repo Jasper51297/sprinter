@@ -10,6 +10,8 @@
  * Tests give the screens their own implementations of these interfaces (`src/test/`).
  */
 import type {
+  CalibrationSettings,
+  CalibrationView,
   ImportResult,
   Itinerary,
   OutcomeExport,
@@ -65,4 +67,14 @@ export interface OutcomeLog {
   exportAll(): Promise<OutcomeExport>;
   /** Sends an export file (JSON text) as it is; the server adds the records whose id is new. */
   importFile(json: string): Promise<ImportResult>;
+  /**
+   * `GET /api/calibration`: what the server learned from these outcomes (speed factors, per
+   * station and platform pair your history and the learned corrections).
+   */
+  calibration(): Promise<CalibrationView>;
+  /**
+   * `PUT /api/calibration/settings`: learning on or off, and from when outcomes count. The
+   * server learns again in the background; nothing is deleted.
+   */
+  setCalibrationSettings(settings: CalibrationSettings): Promise<CalibrationSettings>;
 }

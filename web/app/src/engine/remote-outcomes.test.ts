@@ -2,6 +2,7 @@
 import type { StoredOutcome } from '@sprinter/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { TOKEN } from '../test/fixtures.ts';
+import { LEARNED_CALIBRATION } from '../test/server.ts';
 import { ApiFailure, createHttp } from './http.ts';
 import { createRemoteOutcomes } from './remote-outcomes.ts';
 
@@ -127,6 +128,33 @@ describe('remote outcome log', () => {
     ]);
     expect(calls[1]!.init.body).toBe(text);
     expect(new Headers(calls[1]!.init.headers).get('Content-Type')).toBe('application/json');
+  });
+
+  it('reads what the server learned and changes its setting', async () => {
+    const settings = { enabled: false, learnFrom: 1_797_231_000 };
+    const { log, calls } = logWith([json(LEARNED_CALIBRATION), json(settings)]);
+    expect(await log.calibration()).toEqual(LEARNED_CALIBRATION);
+    expect(await log.setCalibrationSettings(settings)).toEqual(settings);
+    expect(calls.map((c) => [c.init.method, c.url])).toEqual([
+      ['GET', '/api/calibration'],
+      ['PUT', '/api/calibration/settings'],
+    ]);
+    expect(JSON.parse(calls[1]!.init.body as string)).toEqual(settings);
+  });
+
+  it('refuses a calibration answer of the wrong shape', async () => {
+    const { log } = logWith([
+      json({ ...LEARNED_CALIBRATION, stations: [{ pairs: [] }] }),
+      json({ ...LEARNED_CALIBRATION, settings: { enabled: 'yes', learnFrom: null } }),
+      json({ ...LEARNED_CALIBRATION, profiles: [{ factor: '1' }] }),
+      json({ enabled: true }),
+    ]);
+    await expect(log.calibration()).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(log.calibration()).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(log.calibration()).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(
+      log.setCalibrationSettings({ enabled: true, learnFrom: null }),
+    ).rejects.toMatchObject({ kind: 'bad-response' });
   });
 
   it('refuses answers of the wrong shape', async () => {

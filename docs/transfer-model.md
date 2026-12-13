@@ -44,6 +44,13 @@ correction)". `requiredPaceMps` subtracts the wait from the budget before conver
 model reads it to count logged outcomes per platform pair); the search has no time-bucket logic
 of its own: `create_engine` takes no calibration.
 
+**Saying so (CLAUDE.md rule 8).** A personal estimate that calibration changed (α ≠ 1, or an
+entry for the pair) carries `learned`: the speed factor, the pair's correction (0 without an
+entry) and the age-weighted outcome counts behind each. Its assumptions include "includes a
+correction learned from your logged outcomes: speed ×0.93 (from 24 outcomes); this platform pair
+at this time of day +12 s (from 6 outcomes)"; the pair's part only when it has an entry. Counts
+below 10 have one decimal. The conservative estimate is never calibrated and has no `learned`.
+
 **Input checks.** The engine refuses (with `TransferInputError`, never a plan) a profile with a
 non-positive or non-finite speed, a negative or non-finite time, or a confidence floor outside
 0–1; a mode config without an enabled mode or with a negative time; and calibration with α ≤ 0,
@@ -82,6 +89,187 @@ used: `σ / sqrt(1 + n/5)`. The `sigmaS` of a calibration entry is not used.
 - Staying on the same trip is not a transfer.
 - Boarding is possible only where `pickup = 0`, alighting only where `drop_off = 0` (GTFS types
   1, 2 and 3 all count as impossible).
+
+## How calibration is fitted (`server/src/sprinter_data/calibration/`)
+
+The API server fits the calibration state from the outcome log (`docs/engine.md`, "How the API
+hosts the engine"). The fit is a pure function: `fit_calibration(records, now, interpreter,
+learn_from=...)` takes the stored `OutcomeRecord`s, the current time, a `TransferInterpreter`
+(which platform of a station a live platform code means in the timetable in service) and the
+setting's "learn only from outcomes logged after", and returns a `CalibrationFit` whose `state`
+is the engine's `CalibrationState`.
+
+**What an outcome observes** (`observe.py`). The fit compares what happened with your
+uncalibrated personal model, with your profile as you had it set:
+
+- **M**, the model's movement, and **P**, the physical fixed part (getting off + gates), come from
+  the record's `predicted.personal`: your personal estimate, which the app records with every
+  outcome, also when the prediction shown was the official change time. A record without it uses
+  a personal predicted breakdown (`on_platform + horizontal + vertical` and `alight + gates`);
+  the breakdown keeps these terms uncalibrated and puts the whole correction, any wait included,
+  in `calibration`, so leaving that term out gives the uncalibrated model. A record without it
+  whose prediction was the official change time (a breakdown holding only `reserve`) is left out
+  (`no-profile-estimate`): the server does not know how you had your profile set, and estimating
+  with the default values would bias the speed factor.
+- The door-close lead and the reserve are margins on top of the time you physically need; an
+  outcome says whether you caught the train, so they are not observed, and calibration cannot
+  learn them away.
+- **A**, the available time, is the live `available_s` when the outcome was logged in live mode,
+  and the search's `available_s` otherwise. Live data more than 60 s old (STALE, decision M9)
+  still gives A, but counts as no live data below.
+- **W = T − P** is the movement you actually needed, T the time from arrival to the doors of the
+  onward train.
+
+Each outcome bounds W:
+
+| Outcome | Observation | Spread σ |
+|---|---|---|
+| any, with seconds noted (s) | W = A − P − s (made), A − P + s (missed); the outcome gives the sign | √(15² + 10² [+ 30²]) s |
+| room, no seconds | W < A − P − 10 s | √(15² [+ 30²]) s |
+| just, no seconds | A − P − 10 s ≤ W ≤ A − P | √(15² [+ 30²]) s |
+| missed, no seconds | W > A − P | √(15² [+ 30²]) s |
+
+15 s is the day-to-day spread of your own time on one pair (door position, crowds), 10 s the
+spread of the seconds you estimate, and the bracketed 30 s is added without live data at most
+60 s old (minute-rounded published times, small delays).
+
+**Impossible outcomes** are left out (`implausible`): an outcome that implies a walk below 0 s, or
+more than 300 s beyond the longest walk calibration can produce for that transfer,
+1.4 × M + 180 s (a point outside that range; room or just with an upper bound below 0; just or
+missed with a lower bound above it). The upper bound lies at least 300 s beyond any walk the
+calibration can learn, so leaving those outcomes out cannot bias a correction it can learn. The
+contract already keeps every number of seconds in a record within one day.
+
+**Outliers.** The noise is a mixture of two normals: with probability 0.95 the spread above,
+with 0.05 a spread five times wider (a wrong platform, a train held at the doors, a misremembered
+number). An outcome far from what the model and the other outcomes expect is taken to be of the
+wide kind, whose pull is 1/25 of an ordinary one: one outcome cannot drag the fit, while many that
+agree still move it. Without live data, a missed outcome (with or without seconds) only says
+W > A − P, and only with probability 0.5: otherwise a late inbound train explains it, which says
+nothing about your pace.
+
+**Which pair and which time.** An outcome counts for its logged platform pair, except when live
+data changed the onward platform: the walk went to the platform live data named, so the outcome
+counts for that pair, with M from the record's `live.movement_s` (the movement of the server's
+re-estimate for that platform, with your profile) and P as above. Without that movement it is
+left out (`no-estimate-for-new-platform`); when the current timetable does not know the platform
+too (`platform-unknown`). The time bucket is taken when the walk started: the record's
+`inbound_arrival`, or `at` for records without it. The weight is 0.5^(age / 365 days)
+(decision M15), the age counted from the same moment.
+
+**Model and estimate** (`fit.py`). W = α_p × M + β_k + ε with α_p = 1 + a_p for the logged
+profile p and β_k for the pair and time bucket k. Each prior is worth 10 of the most precise
+observations (σ_ref = √(15² + 10²) s, decision M13):
+
+- β_k ~ N(0, σ_ref² / 10): n precise outcomes on a pair give β n / (n + 10) of what they show, so
+  half after 10. Outcomes without live data are noisier: with seconds noted, half after about 38.
+- a shared a_0 ~ N(0, s × σ_ref² / (10 M̄²)) and per profile a_p ~ N(a_0, s × σ_ref² / (10 M̄²)),
+  M̄² the age-weighted mean of M² over the outcomes used. A profile without outcomes of its own
+  gets 1 + a_0.
+
+The spread s says how far your outcomes can tell a speed factor apart from per-pair corrections.
+It is computed over physical pairs (station, from-platform, to-platform; every time bucket of a
+pair together), each with a weight that levels off, u_j = n_j / (n_j + 10), n_j its age-weighted
+count:
+
+    s = (1 − 1/K) × min(1, f / 0.1),    K = (Σ u_j)² / Σ u_j²,    f = Var_u(M_j) / E_u(M_j²)
+
+K is the effective number of pairs, M_j a pair's age-weighted mean movement, and f how much the
+walk lengths differ (walks spread evenly from 40 to 150 s give f ≈ 0.1). A speed factor scales
+long walks more than short ones, so only pairs with different walk lengths can show one.
+
+- With all outcomes on one pair (in any number of time buckets), or on pairs with the same walk
+  length, s is practically 0: the speed factor stays at 1 and each pair's β carries its
+  difference. The total correction at a single pair, (α − 1) × M + β, is then exactly what M13
+  says: with precise outcomes 9 % of what they show after 1, 23 % after 3, 50 % after 10 and 75 %
+  after 30.
+- With outcomes on many pairs of different lengths that agree, the speed factor moves sooner than
+  any one pair's β, because it learns from all of them: 20 pairs with walks from 40 to 140 s, one
+  outcome each, all 20 % slower, give α ≈ 1.15.
+
+For the speed factor, each physical pair also has a weight of its own (β's fit is unaffected):
+
+- it counts with at most the evidence of the median pair, 1 / (τ² + 1 / Σc) as a random effect
+  weighs it (τ² = σ_ref² / 10 is β's prior variance, Σc the pair's precision), and with at most
+  the median pair's information about the factor, M² times that: one well-sampled pair, or one
+  long walk, cannot set the factor alone;
+- a pair whose offset (what the speed factor does not explain) lies far beyond τ is an unusual
+  pair rather than evidence about your pace: its weight falls as a Student-t's with 4 degrees of
+  freedom would, (4 + 1) / (4 + offset² / (τ² + 1 / Σc)).
+
+So a pair 25 s faster than the model with 30 outcomes, beside five pairs of 40–160 s that show
+the model is right, leaves the speed factor at 0.99 or more, whether those pairs have 1, 3 or 10
+outcomes each.
+
+The estimate has two stages, both computed with EM:
+
+1. **Classes.** Each outcome gets the probability that the ordinary noise, the wide noise or (for
+   a miss without live data) a late train produced it. First a fit in which each pair's own
+   outcomes decide (β's prior is worth a tenth of an outcome, and β is not held to its bounds)
+   finds each pair's level; it starts once from the model (β = 0) and once from each pair's
+   median implied walk (a point: its value; just: the middle of its band; room: its upper bound;
+   missed: its lower bound), and the start that reaches the higher penalised likelihood is kept.
+   Then each outcome is judged against the level the *other* outcomes of its pair and time bucket
+   show, with that same weak prior. Outcomes that agree with each other are ordinary, however far
+   they are from the model or beyond the bounds; an outcome far from the rest of its pair is an
+   outlier; and an outcome alone on its pair is judged against the model.
+2. **Corrections.** The fit with the priors above, every outcome counted as its classes say, β
+   held to its bounds.
+
+So a large error that the outcomes agree on is learned as M13 says, up to the bounds, and a model
+that is further off is never corrected less: at one pair with a 60 s walk and outcomes with
+seconds noted, β after 10, 30, 100 and 300 outcomes is 63, 93, 111 and 116 s for a 120 s error,
+108, 160, 180 and 180 s for 210 s, and 122 s after 10 and then 180 s for 240 s; errors of 360 s and
+more reach 180 s after 10. Ten live misses where the model left 240 s give β ≈ 141 s (72 s where
+it left 120 s). Room / just / missed without seconds carry less and are learned more slowly. One
+outcome alone on its pair, far from the model (room with 11 s to spare where the model's walk is
+100 s longer than the time available), is an outlier and leaves the speed factor at 0.99 or
+more.
+
+In each EM iteration the E-step turns every outcome into a target value and a precision: the
+expected W under each noise (its value for a point, the mean of the normal truncated to its bound
+otherwise), weighted by the probability of that noise and its precision; under a late train, the
+current prediction. The probabilities are computed in log space, so they are never 0/0. The M-step
+is one pass of exact coordinate updates (every β, every a_p, then a_0), each clipped to its bounds.
+In the speed factor's update every outcome's precision is multiplied by its pair's weight. The
+second stage stops when no parameter moves more than 10⁻⁷ in an iteration, the first stage at
+10⁻⁴; either stops at once on a step that is not finite, and after at most 5,000 (first stage:
+1,000) iterations. Records are processed in (`at`, id) order, so the result does not depend on the
+order they are stored in.
+
+**Bounds.** α_p and 1 + a_0 stay within 0.7–1.4 and β within −30 s (decision M14) to +180 s. The
+upper bound is a data-quality guard: a pair that seems to need three more minutes points at a
+wrong path or platform, not at your pace (evidence that far is mostly taken as outliers, so the
+guard is rarely reached). The engine keeps the fixed terms whole whatever the calibration.
+
+**What the engine gets.** `PersonalCalibration(alpha=α_p, n)` for every profile, with n the
+age-weighted count of all outcomes used (every outcome informs every profile's factor through
+a_0); `PairCalibrationEntry(beta_s=β_k, sigma_s, n)` per pair and bucket with outcomes, n their
+age-weighted count and `sigma_s` the prior-and-data spread of β_k (the engine does not use it).
+The numbers are rounded: α to 0.001, β and `sigma_s` to 0.1 s, counts to 0.01, so an unchanged log
+gives the same state a while later. Without any outcome used the state is `None`. A result that
+is not finite is refused (`rejected`), and the server also refuses a state outside the bounds or
+one the engine's own checks refuse (`docs/engine.md`): the engine then plans without calibration.
+
+**History** (`history.py`). Per platform pair (attributed as above; an outcome the fit left out
+under its logged pair): the number of outcomes, room / just / missed, and the median of W − M over
+the outcomes with seconds noted: your time on your feet minus the model's (margins excluded);
+negative means you were faster. Every outcome counts, whatever the setting.
+
+The tests (`server/tests/test_calibration_fit.py`) check recovery of α and β as outcomes and pairs
+grow, from outcomes with seconds and from room / just / missed alone (generated from the
+definitions of the outcomes); M13 at a single pair with nothing else logged and with other pairs
+pinning the speed factor; that the speed factor moves sooner across pairs of different lengths and
+never for one pair (in any number of time buckets) or pairs of the same length; that a large
+consistent error is learned steadily and at least as far as a smaller one, also beyond the cap and
+next to the implausibility bound; that misses move the correction further the more time the model
+left; that one outcome on a long walk, and one deviating pair beside pairs that agree with the
+model, hardly move the speed factor; the bounds; the decay;
+the direction of each censored outcome; the weaker miss without live data; impossible outcomes;
+that one outlier cannot drag the fit; that an edited profile does not bias the speed factor; the
+attribution after a platform change; rounding; refusal; that the fit does not depend on the order
+of the records; and, on random records within the contract (hypothesis), that the state is always
+finite and within its bounds.
 
 ## PathFeatures semantics (what the station builder must produce)
 

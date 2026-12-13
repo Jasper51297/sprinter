@@ -2,6 +2,20 @@
 // Boundary types keep snake_case field names: they mirror the JSON on the wire.
 
 /**
+ * The four mobility profiles. Their parameter values live with the engine and are editable.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ProfileId".
+ */
+export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
+/**
+ * Transport modes. config/modes.yaml decides which of them are enabled.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Mode".
+ */
+export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
+/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Coverage".
  */
@@ -17,13 +31,6 @@ export type DelayLevel = 'series_station_bucket' | 'station_bucket' | 'station' 
  */
 export type GeometrySource = 'osm' | 'osm+manual' | 'heuristic';
 /**
- * Transport modes. config/modes.yaml decides which of them are enabled.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Mode".
- */
-export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
-/**
  * Places where running is unsafe or discouraged. Shown prominently; pace is not changed.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -35,13 +42,6 @@ export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing';
  * via the `definition` "SegmentKind".
  */
 export type SegmentKind = 'platform' | 'walk' | 'stairs' | 'escalator' | 'lift' | 'crossing';
-/**
- * The four mobility profiles. Their parameter values live with the engine and are editable.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "ProfileId".
- */
-export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
 /**
  * How an attempted tight transfer went, as logged by the traveller.
  *
@@ -149,6 +149,200 @@ export interface Bet {
   freeBet: boolean;
   pMake: number | null;
   savingIfMadeS: number;
+}
+/**
+ * ``GET``/``PUT /api/calibration/settings``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "CalibrationSettings".
+ */
+export interface CalibrationSettings {
+  /**
+   * Plan with what was learned from your outcomes (off: the model as it is).
+   */
+  enabled: boolean;
+  /**
+   * Only outcomes logged at or after this time are learned from (null: all). Your history still shows every outcome.
+   */
+  learnFrom: number | null;
+}
+/**
+ * The learning loop in short (``GET /api/calibration`` has the details).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "CalibrationStatus".
+ */
+export interface CalibrationStatus {
+  /**
+   * The outcomes used, weighted by age.
+   */
+  effectiveOutcomes: number;
+  /**
+   * True when searches plan with what was learned.
+   */
+  inUse: boolean;
+  /**
+   * The setting as of the latest fit; unavailable: the outcome log could not be read.
+   */
+  learning: 'on' | 'off' | 'unavailable';
+  outcomesUsed: number;
+  /**
+   * True while a change waits to be learned from.
+   */
+  updating: boolean;
+}
+/**
+ * ``GET /api/calibration``: what the server learned from your outcomes.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "CalibrationView".
+ */
+export interface CalibrationView {
+  /**
+   * The outcomes used, weighted by age.
+   */
+  effectiveOutcomes: number;
+  /**
+   * Server time of the fit shown.
+   */
+  fittedAt: number;
+  /**
+   * True when searches plan with what was learned now.
+   */
+  inUse: boolean;
+  leftOut: LeftOut[];
+  /**
+   * Outcomes on the server.
+   */
+  outcomes: number;
+  outcomesUsed: number;
+  overall: SpeedFactor;
+  profiles: SpeedFactor[];
+  /**
+   * True when what was fitted failed its checks (not finite, or outside the caps): searches plan without it, and the factors shown are 1.
+   */
+  refused: boolean;
+  settings: CalibrationSettings;
+  /**
+   * Every station with outcomes, most outcomes first.
+   */
+  stations: StationSummary[];
+  /**
+   * True while a change waits to be learned from.
+   */
+  updating: boolean;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LeftOut".
+ */
+export interface LeftOut {
+  outcomes: number;
+  /**
+   * before-reset: logged before ``learnFrom``; no-profile-estimate: logged without your profile's estimate (an official-time prediction without ``predicted.personal``); no-estimate-for-new-platform: live data moved the train to another platform and the record has no estimate for it; platform-unknown: that platform is not in the current timetable; implausible: the outcome implies a walk below 0 s or above 10 minutes.
+   */
+  reason:
+    | 'before-reset'
+    | 'no-profile-estimate'
+    | 'no-estimate-for-new-platform'
+    | 'platform-unknown'
+    | 'implausible';
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SpeedFactor".
+ */
+export interface SpeedFactor {
+  /**
+   * The same, weighted by age.
+   */
+  effectiveOutcomes: number;
+  /**
+   * Multiplies the model's movement time (1 = the model as it is; 0.7–1.4).
+   */
+  factor: number;
+  /**
+   * Outcomes logged with this profile that the fit used (shared: all of them).
+   */
+  outcomes: number;
+  /**
+   * The profile; null for the shared factor, which a profile without outcomes of its own uses.
+   */
+  profileId: ProfileId | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "StationSummary".
+ */
+export interface StationSummary {
+  complexId: string;
+  just: number;
+  medianVsModelS: number | null;
+  missed: number;
+  /**
+   * null: the current timetable does not know it.
+   */
+  name: string | null;
+  outcomes: number;
+  pairs: PairSummary[];
+  room: number;
+  timed: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PairSummary".
+ */
+export interface PairSummary {
+  /**
+   * What the fit learned for this pair, per time bucket (empty: nothing).
+   */
+  corrections: PairCorrection[];
+  fromPlatform: PlatformName;
+  just: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  lastAt: number;
+  /**
+   * Median of your time on your feet minus the model's (uncalibrated) for the same, over the timed outcomes; negative: you were faster. Null without timed outcomes.
+   */
+  medianVsModelS: number | null;
+  missed: number;
+  outcomes: number;
+  room: number;
+  /**
+   * Outcomes with seconds noted (the comparison uses these).
+   */
+  timed: number;
+  toPlatform: PlatformName;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PairCorrection".
+ */
+export interface PairCorrection {
+  bucket: 'weekday-peak' | 'weekday-offpeak' | 'weekend';
+  /**
+   * Seconds added to the movement on this pair in this bucket (negative: removed; −30 to +180).
+   */
+  correctionS: number;
+  effectiveOutcomes: number;
+  outcomes: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PlatformName".
+ */
+export interface PlatformName {
+  /**
+   * Platform code ('5a'); null for metro platforms.
+   */
+  code: string | null;
+  id: string;
+  /**
+   * null: the current timetable does not know it.
+   */
+  mode: Mode | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -371,6 +565,10 @@ export interface TransferEstimate {
   assumptions: string[];
   breakdown: TransferBreakdown;
   geometry: GeometrySource;
+  /**
+   * Set when calibration changed this personal estimate; null otherwise (always null for the official change time).
+   */
+  learned: LearnedCorrection | null;
   path: PathFeatures;
   safetyFlags: SafetyFlag[];
   seconds: number;
@@ -391,6 +589,31 @@ export interface TransferBreakdown {
   onPlatform: number;
   reserve: number;
   vertical: number;
+}
+/**
+ * What the server learned from your logged outcomes and put into a personal estimate. Its
+ * seconds are the breakdown's ``calibration`` term.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LearnedCorrection".
+ */
+export interface LearnedCorrection {
+  /**
+   * Seconds added to the movement on this platform pair at this time of day (negative: removed); 0 without one.
+   */
+  pairCorrectionS: number;
+  /**
+   * Logged outcomes behind the pair's correction, weighted by age; 0 without one.
+   */
+  pairOutcomes: number;
+  /**
+   * Your speed factor for this profile: the model's movement time is multiplied by it (1 = the model as it is).
+   */
+  speedFactor: number;
+  /**
+   * Logged outcomes behind the speed factor, weighted by age (half weight after a year).
+   */
+  speedOutcomes: number;
 }
 /**
  * One candidate path from an access point of platform A to one of platform B.
@@ -469,6 +692,10 @@ export interface LiveContext {
    * Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train).
    */
   available_s: number | null;
+  /**
+   * The movement in that re-estimate, with your profile: on_platform + horizontal + vertical (null or absent: no platform change, no estimate, or not recorded).
+   */
+  movement_s?: number | null;
   /**
    * Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate).
    */
@@ -697,6 +924,26 @@ export interface PredictedTransfer {
     [k: string]: number | undefined;
   };
   needed_s: number;
+  /**
+   * Your personal estimate for this transfer, also when the prediction above is the official change time (the search's personalNeeded). Null or absent: no path for your profile, or not recorded; the calibration fit then leaves an official-time prediction out.
+   */
+  personal?: PersonalPrediction | null;
+}
+/**
+ * The personal model's estimate with your profile as you had it set (uncalibrated parts).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PersonalPrediction".
+ */
+export interface PersonalPrediction {
+  /**
+   * Getting off plus the ticket gates: alight + gates.
+   */
+  fixed_s: number;
+  /**
+   * Along the platforms plus the path: on_platform + horizontal + vertical.
+   */
+  movement_s: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -705,6 +952,10 @@ export interface PredictedTransfer {
 export interface TransferRef {
   complex_id: string;
   from_platform_id: string;
+  /**
+   * When the inbound train arrived at the station as the search had it (planned, or realtime when the search used live data): where the walk starts. Null or absent: not recorded (the calibration fit then uses the record's `at`).
+   */
+  inbound_arrival?: number | null;
   inbound_trip_id: string;
   onward_trip_id: string;
   /**
@@ -913,6 +1164,22 @@ export interface ResolvedCaseSet {
   format_version: 1;
 }
 /**
+ * Whether a search planned with what was learned from your outcomes.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SearchCalibration".
+ */
+export interface SearchCalibration {
+  /**
+   * Outcomes they were learned from (0 when not used).
+   */
+  outcomes: number;
+  /**
+   * True when the personal model included learned corrections.
+   */
+  used: boolean;
+}
+/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SearchDiagnostics".
  */
@@ -978,12 +1245,14 @@ export interface SearchResult {
   diagnostics: SearchDiagnostics;
 }
 /**
- * ``POST /api/search``: the query as planned, the result, names, and realtime use.
+ * ``POST /api/search``: the query as planned, the result, names, realtime and calibration
+ * use.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SearchView".
  */
 export interface SearchView {
+  calibration: SearchCalibration;
   lookup: SearchLookup;
   query: Query;
   realtime: RealtimeLive | RealtimePlanned;
@@ -1107,6 +1376,7 @@ export interface StationOption {
  */
 export interface StatusView {
   attribution: string[];
+  calibration: CalibrationStatus;
   delays: DatasetStatus;
   /**
    * Operator door-close lead per enabled mode. Not a profile value.

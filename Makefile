@@ -13,7 +13,7 @@ RESOLVED  := data/runtime/verify/resolved-cases.json
 .PHONY: osm-download stations station osm-survey
 
 # ---- Setup, checks, verification, codegen, fixtures ---------------------------------------------
-.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench test-py
+.PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench test-py golden-outcomes
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -56,6 +56,11 @@ verify: ## Golden / negative / baseline verification (the correctness oracle) on
 
 cases: ## Check your golden/negative cases against their timetables (fast, while writing them)
 	cd server && uv run python -m sprinter_data.cases.resolve --strict
+
+golden-outcomes: ## Your golden cases' observed outcomes as an import file for History (data/runtime/golden-outcomes.json)
+	cd server && uv run python -m sprinter_data.cases.resolve
+	cd server && uv run python -m sprinter_data.calibration.golden --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
+	  --out ../data/runtime/golden-outcomes.json
 
 lookup: ## Trains at a station: make lookup FIXTURE=tt2027_20261214 DATE=2026-12-14 STATION=rtd TIME=8:03
 	@test -n "$(FIXTURE)" -a -n "$(DATE)" -a -n "$(STATION)" || { echo 'need FIXTURE, DATE and STATION'; exit 2; }

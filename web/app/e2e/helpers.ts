@@ -9,6 +9,8 @@
  */
 import { readFileSync } from 'node:fs';
 import type {
+  CalibrationSettings,
+  CalibrationView,
   OutcomeExport,
   SearchRequest,
   SearchView,
@@ -57,6 +59,13 @@ export function status(now: number): StatusView {
     serverTime: now,
     realtime: { kind: 'planned', reason: 'unavailable' },
     overlayAsOf: null,
+    calibration: {
+      learning: 'on',
+      inUse: false,
+      outcomesUsed: 0,
+      effectiveOutcomes: 0,
+      updating: false,
+    },
   };
 }
 
@@ -74,11 +83,29 @@ export function sampleFor(request: SearchRequest): SearchView {
   };
 }
 
+/** `/api/calibration` of a server that has learned nothing yet. */
+export const NOTHING_LEARNED: CalibrationView = {
+  settings: { enabled: true, learnFrom: null },
+  inUse: false,
+  refused: false,
+  updating: false,
+  fittedAt: SAMPLE_NOW,
+  outcomes: 0,
+  outcomesUsed: 0,
+  effectiveOutcomes: 0,
+  leftOut: [],
+  overall: { profileId: null, factor: 1, outcomes: 0, effectiveOutcomes: 0 },
+  profiles: [],
+  stations: [],
+};
+
 export interface FakeServer {
   readonly requests: { readonly method: string; readonly path: string; readonly body: unknown }[];
   readonly outcomes: Map<string, StoredOutcome>;
   /** The answer to a search (default: the sample). */
   search: (request: SearchRequest) => SearchView;
+  /** The answer to `GET /api/calibration`; `PUT /api/calibration/settings` changes its settings. */
+  calibration: CalibrationView;
 }
 
 /** Answers `/api/*` like the Sprinter server, for the device token `TOKEN`. */
@@ -86,7 +113,12 @@ export async function fakeServer(
   target: Page | BrowserContext,
   now = SAMPLE_NOW,
 ): Promise<FakeServer> {
-  const server: FakeServer = { requests: [], outcomes: new Map(), search: sampleFor };
+  const server: FakeServer = {
+    requests: [],
+    outcomes: new Map(),
+    search: sampleFor,
+    calibration: NOTHING_LEARNED,
+  };
   await target.route('**/api/**', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -134,6 +166,13 @@ export async function fakeServer(
         server.outcomes.set(item ?? '', updated);
         return route.fulfill({ json: updated });
       }
+      case 'GET /api/calibration':
+        return route.fulfill({ json: server.calibration });
+      case 'PUT /api/calibration/settings': {
+        const settings = body as CalibrationSettings;
+        server.calibration = { ...server.calibration, settings };
+        return route.fulfill({ json: settings });
+      }
       case 'GET /api/outcomes/export': {
         const file: OutcomeExport = {
           format_version: 1,
@@ -172,9 +211,9 @@ export async function enterToken(page: Page): Promise<void> {
 
 /** Schiedam Centrum → Utrecht Centraal, leave now, default profile. */
 export async function searchSchiedamToUtrecht(page: Page): Promise<void> {
-  await page.getByLabel('From').fill('schied');
+  await page.getByLabel('From', { exact: true }).fill('schied');
   await page.getByRole('button', { name: /Schiedam Centrum/ }).click();
-  await page.getByLabel('To').fill('ut');
+  await page.getByLabel('To', { exact: true }).fill('ut');
   await page.getByRole('button', { name: /Utrecht Centraal/ }).click();
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('heading', { name: 'Sprinter bets' })).toBeVisible();

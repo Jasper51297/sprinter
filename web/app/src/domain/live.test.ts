@@ -204,13 +204,20 @@ describe('assessLive', () => {
 describe('liveObservationOf (what an outcome logged in live mode records)', () => {
   it('records the live platform, the live available time and the re-estimate after a change', () => {
     const r = response(NOW, { platform: '5a', inDelay: 30 });
-    const a = assessLive({ target, response: r, now: NOW, reestimatedNeededS: 80 });
+    const a = assessLive({
+      target,
+      response: r,
+      now: NOW,
+      reestimatedNeededS: 80,
+      reestimatedMovementS: 55,
+    });
     expect(liveObservationOf(a)).toEqual({
       context: {
         platform_code: '5a',
         platform_changed: true,
         available_s: 90,
         needed_s: 80,
+        movement_s: 55,
       },
       fetchedAt: NOW - 5,
     });
@@ -224,6 +231,7 @@ describe('liveObservationOf (what an outcome logged in live mode records)', () =
         platform_changed: false,
         available_s: 120,
         needed_s: null,
+        movement_s: null,
       },
       fetchedAt: NOW - 5,
     });
@@ -234,6 +242,7 @@ describe('liveObservationOf (what an outcome logged in live mode records)', () =
         platform_changed: false,
         available_s: null,
         needed_s: null,
+        movement_s: null,
       },
       fetchedAt: null,
     });

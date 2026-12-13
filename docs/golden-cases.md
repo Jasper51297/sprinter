@@ -109,5 +109,14 @@ squiggles for mistakes while you type.
    infeasible (with the time breakdown), a better itinerary dominated it, or the bet saves no
    time against an official itinerary.
 
+4. A golden case's `observed` section is a calibration observation (decision M8), not a check.
+   `make golden-outcomes` turns every golden case with one into an outcome import file,
+   `data/runtime/golden-outcomes.json` (`sprinter_data.calibration.golden`): the transfer as the
+   case resolved, the uncalibrated personal model's prediction for the case's profile, the
+   available time between the two trains, your outcome and seconds, and as its time the arrival's
+   clock time on `observed.on` (the case's own arrival without a date). Record ids are
+   `golden-<case id>`, so importing the file again in History adds nothing. A case whose transfer
+   the model has no path for is reported and left out.
+
 **Never edit the transfer model just to make a failing golden case pass.** Either the model is
 wrong (fix it and say why) or the case is wrong (fix the case and say why).

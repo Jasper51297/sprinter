@@ -287,11 +287,13 @@ describe('live mode', () => {
     await user.click(screen.getByRole('button', { name: 'Missed it' }));
     await screen.findByText('Logged: Missed it.');
     const [stored] = [...outcomes.items.values()];
+    const b = LEG.needed.breakdown; // the re-estimate's breakdown in this test
     expect(stored?.record.live).toEqual({
       platform_code: '12',
       platform_changed: true,
       available_s: DEP - ARR,
       needed_s: 150,
+      movement_s: b.onPlatform + b.horizontal + b.vertical,
       age_s: 0,
     });
     // The transfer and the prediction stay those of the search.
@@ -319,6 +321,7 @@ describe('live mode', () => {
       platform_changed: false,
       available_s: DEP - ARR,
       needed_s: null,
+      movement_s: null,
       age_s: 90,
     });
   });

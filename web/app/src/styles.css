@@ -767,3 +767,39 @@ legend {
   flex-direction: column;
   gap: 0.6rem;
 }
+
+/* History: where you beat the model */
+.beat-list,
+.pair-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.beat-list > li {
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--surface);
+  border-left: 4px solid var(--border);
+}
+.beat-list > li.beat-beat {
+  border-left-color: var(--ok);
+}
+.beat-list > li.beat-behind {
+  border-left-color: var(--warn);
+}
+.beat-list h4 {
+  margin: 0;
+}
+.beat-list .beat-verdict {
+  margin: 0.25rem 0;
+  font-weight: 650;
+}
+.pair-list li {
+  display: flex;
+  flex-direction: column;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--border);
+}

@@ -19,7 +19,7 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Timetable snapshot | Arrow files from the snapshot builder (`docs/snapshot-format.md`) |
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
 | Delay model (optional) | `data/models/delay-model.json` |
-| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. Only tests pass one; the API, `make verify` and `make bench` create the engine without it. |
+| Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
 | Query | From, to, "depart after", window (e.g. one hour), mobility profile, max transfers |
 
@@ -282,7 +282,8 @@ Every transfer in every itinerary carries:
 - Risk is **unknown** (`pMake = null`) in these cases:
   - no delay model is loaded;
   - the inbound train is a metro;
-  - the geometry is heuristic and nothing is logged for that platform pair;
+  - the geometry is heuristic and that platform pair has fewer than one logged outcome, counted
+    with their age weights over all time buckets (rule R3);
   - the only path needs a lift (decision M4);
   - the delay model has no usable entry, not even a global one.
 - Otherwise the chance is P(inbound delay + model error ≤ slack):
@@ -374,7 +375,9 @@ searches with the same pass-2 rules:
   - pass 2 is never worse than pass 1 (earliest arrival, and every in-window pass-1 journey is
     matched or beaten);
   - every emitted transfer has needed ≤ available, and a personal estimate never needs less than
-    getting off + gates + door lead (when respected) + reserve, whatever the calibration;
+    getting off + gates + door lead (when respected) + reserve, whatever the calibration. A second
+    test (300 networks) draws its calibration only from what the fit can produce: α 0.7–1.4 and
+    β −30 to +180 s;
   - rides and transfers alternate, times move forward, and boarding and alighting are allowed
     where they happen;
   - the fast path of each transfer model equals its full estimate (300 networks).
@@ -460,8 +463,8 @@ returns.
 
 The API process holds one engine, built with the public API above from the current snapshot
 (the directory named by `runtime/snapshots/current.json` in the data directory), the station
-maps (`SPRINTER_STATIONS_DIR`) and the delay model (`models/delay-model.json`), without
-calibration.
+maps (`SPRINTER_STATIONS_DIR`), the delay model (`models/delay-model.json`) and what it learned
+from your outcome log.
 
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`)
   and answers a `SearchView`: the id of the snapshot the engine searched, the query as planned,
@@ -478,6 +481,34 @@ calibration.
   On a change it builds a new engine in a background thread, runs one warm-up search on it and
   then puts it in service; searches meanwhile use the previous engine. Data that fails to load
   leaves the previous engine in service and is not tried again until it changes.
+- **Calibration** (`sprinter_api/calibration.py`). Every engine the host builds starts with a fit
+  of the outcome log (`docs/transfer-model.md`, "How calibration is fitted"): all stored
+  outcomes, the server's clock, the setting, and the new timetable's platforms (to read a live
+  platform code). When learning is on, the transfer and risk models get the fitted
+  `CalibrationState`; when it is off, or nothing was learned, the engine is built without one,
+  exactly as `make verify` builds it.
+  - **Refused states.** A state that is not finite, lies outside the bounds or fails
+    `validate_calibration` is refused before the engine sees it; a state the engine still
+    refuses while being built is caught too. Either way the engine is built without calibration
+    (a warning is logged), so a load or reload never fails because of the outcome log, and the
+    view and the status say so (`refused`, `inUse`).
+  - **After a change** to the outcomes (add, seconds, delete, an import that added records) or to
+    the setting, the fit runs again once no further change has come for 2 s
+    (`calibration_debounce_s`), in a background thread. When the state the engine plans with
+    differs, the host builds a new engine on the same timetable, runs the warm-up search on it
+    and puts it in service; searches meanwhile use the engine in service. The state is rounded
+    (`docs/transfer-model.md`), so a fit of an unchanged log keeps the engine. One load or fit
+    runs at a time; a change that arrives during one is fitted when it ends.
+  - **Failures.** A fit that fails counts as handled: the engine in service stays, an error is
+    logged, and the fit is tried again after 60 s, doubling up to 30 minutes
+    (`calibration_retry_s`, `calibration_retry_max_s`), until it works or the outcomes or the
+    setting change again. A fit that cannot read the outcome log keeps the engine in service (on
+    a timetable load, the engine is built without calibration) and is tried again the same way;
+    the store also tells the host when the log can be read again (`OutcomeStore.on_recover`),
+    and the host then learns again at once.
+  - The fit is held in memory only; `GET /api/calibration` serves it with the history per
+    station and platform pair, `StatusView.calibration` and `SearchView.calibration` summarise
+    it.
 - **Warm-up.** The warm-up search (Running profile, one hour, at most 3 transfers, from 08:00
   on the first service day, for the first of Schiedam Centrum → Utrecht Centraal, Rotterdam
   Centraal → Amsterdam Centraal and Utrecht Centraal → Amsterdam Centraal the snapshot has;

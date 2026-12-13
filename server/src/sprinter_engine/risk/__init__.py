@@ -2,7 +2,8 @@
 
 Unknown (``p_make = None``, never a guess), with every reason that applies as a driver:
 - no delay model, or a metro inbound trip (``no-delay-history``);
-- heuristic geometry and no logged outcome for the pair (``heuristic-geometry``);
+- heuristic geometry and fewer than ``KNOWN_GEOMETRY_OUTCOMES`` logged outcomes for the pair,
+  counted with their age weights (``heuristic-geometry``);
 - a path that needs a lift (``lift-required``, decision M4);
 - when none of these applies but no histogram entry is usable for the train and station
   (``no-delay-history``).
@@ -30,6 +31,7 @@ from .delay import MIN_SAMPLES, DelayIndex, DelayKey, series_of
 from .normal import erfc, normal_cdf
 
 __all__ = [
+    "KNOWN_GEOMETRY_OUTCOMES",
     "LIVE_RESIDUAL_SIGMA_S",
     "MIN_SAMPLES",
     "PLATFORM_CHANGE_LIKELY",
@@ -52,6 +54,9 @@ PLATFORM_CHANGE_LIKELY = 0.15
 """``platform-change-likely`` from this share of arrivals on another platform."""
 REALTIME_STALE_S = 60
 """Realtime older than this is not trusted as "known" and is flagged ``realtime-stale`` (M9)."""
+KNOWN_GEOMETRY_OUTCOMES = 1
+"""Heuristic geometry needs at least this many logged outcomes for the pair (summed over the time
+buckets, weighted by age) before its risk is a number (rule R3)."""
 
 
 def band_of(p_make: float) -> Literal["high", "medium", "low"]:
@@ -147,11 +152,15 @@ class RiskModel:
             unknown.append(RiskDriver("no-delay-history", "no delay model loaded"))
         elif inbound_mode == "metro":
             unknown.append(RiskDriver("no-delay-history", "no delay history for metro yet"))
-        if inp.needed.geometry == "heuristic" and self._logged_outcomes(inp) == 0:
+        logged = self._logged_outcomes(inp)
+        if inp.needed.geometry == "heuristic" and logged < KNOWN_GEOMETRY_OUTCOMES:
             unknown.append(
                 RiskDriver(
                     "heuristic-geometry",
-                    "estimated station geometry and no logged outcomes for this platform pair",
+                    "estimated station geometry and no logged outcomes for this platform pair"
+                    if logged == 0
+                    else "estimated station geometry and fewer than one logged outcome for this "
+                    "platform pair once older ones count less",
                 )
             )
         if inp.needed.path.lifts > 0:

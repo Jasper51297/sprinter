@@ -46,25 +46,30 @@ JSON = {"Content-Type": "application/json"}
 def record(outcome_id: str, *, worst: bool = False) -> dict[str, Any]:
     """A realistic record, or (``worst``) one of the largest size the contract allows."""
     if worst:
+        # The longest JSON numbers within the bounds: 17 significant digits and a 3-digit
+        # exponent, negative where the field allows it.
         big = -1.2345678901234567e-300
+        positive = 1.2345678901234567e-300
         return {
             "id": outcome_id.ljust(64, "x"),
             "at": 2**32 - 1,
             "transfer": {
                 "complex_id": "a" * 64, "from_platform_id": "b" * 64, "to_platform_id": "c" * 64,
                 "inbound_trip_id": "d" * 64, "onward_trip_id": "e" * 64,
-                "service_date": "20261214",
+                "service_date": "20261214", "inbound_arrival": 2**32 - 1,
             },
             "profile_id": "relaxed",
             "predicted": {
-                "needed_s": 1.2345678901234567e300, "available_s": big,
+                "needed_s": positive, "available_s": big,
                 "breakdown": dict.fromkeys(BREAKDOWN_TERMS, big),
+                "personal": {"movement_s": positive, "fixed_s": positive},
             },
             "outcome": "missed",
             "spare_s": -600,
             "live": {
                 "platform_code": "f" * 16, "platform_changed": False,
-                "available_s": big, "needed_s": 1.2345678901234567e300, "age_s": 2**32 - 1,
+                "available_s": big, "needed_s": positive, "movement_s": positive,
+                "age_s": 2**32 - 1,
             },
         }  # fmt: skip
     return {
@@ -183,6 +188,8 @@ def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
         ("GET", "/api/outcomes/export"), ("POST", "/api/outcomes/import"),
         ("POST", "/api/search"), ("POST", "/api/reestimate"), ("GET", "/api/status"),
         ("GET", "/api/station-options"), ("POST", "/api/live"),
+        ("GET", "/api/calibration"), ("GET", "/api/calibration/settings"),
+        ("PUT", "/api/calibration/settings"),
     } == covered  # fmt: skip
     # Paths under /api that no route serves are refused the same way.
     scope = {**http_scope("GET", "/api/nothing-here", {}), "client": ("203.0.113.250", 1)}
@@ -227,7 +234,7 @@ def test_chunked_bodies_are_counted(tmp_path: Path) -> None:
         assert ok.status_code == 200, ok.text
         assert ok.json()["snapshotId"] == SAMPLE_ID
 
-        # PATCH on the import path is an outcome edit: 16 KiB, not the import's 23 MiB.
+        # PATCH on the import path is an outcome edit: 16 KiB, not the import's 26 MiB.
         r = client.patch(
             "/api/outcomes/import", content=b"{" + b" " * 20_000 + b"}", headers={**AUTH, **JSON}
         )
@@ -246,7 +253,7 @@ def test_body_limit_table() -> None:
     assert body_limit("POST", "/api/outcomes") == OUTCOME_BODY_BYTES == 16 * 1024
     assert body_limit("PATCH", "/api/outcomes/abc") == OUTCOME_BODY_BYTES
     assert body_limit("PATCH", "/api/outcomes/import") == OUTCOME_BODY_BYTES
-    assert body_limit("POST", "/api/outcomes/import") == IMPORT_BODY_BYTES == 23 * 1024 * 1024
+    assert body_limit("POST", "/api/outcomes/import") == IMPORT_BODY_BYTES == 26 * 1024 * 1024
     assert body_limit("PUT", "/api/outcomes/import") == DEFAULT_BODY_BYTES == 4096
     assert body_limit("POST", "/api/live") == DEFAULT_BODY_BYTES
     assert body_limit("PATCH", "/api/outcomes/a/b") == DEFAULT_BODY_BYTES

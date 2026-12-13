@@ -13,6 +13,7 @@ import type {
   TransferLeg,
 } from '@sprinter/contracts';
 import { useState, type FormEvent } from 'react';
+import type { Epoch } from '../engine/api.ts';
 import { ApiFailure, failureText } from '../engine/http.ts';
 import type { LiveObservation } from '../domain/live.ts';
 import { buildOutcomeRecord, OUTCOME_LABEL, OUTCOMES, parseSpare } from '../domain/outcome.ts';
@@ -24,6 +25,8 @@ export function OutcomeLogger(props: {
   readonly profileId: ProfileId;
   /** In live mode: what live data shows now, recorded with the outcome and the data's age. */
   readonly live?: LiveObservation;
+  /** When the inbound train arrives, as the search had it. */
+  readonly inboundArrival: Epoch | null;
 }) {
   const app = useApp();
   const [phase, setPhase] = useState<'idle' | 'choose' | 'saved'>('idle');
@@ -51,6 +54,7 @@ export function OutcomeLogger(props: {
         profileId: props.profileId,
         outcome,
         live: props.live ?? null,
+        inboundArrival: props.inboundArrival,
       });
       if (built === null) {
         setMessage('This transfer could not be logged.');

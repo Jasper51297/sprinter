@@ -4,6 +4,8 @@
  * imports add only new ids). Both record what they were asked.
  */
 import type {
+  CalibrationSettings,
+  CalibrationView,
   OutcomeExport,
   ReestimateRequest,
   SearchRequest,
@@ -92,7 +94,31 @@ export interface MemoryOutcomes extends OutcomeLog {
   readonly imports: string[];
   /** Set to make the next calls fail. */
   failure: ApiFailure | null;
+  /** What `/api/calibration` answers; its `settings` follow `setCalibrationSettings`. */
+  view: CalibrationView;
+  readonly settingsWrites: CalibrationSettings[];
 }
+
+/** A server that has learned nothing yet: learning on, no outcomes. */
+export const EMPTY_CALIBRATION: CalibrationView = {
+  settings: { enabled: true, learnFrom: null },
+  inUse: false,
+  refused: false,
+  updating: false,
+  fittedAt: 0,
+  outcomes: 0,
+  outcomesUsed: 0,
+  effectiveOutcomes: 0,
+  leftOut: [],
+  overall: { profileId: null, factor: 1, outcomes: 0, effectiveOutcomes: 0 },
+  profiles: (['relaxed', 'brisk', 'running', 'sprint'] as const).map((profileId) => ({
+    profileId,
+    factor: 1,
+    outcomes: 0,
+    effectiveOutcomes: 0,
+  })),
+  stations: [],
+};
 
 const notFound = (): ApiFailure =>
   new ApiFailure(
@@ -102,7 +128,10 @@ const notFound = (): ApiFailure =>
     'not-found',
   );
 
-export function memoryOutcomes(initial: readonly StoredOutcome[] = []): MemoryOutcomes {
+export function memoryOutcomes(
+  initial: readonly StoredOutcome[] = [],
+  view: CalibrationView = EMPTY_CALIBRATION,
+): MemoryOutcomes {
   const items = new Map(initial.map((o) => [o.record.id, o] as const));
   const check = (): void => {
     if (log.failure !== null) {
@@ -113,6 +142,18 @@ export function memoryOutcomes(initial: readonly StoredOutcome[] = []): MemoryOu
     items,
     imports: [],
     failure: null,
+    view,
+    settingsWrites: [],
+    async calibration() {
+      check();
+      return log.view;
+    },
+    async setCalibrationSettings(settings) {
+      check();
+      log.settingsWrites.push(settings);
+      log.view = { ...log.view, settings, updating: true };
+      return settings;
+    },
     async list() {
       check();
       return [...items.values()].sort((a, b) => b.record.at - a.record.at);
@@ -163,3 +204,88 @@ export function memoryOutcomes(initial: readonly StoredOutcome[] = []): MemoryOu
   };
   return log;
 }
+
+/**
+ * A server that has learned from twelve outcomes: faster than the model at Rotterdam Centraal 6
+ * → 14 (with a learned correction), slower at Utrecht Centraal 5 → 18 (no seconds on one pair).
+ */
+export const LEARNED_CALIBRATION: CalibrationView = {
+  ...EMPTY_CALIBRATION,
+  inUse: true,
+  fittedAt: 1_797_231_000,
+  outcomes: 13,
+  outcomesUsed: 12,
+  effectiveOutcomes: 11.6,
+  leftOut: [{ reason: 'platform-unknown', outcomes: 1 }],
+  overall: { profileId: null, factor: 0.96, outcomes: 12, effectiveOutcomes: 11.6 },
+  profiles: [
+    { profileId: 'relaxed', factor: 0.96, outcomes: 0, effectiveOutcomes: 0 },
+    { profileId: 'brisk', factor: 0.96, outcomes: 0, effectiveOutcomes: 0 },
+    { profileId: 'running', factor: 0.92, outcomes: 12, effectiveOutcomes: 11.6 },
+    { profileId: 'sprint', factor: 0.96, outcomes: 0, effectiveOutcomes: 0 },
+  ],
+  stations: [
+    {
+      complexId: 'stoparea:17894',
+      name: 'Rotterdam Centraal',
+      outcomes: 9,
+      room: 6,
+      just: 2,
+      missed: 1,
+      timed: 5,
+      medianVsModelS: -8.4,
+      pairs: [
+        {
+          fromPlatform: { id: '2993768', code: '6', mode: 'rail' },
+          toPlatform: { id: '2993758', code: '14', mode: 'rail' },
+          outcomes: 9,
+          room: 6,
+          just: 2,
+          missed: 1,
+          timed: 5,
+          medianVsModelS: -8.4,
+          lastAt: 1_797_230_000,
+          corrections: [
+            { bucket: 'weekday-peak', correctionS: -6.2, outcomes: 7, effectiveOutcomes: 6.8 },
+          ],
+        },
+      ],
+    },
+    {
+      complexId: 'stoparea:17843',
+      name: 'Utrecht Centraal',
+      outcomes: 4,
+      room: 1,
+      just: 1,
+      missed: 2,
+      timed: 2,
+      medianVsModelS: 12,
+      pairs: [
+        {
+          fromPlatform: { id: 'ut-5', code: '5', mode: 'rail' },
+          toPlatform: { id: 'ut-18', code: '18', mode: 'rail' },
+          outcomes: 3,
+          room: 1,
+          just: 0,
+          missed: 2,
+          timed: 2,
+          medianVsModelS: 12,
+          lastAt: 1_797_229_000,
+          corrections: [],
+        },
+        {
+          fromPlatform: { id: 'ut-x', code: null, mode: null },
+          toPlatform: { id: 'ut-18', code: '18', mode: 'rail' },
+          outcomes: 1,
+          room: 0,
+          just: 1,
+          missed: 0,
+          timed: 0,
+          medianVsModelS: null,
+          lastAt: 1_797_228_000,
+          corrections: [],
+        },
+      ],
+    },
+  ],
+};

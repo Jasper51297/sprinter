@@ -12,7 +12,9 @@ All routing runs on the Sprinter server. Its API plans every search with the rou
 (`server/src/sprinter_engine`, Python) on the current timetable snapshot, the station maps, the
 delay model and the realtime overlay its worker keeps up to date (`POST /api/search`,
 `POST /api/reestimate`), reports its data and status (`GET /api/status`), keeps your outcome log
-(`/api/outcomes`) and asks NS for live train state (`POST /api/live`). The phone app (a PWA) is a
+(`/api/outcomes`), learns your pace and per-platform-pair corrections from it and plans with them
+(`/api/calibration`, `docs/transfer-model.md`) and asks NS for live train state
+(`POST /api/live`). The phone app (a PWA) is a
 thin client of that API: it sends each question with your device token and profile and shows
 the answer, so it needs a connection to your server. The same engine runs the verification
 harness (`make verify`) and the benchmark (`make bench`).

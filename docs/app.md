@@ -171,8 +171,10 @@ One change, in full:
   running, stairs/escalators/lifts, ticket gates (10 s between train and metro, decision M7),
   the operator's door-close lead (counted only when your profile respects the whistle, then
   marked "operator rule, never reduced"; otherwise 0 and marked "not counted"), your reserve and
-  the learned correction, with the total and its uncertainty (1 σ). The server plans without
-  calibration data, so the learned correction is 0;
+  the learned correction, with the total and its uncertainty (1 σ). The learned correction's note
+  says what it rests on, from the estimate's `learned`: "learned from your outcomes: speed ×0.93
+  from 24 outcomes; this pair −5 s from 6 outcomes" (the pair's part only when the server learned
+  something for it), or "none for this transfer";
 - **the way**: each path segment with its length, climb or descent and any warning, and whether
   the path comes from OpenStreetMap, OpenStreetMap checked by hand, or is estimated;
 - what the chance depends on (tight changes only), what happens if you miss it (the fallback),
@@ -251,18 +253,41 @@ the names the history list shows (at most 60 characters each, no control charact
 transfer and the prediction are those of the search. An outcome logged in live mode also records
 what live data showed at that moment (`live`): the platform it named for the onward train,
 whether that differs from the plan, the available time from the live arrival and departure, the
-server's re-estimate of the time needed after a platform change (null without one), and the
-data's age in whole seconds when you logged it (`age_s`: the logging time minus the fetch time
+server's re-estimate of the time needed after a platform change and that estimate's movement
+(along the platforms plus the path; both null without one), and the data's age in whole seconds
+when you logged it (`age_s`: the logging time minus the fetch time
 of the oldest train state used; null without live data). Live mode calls data older than 60 s
-STALE.
+STALE. Every record also carries `inbound_arrival`, the inbound train's arrival as the search had
+it (the server takes the time of day of the walk from it), and `predicted.personal`: your own
+estimate for the transfer with your profile as set (its movement, and getting off plus the
+gates), taken from the search's `personalNeeded`, also when the prediction shown was the
+official change time; null when your profile has no path there. The server learns from your
+estimate, never from default profile values.
 
-The History screen lists your records from the server, newest first; records without names
-(imported ones) show the station's name from the station list and the platform and trip ids.
+The History screen starts with **Where you beat the model** (`GET /api/calibration`): every
+station with outcomes, most outcomes first, and under it each platform pair. For each: how your
+time on your feet (getting off to the doors) compared with the model's, as the median over the
+outcomes where you noted seconds ("8 s faster than the model (median of 5 with seconds noted)",
+"about as fast" within 3 s, or "no seconds noted"); the count of outcomes as room to spare / just
+made it / missed; and per pair the correction the server learned, per time of day ("−6 s on
+weekday peak (from 6.8 outcomes)", or "none yet"). A station where you were faster has a green
+edge, slower an amber one. Counts weighted by age have one decimal below 10. A line above the
+stations says whether searches use what was learned, that learning is off, that nothing was
+learned yet, or that what was learned did not pass its checks (searches then use the model as it
+is), and when the server is still learning from a recent change. Lines under it count the
+outcomes not used for learning and say why, for example "Not used for learning: 3 outcomes
+logged without your profile's estimate." When the summary cannot be loaded, the screen says why
+and still shows the list.
+
+Under **Your outcomes**, the History screen lists your records from the server, newest first;
+records without names (imported ones) show the station's name from the station list and the
+platform and trip ids.
 **Export JSON** downloads the server's export (`GET /api/outcomes/export`); **Import JSON** sends
 a file as it is to `POST /api/outcomes/import`, which adds the records whose id is new. The app
-refuses a file larger than 23 MiB (the server's limit) or one that is not JSON; every other check
-is the server's, and its refusal (422, with the failing field names) is shown. The app does not
-learn from these records.
+refuses a file larger than 26 MiB (the server's limit) or one that is not JSON; every other check
+is the server's, and its refusal (422, with the failing field names) is shown. The server learns
+from these records (`docs/transfer-model.md`, "How calibration is fitted"); the app only shows
+what it learned. The wording lives in `web/app/src/domain/calibration.ts`.
 
 ### 6. Profiles and settings
 
@@ -287,6 +312,15 @@ sent with every search and re-estimate.
 - **your Sprinter server**: the routing engine's state, when the timetable and the delay history
   were built and how old they are, whether station maps are loaded, the live data a search would
   use now, and the attribution; or why the server could not be reached, with "Try again";
+- **learning from your outcomes** (with a device token and a server that answers): what the
+  server learns and its limits; whether searches use what was learned, from how many of your
+  outcomes; the switch **"Plan with what was learned from my outcomes"**
+  (`PUT /api/calibration/settings`); your speed factors (the shared one, and each profile with
+  outcomes of its own); since when outcomes count, after a reset; how many outcomes were not
+  used for learning and why (the same lines as in History); that what was learned did not pass
+  its checks, when that happens; and **Reset learning**, which asks once more and then learns only from
+  outcomes logged from then on, without deleting any. A change shows at once; when the server
+  refuses it, the previous setting comes back with the reason;
 - the app version, and an "Install the new version (reloads)" button when one is ready. The app
   never reloads itself, so an update can't interrupt live mode.
 
@@ -331,7 +365,10 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   with the search's `snapshotId`, its retries (backoff, `Retry-After`, back online, none after a
   401) and the 409 "Search again"; the live context of an outcome logged in live mode, with the
   age of stale data; results in the order the server sends them; the whistle warning; profiles
-  and their ranges; settings; export and import through the server.
+  and their ranges; settings; export and import through the server; and what was learned
+  (`screens/calibration.test.tsx`): History's summary, the Settings switch and reset (with a
+  refusal), the learned correction's note, and the inbound arrival in a logged outcome. The
+  in-memory `OutcomeLog` answers `/api/calibration` with a view the test chooses.
 - **The server connection** (`engine/remote-engine.test.ts`, `engine/remote-outcomes.test.ts`),
   against a mocked `fetch`: request methods, paths, headers and bodies; a new token used at once;
   nothing sent without a token; a storage that does not give the token ends the request; and the
@@ -350,6 +387,8 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   token prompt with no request sent; no connection, then "Try again"; with the service worker
   in control, real `/api` answers pass it and none lands in Cache Storage, and offline the shell
   opens and says it needs the server instead of showing earlier answers; an outcome logged and
-  shown in History; live mode GO → NO-GO with the fallback → STALE against a simulated `/api/live`,
+  shown in History; "where you beat the model" in History and the learning switch in Settings
+  against a stand-in `/api/calibration`; live mode GO → NO-GO with the fallback → STALE against a
+  simulated `/api/live`,
   with the clock under test control; and an installable web app manifest. The tests also check
   that the browser reports no CSP violations.

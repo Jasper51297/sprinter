@@ -47,6 +47,8 @@ export interface ReestimateState {
   readonly code: string;
   /** The server's estimate; null when there is none (no path there, or a failure). */
   readonly neededS: number | null;
+  /** That estimate's movement (along the platforms plus the path), recorded with an outcome. */
+  readonly movementS: number | null;
   readonly problem: ApiFailure | null;
   /** When the next try starts (the screen's clock); null when none is planned. */
   readonly retryAt: Epoch | null;
@@ -82,7 +84,14 @@ export function useReestimate(
       try {
         const estimate = await engine.reestimate(request);
         if (!cancelled) {
-          setState({ code, neededS: estimate?.seconds ?? null, problem: null, retryAt: null });
+          const b = estimate?.breakdown;
+          setState({
+            code,
+            neededS: estimate?.seconds ?? null,
+            movementS: b === undefined ? null : b.onPlatform + b.horizontal + b.vertical,
+            problem: null,
+            retryAt: null,
+          });
         }
       } catch (e) {
         if (cancelled) {
@@ -94,6 +103,7 @@ export function useReestimate(
         setState({
           code,
           neededS: null,
+          movementS: null,
           problem: failure,
           retryAt: delay === null ? null : now() + delay / 1000,
         });
