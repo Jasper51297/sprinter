@@ -161,17 +161,46 @@ def _limited(retry_after: int | None, code: ErrorCode = "rate-limited") -> None:
         raise ApiProblem(429, code, "too many attempts; wait a moment", retry_after_s=retry_after)
 
 
+def _expired() -> ApiProblem:
+    return ApiProblem(400, "challenge-expired", "the passkey request expired; start again")
+
+
 def _take(
     svc: Services,
     request: Request,
     body: PasskeyFinish | ClaimFinish,
     kind: CeremonyKind,
-    store: Ceremonies | None = None,
+    store: Ceremonies,
 ) -> Pending:
-    pending = (store or svc.ceremonies).take(body.credential, kind)
+    """The signed-in ceremony the credential answers (400 ``challenge-expired`` otherwise)."""
+    pending = store.take(body.credential, kind)
     if pending is None or pending.rp != svc.relying_party(request):
-        raise ApiProblem(400, "challenge-expired", "the passkey request expired; start again")
+        raise _expired()
     return pending
+
+
+def _take_signed(
+    svc: Services, request: Request, body: PasskeyFinish | ClaimFinish, kind: CeremonyKind
+) -> Pending:
+    """The ceremony without a session the credential answers: its challenge signed here for
+    this ceremony and site, not expired, not spent (400 ``challenge-expired`` otherwise)."""
+    pending = svc.ceremonies.take(body.credential, kind, svc.relying_party(request))
+    if pending is None:
+        raise _expired()
+    return pending
+
+
+def _spend(svc: Services, pending: Pending) -> None:
+    """Use the signed ceremony up once its response verified: 400 when it was used already,
+    503 when too many are held."""
+    try:
+        spent = svc.ceremonies.spend(pending)
+    except CeremoniesFull:
+        raise ApiProblem(
+            503, "busy", "too many passkey requests at once", retry_after_s=5
+        ) from None
+    if not spent:
+        raise _expired()
 
 
 def _options(public_key: dict[str, object]) -> Response:
@@ -181,6 +210,7 @@ def _options(public_key: dict[str, object]) -> Response:
 def _start(
     store: Ceremonies, kind: CeremonyKind, rp: RelyingParty, key: str, **data: Any
 ) -> Pending:
+    """A signed-in ceremony (503 ``busy`` when the store is full)."""
     try:
         return store.start(kind, rp, key=key, **data)
     except CeremoniesFull:
@@ -241,26 +271,21 @@ def auth_router() -> APIRouter:
         )
         name = check_username(svc, body.username)
         handle = secrets.token_bytes(32)
-        pending = _start(
-            svc.ceremonies,
-            "signup",
-            rp,
-            address,
-            username=name,
-            user_handle=handle,
-            invite_hash=invite_hash,
+        pending = svc.ceremonies.start(
+            "signup", rp, username=name, user_handle=handle, invite_hash=invite_hash
         )
         return _options(registration_options(pending, name, handle, ()))
 
     @router.post("/signup/finish")
     def signup_finish(body: PasskeyFinish, request: Request) -> Response:
         svc = services(request)
-        pending = _take(svc, request, body, "signup")
+        pending = _take_signed(svc, request, body, "signup")
         try:
             new = verify_registration(pending, body.credential)
         except PasskeyError as exc:
             log.info("sign-up passkey refused (%s)", exc)
             raise ApiProblem(400, "passkey-failed", "the passkey could not be checked") from None
+        _spend(svc, pending)
         mode = store_call(svc.accounts.sign_up_mode)
         if mode == "closed" or (mode == "invite" and pending.invite_hash is None):
             raise ApiProblem(403, "sign-up-closed", "sign-up is closed")
@@ -300,7 +325,7 @@ def auth_router() -> APIRouter:
         address = client(request)
         _limited(svc.limits.sign_in_options.hit(address))
         _limited(svc.limits.sign_in_failures.locked(address), "too-many-attempts")
-        pending = _start(svc.ceremonies, "signin", rp, address)
+        pending = svc.ceremonies.start("signin", rp)
         return _options(authentication_options(pending))
 
     @router.post("/signin/finish")
@@ -319,10 +344,8 @@ def auth_router() -> APIRouter:
                 )
             return ApiProblem(401, "passkey-failed", "this passkey was not accepted")
 
-        pending = svc.ceremonies.take(body.credential, "signin")
-        if pending is None or pending.rp != svc.relying_party(request):
-            # Not a credential failure: the request expired, or was replaced.
-            raise ApiProblem(400, "challenge-expired", "the passkey request expired; start again")
+        # Not a credential failure: the request expired, or was used already.
+        pending = _take_signed(svc, request, body, "signin")
         credential_id = credential_id_of(body.credential)
         passkey = (
             None
@@ -341,6 +364,7 @@ def auth_router() -> APIRouter:
             )
         except PasskeyError as exc:
             raise refuse(str(exc)) from None
+        _spend(svc, pending)
         throttle.succeeded(address)
         if account.disabled:
             raise ApiProblem(403, "account-disabled", "this account is disabled")
@@ -442,20 +466,19 @@ def auth_router() -> APIRouter:
         rp = svc.relying_party(request)
         name = check_username(svc, body.username)
         handle = secrets.token_bytes(32)
-        pending = _start(
-            svc.ceremonies, "claim", rp, client(request), username=name, user_handle=handle
-        )
+        pending = svc.ceremonies.start("claim", rp, username=name, user_handle=handle)
         return _options(registration_options(pending, name, handle, ()))
 
     @router.post("/claim/finish")
     def claim_finish(body: ClaimFinish, request: Request) -> Response:
         svc = services(request)
-        pending = _take(svc, request, body, "claim")
+        pending = _take_signed(svc, request, body, "claim")
         try:
             new = verify_registration(pending, body.credential)
         except PasskeyError as exc:
             log.info("claim passkey refused (%s)", exc)
             raise ApiProblem(400, "passkey-failed", "the passkey could not be checked") from None
+        _spend(svc, pending)
         assert pending.username is not None and pending.user_handle is not None  # noqa: S101
         now = svc.now()
         account, token, codes = store_call(

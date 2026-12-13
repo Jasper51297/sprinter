@@ -84,7 +84,7 @@ from sprinter_data.settings import Settings, load_settings
 
 from .accounts.admin import admin_router
 from .accounts.cleanup import CLEANUP_EVERY_S, run_cleanup
-from .accounts.passkeys import Ceremonies
+from .accounts.passkeys import Ceremonies, SignedCeremonies
 from .accounts.routes import account_router, auth_router, profiles_router
 from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
@@ -245,7 +245,7 @@ def create_app(
         clock=clock,
         outcomes=outcomes,
         accounts=AccountStore(outcomes, sign_up_defaults(settings)),
-        ceremonies=Ceremonies(),
+        ceremonies=SignedCeremonies(),
         account_ceremonies=Ceremonies(),
         host=host,
         limits=limits or Limits.build(limit_settings(settings)),

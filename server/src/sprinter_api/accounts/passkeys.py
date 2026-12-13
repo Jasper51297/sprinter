@@ -12,16 +12,27 @@ Authentication requires user verification; sign-in sends no credential list (the
 the passkeys it holds for the site, so no username is needed), step-up lists the account's
 passkeys. Options time out after ``CHALLENGE_TTL_S``.
 
-**Challenges** (``Ceremonies``) stay on the server, in memory: 32 random bytes each, with what
-the ceremony is for (sign-up, claim, sign-in, a new passkey, step-up), the relying party and,
-where it applies, the account, the session, the username and the invite. A finish request is
-matched to its challenge through the challenge inside the credential's ``clientDataJSON``; the
-challenge is removed at that moment, so it can be finished once, and it expires after five
-minutes. The API keeps two stores: one for ceremonies without a session, keyed by client
-address, and one for signed-in ceremonies, keyed by account. Each key holds at most
-``PER_KEY`` pending challenges (a new one drops that key's oldest), and a store at most
+**Ceremonies without a session** (sign-up, the claim, sign-in: ``SignedCeremonies``) keep
+nothing on the server while they are pending. Their challenge is itself a token: a format
+byte, the ceremony, its expiry (five minutes, wall clock), 16 random bytes and, for sign-up and
+the claim, the username, the new account's user handle and the invite's hash; then an
+HMAC-SHA256 over all that and the relying party's id and origin. The key is 32 random bytes
+made when the process starts, held in memory only, so a restart ends every pending ceremony.
+A finish request carries the challenge back inside the credential's ``clientDataJSON``; the
+server checks the MAC (``hmac.compare_digest``), the ceremony and the expiry, then the WebAuthn
+response. Only after that response verified is the challenge's hash recorded as spent, until
+it expires, and a spent challenge is refused, so each can be finished once. At most
+``MAX_SPENT`` live spent challenges are held (successes are rate-limited); beyond that a finish
+is refused (``CeremoniesFull``) rather than an entry dropped.
+
+**Signed-in ceremonies** (a new passkey, step-up: ``Ceremonies``) stay on the server, in
+memory, keyed by account: 32 random bytes each, with the ceremony, the relying party, the
+account and the session. A finish request is matched to its challenge through the challenge in
+the credential's ``clientDataJSON``; the challenge is removed at that moment, so it can be
+finished once, and it expires after five minutes. Each account holds at most ``PER_KEY``
+pending challenges (a new one drops that account's oldest), and the store at most
 ``MAX_PENDING``: when it is full of live challenges a new one is refused (``CeremoniesFull``),
-never another key's dropped.
+never another account's dropped.
 
 **Verification** checks the challenge, origin, RP ID hash, user presence and user verification,
 the attestation (registration) or the signature with the stored public key and the signature
@@ -31,6 +42,8 @@ credential or what the library said about it.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import secrets
 import threading
@@ -61,6 +74,8 @@ from webauthn.helpers.structs import (
 CHALLENGE_TTL_S = 300
 MAX_PENDING = 10_000
 PER_KEY = 4
+MAX_SPENT = 100_000
+"""Spent challenges of ceremonies without a session remembered (until they expire)."""
 RP_NAME = "Sprinter"
 
 CeremonyKind = Literal["signup", "claim", "signin", "register", "step-up"]
@@ -71,7 +86,7 @@ class PasskeyError(Exception):
 
 
 class CeremoniesFull(Exception):
-    """The store holds ``MAX_PENDING`` live challenges."""
+    """The store holds ``MAX_PENDING`` live challenges (``MAX_SPENT`` spent ones)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,7 +193,7 @@ class Ceremonies:
             return len(self._pending)
 
 
-def challenge_of(credential: Mapping[str, Any]) -> bytes | None:
+def _any_challenge(credential: Mapping[str, Any]) -> bytes | None:
     """The challenge in a credential's ``clientDataJSON`` (not yet verified)."""
     try:
         response = credential.get("response")
@@ -190,7 +205,121 @@ def challenge_of(credential: Mapping[str, Any]) -> bytes | None:
         challenge = parse_client_data_json(base64url_to_bytes(raw)).challenge
     except Exception:  # anything unreadable is "no challenge"
         return None
-    return challenge if isinstance(challenge, bytes) and len(challenge) == 32 else None
+    return challenge if isinstance(challenge, bytes) else None
+
+
+def challenge_of(credential: Mapping[str, Any]) -> bytes | None:
+    """The 32-byte challenge of a signed-in ceremony in a credential (not yet verified)."""
+    challenge = _any_challenge(credential)
+    return challenge if challenge is not None and len(challenge) == 32 else None
+
+
+_SIGNED_FORMAT = 1
+_SIGNED_KINDS: dict[CeremonyKind, int] = {"signup": 1, "claim": 2, "signin": 3}
+_MAC_BYTES = 32
+_HEAD_BYTES = 1 + 1 + 4 + 16
+"""Format, ceremony, expiry (seconds, big-endian), random bytes."""
+
+
+def _rp_bytes(rp: RelyingParty) -> bytes:
+    return f"{rp.id}\n{rp.origin}".encode()
+
+
+class SignedCeremonies:
+    """Ceremonies without a session whose challenge is a signed token; only spent challenges
+    are kept (single use). Thread-safe."""
+
+    def __init__(
+        self,
+        *,
+        key: bytes | None = None,
+        clock: Callable[[], float] = time.time,
+        max_spent: int = MAX_SPENT,
+    ) -> None:
+        self._key = key if key is not None else secrets.token_bytes(32)
+        self._clock = clock
+        self._max_spent = max_spent
+        self._spent: OrderedDict[bytes, int] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def _mac(self, body: bytes, rp: RelyingParty) -> bytes:
+        return hmac.new(self._key, body + _rp_bytes(rp), hashlib.sha256).digest()
+
+    def start(
+        self,
+        kind: CeremonyKind,
+        rp: RelyingParty,
+        *,
+        username: str | None = None,
+        user_handle: bytes | None = None,
+        invite_hash: str | None = None,
+    ) -> Pending:
+        """A new ceremony; its challenge carries everything the finish needs."""
+        expires = int(self._clock()) + CHALLENGE_TTL_S
+        body = bytes((_SIGNED_FORMAT, _SIGNED_KINDS[kind]))
+        body += expires.to_bytes(4, "big") + secrets.token_bytes(16)
+        if kind != "signin":
+            name = (username or "").encode()
+            if not name or len(name) > 255 or user_handle is None or len(user_handle) != 32:
+                raise ValueError("a registration needs a username and a 32-byte user handle")
+            body += bytes((len(name),)) + name + user_handle
+            body += b"\x00" if invite_hash is None else b"\x01" + bytes.fromhex(invite_hash)
+        challenge = body + self._mac(body, rp)
+        return Pending(
+            kind, challenge, float(expires), rp,
+            username=username, user_handle=user_handle, invite_hash=invite_hash,
+        )  # fmt: skip
+
+    def take(
+        self, credential: Mapping[str, Any], kind: CeremonyKind, rp: RelyingParty
+    ) -> Pending | None:
+        """The ceremony the credential answers, when its challenge was signed here for ``kind``
+        and ``rp``, has not expired and was not spent; None otherwise. Nothing is spent yet."""
+        challenge = _any_challenge(credential)
+        if challenge is None or not _HEAD_BYTES + _MAC_BYTES <= len(challenge) <= 512:
+            return None
+        body, mac = challenge[:-_MAC_BYTES], challenge[-_MAC_BYTES:]
+        if not hmac.compare_digest(mac, self._mac(body, rp)):
+            return None
+        if body[0] != _SIGNED_FORMAT or body[1] != _SIGNED_KINDS[kind]:
+            return None
+        expires = int.from_bytes(body[2:6], "big")
+        if expires <= self._clock():
+            return None
+        digest = hashlib.sha256(challenge).digest()
+        with self._lock:
+            if digest in self._spent:
+                return None
+        username = user_handle = invite_hash = None
+        if kind != "signin":
+            rest = body[_HEAD_BYTES:]
+            size = rest[0]
+            username = rest[1 : 1 + size].decode()
+            user_handle = rest[1 + size : 33 + size]
+            flag = rest[33 + size : 34 + size]
+            invite_hash = rest[34 + size :].hex() if flag == b"\x01" else None
+        return Pending(
+            kind, challenge, float(expires), rp,
+            username=username, user_handle=user_handle, invite_hash=invite_hash,
+        )  # fmt: skip
+
+    def spend(self, pending: Pending) -> bool:
+        """Mark the ceremony's challenge as used, after its response verified; False when it
+        was used already. ``CeremoniesFull`` when ``max_spent`` live ones are held."""
+        digest = hashlib.sha256(pending.challenge).digest()
+        now = self._clock()
+        with self._lock:
+            while self._spent:
+                first, expires = next(iter(self._spent.items()))
+                if expires > now:
+                    break
+                del self._spent[first]
+            if digest in self._spent:
+                return False
+            if len(self._spent) >= self._max_spent:
+                raise CeremoniesFull
+            self._spent[digest] = int(pending.expires)
+            return True
 
 
 def credential_id_of(credential: Mapping[str, Any]) -> bytes | None:

@@ -24,9 +24,14 @@ from api_helpers import (
     step_up,
     use_session,
 )
-from passkey_helpers import SoftAuthenticator
+from passkey_helpers import SoftAuthenticator, b64url, unb64url
 from sprinter_api.accounts import tokens
-from sprinter_api.accounts.passkeys import Ceremonies, CeremoniesFull, RelyingParty
+from sprinter_api.accounts.passkeys import (
+    Ceremonies,
+    CeremoniesFull,
+    RelyingParty,
+    SignedCeremonies,
+)
 from sprinter_api.limits import Limits, LimitSettings
 from sprinter_contracts.account import (
     MAX_PASSKEYS,
@@ -396,3 +401,100 @@ def test_the_reserved_names_reach_the_app() -> None:
 def test_the_auth_state_names_the_audit_retention(tmp_path: Path) -> None:
     with running_app(tmp_path, sprinter_audit_days=90) as (client, _):
         assert state(client)["auditDays"] == 90
+
+
+# ---- R2: ceremonies without a session keep nothing until they succeed -----------------------
+
+
+def _credential(challenge: bytes) -> dict[str, Any]:
+    return {"response": {"clientDataJSON": _client_data(challenge)}}
+
+
+def test_signed_challenges_carry_their_ceremony_and_are_spent_once() -> None:
+    now = [1_800_000_000.0]
+    store = SignedCeremonies(key=b"k" * 32, clock=lambda: now[0], max_spent=2)
+    handle = b"h" * 32
+    signup = store.start(
+        "signup", RP, username="newcomer", user_handle=handle, invite_hash="ab" * 32
+    )
+    taken = store.take(_credential(signup.challenge), "signup", RP)
+    assert taken is not None
+    assert (taken.username, taken.user_handle, taken.invite_hash) == ("newcomer", handle, "ab" * 32)
+    signin = store.start("signin", RP)
+    assert store.take(_credential(signin.challenge), "signin", RP) is not None
+    forged = bytearray(signin.challenge)
+    forged[10] ^= 1  # a random byte changed: the MAC no longer matches
+    assert store.take(_credential(bytes(forged)), "signin", RP) is None
+    assert store.take(_credential(signin.challenge), "signup", RP) is None  # another ceremony
+    other_site = RelyingParty("other.example", "https://other.example")
+    assert store.take(_credential(signin.challenge), "signin", other_site) is None
+    restarted = SignedCeremonies(clock=lambda: now[0])  # another key, as after a restart
+    assert restarted.take(_credential(signin.challenge), "signin", RP) is None
+    assert store.spend(signin) is True
+    assert store.take(_credential(signin.challenge), "signin", RP) is None  # spent
+    assert store.spend(signin) is False
+    assert store.spend(signup) is True
+    with pytest.raises(CeremoniesFull):  # two live spent challenges held: refuse, never drop
+        store.spend(store.start("signin", RP))
+    now[0] += 301  # every challenge expired: refused, and the spent ones are let go
+    late = store.start("signin", RP)
+    assert store.take(_credential(signup.challenge), "signup", RP) is None
+    assert store.spend(late) is True
+
+
+def test_sign_in_options_from_many_addresses_keep_nothing_on_the_server(tmp_path: Path) -> None:
+    with with_admin(tmp_path, limits=Limits.build(LimitSettings())) as (admin, _):
+        svc = services(admin)
+        device = SoftAuthenticator()
+        sign_up(other_client(admin, "198.51.100.7"), device, "victim")
+        for i in range(300):
+            c = other_client(admin, f"2001:db8:{i // 256:x}:{i % 256:x}::1")
+            for _ in range(4):
+                assert c.post("/api/auth/signin/options", headers=AUTH).status_code == 200
+        assert len(svc.ceremonies._spent) == 2  # the two sign-ups' challenges, nothing pending
+        assert sign_in(other_client(admin, "198.51.100.8"), device).status_code == 200
+
+
+def test_a_forged_expired_wrong_or_reused_sign_in_challenge_is_refused(tmp_path: Path) -> None:
+    with with_admin(tmp_path) as (admin, _):
+        svc = services(admin)
+        device = SoftAuthenticator()
+        sign_up(other_client(admin, "198.51.100.7"), device, "victim")
+        browser = other_client(admin, "198.51.100.9")
+
+        def finish(credential: dict[str, Any]) -> Any:
+            return browser.post(
+                "/api/auth/signin/finish", json={"credential": credential}, headers=AUTH
+            )
+
+        def options() -> dict[str, Any]:
+            r = browser.post("/api/auth/signin/options", headers=AUTH)
+            assert r.status_code == 200
+            result: dict[str, Any] = r.json()
+            return result
+
+        forged = options()
+        raw = bytearray(unb64url(forged["publicKey"]["challenge"]))
+        raw[8] ^= 1
+        forged["publicKey"]["challenge"] = b64url(bytes(raw))
+        r = finish(device.get(forged))
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")
+        signup = browser.post(
+            "/api/auth/signup/options", json={"username": "other", **PRIVACY}, headers=AUTH
+        ).json()
+        wrong = options()
+        wrong["publicKey"]["challenge"] = signup["publicKey"]["challenge"]
+        r = finish(device.get(wrong))  # a sign-up challenge answered as a sign-in
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")
+        stale = options()
+        real_clock = svc.ceremonies._clock
+        svc.ceremonies._clock = lambda: real_clock() + 301  # type: ignore[method-assign]
+        r = finish(device.get(stale))
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")
+        svc.ceremonies._clock = real_clock  # type: ignore[method-assign]
+        credential = device.get(options())
+        assert finish(credential).status_code == 200
+        r = other_client(admin, "198.51.100.10").post(
+            "/api/auth/signin/finish", json={"credential": credential}, headers=AUTH
+        )
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")  # replayed

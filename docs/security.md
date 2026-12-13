@@ -44,15 +44,20 @@ without the setting only `localhost` gets a relying party (for local testing) an
 routes answer 503 elsewhere. Registration requires a discoverable credential and user
 verification, with attestation `none`; authentication requires user verification and a
 signature counter that grows (or stays 0, as synced passkeys report); the stored counter only
-moves forward. Challenges are 32 random bytes, kept in the API's memory with what they are for
-(and the account and session where that applies), removed when a finish request names them, and
-expired after 5 minutes. Ceremonies without a session (sign-up, sign-in, the claim) and signed-in
-ones (a new passkey, step-up) have separate stores, keyed by client address and by account; one
-key holds at most 4 pending challenges (a new one drops that key's oldest), and a full store
-(10,000 live challenges) refuses new ones (503 `busy`) instead of dropping another key's.
+moves forward. Ceremonies without a session (sign-up, sign-in, the claim) keep nothing on the
+server while pending: the challenge is a token signed with HMAC-SHA256 under a key made at
+process start and held in memory only (never in `.env` or the database). It names the ceremony,
+its expiry (5 minutes) and, for sign-up and the claim, the username, user handle and invite; a
+finish request is checked against the MAC (constant-time), the ceremony and the expiry before
+the WebAuthn response, and the challenge is recorded as spent only after that response
+verified, so it works once (at most 100,000 live spent challenges are held; beyond, a finish
+answers 503 `busy`). A restart ends pending ones. Signed-in ceremonies (a new passkey, step-up)
+keep 32 random bytes in memory with the account and session, removed when a finish request names
+them and expired after 5 minutes; one account holds at most 4 pending (a new one drops its
+oldest), and a full store (10,000 live challenges) refuses new ones (503 `busy`).
 Registration and step-up options are limited to 10 per account per minute. A finish request
-whose challenge is unknown or expired answers 400 `challenge-expired` and is not counted as a
-failed credential. Sign-in sends no credential list: the browser offers the passkeys it holds for
+whose challenge is unknown, forged, expired or spent answers 400 `challenge-expired` and is not
+counted as a failed credential. Sign-in sends no credential list: the browser offers the passkeys it holds for
 the site, so sign-in needs no username; the assertion must carry the account's user handle. An
 account may have up to 10 passkeys (409 `passkey-limit`); the last one cannot be removed.
 
@@ -117,7 +122,7 @@ deletion (step-up, and the username typed again).
 | A session | 30 days after its last use, 180 days after it began (15 minutes for a recovery session), or its end above; ended sessions are deleted when found and by the cleanup |
 | Invite and recovery links | their expiry (deleted by the cleanup), or the deletion of the account a recovery link is for |
 | Audit entries | `SPRINTER_AUDIT_DAYS` (365 by default); an entry about a deleted account keeps its random id, which nothing else names |
-| Passkey challenges | 5 minutes, in memory |
+| Passkey challenges | 5 minutes: signed-in ones in memory; others in the challenge itself, only spent ones in memory |
 | Failure counts and rate-limit windows | in memory, at most 15 minutes for lockouts and one hour for windows; at most 10,000 keys each |
 | What was learned | in memory, recomputed from the outcome log; dropped for a deleted account |
 | Pre-migration copies | until deleted by hand (`docs/deploy.md`) |
@@ -140,8 +145,7 @@ volume, and an export someone downloaded.
   or make it invite-only). The day's count and the number of accounts come from the database,
   so a restart does not reset them; the admin screen shows when each cap last refused a
   sign-up, and a bulk action disables or deletes the user accounts created in a time range that
-  have no outcomes. Sign-up options, which create a challenge, are limited to 10 per address per
-  hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
+  have no outcomes. Sign-up options are limited to 10 per address per hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
   `SPRINTER_MAX_DATABASE_MB` (outcome writes beyond answer 507 `storage-full`); deleting an
   account gives its pages back to the file system (incremental vacuum). Per account: 60 changes
   to outcomes, the learning setting and profiles per minute, 120 reads (outcome pages, status,
@@ -290,8 +294,9 @@ volume, and an export someone downloaded.
   issue recovery links for any account; a recovery link an admin issues can take over that
   account. The audit log records it, but an admin is trusted.
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
-- Challenges, failure counts and rate-limit windows live in one API process's memory: a restart
-  resets the per-address windows and lockouts (the database caps on sign-up hold).
+- Challenges (and the key that signs them), failure counts and rate-limit windows live in one
+  API process's memory: a restart ends pending ceremonies and resets the per-address windows
+  and lockouts (the database caps on sign-up hold).
 - The NS quota is not published; the budget of NS calls per minute is a setting
   (`SPRINTER_LIVE_NS_CALLS_PER_MINUTE`), not derived from NS's terms.
 - Dependencies, base images, CI tools and the published image are scanned on each push and
