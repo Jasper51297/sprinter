@@ -8,11 +8,21 @@ Two tables:
   ``CalibrationSettings``, see ``calibration.py``).
 
 ``PRAGMA user_version`` holds the schema version (``SCHEMA_VERSION``). Every schema statement
-is ``CREATE … IF NOT EXISTS``, so an older database gets the missing tables on first use. Before
-it is changed, a copy is written next to it as ``sprinter.schema<old version>.db`` (mode 0600,
-never overwritten), so an older server can be put back with the database it knows; when the copy
-cannot be written, the database is not changed (``StoreError``). A database with a newer version
-than this code knows is refused rather than changed.
+is ``CREATE … IF NOT EXISTS``, so an older database gets the missing tables on first use. A
+database with a newer version than this code knows is refused rather than changed.
+
+**Backup before a migration** (``backup_before_migration``, for any older schema version). The
+database is copied next to it as ``sprinter.schema<old version>.db`` (mode 0600): to a temporary
+file in the same directory first, which is flushed to disk, checked (``PRAGMA integrity_check``,
+the old schema version, and every table's row count equal to the original) and only then renamed
+into place. An existing backup that passes the same checks is kept; one that does not (empty, or
+cut short) counts as missing and is written again. When no valid copy can be written, the
+database is not changed (``StoreError``). The backup holds the outcome log as it was before the
+migration, outcomes deleted since included.
+
+**Back-off.** When the database cannot be opened, migrated or backed up, the store answers
+``StoreError`` at once for the next ``RETRY_S`` seconds (doubling up to ``RETRY_MAX_S``) instead
+of trying again on every request.
 
 - The file is created with mode 0600 (SQLite gives its journal file the same mode), and
   ``secure_delete`` overwrites deleted records.
@@ -24,11 +34,15 @@ than this code knows is refused rather than changed.
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import math
 import os
 import sqlite3
 import stat
 import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -43,6 +57,9 @@ from sprinter_contracts.outcome import (
 
 SCHEMA_VERSION = 2
 MAX_STORED = MAX_RECORDS
+RETRY_S = 60.0
+RETRY_MAX_S = 1800.0
+"""After a failure to open, migrate or back up the database: the first wait, and the longest."""
 
 log = logging.getLogger("sprinter.outcomes")
 
@@ -78,17 +95,126 @@ def _create_private(path: Path) -> None:
     os.close(fd)
 
 
+def backup_path(path: Path, version: int) -> Path:
+    """Where the copy of ``path`` at schema ``version`` goes: ``<stem>.schema<version>.db``."""
+    return path.with_name(f"{path.stem}.schema{version:d}.db")
+
+
+def _table_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    names = [
+        str(row[0])
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY name"
+        )
+    ]
+    counts: dict[str, int] = {}
+    for name in names:
+        quoted = '"' + name.replace('"', '""') + '"'  # a table name from sqlite_master
+        counts[name] = int(conn.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0])  # noqa: S608
+    return counts
+
+
+def _is_copy(path: Path, version: int, counts: dict[str, int]) -> bool:
+    """True when ``path`` is an intact SQLite database at ``version`` with these row counts."""
+    try:
+        if path.stat().st_size == 0:
+            return False
+        copy = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    except (OSError, sqlite3.Error):
+        return False
+    try:
+        intact = copy.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        return (
+            intact
+            and int(copy.execute("PRAGMA user_version").fetchone()[0]) == version
+            and _table_counts(copy) == counts
+        )
+    except sqlite3.Error:
+        return False
+    finally:
+        copy.close()
+
+
+def _fsync(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def backup_before_migration(conn: sqlite3.Connection, path: Path, version: int) -> Path:
+    """Copy the database ``conn`` (the file ``path``, at schema ``version``) to
+    ``backup_path(path, version)`` unless a valid copy is there; raises ``StoreError`` when none
+    can be written. Writes a temporary file, flushes and checks it, then renames it."""
+    target = backup_path(path, version)
+    counts = _table_counts(conn)
+    if _is_copy(target, version, counts):
+        return target
+    temp = target.with_name(target.name + ".tmp")
+    try:
+        temp.unlink(missing_ok=True)
+        _create_private(temp)
+        copy = sqlite3.connect(temp)
+        try:
+            conn.backup(copy)
+        finally:
+            copy.close()
+        _fsync(temp)
+        if not _is_copy(temp, version, counts):
+            raise sqlite3.DatabaseError("the copy does not match the database")
+        os.replace(temp, target)
+        with contextlib.suppress(OSError):  # not every file system syncs a directory
+            _fsync(target.parent)
+    except (OSError, sqlite3.Error) as exc:
+        with contextlib.suppress(OSError):
+            temp.unlink(missing_ok=True)
+        raise StoreError(
+            f"outcome database not migrated: no backup could be written ({type(exc).__name__})"
+        ) from None
+    log.info("outcome database: schema %d copied to %s before migrating", version, target.name)
+    return target
+
+
 class OutcomeStore:
-    def __init__(self, path: Path, *, max_stored: int = MAX_STORED) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        max_stored: int = MAX_STORED,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._path = path
         self._max_stored = max_stored
+        self._clock = clock
         self._lock = threading.Lock()
         self._conn: sqlite3.Connection | None = None
+        self._retry_at: float | None = None
+        self._retry_s = 0.0
 
     def _db(self) -> sqlite3.Connection:
-        """The open connection (caller holds the lock); opens and migrates on first use."""
+        """The open connection (caller holds the lock); opens and migrates on first use, and
+        backs off after a failure."""
         if self._conn is not None:
             return self._conn
+        now = self._clock()
+        if self._retry_at is not None and now < self._retry_at:
+            raise StoreError(
+                f"outcome database unavailable; next attempt in {math.ceil(self._retry_at - now)} s"
+            )
+        try:
+            conn = self._open()
+        except StoreError:
+            self._retry_s = min(RETRY_MAX_S, max(RETRY_S, 2 * self._retry_s))
+            self._retry_at = self._clock() + self._retry_s
+            raise
+        self._retry_at = None
+        self._retry_s = 0.0
+        self._conn = conn
+        return conn
+
+    def _open(self) -> sqlite3.Connection:
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             _create_private(self._path)
@@ -105,36 +231,19 @@ class OutcomeStore:
                 )
             if version < SCHEMA_VERSION:
                 if version >= 1:
-                    self._backup(conn, version)
+                    backup_before_migration(conn, self._path, version)
                 with conn:
                     conn.execute("BEGIN")
                     for statement in _SCHEMA:
                         conn.execute(statement)
                     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION:d}")
+        except sqlite3.Error as exc:
+            conn.close()
+            raise StoreError(f"outcome database cannot be read ({type(exc).__name__})") from None
         except BaseException:
             conn.close()
             raise
-        self._conn = conn
         return conn
-
-    def _backup(self, conn: sqlite3.Connection, version: int) -> None:
-        """Copy the database to ``<stem>.schema<version>.db`` before migrating it."""
-        target = self._path.with_name(f"{self._path.stem}.schema{version:d}.db")
-        if target.exists():
-            return
-        try:
-            _create_private(target)
-            copy = sqlite3.connect(target)
-            try:
-                conn.backup(copy)
-            finally:
-                copy.close()
-        except (OSError, sqlite3.Error) as exc:
-            target.unlink(missing_ok=True)
-            raise StoreError(
-                f"outcome database not migrated: no backup could be written ({type(exc).__name__})"
-            ) from None
-        log.info("outcome database: schema %d copied to %s before migrating", version, target.name)
 
     def close(self) -> None:
         with self._lock:

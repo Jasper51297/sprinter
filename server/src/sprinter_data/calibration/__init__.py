@@ -7,11 +7,8 @@ with what they rest on. ``pair_history`` summarises your outcomes per platform p
 ``TransferInterpreter`` over the timetable; nothing reads a clock or a file.
 """
 
+from .caps import ALPHA_MAX, ALPHA_MIN, BETA_MAX_S, BETA_MIN_S
 from .fit import (
-    ALPHA_MAX,
-    ALPHA_MIN,
-    BETA_MAX_S,
-    BETA_MIN_S,
     PRIOR_OUTCOMES,
     CalibrationFit,
     PairEstimate,

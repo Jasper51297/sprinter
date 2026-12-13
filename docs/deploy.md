@@ -157,8 +157,14 @@ the new image. To run one exact build regardless, pin its digest instead of a ta
 `docker compose up -d --no-build`. The `sprinter-data` volume is kept. The outcome log carries a
 schema version: an API older than the log's schema answers 503 on `/api/outcomes` and leaves
 the file alone. Before an API changes the log to a newer schema, it copies it to
-`/data/sprinter.schema<old version>.db` (schema 1: `sprinter.schema1.db`). To roll back across
-a schema change with a working log, put that copy in place before starting the older image:
+`/data/sprinter.schema<old version>.db` (schema 1: `sprinter.schema1.db`): to a temporary file
+in `/data` first, which it flushes to disk, checks (SQLite's integrity check, the old schema
+version, the same number of rows in every table) and then renames. A copy that is already there
+and passes the same checks is kept; an empty or damaged one is written again. When no valid
+copy can be written (a full or read-only volume), the log is not changed: `/api/outcomes`
+answers 503, the API tries again after 60 s (doubling up to 30 minutes) rather than on every
+request, and searches go on without calibration. To roll back across a schema change with a
+working log, put that copy in place before starting the older image:
 
 ```sh
 docker compose stop api
@@ -167,9 +173,13 @@ docker compose up -d --no-build
 ```
 
 The copy holds the log as it was when the newer API first opened it: outcomes logged since are
-not in it, and the older API refuses their newer fields on import. Keep an export
-(`GET /api/outcomes/export`, History's Export JSON) of the newer log for when the newer image
-runs again.
+not in it, and the older API refuses their newer fields on import, while outcomes deleted since
+are still in it. Keep an export (`GET /api/outcomes/export`, History's Export JSON) of the newer
+log for when the newer image runs again. Once the new version runs well, delete the copy:
+
+```sh
+docker compose run --rm --no-deps --entrypoint rm api /data/sprinter.schema1.db
+```
 
 **Which image runs.**
 
@@ -236,7 +246,8 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
   container user (uid 10001). It also holds the learning setting (table `settings`). Its schema
   version is in `PRAGMA user_version` (2); an older file gains the missing table on first use,
   and an API that finds a newer version than it knows answers 503 on `/api/outcomes` instead of
-  changing the file.
+  changing the file. A migration first writes a checked copy, `sprinter.schema<old version>.db`
+  (see "Roll back" above), which keeps outcomes deleted later until it is deleted.
   It is backed up with the volume; `GET /api/outcomes/export` returns its records in the
   app's export format.
 

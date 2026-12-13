@@ -20,11 +20,13 @@ linear; the engine's floor at 0 can only matter for walks shorter than 30 s / 0.
   a_p ~ N(a_0, s × σ_ref² / (10 M̄²)), M̄² the weighted mean of M² over the outcomes used. A
   profile without outcomes of its own gets 1 + a_0.
 
-The spread s = 1 − 1/K grows with how widely the outcomes spread over pairs, K = (Σ n_k)² / Σ n_k²
-being the effective number of pairs and time buckets (n_k their age-weighted counts). With all
-outcomes on one pair, K = 1 and s = 0: the speed factor stays at 1, and the total correction
-there, (α − 1) × M + β, follows M13 exactly. With outcomes on many pairs that agree, the speed
-factor moves sooner than any one pair's β, because it learns from all of them.
+The spread s (``_speed_spread``) says how far the outcomes can tell a speed factor apart from
+per-pair corrections: s = (1 − 1/K) × min(1, f / ``SPREAD_REFERENCE``), over physical pairs
+(every time bucket of a pair together) weighted u = n / (n + 10), with K = (Σu)² / Σu² their
+effective number and f = Var_u(M) / E_u(M²) how much their walk lengths differ. One pair, or
+pairs with the same walk length, give s ≈ 0: the speed factor stays at 1 and the total
+correction at a single pair, (α − 1) × M + β, follows M13 exactly. Pairs of different lengths
+that agree move the speed factor sooner than any one pair's β.
 
 **Caps (decision M14).** α_p and 1 + a_0 stay within [``ALPHA_MIN``, ``ALPHA_MAX``]; β within
 [``BETA_MIN_S``, ``BETA_MAX_S``]. The upper bound on β is a data-quality guard: a pair that
@@ -33,15 +35,25 @@ seems to need three extra minutes points at a wrong path or platform, not at you
 **Weights (decision M15).** Each outcome's likelihood is weighted by 0.5 ** (age / 1 year); the
 ``n`` handed to the engine is the sum of these weights (the effective count).
 
-**Estimate.** The maximum of the weighted, penalised likelihood, found with EM. The E-step gives
-each observation the probability that the ordinary noise, the wide noise or (for a miss without
-live data) a late inbound train produced it, in log space so it is never 0/0, and turns it into a
-precision and a target: the expected W under each noise (its value for a point, the mean of the
-normal truncated to its bound otherwise), weighted by probability and precision; under a late
-train, the current prediction. The M-step is one pass of exact coordinate updates (every β, every
-a_p, then a_0), each clipped to its cap. It stops when no parameter moved more than
-``TOLERANCE``, at once on a step that is not finite, or after ``MAX_ITERATIONS``. Records are
-processed in (``at``, id) order, so the result does not depend on the order they arrive in.
+**Estimate**, in two stages, both with EM:
+
+1. Classes: the probability that each outcome's noise is ordinary, wide (an outlier) or (a miss
+   without live data) a late inbound train, from a fit whose β prior is worth only
+   ``CLASSIFY_PRIOR_OUTCOMES``, so each pair's own outcomes decide what is typical there. It runs
+   from the model and from each pair's median implied walk (``_median_start``) and keeps the
+   start with the higher penalised likelihood.
+2. Corrections: the fit with the priors above, every outcome counted as its classes say. A large
+   error the outcomes agree on is thus learned as M13 says (up to the caps), while an outcome far
+   from the rest of its pair stays an outlier.
+
+The E-step turns each outcome into a precision and a target: the expected W under each noise
+(its value for a point, the mean of the normal truncated to its bound otherwise), weighted by
+probability and precision; under a late train, the current prediction. The probabilities are
+computed in log space, so they are never 0/0. The M-step is one pass of exact coordinate updates
+(every β, every a_p, then a_0), each clipped to its cap. A stage stops when no parameter moved
+more than its tolerance, at once on a step that is not finite, or after its iteration limit.
+Records are processed in (``at``, id) order, so the result does not depend on the order they
+arrive in.
 
 **What the engine gets** is rounded: α to 0.001, β to 0.1 s, counts to 0.01, so a log that has
 not changed gives the same state a moment later. A result that is not finite is refused
@@ -64,6 +76,7 @@ from sprinter_engine.time_ams import TimeBucket
 from sprinter_engine.types import CalibrationState, PairCalibrationEntry, PersonalCalibration
 
 from . import normal
+from .caps import ALPHA_MAX, ALPHA_MIN, BETA_MAX_S, BETA_MIN_S
 from .observe import (
     OUTLIER_SPREAD,
     SIGMA_REFERENCE_S,
@@ -80,17 +93,19 @@ I64 = npt.NDArray[np.int64]
 PRIOR_OUTCOMES: Final = 10.0
 """Decision M13: every prior is worth this many precise outcomes."""
 MIN_SPREAD: Final = 1e-9
-"""The speed factor's prior spread with all outcomes on one pair (practically: it stays put)."""
-ALPHA_MIN: Final = 0.7
-ALPHA_MAX: Final = 1.4
-"""Decision M14: the speed factor's range."""
-BETA_MIN_S: Final = -30.0
-"""Decision M14: a pair's correction removes at most 30 s."""
-BETA_MAX_S: Final = 180.0
-"""Data-quality bound: a pair's correction adds at most 3 minutes."""
+"""The speed factor's prior spread when nothing tells it apart from per-pair corrections
+(practically: it stays put)."""
+SPREAD_REFERENCE: Final = 0.1
+"""Walk lengths that differ at least this much (variance / mean square over pairs; walks spread
+evenly from 40 to 150 s give about 0.1) leave the speed factor's prior as wide as K allows."""
 MAX_ITERATIONS: Final = 5000
 TOLERANCE: Final = 1e-7
 """EM stops when no parameter moved more than this (seconds, or factor) in an iteration."""
+CLASSIFY_PRIOR_OUTCOMES: Final = 0.1
+"""Stage 1's prior on β: worth a tenth of an outcome, so each pair's own outcomes decide."""
+CLASSIFY_TOLERANCE: Final = 1e-4
+CLASSIFY_MAX_ITERATIONS: Final = 1000
+"""Stage 1 only sorts outcomes into classes, so it stops sooner."""
 
 PROFILES: Final[tuple[str, ...]] = tuple(str(p) for p in ProfileId)
 
@@ -131,6 +146,7 @@ class CalibrationFit:
     used_ids: frozenset[str]
     excluded: dict[Exclusion, int]
     iterations: int
+    """EM iterations, both starts together."""
     rejected: bool = False
     """True when the estimate was not finite and was refused."""
 
@@ -199,8 +215,20 @@ def _part(d: _Data, mu: F64, sigma: F64) -> _Part:
     return _Part(log_m, expected)
 
 
-def _e_step(d: _Data, mu: F64) -> tuple[F64, F64]:
-    """The precision (per s²) and the target value each outcome gives the M-step.
+@dataclass(frozen=True, slots=True)
+class _Classes:
+    """For each outcome, the probability that it is ordinary, an outlier, or explained by a late
+    inbound train (they add up to 1)."""
+
+    ordinary: F64
+    outlier: F64
+    explained: F64
+
+
+def _e_step(d: _Data, mu: F64, classes: _Classes | None = None) -> tuple[F64, F64, F64, _Classes]:
+    """The precision (per s²) and the target value each outcome gives the M-step, the log of
+    each outcome's likelihood given mu, and its classes: computed from mu, or ``classes`` as
+    given.
 
     The responsibilities of the ordinary noise, the wide noise and (for misses without live
     data) a late inbound train are computed in log space, so they never become 0/0. Under the
@@ -211,15 +239,19 @@ def _e_step(d: _Data, mu: F64) -> tuple[F64, F64]:
     log_o = d.log_ordinary + ordinary.log_likelihood
     log_w = d.log_outlier + outlier.log_likelihood
     log_total = np.logaddexp(np.logaddexp(log_o, log_w), d.log_explained)
-    r_o = np.exp(log_o - log_total)
-    r_w = np.exp(log_w - log_total)
-    r_e = np.exp(d.log_explained - log_total)
+    if classes is None:
+        classes = _Classes(
+            ordinary=np.exp(log_o - log_total),
+            outlier=np.exp(log_w - log_total),
+            explained=np.exp(d.log_explained - log_total),
+        )
+    r_o, r_w, r_e = classes.ordinary, classes.outlier, classes.explained
     p_o = r_o / d.sigma**2
     p_w = r_w / wide**2
     p_e = r_e / d.sigma**2
     precision = p_o + p_w + p_e
     target = (p_o * ordinary.expected + p_w * outlier.expected + p_e * mu) / precision
-    return precision, target
+    return precision, target, log_total, classes
 
 
 _KIND_CODE = {"point": 0, "below": 1, "between": 2, "above": 3}
@@ -273,6 +305,45 @@ def fit_calibration(
     return _fit(used, every, excluded)
 
 
+def _speed_spread(used: Sequence[Observation], weight: F64, movement: F64) -> float:
+    """The speed factor's prior spread s (see the module text): how far the outcomes can tell a
+    speed factor apart from per-pair corrections. Physical pairs (station, from, to; every time
+    bucket together) count with a weight that levels off, u = n / (n + PRIOR_OUTCOMES); s grows
+    with their effective number K and with how much their walk lengths differ."""
+    pair_of = {pk: i for i, pk in enumerate(sorted({o.pair_key.rsplit("|", 1)[0] for o in used}))}
+    j = np.array([pair_of[o.pair_key.rsplit("|", 1)[0]] for o in used], dtype=np.int64)
+    n_pairs = len(pair_of)
+    w = _bincount(j, weight, n_pairs)
+    m = _bincount(j, weight * movement, n_pairs) / w
+    u = w / (w + PRIOR_OUTCOMES)
+    pairs_effective = float(np.sum(u)) ** 2 / float(np.sum(u**2))
+    mean = float(np.sum(u * m) / np.sum(u))
+    variance = float(np.sum(u * (m - mean) ** 2) / np.sum(u))
+    mean_square = variance + mean**2
+    lengths_differ = variance / mean_square if mean_square > 0 else 0.0
+    return max(MIN_SPREAD, (1 - 1 / pairs_effective) * min(1.0, lengths_differ / SPREAD_REFERENCE))
+
+
+def _median_start(data: _Data, movement: F64, k: I64, n_keys: int) -> F64:
+    """Per pair and bucket, the median of what each outcome implies about W − M (a point: its
+    value; just: the middle of its band; room: its upper bound; missed: its lower bound),
+    clipped to the bounds."""
+    implied = np.where(
+        data.kind == 0,
+        data.lower,
+        np.where(
+            data.kind == 2,
+            0.5 * (data.lower + data.upper),
+            np.where(data.kind == 1, data.upper, data.lower),
+        ),
+    )
+    residual = implied - movement
+    start = np.zeros(n_keys)
+    for key in range(n_keys):
+        start[key] = float(np.median(residual[k == key]))
+    return np.clip(start, BETA_MIN_S, BETA_MAX_S)
+
+
 def _fit(
     used: Sequence[Observation], every: tuple[Observation, ...], excluded: Counter[Exclusion]
 ) -> CalibrationFit:
@@ -296,55 +367,84 @@ def _fit(
 
     ref2 = SIGMA_REFERENCE_S**2
     mean_m2 = max(1.0, float(np.sum(weight * movement**2) / np.sum(weight)))
-    w_key = _bincount(k, weight, n_keys)
-    pairs_effective = float(np.sum(w_key)) ** 2 / float(np.sum(w_key**2))
-    spread = max(MIN_SPREAD, 1 - 1 / pairs_effective)
+    spread = _speed_spread(used, weight, movement)
     lam_beta = PRIOR_OUTCOMES / ref2
     lam_speed = PRIOR_OUTCOMES * mean_m2 / (spread * ref2)
     w_profile = _bincount(p, weight, n_profiles)
     has_data = w_profile > 0
-
     a_lo, a_hi = ALPHA_MIN - 1, ALPHA_MAX - 1
 
-    beta = np.zeros(n_keys)
-    a = np.zeros(n_profiles)
-    a0 = 0.0
-    iterations = 0
-    for iterations in range(1, MAX_ITERATIONS + 1):  # noqa: B007 - the count is reported
-        mu = (1 + a[p]) * movement + beta[k]
-        precision, y = _e_step(data, mu)
-        c = weight * precision
-        c_key = _bincount(k, c, n_keys)
-        c_m2_profile = _bincount(p, c * movement**2, n_profiles)
-        new_beta = np.clip(
-            _bincount(k, c * (y - (1 + a[p]) * movement), n_keys) / (c_key + lam_beta),
-            BETA_MIN_S,
-            BETA_MAX_S,
-        )
-        s = y - movement - new_beta[k]
-        new_a = np.clip(
-            (_bincount(p, c * s * movement, n_profiles) + lam_speed * a0)
-            / (c_m2_profile + lam_speed),
-            a_lo,
-            a_hi,
-        )
-        n_with = int(np.sum(has_data))
-        new_a0 = float(
-            np.clip(
-                lam_speed * float(np.sum(new_a[has_data])) / (lam_speed * (1 + n_with)),
+    def em(
+        beta: F64, a: F64, a0: float, lam_b: float, classes: _Classes | None
+    ) -> tuple[F64, F64, float, int]:
+        tolerance = TOLERANCE if classes is not None else CLASSIFY_TOLERANCE
+        limit = MAX_ITERATIONS if classes is not None else CLASSIFY_MAX_ITERATIONS
+        iterations = 0
+        for iterations in range(1, limit + 1):  # noqa: B007 - the count is reported
+            mu = (1 + a[p]) * movement + beta[k]
+            precision, y, _, _ = _e_step(data, mu, classes)
+            c = weight * precision
+            c_key = _bincount(k, c, n_keys)
+            c_m2_profile = _bincount(p, c * movement**2, n_profiles)
+            new_beta = np.clip(
+                _bincount(k, c * (y - (1 + a[p]) * movement), n_keys) / (c_key + lam_b),
+                BETA_MIN_S,
+                BETA_MAX_S,
+            )
+            s = y - movement - new_beta[k]
+            new_a = np.clip(
+                (_bincount(p, c * s * movement, n_profiles) + lam_speed * a0)
+                / (c_m2_profile + lam_speed),
                 a_lo,
                 a_hi,
             )
+            n_with = int(np.sum(has_data))
+            new_a0 = float(
+                np.clip(
+                    lam_speed * float(np.sum(new_a[has_data])) / (lam_speed * (1 + n_with)),
+                    a_lo,
+                    a_hi,
+                )
+            )
+            new_a = np.where(has_data, new_a, new_a0)
+            moved = max(
+                float(np.max(np.abs(new_beta - beta))),
+                float(np.max(np.abs(new_a - a))),
+                abs(new_a0 - a0),
+            )
+            beta, a, a0 = new_beta, new_a, new_a0
+            if not np.isfinite(moved) or moved < tolerance:
+                break
+        return beta, a, a0, iterations
+
+    lam_classify = CLASSIFY_PRIOR_OUTCOMES / ref2
+
+    def classify(beta: F64, a: F64, a0: float) -> tuple[float, _Classes]:
+        """Stage 1's penalised likelihood (EM's objective there), and the outcomes' classes."""
+        _, _, log_total, classes = _e_step(data, (1 + a[p]) * movement + beta[k])
+        deviations = (a - a0)[has_data]
+        value = float(
+            np.sum(weight * log_total)
+            - 0.5 * lam_classify * float(np.sum(beta**2))
+            - 0.5 * lam_speed * (a0**2 + float(np.sum(deviations**2)))
         )
-        new_a = np.where(has_data, new_a, new_a0)
-        moved = max(
-            float(np.max(np.abs(new_beta - beta))),
-            float(np.max(np.abs(new_a - a))),
-            abs(new_a0 - a0),
-        )
-        beta, a, a0 = new_beta, new_a, new_a0
-        if not np.isfinite(moved) or moved < TOLERANCE:
-            break
+        return value, classes
+
+    # Stage 1: what each pair's own outcomes show, without the pull toward the model, decides
+    # which outcomes are ordinary and which are outliers. EM runs from the model and from each
+    # pair's median implied walk; the start with the higher likelihood is kept.
+    zeros_a = np.zeros(n_profiles)
+    b1, a1, a01, iterations = em(np.zeros(n_keys), zeros_a, 0.0, lam_classify, None)
+    value, classes = classify(b1, a1, a01)
+    start = _median_start(data, movement, k, n_keys)
+    b2, a2, a02, its = em(start, zeros_a, 0.0, lam_classify, None)
+    iterations += its
+    value2, classes2 = classify(b2, a2, a02)
+    if not np.isfinite(value) or value2 > value:
+        classes = classes2
+    # Stage 2: the corrections with M13's prior, every outcome counted as its class says.
+    beta, a, a0, its = em(np.zeros(n_keys), zeros_a, 0.0, lam_beta, classes)
+    iterations += its
 
     if not (np.all(np.isfinite(beta)) and np.all(np.isfinite(a)) and np.isfinite(a0)):
         return _no_fit(every, excluded, rejected=True, iterations=iterations)
@@ -359,6 +459,7 @@ def _fit(
         for i, pid in enumerate(PROFILES)
     }
     count_key = np.bincount(k, minlength=n_keys)
+    w_key = _bincount(k, weight, n_keys)
     ordinary_c_key = _bincount(k, weight / data.sigma**2, n_keys)
     pairs: dict[str, PairEstimate] = {}
     for i, key in enumerate(keys):

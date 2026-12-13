@@ -133,10 +133,12 @@ Each outcome bounds W:
 spread of the seconds you estimate, and the bracketed 30 s is added without live data at most
 60 s old (minute-rounded published times, small delays).
 
-**Impossible outcomes** are left out (`implausible`): an outcome that implies a walk below 0 s or
-above 600 s (a point outside that range; room or just with an upper bound below 0; just or missed
-with a lower bound above 600 s). The contract already keeps every number of seconds in a record
-within one day.
+**Impossible outcomes** are left out (`implausible`): an outcome that implies a walk below 0 s, or
+more than 300 s beyond the longest walk calibration can produce for that transfer,
+1.4 × M + 180 s (a point outside that range; room or just with an upper bound below 0; just or
+missed with a lower bound above it). The upper bound lies at least 300 s beyond any walk the
+calibration can learn, so leaving those outcomes out cannot bias a correction it can learn. The
+contract already keeps every number of seconds in a record within one day.
 
 **Outliers.** The noise is a mixture of two normals: with probability 0.95 the spread above,
 with 0.05 a spread five times wider (a wrong platform, a train held at the doors, a misremembered
@@ -165,22 +167,53 @@ observations (σ_ref = √(15² + 10²) s, decision M13):
   M̄² the age-weighted mean of M² over the outcomes used. A profile without outcomes of its own
   gets 1 + a_0.
 
-The spread s = 1 − 1/K grows with how widely your outcomes spread over pairs and time buckets:
-K = (Σ n_k)² / Σ n_k² is their effective number, n_k the age-weighted counts. With all outcomes on
-one pair, K = 1, s = 0 and the speed factor stays at 1, so the total correction there,
-(α − 1) × M + β, is exactly what M13 says: with precise outcomes 9 % of what they show after 1,
-23 % after 3, 50 % after 10 and 75 % after 30. With outcomes on many pairs that agree, the speed
-factor moves sooner than any one pair's β, because it learns from all of them: 20 pairs with one
-outcome each, all 20 % slower, give α ≈ 1.16.
+The spread s says how far your outcomes can tell a speed factor apart from per-pair corrections.
+It is computed over physical pairs (station, from-platform, to-platform; every time bucket of a
+pair together), each with a weight that levels off, u_j = n_j / (n_j + 10), n_j its age-weighted
+count:
 
-The estimate maximises the weighted, penalised likelihood with EM. The E-step gives each outcome
-the probability that the ordinary noise, the wide noise or (for a miss without live data) a late
-train produced it, computed in log space so it is never 0/0, and turns the outcome into a target
-value and a precision: the expected W under each noise, weighted by its probability and its
-precision; under a late train, the current prediction. The M-step is one pass of exact coordinate
-updates (every β, every a_p, then a_0), each clipped to its bounds. It stops when no parameter
-moves more than 10⁻⁷ in an iteration, or at once on a step that is not finite, and after at most
-5,000 iterations. Records are processed in (`at`, id) order, so the result does not depend on the
+    s = (1 − 1/K) × min(1, f / 0.1),    K = (Σ u_j)² / Σ u_j²,    f = Var_u(M_j) / E_u(M_j²)
+
+K is the effective number of pairs, M_j a pair's age-weighted mean movement, and f how much the
+walk lengths differ (walks spread evenly from 40 to 150 s give f ≈ 0.1). A speed factor scales
+long walks more than short ones, so only pairs with different walk lengths can show one.
+
+- With all outcomes on one pair (in any number of time buckets), or on pairs with the same walk
+  length, s is practically 0: the speed factor stays at 1 and each pair's β carries its
+  difference. The total correction at a single pair, (α − 1) × M + β, is then exactly what M13
+  says: with precise outcomes 9 % of what they show after 1, 23 % after 3, 50 % after 10 and 75 %
+  after 30.
+- With outcomes on many pairs of different lengths that agree, the speed factor moves sooner than
+  any one pair's β, because it learns from all of them: 20 pairs with walks from 40 to 140 s, one
+  outcome each, all 20 % slower, give α ≈ 1.15.
+
+The estimate has two stages, both computed with EM:
+
+1. **Classes.** Each outcome gets the probability that the ordinary noise, the wide noise or (for
+   a miss without live data) a late train produced it, from a fit in which each pair's own
+   outcomes decide: β's prior is worth a tenth of an outcome. This fit starts once from the model
+   (β = 0) and once from each pair's median implied walk (a point: its value; just: the middle of
+   its band; room: its upper bound; missed: its lower bound), and the start that reaches the
+   higher penalised likelihood is kept. An outcome far from the other outcomes of its pair is an
+   outlier; outcomes that agree with each other are ordinary, however far they are from the
+   model.
+2. **Corrections.** The fit with the priors above, every outcome counted as its classes say.
+
+So a large error that the outcomes agree on is learned as M13 says, up to the bounds: at one pair
+with a 60 s walk and outcomes with seconds noted, a 120 s error gives β 63, 93, 111 and 116 s after
+10, 30, 100 and 300 outcomes, and a 210 s error 97, 153, 180 and 180 s. An error beyond what the
+bounds can reach (240 s on that pair) is learned more slowly at first (51 s after 10), because
+outcomes 60 s past the cap count partly as outliers. Room / just / missed without seconds carry
+less and are learned more slowly.
+
+In each EM iteration the E-step turns every outcome into a target value and a precision: the
+expected W under each noise (its value for a point, the mean of the normal truncated to its bound
+otherwise), weighted by the probability of that noise and its precision; under a late train, the
+current prediction. The probabilities are computed in log space, so they are never 0/0. The M-step
+is one pass of exact coordinate updates (every β, every a_p, then a_0), each clipped to its bounds.
+The second stage stops when no parameter moves more than 10⁻⁷ in an iteration, the first stage at
+10⁻⁴; either stops at once on a step that is not finite, and after at most 5,000 (first stage:
+1,000) iterations. Records are processed in (`at`, id) order, so the result does not depend on the
 order they are stored in.
 
 **Bounds.** α_p and 1 + a_0 stay within 0.7–1.4 and β within −30 s (decision M14) to +180 s. The
@@ -205,7 +238,9 @@ negative means you were faster. Every outcome counts, whatever the setting.
 The tests (`server/tests/test_calibration_fit.py`) check recovery of α and β as outcomes and pairs
 grow, from outcomes with seconds and from room / just / missed alone (generated from the
 definitions of the outcomes); M13 at a single pair with nothing else logged and with other pairs
-pinning the speed factor; that the speed factor moves sooner across pairs; the bounds; the decay;
+pinning the speed factor; that the speed factor moves sooner across pairs of different lengths and
+never for one pair (in any number of time buckets) or pairs of the same length; that a large
+consistent error is learned steadily, also next to the implausibility bound; the bounds; the decay;
 the direction of each censored outcome; the weaker miss without live data; impossible outcomes;
 that one outlier cannot drag the fit; that an edited profile does not bias the speed factor; the
 attribution after a platform change; rounding; refusal; that the fit does not depend on the order

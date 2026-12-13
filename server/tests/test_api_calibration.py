@@ -4,6 +4,7 @@ builds, /api/calibration, and the calibration parts of /api/status and /api/sear
 from __future__ import annotations
 
 import dataclasses
+import os
 import sqlite3
 import stat
 import threading
@@ -491,6 +492,7 @@ def test_a_refused_calibration_leaves_searches_working(
         assert client.get("/api/status", headers=AUTH).json()["calibration"]["inUse"] is False
 
 
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
 def test_a_fit_that_is_not_finite_is_refused(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -613,49 +615,120 @@ def test_outcome_numbers_have_physical_bounds(tmp_path: Path, fixture_snapshot: 
             assert r.status_code == 422, path
 
 
-def test_migrating_the_database_keeps_a_copy_of_the_old_one(tmp_path: Path) -> None:
-    path = tmp_path / "sprinter.db"
+def _older_database(path: Path, version: int, rows: int = 2) -> None:
+    """A database at schema ``version`` with an outcomes table holding ``rows`` rows."""
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE outcomes (id TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL,"
                  " record TEXT NOT NULL, display TEXT)")  # fmt: skip
-    conn.execute("INSERT INTO outcomes VALUES ('a', 1, '{}', NULL)")
-    conn.execute("PRAGMA user_version = 1")
+    conn.executemany(
+        "INSERT INTO outcomes VALUES (?, ?, '{}', NULL)", [(f"r{i}", i) for i in range(rows)]
+    )
+    conn.execute(f"PRAGMA user_version = {version:d}")
     conn.commit()
     conn.close()
-    OutcomeStore(path).put_setting("x", "1")
-    backup = tmp_path / "sprinter.schema1.db"
-    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
-    old = sqlite3.connect(backup)
-    assert old.execute("PRAGMA user_version").fetchone()[0] == 1
-    assert old.execute("SELECT id FROM outcomes").fetchall() == [("a",)]
-    assert old.execute("SELECT name FROM sqlite_master WHERE name = 'settings'").fetchall() == []
-    old.close()
 
 
-def test_without_a_copy_the_database_is_not_migrated(
+def _rows(path: Path) -> list[tuple[str]]:
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("SELECT id FROM outcomes ORDER BY id").fetchall()
+    finally:
+        conn.close()
+
+
+def _version(path: Path) -> int:
+    conn = sqlite3.connect(path)
+    try:
+        return int(conn.execute("PRAGMA user_version").fetchone()[0])
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("old", [1, 2, 7])
+def test_the_backup_is_a_checked_copy_for_any_older_version(tmp_path: Path, old: int) -> None:
+    path = tmp_path / "sprinter.db"
+    _older_database(path, old)
+    conn = sqlite3.connect(path)
+    target = outcomes_module.backup_before_migration(conn, path, old)
+    assert target == outcomes_module.backup_path(path, old) == tmp_path / f"sprinter.schema{old}.db"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert (_version(target), _rows(target)) == (old, [("r0",), ("r1",)])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["sprinter.db", target.name]
+    # A valid copy is kept as it is ...
+    inode = target.stat().st_ino
+    outcomes_module.backup_before_migration(conn, path, old)
+    assert target.stat().st_ino == inode
+    # ... an empty or cut-short one counts as missing and is written again.
+    for broken in (b"", target.read_bytes()[:1000]):
+        target.write_bytes(broken)
+        outcomes_module.backup_before_migration(conn, path, old)
+        assert (_version(target), _rows(target)) == (old, [("r0",), ("r1",)])
+    # A copy of another state of the log (fewer rows) is written again too.
+    conn.execute("INSERT INTO outcomes VALUES ('r9', 9, '{}', NULL)")
+    conn.commit()
+    outcomes_module.backup_before_migration(conn, path, old)
+    assert len(_rows(target)) == 3
+    conn.close()
+
+
+def test_migrating_the_database_keeps_a_copy_of_the_old_one(tmp_path: Path) -> None:
+    old = SCHEMA_VERSION - 1
+    path = tmp_path / "sprinter.db"
+    _older_database(path, old)
+    store = OutcomeStore(path)
+    store.put_setting("x", "1")
+    assert _version(path) == SCHEMA_VERSION
+    backup = outcomes_module.backup_path(path, old)
+    assert (_version(backup), len(_rows(backup))) == (old, 2)
+    # The backup holds the log as it was before the migration, deleted outcomes included.
+    assert store.delete("r0")
+    store.close()
+    assert len(_rows(backup)) == 2
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write to a read-only directory")
+def test_without_a_copy_the_database_is_not_migrated_and_the_store_backs_off(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    path = tmp_path / "sprinter.db"
-    conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE outcomes (id TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL,"
-                 " record TEXT NOT NULL, display TEXT)")  # fmt: skip
-    conn.execute("PRAGMA user_version = 1")
-    conn.commit()
-    conn.close()
-    real = outcomes_module._create_private
+    old = SCHEMA_VERSION - 1
+    folder = tmp_path / "data"
+    folder.mkdir()
+    path = folder / "sprinter.db"
+    _older_database(path, old)
+    attempts: list[int] = []
+    real = outcomes_module.backup_before_migration
 
-    def no_room(target: Path) -> None:
-        if target.name.endswith(".schema1.db"):
-            raise OSError("no space left")
-        real(target)
+    def counting(conn: sqlite3.Connection, where: Path, version: int) -> Path:
+        attempts.append(version)
+        return real(conn, where, version)
 
-    monkeypatch.setattr(outcomes_module, "_create_private", no_room)
-    with pytest.raises(StoreError, match="no backup"):
-        OutcomeStore(path).list_outcomes()
-    check = sqlite3.connect(path)
-    assert check.execute("PRAGMA user_version").fetchone()[0] == 1
-    check.close()
-    assert not (tmp_path / "sprinter.schema1.db").exists()
+    monkeypatch.setattr(outcomes_module, "backup_before_migration", counting)
+    now = [1000.0]
+    store = OutcomeStore(path, clock=lambda: now[0])
+    folder.chmod(0o555)  # a read-only volume: the database opens, no copy can be written
+    try:
+        with pytest.raises(StoreError, match="no backup"):
+            store.list_outcomes()
+        assert _version(path) == old  # not migrated without a copy
+        assert not any(p.name.startswith("sprinter.schema") for p in folder.iterdir())
+        # Within the back-off the store answers at once, without copying again.
+        now[0] += 30
+        with pytest.raises(StoreError, match="next attempt in 30 s"):
+            store.list_outcomes()
+        assert attempts == [old]
+        now[0] += 31  # 61 s after the failure: tried again, failed again, waits twice as long
+        with pytest.raises(StoreError, match="no backup"):
+            store.list_outcomes()
+        assert len(attempts) == 2
+        now[0] += 119
+        with pytest.raises(StoreError, match="next attempt in 1 s"):
+            store.list_outcomes()
+    finally:
+        folder.chmod(0o755)
+    now[0] += 2
+    assert [o.record.id for o in store.list_outcomes()] == []  # rows are not valid records
+    store.close()
+    assert len(attempts) == 3 and _version(path) == SCHEMA_VERSION
 
 
 def test_a_state_outside_its_bounds_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

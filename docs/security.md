@@ -14,7 +14,7 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 | OVapi contact string | server `.env` | Identifies the operator to OVapi; not secret, but personal. |
 | Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
 | Station maps | image (`/app/stations`) | Public data, reviewed in git. |
-| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. Before a schema migration, a copy of the older file, `/data/sprinter.schema<version>.db` (mode 0600). The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
+| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. Before a schema migration, a copy of the older file, `/data/sprinter.schema<version>.db` (mode 0600): the outcome log as it was before the migration, including outcomes deleted since. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
 | Learning setting | the same database, table `settings` (key `calibration`): learning on or off, and the time from which outcomes count. Written through `PUT /api/calibration/settings`. | Says little by itself; it travels with the outcome log. |
 | What was learned | the API process's memory only: speed factors, corrections per platform pair and time bucket, and the history per station and pair, recomputed from the outcome log. Served by `GET /api/calibration`. | Derived from the outcome log: it shows which stations and platforms you use. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
@@ -130,7 +130,10 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   the hash and restarting the API.
 - The outcome log is not encrypted at rest: anyone who can read the `sprinter-data` volume
   (or a backup of it) can read `sprinter.db`. Deleted records are overwritten
-  (`secure_delete`).
+  (`secure_delete`) in `sprinter.db`, but not in a migration copy
+  (`sprinter.schema<version>.db`): it holds the outcome log as it was before the migration,
+  including outcomes deleted since, until it is deleted by hand. Delete it once the new version
+  runs well (`docs/deploy.md`).
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
 - The NS quota is not published; a bug that loops on `/api/live` is bounded by the 15 s cache
   per train, and there is no global request budget.

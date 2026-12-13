@@ -37,9 +37,11 @@ missed outcome (with or without seconds) only says W > A − P, and only with pr
 ``MISS_WITHOUT_LIVE_INFORMATIVE``: the rest of the time it is taken to be explained by a late
 inbound train, which says nothing about your pace.
 
-**Impossible outcomes** are left out (``implausible``): a walk below 0 s or above ``MAX_WALK_S``
-(a point outside that range, room or just with an upper bound below 0, just or missed with a
-lower bound above ``MAX_WALK_S``).
+**Impossible outcomes** are left out (``implausible``): a walk below 0 s, or more than
+``IMPLAUSIBLE_MARGIN_S`` beyond the longest walk calibration can produce for the transfer,
+``ALPHA_MAX`` × M + ``BETA_MAX_S`` (a point outside that range; room or just with an upper bound
+below 0; just or missed with a lower bound above it). The upper bound lies far enough beyond what
+calibration can learn that leaving those outcomes out cannot bias a correction it can learn.
 
 **Which pair.** The pair is the logged one, unless live data changed the onward platform: then
 the walk went to the platform live data named, so the outcome is attributed to that pair, with M
@@ -67,6 +69,8 @@ from sprinter_contracts.common import Outcome
 from sprinter_contracts.outcome import BreakdownTerm, OutcomeRecord
 from sprinter_engine.time_ams import TimeBucket, time_bucket
 
+from .caps import ALPHA_MAX, BETA_MAX_S
+
 ROOM_MARGIN_S: Final = 10.0
 """'Room to spare' without seconds: at least this much to spare."""
 JUST_MARGIN_S: Final = 10.0
@@ -84,8 +88,8 @@ OUTLIER_SHARE: Final = 0.05
 """The share of outcomes whose noise is wide (an outlier)."""
 OUTLIER_SPREAD: Final = 5.0
 """How much wider an outlier's noise is."""
-MAX_WALK_S: Final = 600.0
-"""The longest walk within a station complex an outcome may imply (10 minutes)."""
+IMPLAUSIBLE_MARGIN_S: Final = 300.0
+"""How far beyond the longest calibrated walk an outcome may imply a walk (5 minutes)."""
 LIVE_FRESH_S: Final = 60
 """Live data at most this old counts as live (decision M9: older is STALE)."""
 HALF_LIFE_S: Final = 365 * 86400
@@ -213,10 +217,16 @@ def _personal_parts(record: OutcomeRecord) -> tuple[float, float] | None:
     return movement, b.get("alight", 0) + b.get("gates", 0)
 
 
-def _plausible(kind: Kind, lower: float, upper: float) -> bool:
+def longest_walk_s(movement_s: float) -> float:
+    """The longest walk an outcome may imply for a transfer whose model movement is M."""
+    return ALPHA_MAX * movement_s + BETA_MAX_S + IMPLAUSIBLE_MARGIN_S
+
+
+def _plausible(kind: Kind, lower: float, upper: float, movement_s: float) -> bool:
+    longest = longest_walk_s(movement_s)
     if kind == "point":
-        return 0 <= lower <= MAX_WALK_S
-    return upper >= 0 and lower <= MAX_WALK_S
+        return 0 <= lower <= longest
+    return upper >= 0 and lower <= longest
 
 
 def observe(record: OutcomeRecord, now: int, model: TransferInterpreter) -> Observation | Excluded:
@@ -271,7 +281,7 @@ def observe(record: OutcomeRecord, now: int, model: TransferInterpreter) -> Obse
         kind, lower, upper = "between", budget - JUST_MARGIN_S, budget
     else:
         kind, lower, upper = "above", budget, math.inf
-    if not _plausible(kind, lower, upper):
+    if not _plausible(kind, lower, upper, movement):
         return Excluded(record.id, "implausible")
 
     sigma = sigma_point(fresh) if kind == "point" else sigma_censored(fresh)
