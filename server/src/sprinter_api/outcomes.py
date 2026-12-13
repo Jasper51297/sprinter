@@ -382,6 +382,8 @@ class OutcomeStore:
         self._retry_s = 0.0
         self._last_attempt = -math.inf
         self._closed = False
+        self._reserved: dict[str, int] = {}
+        """Per account: room an import holds for the records it has yet to add."""
         self.on_recover: Callable[[], None] | None = None
         """Called when the database opens after a failure."""
 
@@ -602,7 +604,9 @@ class OutcomeStore:
                     (account_id, record.id),
                 ).fetchone()
                 if exists is None:
-                    if self._count(db, account_id) >= self._max_stored:
+                    if self._count(db, account_id) + self._reserved.get(account_id, 0) >= (
+                        self._max_stored
+                    ):
                         raise LogFull
                     self._require_room(db)
                 db.execute(
@@ -661,9 +665,11 @@ class OutcomeStore:
         self, account_id: str, ids: Sequence[str], chunks: Iterable[Sequence[OutcomeRecord]]
     ) -> ImportResult:
         """``import_records`` for records given as their ids (all of them, in file order) and
-        then in chunks, so the caller can parse them chunk by chunk. When the new records would
-        pass the account's cap, nothing is added (``LogFull``). Each chunk is one transaction,
-        and the store's lock is released between chunks."""
+        then in chunks, so the caller can parse them chunk by chunk. Before anything is added,
+        the new records are counted against the account's remaining room: when they would pass
+        its cap, nothing is added (``LogFull``); otherwise that room is held for the import, so
+        other writes meanwhile cannot take it. Each chunk is one transaction, and the store's
+        lock is released between chunks."""
         unique = list(dict.fromkeys(ids))
         stored = 0
         with self._lock:
@@ -679,62 +685,50 @@ class OutcomeStore:
                         (account_id, *part),
                     ).fetchone()[0]
                 )
-            if self._count(db, account_id) + len(unique) - stored > self._max_stored:
+            new = len(unique) - stored
+            held = self._reserved.get(account_id, 0)
+            if self._count(db, account_id) + held + new > self._max_stored:
                 raise LogFull
+            self._reserved[account_id] = held + new
         added = 0
         seen: set[str] = set()
-        for chunk in chunks:
-            rows = []
-            for record in chunk:
-                if record.id not in seen:
-                    seen.add(record.id)
-                    rows.append((account_id, record.id, record.at, record.model_dump_json()))
-            if not rows:
-                continue
+        try:
+            for chunk in chunks:
+                rows = []
+                for record in chunk:
+                    if record.id not in seen:
+                        seen.add(record.id)
+                        rows.append((account_id, record.id, record.at, record.model_dump_json()))
+                if not rows:
+                    continue
+                with self._lock:
+                    db = self._db()
+                    with db:
+                        db.execute("BEGIN IMMEDIATE")
+                        self._require_account(db, account_id)
+                        self._require_room(db)
+                        before = db.total_changes
+                        db.executemany(
+                            "INSERT INTO outcomes (account_id, id, at, record, display) "
+                            "VALUES (?, ?, ?, ?, NULL) ON CONFLICT (account_id, id) DO NOTHING",
+                            rows,
+                        )
+                        inserted = db.total_changes - before
+                        if self._count(db, account_id) > self._max_stored:
+                            raise LogFull
+                        self._counted(db, account_id, inserted)
+                    added += inserted
+                    left = self._reserved.get(account_id, 0) - min(inserted, new)
+                    new -= min(inserted, new)
+                    self._reserved[account_id] = max(0, left)
+        finally:
             with self._lock:
-                db = self._db()
-                with db:
-                    db.execute("BEGIN IMMEDIATE")
-                    self._require_account(db, account_id)
-                    self._require_room(db)
-                    before = db.total_changes
-                    db.executemany(
-                        "INSERT INTO outcomes (account_id, id, at, record, display) "
-                        "VALUES (?, ?, ?, ?, NULL) ON CONFLICT (account_id, id) DO NOTHING",
-                        rows,
-                    )
-                    new = db.total_changes - before
-                    if self._count(db, account_id) > self._max_stored:
-                        raise LogFull
-                    self._counted(db, account_id, new)
-                    added += new
+                left = self._reserved.get(account_id, 0) - new
+                if left > 0:
+                    self._reserved[account_id] = left
+                else:
+                    self._reserved.pop(account_id, None)
         return ImportResult(added=added, skipped=len(ids) - added)
-
-    # -- fits ----------------------------------------------------------------------------------
-
-    def put_fit(self, account_id: str, snapshot_id: str, fitted_at: int, summary: str) -> None:
-        """Store the account's latest fit (replacing the one before); nothing when the account
-        no longer exists. For the background fit (``background=True`` reads)."""
-        with self._lock:
-            self._db(background=True).execute(
-                "INSERT INTO fits (account_id, snapshot_id, fitted_at, summary) "
-                "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) "
-                "ON CONFLICT (account_id) DO UPDATE SET snapshot_id = excluded.snapshot_id, "
-                "fitted_at = excluded.fitted_at, summary = excluded.summary",
-                (account_id, snapshot_id, fitted_at, summary, account_id),
-            )
-
-    def stored_fit(self, account_id: str) -> tuple[str, str] | None:
-        """The account's latest stored fit: (snapshot id, summary JSON)."""
-        with self._lock:
-            row = (
-                self._db()
-                .execute(
-                    "SELECT snapshot_id, summary FROM fits WHERE account_id = ?", (account_id,)
-                )
-                .fetchone()
-            )
-        return None if row is None else (str(row[0]), str(row[1]))
 
     # -- settings ------------------------------------------------------------------------------
 

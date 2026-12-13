@@ -328,3 +328,71 @@ def test_a_write_that_lands_after_the_deletion_is_refused(tmp_path: Path) -> Non
         assert (r.status_code, r.json()["code"]) == (401, "signed-out")
         assert svc.outcomes.count(aid) == 0
         assert aid not in host._generation
+
+
+def test_an_import_holds_its_room_so_it_never_stops_half_way(tmp_path: Path) -> None:
+    from sprinter_api.outcomes import LogFull
+
+    store = OutcomeStore(tmp_path / "sprinter.db", max_stored=10)
+    bare_account(store, "a")
+    for i in range(5):
+        store.put("a", StoredOutcome.model_validate(stored(i)))
+    records = [OutcomeRecord.model_validate(record(f"new{i}")) for i in range(5)]
+    refused: list[str] = []
+
+    def chunks() -> Any:
+        yield records[:2]
+        try:  # another write while the import runs: the import's room is taken
+            store.put("a", StoredOutcome.model_validate(stored(99)))
+        except LogFull:
+            refused.append("put")
+        yield records[2:4]
+        yield records[4:]
+
+    result = store.import_chunks("a", [r.id for r in records], chunks())
+    assert (result.added, refused, store.count("a")) == (5, ["put"], 10)
+    with pytest.raises(LogFull):  # an import that would pass the cap adds nothing
+        store.import_chunks("a", ["late"], iter([[OutcomeRecord.model_validate(record("late"))]]))
+    assert store.count("a") == 10 and store._reserved == {}
+    store.close()
+
+
+def test_the_orphan_sweep_works_in_chunks_and_keeps_unclaimed_rows(tmp_path: Path) -> None:
+    from sprinter_api.accounts.store import DELETE_CHUNK
+
+    with running_app(tmp_path) as (client, _):
+        svc = services(client)
+        rows = [
+            (ghost, f"x{i}", 1, "{}")
+            for ghost in ("ghost-a", "ghost-b", "")
+            for i in range(DELETE_CHUNK + 10)
+        ]
+        svc.outcomes.run(
+            lambda db: db.executemany(
+                "INSERT INTO outcomes (account_id, id, at, record) VALUES (?, ?, ?, ?)", rows
+            )
+        )
+        svc.outcomes.run(
+            lambda db: db.execute(
+                "INSERT INTO settings (account_id, key, value) VALUES ('ghost-a', 'k', '1')"
+            )
+        )
+        largest = [0]
+        real = svc.outcomes.transaction
+
+        def counting(fn: Any) -> Any:
+            def measured(db: sqlite3.Connection) -> Any:
+                before = db.total_changes
+                try:
+                    return fn(db)
+                finally:
+                    largest[0] = max(largest[0], db.total_changes - before)
+
+            return real(measured)
+
+        svc.outcomes.transaction = counting  # type: ignore[method-assign]
+        svc.accounts.purge(svc.now(), 365)
+        assert svc.outcomes.count("ghost-a") == svc.outcomes.count("ghost-b") == 0
+        assert svc.outcomes.count("") == DELETE_CHUNK + 10  # unclaimed rows wait for the claim
+        assert svc.outcomes.get_setting("ghost-a", "k") is None
+        assert largest[0] <= DELETE_CHUNK  # no transaction deleted more than one chunk

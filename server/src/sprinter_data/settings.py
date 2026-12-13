@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     sprinter_imports_per_account_hour: int = Field(default=3, ge=1, le=1000)
     sprinter_writes_per_account_minute: int = Field(default=60, ge=1, le=10_000)
     sprinter_reads_per_account_minute: int = Field(default=120, ge=1, le=10_000)
-    sprinter_exports_per_account_hour: int = Field(default=10, ge=1, le=1000)
+    sprinter_exports_per_account_hour: int = Field(default=3, ge=1, le=1000)
     # The database's size cap in MiB: above it, outcome writes are refused (507 storage-full).
     sprinter_max_database_mb: int = Field(default=4096, ge=16, le=1_000_000)
     # Calibrated engines kept in memory (about 58 MiB each on a 5-day snapshot).

@@ -49,6 +49,7 @@ import logging
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any, Literal, cast
 
 from pydantic import ValidationError
@@ -113,6 +114,8 @@ EVENT_ACTIONS: tuple[AuditAction, ...] = (
     "link.revoked",
 )
 """The audit actions an account sees as its own security events."""
+EVENT_ID_SCALE = 10_000
+"""An account event's id is its second times this, plus its place within that second."""
 DELETE_CHUNK = 1000
 """Outcomes deleted per transaction when an account is deleted."""
 SIGN_UP_KEY = "sign_up"
@@ -363,9 +366,9 @@ def _get_account(db: sqlite3.Connection, account_id: str) -> Account | None:
 
 
 def _delete_rows(db: sqlite3.Connection, account_id: str) -> None:
-    """Every row of the account, in every table but the audit log."""
+    """Every row of the account but its outcomes, in every table but the audit log (its stored
+    fit goes with the account row)."""
     for statement in (
-        "DELETE FROM outcomes WHERE account_id = ?",
         "DELETE FROM settings WHERE account_id = ?",
         "DELETE FROM profiles WHERE account_id = ?",
         "DELETE FROM recovery_codes WHERE account_id = ?",
@@ -376,6 +379,36 @@ def _delete_rows(db: sqlite3.Connection, account_id: str) -> None:
         "DELETE FROM accounts WHERE id = ?",
     ):
         db.execute(statement, (account_id,))
+
+
+def _next_owner(db: sqlite3.Connection, *, table: str, after: str) -> tuple[str, bool] | None:
+    """The next account id after ``after`` with rows in ``table`` (``outcomes`` or ``settings``,
+    an index walk), and whether that account exists."""
+    row = db.execute(
+        f"SELECT account_id FROM {table} WHERE account_id > ? "  # noqa: S608 - fixed names
+        "ORDER BY account_id LIMIT 1",
+        (after,),
+    ).fetchone()
+    if row is None:
+        return None
+    owner = str(row[0])
+    exists = db.execute("SELECT 1 FROM accounts WHERE id = ?", (owner,)).fetchone() is not None
+    return owner, exists
+
+
+def _delete_settings_of(db: sqlite3.Connection, *, account_id: str) -> None:
+    db.execute("DELETE FROM settings WHERE account_id = ?", (account_id,))
+
+
+def _unused_user(db: sqlite3.Connection, account_id: str) -> bool:
+    """A user account (not an admin) without outcomes."""
+    return (
+        db.execute(
+            "SELECT 1 FROM accounts WHERE id = ? AND role = 'user' AND outcome_count = 0",
+            (account_id,),
+        ).fetchone()
+        is not None
+    )
 
 
 class AccountStore:
@@ -1066,26 +1099,54 @@ class AccountStore:
 
     def account_events(self, account_id: str, before: int | None, limit: int) -> AccountEventsPage:
         """The account's own security events (``EVENT_ACTIONS`` about it), newest first; the
-        actor as "you", "admin" or "system"."""
+        actor as "you", "admin" or "system" (a recovery link is always an admin's doing). An
+        event's id is ``at * EVENT_ID_SCALE + k``, ``k`` its place among the account's events of
+        that second: unique within the account (below ``EVENT_ID_SCALE`` events a second) and
+        free of the server-wide audit sequence. ``before`` is such an id."""
         marks = ",".join("?" * len(EVENT_ACTIONS))
+        mine = f"target_id = ? AND action IN ({marks})"
 
         def read(db: sqlite3.Connection) -> list[tuple[Any, ...]]:
+            older, args = "", cast(tuple[int, ...], ())
+            if before is not None:
+                at, place = divmod(before, EVENT_ID_SCALE)
+                row = db.execute(
+                    f"SELECT id FROM audit WHERE {mine} AND at = ? "  # noqa: S608 - fixed text
+                    "ORDER BY id LIMIT 1 OFFSET ?",
+                    (account_id, *EVENT_ACTIONS, at, place),
+                ).fetchone()
+                older = "AND (a.at < ? OR (a.at = ? AND a.id < ?))"
+                args = (at, at, 2**62 if row is None else int(row[0]))
             query = (
-                "SELECT id, at, actor_id, action FROM audit WHERE target_id = ? "  # noqa: S608
-                f"AND action IN ({marks}) AND id < ? ORDER BY id DESC LIMIT ?"
+                "SELECT a.at, a.actor_id, a.action, (SELECT COUNT(*) FROM audit b "  # noqa: S608
+                f"WHERE b.target_id = a.target_id AND b.action IN ({marks}) AND b.at = a.at "
+                f"AND b.id < a.id) FROM audit a WHERE a.target_id = ? AND a.action IN ({marks}) "
+                f"{older} ORDER BY a.at DESC, a.id DESC LIMIT ?"
             )
-            args = (account_id, *EVENT_ACTIONS, before or 2**62, limit + 1)
-            return [tuple(r) for r in db.execute(query, args).fetchall()]
+            return [
+                tuple(r)
+                for r in db.execute(
+                    query, (*EVENT_ACTIONS, account_id, *EVENT_ACTIONS, *args, limit + 1)
+                ).fetchall()
+            ]
 
         rows = self._db.run(read)
         more = len(rows) > limit
         rows = rows[:limit]
         events = [
             AccountEvent(
-                id=int(r[0]),
-                at=int(r[1]),
-                action=r[3],
-                actor="system" if r[2] is None else ("you" if r[2] == account_id else "admin"),
+                id=int(r[0]) * EVENT_ID_SCALE + min(int(r[3]), EVENT_ID_SCALE - 1),
+                at=int(r[0]),
+                action=r[2],
+                actor=(
+                    "admin"
+                    if r[2] == "recovery.link-used"
+                    else "system"
+                    if r[1] is None
+                    else "you"
+                    if r[1] == account_id
+                    else "admin"
+                ),
             )
             for r in rows
         ]
@@ -1193,12 +1254,16 @@ class AccountStore:
     def admin_account(self, account_id: str) -> AdminAccount | None:
         return next((a for a in self.admin_accounts() if a.id == account_id), None)
 
-    def set_disabled(self, actor: str, target_id: str, disabled: bool, now: int) -> bool:
-        """Disable (ending every session) or enable an account; False when there is none."""
+    def set_disabled(
+        self, actor: str, target_id: str, disabled: bool, now: int, *, unused_only: bool = False
+    ) -> bool:
+        """Disable (ending every session) or enable an account; False when there is none, or
+        with ``unused_only`` when it is not a user account without outcomes (checked in the same
+        transaction)."""
 
         def write(db: sqlite3.Connection) -> bool:
             target = _get_account(db, target_id)
-            if target is None:
+            if target is None or (unused_only and not _unused_user(db, target_id)):
                 return False
             if disabled == target.disabled:
                 return True
@@ -1234,46 +1299,47 @@ class AccountStore:
         target_id: str,
         now: int,
         action: AuditAction = "account.deleted",
+        *,
+        unused_only: bool = False,
     ) -> bool:
-        """Hard delete of the account and every row it owns; False when there is none. Its
-        outcomes go first, ``DELETE_CHUNK`` at a time (the store's lock is released between
-        chunks); the rest, the account row and the audit entry in one transaction. Freed pages
-        are then given back to the file system (``PRAGMA incremental_vacuum``)."""
-        target = self.account(target_id)
-        if target is None:
-            return False
-        self._db.run(lambda db: _keep_an_admin(db, target))
-        while True:
-
-            def chunk(db: sqlite3.Connection) -> int:
-                gone = db.execute(
-                    "DELETE FROM outcomes WHERE rowid IN (SELECT rowid FROM outcomes "
-                    "WHERE account_id = ? LIMIT ?)",
-                    (target_id, DELETE_CHUNK),
-                ).rowcount
-                db.execute(
-                    "UPDATE accounts SET outcome_count = MAX(0, outcome_count - ?) WHERE id = ?",
-                    (gone, target_id),
-                )
-                return int(gone)
-
-            if self._db.transaction(chunk) < DELETE_CHUNK:
-                break
+        """Hard delete of the account and every row it owns; False when there is none, or with
+        ``unused_only`` when it is not a user account without outcomes. The checks (the last
+        enabled admin stays: 409 ``last-admin``), the account row with every row but its
+        outcomes, and the audit entry go in one transaction, so a refused deletion changes
+        nothing and nothing can be written for the account afterwards. Its outcomes then go
+        ``DELETE_CHUNK`` at a time (the store's lock is released between chunks), and freed
+        pages are given back to the file system (``PRAGMA incremental_vacuum``)."""
 
         def delete(db: sqlite3.Connection) -> bool:
             target = _get_account(db, target_id)
-            if target is None:
+            if target is None or (unused_only and not _unused_user(db, target_id)):
                 return False
             _keep_an_admin(db, target)
             _delete_rows(db, target_id)
             _audit(db, now, actor, action, target_id)
             return True
 
-        deleted = self._db.transaction(delete)
-        if deleted:
-            # The pragma frees pages as its rows are read: read them all.
-            self._db.run(lambda db: db.execute("PRAGMA incremental_vacuum").fetchall())
-        return deleted
+        if not self._db.transaction(delete):
+            return False
+        self._delete_outcomes(target_id)
+        # The pragma frees pages as its rows are read: read them all.
+        self._db.run(lambda db: db.execute("PRAGMA incremental_vacuum").fetchall())
+        return True
+
+    def _delete_outcomes(self, account_id: str) -> None:
+        """The outcomes of an account that no longer exists, ``DELETE_CHUNK`` per transaction."""
+
+        def chunk(db: sqlite3.Connection) -> int:
+            return int(
+                db.execute(
+                    "DELETE FROM outcomes WHERE rowid IN (SELECT rowid FROM outcomes "
+                    "WHERE account_id = ? LIMIT ?)",
+                    (account_id, DELETE_CHUNK),
+                ).rowcount
+            )
+
+        while self._db.transaction(chunk) >= DELETE_CHUNK:
+            pass
 
     def bulk(
         self,
@@ -1284,7 +1350,9 @@ class AccountStore:
         now: int,
     ) -> list[str]:
         """Disable or delete the user accounts created in ``[created_from, created_to)`` that
-        have no outcomes; never an admin. Each is audited; the ids are returned."""
+        have no outcomes; never an admin. Each account is checked again in the transaction that
+        disables or deletes it, so one that logged its first outcome or became an admin
+        meanwhile is skipped. Each is audited; the ids are returned."""
 
         def pick(db: sqlite3.Connection) -> list[str]:
             return [
@@ -1299,9 +1367,9 @@ class AccountStore:
         done = []
         for account_id in self._db.run(pick):
             if action == "delete":
-                if self.delete_account(actor, account_id, now):
+                if self.delete_account(actor, account_id, now, unused_only=True):
                     done.append(account_id)
-            elif self.set_disabled(actor, account_id, True, now):
+            elif self.set_disabled(actor, account_id, True, now, unused_only=True):
                 done.append(account_id)
         return done
 
@@ -1332,16 +1400,12 @@ class AccountStore:
 
     def purge(self, now: int, audit_days: int) -> None:
         """Ended sessions, expired links, audit entries older than ``audit_days``, and outcomes
-        and settings of accounts that no longer exist (none are written after a deletion; this
-        catches anything older)."""
+        and settings of accounts that no longer exist (a deletion removes its own; this catches
+        what an interrupted one left). The orphans are found account by account along the
+        indexes and deleted ``DELETE_CHUNK`` at a time, the store's lock released between
+        steps."""
 
-        def purge(db: sqlite3.Connection) -> None:
-            for table in ("outcomes", "settings"):
-                db.execute(
-                    f"DELETE FROM {table} WHERE account_id != ? "  # noqa: S608 - fixed names
-                    "AND account_id NOT IN (SELECT id FROM accounts)",
-                    (UNCLAIMED,),
-                )
+        def expired(db: sqlite3.Connection) -> None:
             db.execute(
                 "DELETE FROM sessions WHERE expires <= ? OR (recovery_only = 0 AND last_used <= ?)",
                 (now, now - SESSION_IDLE_S),
@@ -1349,7 +1413,20 @@ class AccountStore:
             db.execute("DELETE FROM links WHERE expires <= ?", (now,))
             db.execute("DELETE FROM audit WHERE at < ?", (now - audit_days * DAY_S,))
 
-        self._db.transaction(purge)
+        self._db.transaction(expired)
+        for table in ("outcomes", "settings"):
+            after = UNCLAIMED  # rows of no account yet are kept for the claim
+            while True:
+                found = self._db.run(partial(_next_owner, table=table, after=after))
+                if found is None:
+                    break
+                after, exists = found
+                if exists:
+                    continue
+                if table == "outcomes":
+                    self._delete_outcomes(after)
+                else:
+                    self._db.transaction(partial(_delete_settings_of, account_id=after))
 
     # -- export ---------------------------------------------------------------------------------
 

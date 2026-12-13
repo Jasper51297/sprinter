@@ -150,7 +150,7 @@ volume, and an export someone downloaded.
   `SPRINTER_MAX_DATABASE_MB` (outcome writes beyond answer 507 `storage-full`); deleting an
   account gives its pages back to the file system (incremental vacuum). Per account: 60 changes
   to outcomes, the learning setting and profiles per minute, 120 reads (outcome pages, status,
-  the calibration view, events) per minute, 3 imports and 10 exports per hour. One import and
+  the calibration view, events) per minute, 3 imports and 3 exports per hour. One import and
   one export run at a time on the whole server (503 `busy`); an import is read only once it has
   that slot and is parsed record by record, an export is streamed page by page, and the
   outcome list answers pages of at most 500, so neither holds a whole log as objects. The store's

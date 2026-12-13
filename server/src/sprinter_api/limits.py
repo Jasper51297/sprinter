@@ -41,7 +41,7 @@ docs/deploy.md):
 | outcome import | account | 3 per hour |
 | changes to outcomes, the learning setting and profiles | account | 60 per minute |
 | outcome pages, status, the calibration view, account events | account | 120 per minute |
-| exports (``/api/outcomes/export``, ``/api/account/export``) | account | 10 per hour |
+| exports (``/api/outcomes/export``, ``/api/account/export``) | account | 3 per hour |
 | sign-ups completed | client address | the admin's cap (3 per hour) |
 | sign-up options | client address | 10 per hour |
 | sign-in and step-up options | client address | 30 per minute |
@@ -208,7 +208,7 @@ class LimitSettings:
     ceremonies_per_account_minute: int = 10
     writes_per_account_minute: int = 60
     reads_per_account_minute: int = 120
-    exports_per_account_hour: int = 10
+    exports_per_account_hour: int = 3
 
 
 @dataclass(frozen=True, slots=True)

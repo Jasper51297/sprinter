@@ -743,7 +743,7 @@ def account_router() -> APIRouter:
     def events(
         request: Request,
         current: Annotated[Session, Depends(full_session)],
-        before: Annotated[int | None, Query(ge=1)] = None,
+        before: Annotated[int | None, Query(ge=1, le=2**53)] = None,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
     ) -> Response:
         """The account's own security events, newest first (``AccountEventsPage``)."""

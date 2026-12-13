@@ -60,7 +60,7 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
   - `SPRINTER_IMPORTS_PER_ACCOUNT_HOUR` (3): outcome imports.
   - `SPRINTER_WRITES_PER_ACCOUNT_MINUTE` (60): changes to outcomes, the learning setting and
     profiles. `SPRINTER_READS_PER_ACCOUNT_MINUTE` (120): outcome pages, status, the calibration
-    view and the account's events. `SPRINTER_EXPORTS_PER_ACCOUNT_HOUR` (10).
+    view and the account's events. `SPRINTER_EXPORTS_PER_ACCOUNT_HOUR` (3).
   - `SPRINTER_MAX_DATABASE_MB` (4096): above this size of `sprinter.db`, outcome writes answer
     507 `storage-full`.
   - `SPRINTER_CALIBRATED_ENGINES` (4, 1–32): engines built with an account's calibration kept in
@@ -179,6 +179,11 @@ In NPM, *Hosts -> Proxy Hosts -> Add Proxy Host*:
 
 NPM must forward `X-Forwarded-For`.
 
+The API relies on NPM buffering its responses (nginx's `proxy_buffering on`, NPM's default; do
+not add `proxy_buffering off;` in the Advanced tab). An export streams from the API into NPM's
+buffers at once, so the server's one export slot is free again whatever the client's speed;
+without buffering, a slow download holds that slot until it ends.
+
 ## 4. Running the published image
 
 CI (`.github/workflows/ci.yml`) publishes the image to `ghcr.io/<owner>/sprinter`, where
@@ -289,7 +294,7 @@ survives updates.
 | What | Value | Where it is set |
 |---|---|---|
 | Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes`, `PATCH /api/outcomes/{id}` and the passkey `…/finish` routes; 8 KiB for `PUT /api/profiles`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
-| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts, at most 20 of them for one account; per account: 60 changes per minute, 120 reads per minute, 3 imports and 10 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
+| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts, at most 20 of them for one account; per account: 60 changes per minute, 120 reads per minute, 3 imports and 3 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
 | One at a time | one outcome import and one export on the whole server (503 `busy`); one recovery attempt per client address; 2 scrypt hashes in the process | `sprinter_api/app.py`, `accounts/tokens.py` |
 | Per account | at most 20 sessions (a new one ends the least recently used) and 10 passkeys | `sprinter_contracts/account.py` |
 | Sign-up | 3 accounts per client address per hour, 20 per day overall, 200 accounts at most (429 `sign-up-limit`); the admin changes them in the app | `SPRINTER_SIGN_UP*`, `SPRINTER_MAX_ACCOUNTS`; then the database |
