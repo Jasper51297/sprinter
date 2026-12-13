@@ -57,6 +57,7 @@ GENEROUS = LimitSettings(
     live_ns_calls_per_minute=10_000,
     live_ns_calls_per_account_minute=10_000,
     import_per_account_hour=10_000,
+    exports_per_account_hour=10_000,
     sign_up_options_per_address_hour=10_000,
     sign_in_options_per_address_minute=10_000,
 )
