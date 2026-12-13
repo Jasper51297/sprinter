@@ -160,13 +160,16 @@ volume, and an export someone downloaded.
   kept (each about 15 MiB on a 5-day snapshot: they share the timetables of the engine in
   service), and only searches keep them.
 - **Account takeover through recovery codes and links.** A code has about 59 bits. Each attempt
-  is counted as a failure before its code is hashed and taken back when it succeeds, and one
-  client address has one attempt in flight at a time, so concurrent requests cannot all pass the
-  check. Per client address, five failures within 10 minutes lock it out for 15 minutes; per
-  username, 30 failures within 24 hours pause code recovery for an hour (soft enough that a
-  stranger's few tries do not lock the owner out; an admin's recovery link still works). At most
-  2 scrypt hashes (16 MiB each) run at a time in the process; one that cannot start within 2 s
-  answers 503 `busy`. An unknown username costs the same scrypt hash and answers exactly as a
+  is counted as a failure before its code is hashed, and one client address has one attempt in
+  flight at a time, so concurrent requests cannot all pass the check. Only a verified code clears
+  the failures; an attempt that was never checked (its username paused, or the server busy)
+  gives back just its own count. Per client address, five failures within 10 minutes lock it out
+  for 15 minutes; per username, 30 failures within 24 hours pause code recovery for an hour
+  (soft enough that a stranger's few tries do not lock the owner out; an admin's recovery link
+  still works). The per-username count fails open: when its table is full of other names, a new
+  name is not counted, so made-up names cannot close recovery for everyone, and the per-address
+  limit still bounds the attempts. At most 2 scrypt hashes (16 MiB each) run at a time in the
+  process; a code check finding both slots taken answers 503 `busy` at once. An unknown username costs the same scrypt hash and answers exactly as a
   wrong code. Codes are stored as scrypt hashes, links as SHA-256 of
   256-bit tokens, and both are single use (an update that must change exactly one row). A
   recovery session can only register a passkey, lasts 15 minutes and is never a step-up; the

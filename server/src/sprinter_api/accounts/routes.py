@@ -395,8 +395,10 @@ def auth_router() -> APIRouter:
 
     @router.post("/recover")
     def recover(body: RecoverWithCode, request: Request) -> Response:
-        """The attempt counts as failed before the code is hashed (``reserve``), and is taken
-        back when it succeeds; one attempt per client address at a time."""
+        """The attempt counts as failed before the code is hashed (``reserve``); a verified code
+        clears the failures (``settle``), and an attempt that was never checked (the username
+        paused, or the server busy) gives back just its own reservation (``refund``). One
+        attempt per client address at a time."""
         svc = services(request)
         address = client(request)
         name = body.username.lower()
@@ -410,13 +412,13 @@ def auth_router() -> APIRouter:
             _limited(by_address.reserve(address), "too-many-attempts")
             locked = by_account.reserve(name)
             if locked is not None:
-                by_address.settle(address, True)  # this one was never tried
+                by_address.refund(address)  # this one was never tried
                 _limited(locked, "too-many-attempts")
             try:
                 account = store_call(svc.accounts.use_recovery_code, name, body.code, svc.now())
-            except BaseException:
-                by_address.settle(address, True)
-                by_account.settle(name, True)
+            except BaseException:  # not checked (busy, or the store failed): nothing counts
+                by_address.refund(address)
+                by_account.refund(name)
                 raise
             if account is None:
                 log.info("recovery code refused")

@@ -498,3 +498,58 @@ def test_a_forged_expired_wrong_or_reused_sign_in_challenge_is_refused(tmp_path:
             "/api/auth/signin/finish", json={"credential": credential}, headers=AUTH
         )
         assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")  # replayed
+
+
+# ---- R3, R4: the recovery throttle ----------------------------------------------------------
+
+
+def _recover(client: Any, username: str, code: str = "aaaa-bbbb-cccc") -> Any:
+    return client.post("/api/auth/recover", json={"username": username, "code": code}, headers=AUTH)
+
+
+def test_made_up_usernames_do_not_close_code_recovery_for_everyone(tmp_path: Path) -> None:
+    from sprinter_api.auth import MAX_TRACKED_CLIENTS
+
+    with with_admin(tmp_path, limits=Limits.build(LimitSettings())) as (admin, _):
+        codes = sign_up(other_client(admin, "10.0.0.1"), SoftAuthenticator(), "grace")[
+            "recoveryCodes"
+        ]
+        throttle = services(admin).limits.recovery_account
+        for i in range(MAX_TRACKED_CLIENTS):  # failed attempts for made-up names fill its table
+            assert throttle.reserve(f"ghost{i:05d}") is None
+            throttle.settle(f"ghost{i:05d}", False)
+        assert _recover(other_client(admin, "198.51.100.1"), "zz000").status_code == 401
+        r = _recover(other_client(admin, "10.9.9.9"), "grace", codes[0])
+        assert r.status_code == 200, r.text
+
+
+def test_a_paused_username_or_a_busy_server_does_not_reset_an_address(tmp_path: Path) -> None:
+    with with_admin(tmp_path, limits=Limits.build(LimitSettings())) as (admin, _):
+        sign_up(other_client(admin, "10.0.0.1"), SoftAuthenticator(), "paused")
+        sign_up(other_client(admin, "10.0.0.2"), SoftAuthenticator(), "target")
+        for n in range(30):  # pause one username's code recovery
+            _recover(other_client(admin, f"198.18.0.{n}"), "paused")
+        attacker = other_client(admin, "203.0.113.50")
+        for _ in range(2):
+            assert _recover(attacker, "target").status_code == 401
+        r = _recover(attacker, "paused")  # refused by the username's pause: never tried
+        assert (r.status_code, r.json()["code"]) == (429, "too-many-attempts")
+        assert _recover(attacker, "target").status_code == 401  # the third failure
+        for _ in range(tokens.HASHING_AT_ONCE):  # every scrypt slot taken
+            assert tokens._HASHING.acquire(blocking=False)
+        try:
+            r, took = _timed(lambda: _recover(attacker, "target"))
+            assert (r.status_code, r.json()["code"]) == (503, "busy")
+            assert took < 1.0  # no wait for a slot in a threadpool thread
+        finally:
+            for _ in range(tokens.HASHING_AT_ONCE):
+                tokens._HASHING.release()
+        assert _recover(attacker, "target").status_code == 401  # the fourth
+        r = _recover(attacker, "target")  # the fifth locks the address out
+        assert (r.status_code, r.json()["code"]) == (429, "too-many-attempts")
+
+
+def _timed(fn: Any) -> tuple[Any, float]:
+    started = time.perf_counter()
+    result = fn()
+    return result, time.perf_counter() - started

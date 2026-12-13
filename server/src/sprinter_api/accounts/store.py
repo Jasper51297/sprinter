@@ -895,7 +895,7 @@ class AccountStore:
             return account, salt, [bytes(r[1]) for r in rows]
 
         account, salt, hashes = self._db.run(read)
-        typed = hash_code(code, salt)
+        typed = hash_code(code, salt, wait=False)  # HashBusy at once when the slots are taken
         match = None
         for stored in hashes:
             if hmac.compare_digest(stored, typed):

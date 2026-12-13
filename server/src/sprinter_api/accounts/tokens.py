@@ -12,8 +12,10 @@
   hyphens in a typed code are ignored.
 
 Each scrypt hash takes 16 MiB of memory while it runs, so at most ``HASHING_AT_ONCE`` run at a
-time in the process (``hash_code``); a hash that cannot start within ``HASHING_WAIT_S`` raises
-``HashBusy`` (the API answers 503 ``busy``).
+time in the process (``hash_code``). Checking a typed code (``wait=False``) never waits for a
+slot: when every slot is taken it raises ``HashBusy`` at once (the API answers 503 ``busy``), so
+a burst of recovery attempts parks no threadpool thread. Making a new set of codes waits up to
+``HASHING_WAIT_S`` per code before it raises ``HashBusy``.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ _HASHING = threading.BoundedSemaphore(HASHING_AT_ONCE)
 
 
 class HashBusy(Exception):
-    """Every scrypt slot stayed busy for ``HASHING_WAIT_S``."""
+    """Every scrypt slot was busy (for ``HASHING_WAIT_S`` when the hash may wait)."""
 
 
 def new_token() -> str:
@@ -66,9 +68,11 @@ def normalise_code(code: str) -> str:
     return code.replace("-", "").replace(" ", "").lower()
 
 
-def hash_code(code: str, salt: bytes) -> bytes:
-    """The scrypt hash of a (normalised) recovery code, at most ``HASHING_AT_ONCE`` at a time."""
-    if not _HASHING.acquire(timeout=HASHING_WAIT_S):
+def hash_code(code: str, salt: bytes, *, wait: bool = True) -> bytes:
+    """The scrypt hash of a (normalised) recovery code, at most ``HASHING_AT_ONCE`` at a time;
+    without ``wait`` it does not wait for a free slot."""
+    free = _HASHING.acquire(timeout=HASHING_WAIT_S) if wait else _HASHING.acquire(blocking=False)
+    if not free:
         raise HashBusy
     try:
         return hashlib.scrypt(

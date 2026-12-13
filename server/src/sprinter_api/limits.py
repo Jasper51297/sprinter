@@ -234,13 +234,14 @@ class Limits:
             recovery_address=FailureThrottle(
                 clock=clock, name="recovery (client)", fail_closed=True
             ),
+            # Fails open: made-up usernames filling its table must not close recovery for all;
+            # the per-address limit bounds the attempts.
             recovery_account=FailureThrottle(
                 max_failures=RECOVERY_ACCOUNT_FAILURES,
                 window_s=86_400,
                 lockout_s=3600,
                 clock=clock,
                 name="recovery (account)",
-                fail_closed=True,
             ),
             link_address=FailureThrottle(clock=clock, name="recovery link", fail_closed=True),
         )

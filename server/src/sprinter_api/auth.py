@@ -41,9 +41,11 @@ class AuthDecision:
 class FailureThrottle:
     """Failed attempts per key within a sliding window, and lockouts. Thread-safe.
 
-    ``reserve`` counts an attempt as a failure *before* it is evaluated, and ``settle`` takes
-    it back when it succeeds, so concurrent attempts cannot all pass the check before any of them
-    is counted. A key whose window still holds failures is never dropped to make room; when
+    ``reserve`` counts an attempt as a failure *before* it is evaluated, so concurrent attempts
+    cannot all pass the check before any of them is counted. ``settle`` gives the result: a
+    success clears the key's failures, a failure stays counted. ``refund`` takes back just that
+    one reservation, for an attempt that was never evaluated (another limit refused it, or the
+    server was busy). A key whose window still holds failures is never dropped to make room; when
     ``max_keys`` keys all have open windows, a new key is refused (``fail_closed``) or not
     counted."""
 
@@ -157,6 +159,14 @@ class FailureThrottle:
             if times is not None and len(times) >= self._max_failures:
                 return self._lock_out(key, now, len(times))
             return None
+
+    def refund(self, key: str) -> None:
+        """Take back one reserved attempt that was never evaluated (the key's other failures
+        stay)."""
+        with self._lock:
+            times = self._failures.get(key)
+            if times:
+                times.pop()
 
     def attempt(self, key: str, ok: Callable[[], bool]) -> AuthDecision:
         """Evaluate ``ok`` unless ``key`` is locked out, and count the result: 200, 401 or 429.
