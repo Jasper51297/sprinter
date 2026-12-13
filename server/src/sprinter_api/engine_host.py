@@ -404,7 +404,7 @@ class EngineHost:
                 target=self._load, args=(sources,), name="sprinter-engine-load", daemon=True
             )
             self._thread = thread
-        thread.start()
+            thread.start()  # under the lock: ``wait_idle`` never sees an unstarted thread
         return True
 
     def wait_idle(self, timeout: float | None = None) -> None:
@@ -507,7 +507,7 @@ class EngineHost:
             if self._cal_timer is not None:
                 self._cal_timer.cancel()
             self._cal_timer = timer
-        timer.start()
+            timer.start()
 
     def _recalibrate(self) -> None:
         with self._lock:
@@ -525,7 +525,7 @@ class EngineHost:
                 daemon=True,
             )
             self._thread = thread
-        thread.start()
+            thread.start()
 
     def _load_calibration(self, current: Loaded) -> None:
         started = time.perf_counter()
@@ -583,7 +583,7 @@ class EngineHost:
             if self._cal_retry is not None:
                 self._cal_retry.cancel()
             self._cal_retry = timer
-        timer.start()
+            timer.start()
 
     def _finish_load(self) -> None:
         with self._lock:
