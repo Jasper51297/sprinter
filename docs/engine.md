@@ -487,24 +487,38 @@ outcome log (decision D19).
 - **Calibration per account** (`sprinter_api/calibration.py`). An account's *planner* is the
   engine in service plus the account's fit of its outcome log (`docs/transfer-model.md`, "How
   calibration is fitted"): all its stored outcomes, the server's clock, its setting, and the
-  timetable's platforms (to read a live platform code). The fit runs in the first request of the
-  account that needs it on an engine. When learning is on and a state was fitted, the account
-  plans with an engine whose transfer and risk models get that `CalibrationState`; otherwise
-  with the engine in service, exactly as `make verify` builds it. At most `calibrated_engines`
-  (4, `SPRINTER_CALIBRATED_ENGINES`) calibrated engines are kept, the least recently used
-  dropped and built again on that account's next request (about 25 ms, plus 220 ms for the
-  timetable index on its first search, on a 5-day snapshot).
+  timetable's platforms (to read a live platform code). When learning is on and a state was
+  fitted, the account plans with an engine whose transfer and risk models get that
+  `CalibrationState`; otherwise with the engine in service, exactly as `make verify` builds it.
+  - **Fits run in one background worker only**, one at a time for the whole server, and at most
+    one queued per account. A search or re-estimate whose account has no fit on the engine in
+    service asks the worker for one and waits up to `fit_wait_s` (10 s) before it takes a search
+    slot; if the fit does not come in time, it plans without calibration and says so
+    (`SearchView.calibration.used`). `GET /api/status` never waits: it queues the fit and
+    answers `updating`. `GET /api/calibration` waits up to `view_wait_s` (5 s), then answers 503
+    `calibration-pending`.
+  - **What is kept.** For every account, a small summary of its latest fit (the
+    `CalibrationState` and the counts the status shows); the full fit, with its observations and
+    history per pair (about 10 MiB for 20,000 outcomes), for the `MAX_FULL_FITS` (8) accounts
+    fitted most recently, for the calibration view. The fit reads the log page by page into
+    compact records (`fit_records`): the fields it uses only, ids interned.
+  - **Calibrated engines** are kept for the `calibrated_engines` (4, at least 1,
+    `SPRINTER_CALIBRATED_ENGINES`) accounts that searched most recently. Only a search keeps
+    one; the status and the calibration view never build an engine. Every calibrated engine
+    searches the timetables of the engine in service (one `TimetableSource` per snapshot, built
+    once under a lock), so it holds only its transfer and risk models (about 15 MiB on a 5-day
+    snapshot) and is built in about 25 ms.
   - **Refused states.** A state that is not finite, lies outside the bounds or fails
-    `validate_calibration` is refused before the engine sees it; a state the engine still
-    refuses while being built is caught too. Either way the account plans without calibration
-    (a warning is logged), and the view and the status say so (`refused`, `inUse`).
-  - **After a change** to an account's outcomes (add, seconds, delete, an import that added
-    records) or to its setting, its fit runs again once no further change has come for 2 s
-    (`calibration_debounce_s`), in one background worker that runs one fit at a time for all
-    accounts. When the state differs, the worker builds the account's new engine on the same
-    timetable and runs the warm-up search on it before it replaces the old one; the account's
-    searches meanwhile use what it had. The state is rounded (`docs/transfer-model.md`), so a
-    fit of an unchanged log keeps the engine.
+    `validate_calibration` is refused before the engine sees it; the worker also builds the
+    engine once to learn whether the engine accepts the state. Either way the account plans
+    without calibration (a warning is logged), and the view and the status say so (`refused`,
+    `inUse`).
+  - **After a change** to an account's outcomes or setting, its fit runs again once no further
+    change has come for 2 s (`calibration_debounce_s`), and no sooner than 10 s after its
+    previous fit began (`calibration_min_interval_s`). When the state differs and the account has
+    an engine kept, the worker builds its new engine and runs the warm-up search on it before it
+    replaces the old one; the account's searches meanwhile use what it had. The state is rounded
+    (`docs/transfer-model.md`), so a fit of an unchanged log keeps the engine.
   - **Failures.** A fit that fails counts as handled: the account keeps what it plans with, an
     error is logged, and the fit is tried again after 60 s, doubling up to 30 minutes
     (`calibration_retry_s`, `calibration_retry_max_s`), until it works or the account's outcomes
@@ -512,10 +526,15 @@ outcome log (decision D19).
     (an account with no fit yet plans without calibration meanwhile); the store also tells the
     host when the log can be read again (`OutcomeStore.on_recover`), and the waiting fits then
     run at once.
-  - Fits are held in memory only; `GET /api/calibration` serves the account's fit with its
-    history per station and platform pair, `StatusView.calibration` and
-    `SearchView.calibration` summarise it. One account's outcomes never change another
-    account's plans.
+  - **Deleted accounts.** `forget` drops everything kept for an account and remembers its id, so
+    a fit or a search that ends after the deletion keeps nothing for it.
+  - **A new timetable.** When a new snapshot starts loading, the calibrated engines are dropped
+    first, so they are not held next to the new engine; while it loads, searches build
+    calibrated engines without keeping them. Once it is in service, every fit is dropped, the
+    accounts that had one are fitted again in the background, and calibrated engines are built
+    again by their accounts' next searches.
+  - At shutdown the worker stops before the outcome store closes; a closed store never opens
+    again. One account's outcomes never change another account's plans.
 - **Warm-up.** The warm-up search (Running profile, one hour, at most 3 transfers, from 08:00
   on the first service day, for the first of Schiedam Centrum → Utrecht Centraal, Rotterdam
   Centraal → Amsterdam Centraal and Utrecht Centraal → Amsterdam Centraal the snapshot has;
