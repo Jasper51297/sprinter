@@ -502,8 +502,10 @@ from your outcome log.
   - **Failures.** A fit that fails counts as handled: the engine in service stays, an error is
     logged, and the fit is tried again after 60 s, doubling up to 30 minutes
     (`calibration_retry_s`, `calibration_retry_max_s`), until it works or the outcomes or the
-    setting change again. An outcome log that cannot be read leaves the engine without
-    calibration (logged as a warning) until the next change.
+    setting change again. A fit that cannot read the outcome log keeps the engine in service (on
+    a timetable load, the engine is built without calibration) and is tried again the same way;
+    the store also tells the host when the log can be read again (`OutcomeStore.on_recover`),
+    and the host then learns again at once.
   - The fit is held in memory only; `GET /api/calibration` serves it with the history per
     station and platform pair, `StatusView.calibration` and `SearchView.calibration` summarise
     it.

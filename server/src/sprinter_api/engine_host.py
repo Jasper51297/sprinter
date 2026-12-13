@@ -365,6 +365,10 @@ class EngineHost:
         self._cal_timer: threading.Timer | None = None
         self._cal_failed: int | None = None
         """The generation whose fit failed; it waits for ``_cal_retry``."""
+        self._cal_redo = False
+        """A fit is due although no change came (the last one could not read the log)."""
+        self._cal_unavailable = False
+        """The latest fit could not read the outcome log."""
         self._cal_retry: threading.Timer | None = None
         self._cal_retry_s = 0.0
 
@@ -424,8 +428,10 @@ class EngineHost:
     # -- calibration --------------------------------------------------------------------------
 
     def use_outcomes(self, store: OutcomeStore) -> None:
-        """Learn from this outcome log (``create_app`` attaches its store)."""
+        """Learn from this outcome log (``create_app`` attaches its store); learn again when it
+        recovers from a failure."""
         self._outcomes = store
+        store.on_recover = self.outcomes_changed
 
     def _learn(
         self, snapshot: TimetableSnapshot, by_code: Mapping[tuple[int, str], int]
@@ -436,14 +442,18 @@ class EngineHost:
         if store is None:
             return None, generation
         try:
-            records = store.records()
-            settings = read_settings(store)
+            records = store.records(background=True)
+            settings = read_settings(store, background=True)
             learned = learn(
                 records, settings, int(self._clock()), SnapshotInterpreter(snapshot, by_code)
             )
         except Exception as exc:  # never let the outcome log stop the engine
             log.warning("calibration not updated (%s): planning without it", type(exc).__name__)
+            with self._lock:
+                self._cal_unavailable = True
             return None, generation
+        with self._lock:
+            self._cal_unavailable = False
         log.info(
             "calibration fitted: %d of %d outcomes used, learning %s%s",
             learned.fit.used,
@@ -468,13 +478,26 @@ class EngineHost:
             return self._behind()
 
     def _behind(self) -> bool:
-        """A change waits for a fit (a generation whose fit failed waits for its retry)."""
+        """A change, or a fit that could not read the outcome log, waits for a fit; a generation
+        whose fit failed waits for its retry."""
         current = self._current
-        return (
-            self._outcomes is not None
-            and current is not None
-            and self._cal_generation not in (current.calibration_generation, self._cal_failed)
-        )
+        if self._outcomes is None or current is None or self._cal_generation == self._cal_failed:
+            return False
+        return current.calibration_generation != self._cal_generation or self._cal_redo
+
+    def _retry_later(self, generation: int) -> float:
+        """Mark ``generation``'s fit as failed and schedule its retry with back-off; returns the
+        delay. The caller holds no lock."""
+        with self._lock:
+            self._cal_failed = generation
+            self._cal_redo = True
+            self._cal_retry_s = min(
+                self.options.calibration_retry_max_s,
+                max(self.options.calibration_retry_s, 2 * self._cal_retry_s),
+            )
+            delay_s = self._cal_retry_s
+        self._schedule_retry(delay_s, generation)
+        return delay_s
 
     def _schedule_calibration(self, delay_s: float) -> None:
         timer = threading.Timer(delay_s, self._recalibrate)
@@ -510,6 +533,11 @@ class EngineHost:
             attempted = self._cal_generation
         try:
             learned, generation = self._learn(current.snapshot, current.platform_by_code)
+            if self._cal_unavailable:
+                # The outcome log could not be read: keep what is in service, try again later.
+                delay_s = self._retry_later(attempted)
+                log.warning("outcome log unavailable: calibration retried in %.0f s", delay_s)
+                return
             loaded = with_learned(current, learned, generation)
             if loaded.engine is not current.engine:
                 try:
@@ -519,6 +547,7 @@ class EngineHost:
             with self._lock:
                 self._current = loaded
                 self._cal_failed = None
+                self._cal_redo = False
                 self._cal_retry_s = 0.0
             if loaded.engine is not current.engine:
                 log.info(
@@ -527,19 +556,12 @@ class EngineHost:
                 )
         except Exception as exc:
             # Handled: this generation waits for a retry with back-off, never a loop.
-            with self._lock:
-                self._cal_failed = attempted
-                self._cal_retry_s = min(
-                    self.options.calibration_retry_max_s,
-                    max(self.options.calibration_retry_s, 2 * self._cal_retry_s),
-                )
-                delay_s = self._cal_retry_s
+            delay_s = self._retry_later(attempted)
             log.error(
                 "calibration failed (%s); the engine in service stays, retry in %.0f s",
                 type(exc).__name__,
                 delay_s,
             )
-            self._schedule_retry(delay_s, attempted)
         finally:
             self._finish_load()
 
@@ -613,6 +635,11 @@ class EngineHost:
                 self._warming = None
                 self._state = "ready"
                 self._failed = None
+                unavailable = self._cal_unavailable and self._outcomes is not None
+                if not unavailable:
+                    self._cal_redo = False
+            if unavailable:  # planning without calibration until the outcome log can be read
+                self._retry_later(loaded.calibration_generation)
             log.info(
                 "engine in service: snapshot %s (load %.0f ms, warm-up %.0f ms)",
                 loaded.manifest.snapshot_id,

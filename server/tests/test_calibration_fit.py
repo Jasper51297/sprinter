@@ -448,7 +448,9 @@ def test_the_fit_recovers_alpha_and_beta_as_outcomes_grow() -> None:
             )
     assert alpha_errors == sorted(alpha_errors, reverse=True)
     assert beta_errors == sorted(beta_errors, reverse=True)
-    assert alpha_errors[-1] < 0.005 and beta_errors[-1] < 3.5
+    # The speed factor learns from pairs, and a pair with a large offset of its own counts less
+    # there (``_fit``'s pair weights), so it is within 0.015 at 32 pairs.
+    assert alpha_errors[-1] < 0.015 and beta_errors[-1] < 3.5
 
 
 def test_one_profile_moves_the_shared_factor_half_as_far() -> None:
@@ -603,9 +605,9 @@ def test_a_miss_without_live_data_is_weak_evidence() -> None:
     with_live, without = misses(True), misses(False)
     assert with_live > 2 * without > 0
 
-    # Ten misses where the model left four minutes to spare: so far from the model that even with
-    # live data they count as outliers and move the pair a little; without live data they could
-    # all be late inbound trains and move nothing.
+    # Ten misses where the model left four minutes to spare: with live data they agree with each
+    # other, so they are ordinary and move the pair as far as their bound says; without live data
+    # they could all be late inbound trains and move nothing.
     def unexpected(live: bool) -> float:
         records = [
             make(
@@ -620,8 +622,24 @@ def test_a_miss_without_live_data_is_weak_evidence() -> None:
         ]
         return fit(bg + records).pairs[key()].correction_s
 
-    assert 5 < unexpected(True) < 20
+    assert unexpected(True) > 100
     assert unexpected(False) < 1
+
+
+def test_the_more_time_the_model_left_the_further_misses_move_it() -> None:
+    """Ten live misses on one pair where the model left S seconds: the correction grows with S
+    (a model that is further off is corrected more), up to the cap."""
+    betas = []
+    for to_spare in (0, 30, 60, 120, 240):
+        available = ALIGHT + 60 + to_spare
+        records = [
+            make(f"m{i}", movement=60, available=available, outcome="missed",
+                 live=live_of(available))
+            for i in range(10)
+        ]  # fmt: skip
+        betas.append(fit(records).pairs[key()].correction_s)
+    assert betas == sorted(betas), betas
+    assert betas[-1] > 100
 
 
 def test_reset_learns_only_from_later_outcomes() -> None:
@@ -699,13 +717,35 @@ def test_one_outlier_cannot_drag_the_fit() -> None:
     outliers = [
         # A miss with four minutes to spare on a 60 s walk (live data).
         make("m", movement=60, available=300, outcome="missed", live=live_of(300)),
+        # Room where the walk alone takes longer than the time available.
+        make("r", movement=60, available=40, outcome="room", live=live_of(40)),
         # Seconds noted that imply a 9-minute walk.
         make("w", movement=60, available=ALIGHT + 560, outcome="room", spare=10, live=live_of(568)),
     ]
     for outlier in outliers:
         result = fit([*history, outlier])
-        assert result.profiles["running"].factor == pytest.approx(1, abs=0.04), outlier.id
+        assert result.profiles["running"].factor == pytest.approx(1, abs=0.03), outlier.id
         assert abs(result.pairs[key()].correction_s) < 5, outlier.id
+
+
+@pytest.mark.parametrize(("movement", "available"), [(150, 69), (120, 60), (100, 50)])
+def test_one_fast_outcome_on_a_long_walk_hardly_moves_the_speed_factor(
+    movement: float, available: float
+) -> None:
+    """Room with 11 s to spare where the model's walk alone is 100 s longer than the time
+    available: judged against the model (it is alone on its pair), it is an outlier, so its long
+    walk gives it no leverage on the speed factor."""
+    history = [
+        timed(f"t{i}", 40 + 10 * (i % 5), 40 + 10 * (i % 5), frm=f"f{i % 5}", to="x")
+        for i in range(20)
+    ]
+    record = make(
+        "r", movement=movement, available=available, outcome="room", spare=11,
+        live=live_of(available),
+    )  # fmt: skip
+    result = fit([*history, record])
+    assert result.profiles["running"].factor >= 0.98
+    assert abs(result.pairs[key()].correction_s) < 3
 
 
 def _censored_outcomes(
@@ -923,18 +963,25 @@ def _one_pair(
 def test_a_large_consistent_error_is_learned_steadily(censored: bool) -> None:
     """However large, a gap the outcomes agree on is learned as M13 says (up to the cap): it
     grows with every batch of outcomes, rather than being taken for outliers."""
-    for gap in (60, 120, 210, 240):
-        betas = [fit(_one_pair(gap, n, censored=censored)).pairs[key()].correction_s
-                 for n in (10, 30, 100, 300)]  # fmt: skip
+    gaps = (60, 120, 210, 240, 270, 300, 450)
+    counts = (10, 30, 100, 300)
+    table = {
+        gap: [fit(_one_pair(gap, n, censored=censored)).pairs[key()].correction_s for n in counts]
+        for gap in gaps
+    }
+    for gap, betas in table.items():
         assert betas == sorted(betas), (gap, betas)
         # Room / just / missed alone carry less: at 300 outcomes most of the gap, not all.
         assert betas[-1] >= (0.85 if censored else 0.97) * min(gap, 180), (gap, betas)
-        if not censored and gap <= 210:
-            # With seconds noted, close to n / (n + 10) of the gap (capped at 180 s). Beyond the
-            # cap's reach (240 s) outcomes 60 s off it count partly as outliers at first.
-            for n, beta in zip((10, 30, 100, 300), betas, strict=True):
+        if not censored:
+            # With seconds noted, close to n / (n + 10) of the gap, capped at 180 s.
+            for n, beta in zip(counts, betas, strict=True):
                 expected = min(180, gap * n / (n + 10))
                 assert abs(beta - expected) <= 0.12 * expected + 3, (gap, n, beta)
+    # A model that is further off is corrected at least as much, at every number of outcomes.
+    for i in range(len(counts)):
+        column = [table[gap][i] for gap in gaps]
+        assert column == sorted(column), (counts[i], column)
 
 
 def test_a_long_walk_near_the_cut_does_not_lean_fast() -> None:
@@ -982,3 +1029,34 @@ def test_pairs_with_the_same_walk_length_never_move_the_speed_factor() -> None:
         timed(f"n{j}", 60, 60, frm=f"n{j}", to="z") for j in range(30)
     ]
     assert fit(records).profiles["running"].factor == 1
+
+
+@pytest.mark.parametrize("each", [1, 3, 10])
+def test_one_deviating_pair_beside_pairs_that_agree_with_the_model(each: int) -> None:
+    """A well-sampled pair 25 s faster than the model, next to pairs of other lengths that show
+    the model is right: the pair is unusual, not evidence about your pace."""
+    records = [timed(f"c{i}", 60, 35) for i in range(30)]
+    for length in (40, 70, 100, 130, 160):
+        records += [
+            timed(f"o{length}-{i}", length, length, frm=f"o{length}", to="z") for i in range(each)
+        ]
+    result = fit(records)
+    assert result.profiles["running"].factor >= 0.98
+    assert result.pairs[key()].correction_s < -15
+
+
+def test_one_deviating_pair_beside_noisy_pairs_barely_moves_the_speed_factor() -> None:
+    """The same pair beside 22 pairs with one honest, noisy outcome each: whatever the noise says
+    about the speed factor, the deviating pair adds next to nothing."""
+    for seed in range(3):
+
+        def others(seed: int = seed) -> list[OutcomeRecord]:
+            rng = random.Random(seed)  # noqa: S311 - test data
+            return [
+                timed(f"o{length}", length, length + rng.gauss(0, 15), frm=f"o{length}", to="z")
+                for length in range(40, 260, 10)
+            ]
+
+        alone = fit(others()).profiles["running"].factor
+        together = fit([timed(f"c{i}", 60, 35) for i in range(30)] + others())
+        assert abs(together.profiles["running"].factor - alone) <= 0.01, seed

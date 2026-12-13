@@ -711,24 +711,32 @@ def test_without_a_copy_the_database_is_not_migrated_and_the_store_backs_off(
             store.list_outcomes()
         assert _version(path) == old  # not migrated without a copy
         assert not any(p.name.startswith("sprinter.schema") for p in folder.iterdir())
-        # Within the back-off the store answers at once, without copying again.
+        # Within the back-off the background fit gets an answer at once, without a new copy.
         now[0] += 30
         with pytest.raises(StoreError, match="next attempt in 30 s"):
-            store.list_outcomes()
+            store.records(background=True)
         assert attempts == [old]
-        now[0] += 31  # 61 s after the failure: tried again, failed again, waits twice as long
+        # A request may try once early, then not again for 10 s.
         with pytest.raises(StoreError, match="no backup"):
             store.list_outcomes()
         assert len(attempts) == 2
-        now[0] += 119
-        with pytest.raises(StoreError, match="next attempt in 1 s"):
+        now[0] += 5
+        with pytest.raises(StoreError, match="next attempt"):
             store.list_outcomes()
+        assert len(attempts) == 2
+        # Each failure doubles the wait (60 s, then 120 s after the second).
+        with pytest.raises(StoreError, match="next attempt in 115 s"):
+            store.records(background=True)
+        now[0] += 115
+        with pytest.raises(StoreError, match="no backup"):
+            store.records(background=True)
+        assert len(attempts) == 3
     finally:
         folder.chmod(0o755)
-    now[0] += 2
+    now[0] += 10
     assert [o.record.id for o in store.list_outcomes()] == []  # rows are not valid records
     store.close()
-    assert len(attempts) == 3 and _version(path) == SCHEMA_VERSION
+    assert len(attempts) == 4 and _version(path) == SCHEMA_VERSION
 
 
 def test_a_state_outside_its_bounds_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -757,3 +765,89 @@ def test_a_state_outside_its_bounds_is_refused(monkeypatch: pytest.MonkeyPatch) 
     )
     learned = calibration_module.learn([], DEFAULT_SETTINGS, LOGGED, None)  # type: ignore[arg-type]
     assert learned.refused and learned.state is None
+
+
+def test_a_stale_backup_with_the_same_row_count_is_written_again(tmp_path: Path) -> None:
+    old = SCHEMA_VERSION - 1
+    path = tmp_path / "sprinter.db"
+    _older_database(path, old, rows=1)
+    target = outcomes_module.backup_path(path, old)
+    _older_database(target, old, rows=1)
+    stale = sqlite3.connect(target)
+    stale.execute("UPDATE outcomes SET record = ?", ('{"edited": true}',))
+    stale.commit()
+    stale.close()
+    conn = sqlite3.connect(path)
+    outcomes_module.backup_before_migration(conn, path, old)
+    conn.close()
+    check = sqlite3.connect(target)
+    assert check.execute("SELECT record FROM outcomes").fetchall() == [("{}",)]
+    check.close()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write to a read-only directory")
+def test_a_request_retries_early_once_the_volume_is_back(tmp_path: Path) -> None:
+    folder = tmp_path / "data"
+    folder.mkdir()
+    path = folder / "sprinter.db"
+    _older_database(path, SCHEMA_VERSION - 1)
+    now = [0.0]
+    recovered: list[int] = []
+    store = OutcomeStore(path, clock=lambda: now[0])
+    store.on_recover = lambda: recovered.append(1)
+    folder.chmod(0o555)
+    try:
+        with pytest.raises(StoreError, match="no backup"):
+            store.list_outcomes()
+        now[0] = 5  # within 10 s of the last attempt: no new attempt yet
+        with pytest.raises(StoreError, match="next attempt in 55 s"):
+            store.list_outcomes()
+    finally:
+        folder.chmod(0o755)
+    now[0] = 9
+    with pytest.raises(StoreError, match="next attempt"):
+        store.list_outcomes()  # still within 10 s
+    now[0] = 10
+    # The background fit keeps to the back-off; a request tries early and the log is back.
+    with pytest.raises(StoreError, match="next attempt in 50 s"):
+        store.records(background=True)
+    store.list_outcomes()  # rows are not valid records, but the log answers again
+    assert recovered == [1]
+    assert _version(path) == SCHEMA_VERSION
+    store.close()
+
+
+def test_calibration_is_retried_when_the_outcome_log_comes_back(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The log cannot be read when the server starts: the engine plans without calibration, and
+    the fit is tried again later instead of waiting for the next change."""
+    real = OutcomeStore.records
+    calls: list[int] = []
+
+    def flaky(self: OutcomeStore, *, background: bool = False) -> Any:
+        calls.append(1)
+        if len(calls) == 1:
+            raise StoreError("outcome database unavailable")
+        return real(self, background=background)
+
+    monkeypatch.setattr(OutcomeStore, "records", flaky)
+    options = HostOptions(
+        calibration_debounce_s=0.0, calibration_retry_s=0.3, calibration_retry_max_s=0.3
+    )
+    with app(data_dir, options=options) as (client, host):
+        assert search(client)["calibration"]["used"] is False
+        assert client.get("/api/status", headers=AUTH).json()["calibration"]["learning"] in (
+            "unavailable",
+            "on",
+        )
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            status = client.get("/api/status", headers=AUTH).json()["calibration"]
+            if status["learning"] == "on":
+                break
+            time.sleep(0.1)
+        assert status["learning"] == "on"
+        assert len(calls) >= 2
+        # The store tells the host when it recovers.
+        assert host._outcomes is not None and host._outcomes.on_recover == host.outcomes_changed

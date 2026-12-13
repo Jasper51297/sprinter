@@ -38,13 +38,19 @@ seems to need three extra minutes points at a wrong path or platform, not at you
 **Estimate**, in two stages, both with EM:
 
 1. Classes: the probability that each outcome's noise is ordinary, wide (an outlier) or (a miss
-   without live data) a late inbound train, from a fit whose β prior is worth only
-   ``CLASSIFY_PRIOR_OUTCOMES``, so each pair's own outcomes decide what is typical there. It runs
-   from the model and from each pair's median implied walk (``_median_start``) and keeps the
-   start with the higher penalised likelihood.
+   without live data) a late inbound train. A fit whose β prior is worth only
+   ``CLASSIFY_PRIOR_OUTCOMES`` and whose β is not clipped finds each pair's level; it runs from
+   the model and from each pair's median implied walk (``_median_start``) and keeps the start
+   with the higher penalised likelihood. Each outcome is then judged against the level the other
+   outcomes of its pair and bucket show (leave one out), so a lone outcome is judged against the
+   model.
 2. Corrections: the fit with the priors above, every outcome counted as its classes say. A large
    error the outcomes agree on is thus learned as M13 says (up to the caps), while an outcome far
    from the rest of its pair stays an outlier.
+
+In the speed factor's update each physical pair has a weight (``speed_weights`` in ``_fit``): at
+most the median pair's evidence and information, and a Student-t weight on its offset
+(``PAIR_DF``), so one pair cannot set the factor while others agree with the model.
 
 The E-step turns each outcome into a precision and a target: the expected W under each noise
 (its value for a point, the mean of the normal truncated to its bound otherwise), weighted by
@@ -95,6 +101,8 @@ PRIOR_OUTCOMES: Final = 10.0
 MIN_SPREAD: Final = 1e-9
 """The speed factor's prior spread when nothing tells it apart from per-pair corrections
 (practically: it stays put)."""
+PAIR_DF: Final = 4.0
+"""Degrees of freedom of the Student-t weight a pair gets in the speed factor's update."""
 SPREAD_REFERENCE: Final = 0.1
 """Walk lengths that differ at least this much (variance / mean square over pairs; walks spread
 evenly from 40 to 150 s give about 0.1) leave the speed factor's prior as wide as K allows."""
@@ -326,8 +334,7 @@ def _speed_spread(used: Sequence[Observation], weight: F64, movement: F64) -> fl
 
 def _median_start(data: _Data, movement: F64, k: I64, n_keys: int) -> F64:
     """Per pair and bucket, the median of what each outcome implies about W − M (a point: its
-    value; just: the middle of its band; room: its upper bound; missed: its lower bound),
-    clipped to the bounds."""
+    value; just: the middle of its band; room: its upper bound; missed: its lower bound)."""
     implied = np.where(
         data.kind == 0,
         data.lower,
@@ -341,7 +348,7 @@ def _median_start(data: _Data, movement: F64, k: I64, n_keys: int) -> F64:
     start = np.zeros(n_keys)
     for key in range(n_keys):
         start[key] = float(np.median(residual[k == key]))
-    return np.clip(start, BETA_MIN_S, BETA_MAX_S)
+    return start
 
 
 def _fit(
@@ -374,26 +381,57 @@ def _fit(
     has_data = w_profile > 0
     a_lo, a_hi = ALPHA_MIN - 1, ALPHA_MAX - 1
 
+    # For the speed factor (β's own fit is unchanged), each physical pair counts with at most
+    # the evidence of the median pair, 1 / (τ² + 1 / Σc) as a random effect weighs it, and at
+    # most the median pair's information about the factor, M² times that: one well-sampled
+    # pair, or one long walk, cannot set it alone. And a pair whose offset (what α does not explain)
+    # lies far beyond β's prior is an unusual pair, not evidence about your pace: its weight
+    # falls as a Student-t's would. Pairs that agree keep their weight.
+    pair_of = {pk: i for i, pk in enumerate(sorted({o.pair_key.rsplit("|", 1)[0] for o in used}))}
+    j = np.array([pair_of[o.pair_key.rsplit("|", 1)[0]] for o in used], dtype=np.int64)
+    n_pairs = len(pair_of)
+    beta_variance = ref2 / PRIOR_OUTCOMES
+    pair_m2 = _bincount(j, weight * movement**2, n_pairs) / _bincount(j, weight, n_pairs)
+
+    def speed_weights(c: F64, offset: F64) -> F64:
+        """``c`` for the speed factor's update: each observation's weight times its pair's."""
+        pair_c = _bincount(j, c, n_pairs)
+        safe = np.maximum(pair_c, 1e-300)
+        pair_offset = _bincount(j, c * offset, n_pairs) / safe
+        spread2 = beta_variance + 1 / safe
+        evidence = 1 / spread2
+        information = pair_m2 * evidence
+        cap = np.minimum(
+            float(np.median(evidence)) / evidence,
+            float(np.median(information)) / np.maximum(information, 1e-300),
+        )
+        pair_weight = np.minimum(1.0, cap) * ((PAIR_DF + 1) / (PAIR_DF + pair_offset**2 / spread2))
+        return c * pair_weight[j]
+
     def em(
         beta: F64, a: F64, a0: float, lam_b: float, classes: _Classes | None
     ) -> tuple[F64, F64, float, int]:
+        # Stage 1 (classes None) does not clip β: outcomes are classed against the level their
+        # pair's outcomes show, however far beyond the bounds; stage 2 clips.
         tolerance = TOLERANCE if classes is not None else CLASSIFY_TOLERANCE
         limit = MAX_ITERATIONS if classes is not None else CLASSIFY_MAX_ITERATIONS
+        b_lo, b_hi = (BETA_MIN_S, BETA_MAX_S) if classes is not None else (-np.inf, np.inf)
         iterations = 0
         for iterations in range(1, limit + 1):  # noqa: B007 - the count is reported
             mu = (1 + a[p]) * movement + beta[k]
             precision, y, _, _ = _e_step(data, mu, classes)
             c = weight * precision
             c_key = _bincount(k, c, n_keys)
-            c_m2_profile = _bincount(p, c * movement**2, n_profiles)
             new_beta = np.clip(
                 _bincount(k, c * (y - (1 + a[p]) * movement), n_keys) / (c_key + lam_b),
-                BETA_MIN_S,
-                BETA_MAX_S,
+                b_lo,
+                b_hi,
             )
             s = y - movement - new_beta[k]
+            c_speed = speed_weights(c, y - (1 + a[p]) * movement)
+            c_m2_profile = _bincount(p, c_speed * movement**2, n_profiles)
             new_a = np.clip(
-                (_bincount(p, c * s * movement, n_profiles) + lam_speed * a0)
+                (_bincount(p, c_speed * s * movement, n_profiles) + lam_speed * a0)
                 / (c_m2_profile + lam_speed),
                 a_lo,
                 a_hi,
@@ -419,29 +457,41 @@ def _fit(
 
     lam_classify = CLASSIFY_PRIOR_OUTCOMES / ref2
 
-    def classify(beta: F64, a: F64, a0: float) -> tuple[float, _Classes]:
-        """Stage 1's penalised likelihood (EM's objective there), and the outcomes' classes."""
-        _, _, log_total, classes = _e_step(data, (1 + a[p]) * movement + beta[k])
+    def stage1_value(beta: F64, a: F64, a0: float) -> float:
+        """Stage 1's penalised likelihood (EM's objective there)."""
+        _, _, log_total, _ = _e_step(data, (1 + a[p]) * movement + beta[k])
         deviations = (a - a0)[has_data]
-        value = float(
+        return float(
             np.sum(weight * log_total)
             - 0.5 * lam_classify * float(np.sum(beta**2))
             - 0.5 * lam_speed * (a0**2 + float(np.sum(deviations**2)))
         )
-        return value, classes
+
+    def leave_one_out(beta: F64, a: F64) -> _Classes:
+        """Each outcome's classes against the level the *other* outcomes of its pair and time
+        bucket show (with stage 1's weak prior): a lone outcome is judged against the model."""
+        speed = (1 + a[p]) * movement
+        precision, y, _, _ = _e_step(data, speed + beta[k])
+        c = weight * precision
+        r = y - speed
+        others = _bincount(k, c * r, n_keys)[k] - c * r
+        weight_others = _bincount(k, c, n_keys)[k] - c
+        level = others / (np.maximum(weight_others, 0.0) + lam_classify)
+        return _e_step(data, speed + level)[3]
 
     # Stage 1: what each pair's own outcomes show, without the pull toward the model, decides
     # which outcomes are ordinary and which are outliers. EM runs from the model and from each
-    # pair's median implied walk; the start with the higher likelihood is kept.
+    # pair's median implied walk; the start with the higher likelihood is kept, and each outcome
+    # is then classed against the others of its pair.
     zeros_a = np.zeros(n_profiles)
     b1, a1, a01, iterations = em(np.zeros(n_keys), zeros_a, 0.0, lam_classify, None)
-    value, classes = classify(b1, a1, a01)
     start = _median_start(data, movement, k, n_keys)
     b2, a2, a02, its = em(start, zeros_a, 0.0, lam_classify, None)
     iterations += its
-    value2, classes2 = classify(b2, a2, a02)
-    if not np.isfinite(value) or value2 > value:
-        classes = classes2
+    value = stage1_value(b1, a1, a01)
+    if not np.isfinite(value) or stage1_value(b2, a2, a02) > value:
+        b1, a1 = b2, a2
+    classes = leave_one_out(b1, a1)
     # Stage 2: the corrections with M13's prior, every outcome counted as its class says.
     beta, a, a0, its = em(np.zeros(n_keys), zeros_a, 0.0, lam_beta, classes)
     iterations += its
