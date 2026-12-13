@@ -541,7 +541,9 @@ class AccountStore:
                     (account_id, UNCLAIMED),
                 ).rowcount
                 db.execute(
-                    "UPDATE accounts SET outcome_count = ? WHERE id = ?", (moved, account_id)
+                    "UPDATE accounts SET outcome_count = ?, log_version = log_version + 1 "
+                    "WHERE id = ?",
+                    (moved, account_id),
                 )
                 db.execute(
                     "UPDATE settings SET account_id = ? WHERE account_id = ?",
@@ -1102,7 +1104,8 @@ class AccountStore:
         actor as "you", "admin" or "system" (a recovery link is always an admin's doing). An
         event's id is ``at * EVENT_ID_SCALE + k``, ``k`` its place among the account's events of
         that second: unique within the account (below ``EVENT_ID_SCALE`` events a second) and
-        free of the server-wide audit sequence. ``before`` is such an id."""
+        free of the server-wide audit sequence. ``before`` is such an id; one that names no event
+        pages from the second before its own."""
         marks = ",".join("?" * len(EVENT_ACTIONS))
         mine = f"target_id = ? AND action IN ({marks})"
 
@@ -1115,8 +1118,11 @@ class AccountStore:
                     "ORDER BY id LIMIT 1 OFFSET ?",
                     (account_id, *EVENT_ACTIONS, at, place),
                 ).fetchone()
-                older = "AND (a.at < ? OR (a.at = ? AND a.id < ?))"
-                args = (at, at, 2**62 if row is None else int(row[0]))
+                if row is None:  # no such event: start before its second
+                    older, args = "AND a.at < ?", (at,)
+                else:
+                    older = "AND (a.at < ? OR (a.at = ? AND a.id < ?))"
+                    args = (at, at, int(row[0]))
             query = (
                 "SELECT a.at, a.actor_id, a.action, (SELECT COUNT(*) FROM audit b "  # noqa: S608
                 f"WHERE b.target_id = a.target_id AND b.action IN ({marks}) AND b.at = a.at "

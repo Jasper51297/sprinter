@@ -60,6 +60,7 @@ GENEROUS = LimitSettings(
     exports_per_account_hour=10_000,
     sign_up_options_per_address_hour=10_000,
     sign_in_options_per_address_minute=10_000,
+    recover_per_address_minute=10_000,
 )
 """Limits no ordinary test reaches; the tests of the limits pass their own."""
 NOW = 1_797_250_000  # 2026-12-14 12:26:40 UTC, inside the fixture snapshot's days

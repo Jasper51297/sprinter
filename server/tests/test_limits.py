@@ -11,7 +11,7 @@ import pytest
 from starlette.datastructures import Headers
 
 from sprinter_api import guard
-from sprinter_api.auth import FailureThrottle
+from sprinter_api.auth import FailureThrottle, Reservation
 from sprinter_api.guard import client_of, warn_untrusted_forwarding
 from sprinter_api.limits import RateLimiter
 
@@ -61,7 +61,7 @@ def test_the_throttle_keeps_open_windows_and_fails_closed_when_full() -> None:
 def test_attempts_are_counted_before_they_are_evaluated() -> None:
     throttle = FailureThrottle(max_failures=5, window_s=600, lockout_s=900)
     barrier = threading.Barrier(20)
-    results: list[int | None] = []
+    results: list[object] = []
     lock = threading.Lock()
 
     def attempt() -> None:
@@ -75,17 +75,32 @@ def test_attempts_are_counted_before_they_are_evaluated() -> None:
         t.start()
     for t in threads:
         t.join()
-    assert results.count(None) == 5  # only five go ahead, however many arrive at once
+    assert sum(isinstance(r, Reservation) for r in results) == 5  # only five go ahead
     assert throttle.locked("203.0.113.1") is not None
     # A success takes its reservation back.
     fresh = FailureThrottle(max_failures=2, window_s=600, lockout_s=900)
     for _ in range(3):
-        assert fresh.reserve("a") is None
-        assert fresh.settle("a", True) is None
-    assert fresh.reserve("a") is None
-    assert fresh.settle("a", False) is None
-    assert fresh.reserve("a") is None
-    assert fresh.settle("a", False) == 900  # the second failure locks it out
+        held = fresh.reserve("a")
+        assert isinstance(held, Reservation) and fresh.settle(held, True) is None
+    held = fresh.reserve("a")
+    assert isinstance(held, Reservation) and fresh.settle(held, False) is None
+    held = fresh.reserve("a")
+    assert isinstance(held, Reservation)
+    assert fresh.settle(held, False) == 900  # the second failure locks it out
+
+
+def test_a_refund_takes_back_exactly_its_own_reservation() -> None:
+    clock = [0.0]
+    throttle = FailureThrottle(max_failures=5, window_s=600, clock=lambda: clock[0])
+    first = throttle.reserve("a")
+    clock[0] = 1.0
+    second = throttle.reserve("a")
+    assert isinstance(first, Reservation) and isinstance(second, Reservation)
+    throttle.settle(second, False)  # the later one failed
+    throttle.refund(first)  # the earlier one was never tried
+    assert [t for t, _ in throttle._failures["a"]] == [1.0]  # the failure stays, not the refund
+    throttle.refund(first)  # twice changes nothing
+    assert len(throttle._failures["a"]) == 1
 
 
 def test_ipv6_clients_count_per_64() -> None:
@@ -140,18 +155,21 @@ def test_failures_of_many_slash_64s_lock_their_slash_48_out() -> None:
     for i in range(WIDE_FACTOR):  # four /64s, five failures each: the /48's twenty
         key = f"2001:db8:1:{i:x}::/64"
         for _ in range(5):
-            if throttle.reserve(key) is None:
-                throttle.settle(key, False)
+            held = throttle.reserve(key)
+            if isinstance(held, Reservation):
+                throttle.settle(held, False)
     assert throttle.locked("2001:db8:1:ff::/64") is not None  # a fresh /64 of that /48
-    assert throttle.reserve("2001:db8:1:fe::/64") is not None
-    assert throttle.reserve("2001:db8:2:1::/64") is None  # another /48
+    assert isinstance(throttle.reserve("2001:db8:1:fe::/64"), int)
+    assert isinstance(throttle.reserve("2001:db8:2:1::/64"), Reservation)  # another /48
     # A success gives back only that attempt to the /48, never its other failures.
     other = FailureThrottle(clock=lambda: 0.0, wide=True)
     for _ in range(3):
-        other.reserve("2001:db8:9:1::/64")
-        other.settle("2001:db8:9:1::/64", False)
-    other.reserve("2001:db8:9:2::/64")
-    other.settle("2001:db8:9:2::/64", True)
+        held = other.reserve("2001:db8:9:1::/64")
+        assert isinstance(held, Reservation)
+        other.settle(held, False)
+    held = other.reserve("2001:db8:9:2::/64")
+    assert isinstance(held, Reservation)
+    other.settle(held, True)
     assert other._wide is not None and len(other._wide._failures["2001:db8:9::/48"]) == 3
 
 
@@ -167,3 +185,43 @@ def test_a_full_fail_closed_table_takes_little_memory() -> None:
     used = tracemalloc.get_traced_memory()[0]
     tracemalloc.stop()
     assert used < 10 * 2**20  # a list per key, not a deque (about 22 MiB)
+
+
+def test_near_the_servers_ns_limit_only_light_accounts_get_a_call() -> None:
+    from sprinter_api.limits import NsBudget
+
+    clock = [0.0]
+    budget = NsBudget(
+        RateLimiter(20, 60, clock=lambda: clock[0]), RateLimiter(10, 60, clock=lambda: clock[0])
+    )
+    assert [budget.spend("heavy") for _ in range(10)] == [None] * 10
+    assert budget.spend("heavy") is not None  # its own ten a minute
+    assert [budget.spend("busy") for _ in range(5)] == [None] * 5  # 15 of 20: 75 % spent
+    assert budget.spend("busy") is not None  # five calls already: it waits
+    light = [budget.spend("light") for _ in range(4)]
+    assert light[:3] == [None] * 3 and light[3] is not None  # fewer than three: it gets them
+    assert [budget.spend("new") for _ in range(2)] == [None, None]  # 20 of 20
+    assert budget.spend("other") is not None  # the server's minute is spent
+    clock[0] += 61
+    assert budget.spend("heavy") is None  # a new minute
+
+
+def test_lockout_and_full_table_warnings_come_once_a_minute_with_a_count(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    clock = [0.0]
+    throttle = FailureThrottle(max_failures=1, clock=lambda: clock[0], name="test")
+    with caplog.at_level(logging.WARNING, logger="sprinter.auth"):
+        for i in range(500):  # 500 addresses locked out within a minute
+            throttle.failed(f"198.51.{i // 256}.{i % 256}")
+        clock[0] = 61.0
+        throttle.failed("203.0.113.1")
+        limiter = RateLimiter(1, 60, clock=lambda: clock[0], fail_closed=True, max_keys=1)
+        for i in range(300):
+            limiter.hit(f"10.0.{i // 256}.{i % 256}")
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines == [
+        "test: keys locked out (1 since the previous line)",
+        "test: keys locked out (500 since the previous line)",
+        "rate limit: table full, new keys refused (1 since the previous line)",
+    ]

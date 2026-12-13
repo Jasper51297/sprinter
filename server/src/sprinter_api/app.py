@@ -90,7 +90,7 @@ from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
 from .calibration import read_settings, write_settings
 from .deps import Services, client, full_session, store_call
-from .engine_host import CalibrationPending, EngineHost, HostOptions, dumps
+from .engine_host import CalibrationPending, EngineHost, HostOptions, ViewUnavailable
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
 from .exports import record_json, split, stream
 from .guard import BodyTooLarge, Guard
@@ -254,22 +254,12 @@ def create_app(
         server_version=f"sprinter-server {_server_version()}",
     )
 
-    def ns_budget(account: str) -> int | None:
-        """One NS call for ``account``: within its share and the server's budget (the share is
-        counted only when the server's allows the call)."""
-        wait = svc.limits.live_ns_account.blocked(account)
-        if wait is None:
-            wait = svc.limits.live_ns.hit("ns")
-        if wait is None:
-            svc.limits.live_ns_account.hit(account)
-        return wait
-
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         ns: NsClient | None = None
         if settings.ns_api_key is not None and settings.ns_api_key.get_secret_value().strip():
             ns = NsClient(settings.ns_api_key, transport=ns_transport)
-            state["live"] = LiveService(ns, budget=ns_budget)
+            state["live"] = LiveService(ns, budget=svc.limits.live_ns_budget.spend)
         await asyncio.to_thread(host.check, force=True)
         tasks = [asyncio.create_task(_watch(host)), asyncio.create_task(_clean(svc))]
         try:
@@ -464,11 +454,13 @@ def create_app(
 
     @api.get("/calibration")
     async def calibration(current: Account) -> Response:
+        """The view stored with the account's latest fit; a first fit is waited for on the event
+        loop (``EngineHost.fit_for``), and a view that is not there yet is a 503."""
         limited(svc.limits.read_account.hit(current.account.id))
         loaded = host.loaded()
         if loaded is None:
             raise host.unavailable()
-        await host.full_fit(current.account.id, loaded)  # on the event loop, bounded
+        await host.fit_for(current.account.id, loaded)
         try:
             view = await run_in_threadpool(
                 outcome_call, host.calibration_view, current.account.id, loaded
@@ -477,14 +469,11 @@ def create_app(
             raise ApiProblem(
                 503, "calibration-pending", "what was learned is being worked out", retry_after_s=2
             ) from None
+        except ViewUnavailable:
+            raise ApiProblem(503, "failed", "what was learned cannot be shown") from None
         if view is None:
             raise ApiProblem(503, "failed", "the outcome log is unavailable")
-        try:
-            body = dumps(view)
-        except ValueError:  # a number that is not finite: never a 500
-            log.error("calibration view has a number that is not finite")
-            raise ApiProblem(503, "failed", "what was learned cannot be shown") from None
-        return json_bytes(body)
+        return json_bytes(view)
 
     @api.get("/calibration/settings")
     def calibration_settings(current: Account) -> Response:

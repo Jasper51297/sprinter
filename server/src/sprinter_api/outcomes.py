@@ -9,9 +9,14 @@ Tables of the outcome log, each scoped by ``account_id`` (every query names the 
 - ``settings``: per-account settings as JSON text by key (``calibration``: the learning loop's
   ``CalibrationSettings``, see ``calibration.py``).
 - ``fits``: the latest fit of each account's learning loop (``put_fit``): the snapshot id it was
-  fitted on, when, and its summary as JSON (the ``CalibrationState`` and the counts the status
-  shows), so the engine host can plan with it at once after a restart or a new timetable. Rows
-  go with their account (a foreign key).
+  fitted on, when, its summary as JSON (the ``CalibrationState`` and the counts the status
+  shows), its calibration view as JSON, and the account's ``log_version`` it read. The engine
+  host plans with it at once after a restart or a new timetable, and serves the view from it.
+  Rows go with their account (a foreign key).
+
+``accounts.log_version`` grows with every write to the account's outcomes or settings, so a
+stored fit whose ``log_version`` and snapshot id are the current ones was fitted on exactly what
+is stored now.
 
 ``account_id`` is ``UNCLAIMED`` (the empty string) for rows written before accounts existed;
 the claim of the first admin account gives them to that account (``accounts/store.py``). The
@@ -64,6 +69,7 @@ import stat
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
@@ -117,7 +123,8 @@ _SCHEMA = (
     " disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),"
     " privacy_accepted INTEGER NOT NULL,"
     " active_profile TEXT NOT NULL,"
-    " outcome_count INTEGER NOT NULL DEFAULT 0"
+    " outcome_count INTEGER NOT NULL DEFAULT 0,"
+    " log_version INTEGER NOT NULL DEFAULT 0"
     ")",
     "CREATE TABLE IF NOT EXISTS passkeys ("
     " id TEXT PRIMARY KEY NOT NULL,"
@@ -188,7 +195,10 @@ def _columns(conn: sqlite3.Connection, table: str) -> set[str] | None:
 
 _ADDED_COLUMNS = (
     ("accounts", "outcome_count", "INTEGER NOT NULL DEFAULT 0"),
+    ("accounts", "log_version", "INTEGER NOT NULL DEFAULT 0"),
     ("sessions", "passkey_id", "TEXT REFERENCES passkeys (id) ON DELETE CASCADE"),
+    ("fits", "view", "TEXT"),
+    ("fits", "log_version", "INTEGER"),
 )
 """Columns a schema 3 file may lack (``_add_missing_columns`` adds them)."""
 
@@ -211,7 +221,9 @@ _ADDED = (
     " account_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,"
     " snapshot_id TEXT NOT NULL,"
     " fitted_at INTEGER NOT NULL,"
-    " summary TEXT NOT NULL"
+    " summary TEXT NOT NULL,"
+    " view TEXT,"
+    " log_version INTEGER"
     ")",
 )
 """Tables and indexes a schema 3 file may lack (created on every open, cheaply when present)."""
@@ -244,6 +256,20 @@ def _migrate(conn: sqlite3.Connection) -> None:
         )
     for table in rebuild:
         conn.execute(f"DROP TABLE {table}_before_accounts")
+
+
+@dataclass(frozen=True, slots=True)
+class StoredFit:
+    """A row of ``fits``."""
+
+    snapshot_id: str
+    fitted_at: int
+    summary: str
+    """The ``FitSummary`` as JSON (``engine_host.py``)."""
+    view: str | None
+    """The calibration view as JSON, without ``settings`` and ``updating``."""
+    log_version: int | None
+    """The account's ``log_version`` the fit read."""
 
 
 class StoreError(RuntimeError):
@@ -582,11 +608,12 @@ class OutcomeStore:
 
     @staticmethod
     def _counted(db: sqlite3.Connection, account_id: str, delta: int) -> None:
-        if delta:
-            db.execute(
-                "UPDATE accounts SET outcome_count = MAX(0, outcome_count + ?) WHERE id = ?",
-                (delta, account_id),
-            )
+        """Keep ``outcome_count`` in step, and count a change of the log (``log_version``)."""
+        db.execute(
+            "UPDATE accounts SET outcome_count = MAX(0, outcome_count + ?), "
+            "log_version = log_version + 1 WHERE id = ?",
+            (delta, account_id),
+        )
 
     def put(self, account_id: str, item: StoredOutcome) -> None:
         """Store ``item`` under its record's id in the account's log, replacing a stored one
@@ -634,10 +661,13 @@ class OutcomeStore:
             if item is None:
                 return None
             record = item.record.model_copy(update={"spare_s": spare_s})
-            db.execute(
-                "UPDATE outcomes SET record = ? WHERE account_id = ? AND id = ?",
-                (record.model_dump_json(), account_id, outcome_id),
-            )
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute(
+                    "UPDATE outcomes SET record = ? WHERE account_id = ? AND id = ?",
+                    (record.model_dump_json(), account_id, outcome_id),
+                )
+                self._counted(db, account_id, 0)
         return StoredOutcome(record=record, display=item.display)
 
     def delete(self, account_id: str, outcome_id: str) -> bool:
@@ -732,29 +762,56 @@ class OutcomeStore:
 
     # -- fits ----------------------------------------------------------------------------------
 
-    def put_fit(self, account_id: str, snapshot_id: str, fitted_at: int, summary: str) -> None:
+    def log_version(self, account_id: str) -> int | None:
+        """The account's ``log_version`` (None when the account does not exist). For the
+        background fit."""
+        with self._lock:
+            row = (
+                self._db(background=True)
+                .execute("SELECT log_version FROM accounts WHERE id = ?", (account_id,))
+                .fetchone()
+            )
+        return None if row is None else int(row[0])
+
+    def put_fit(self, account_id: str, fit: StoredFit) -> None:
         """Store the account's latest fit (replacing the one before); nothing when the account
-        no longer exists. For the background fit (``background=True`` reads)."""
+        no longer exists. For the background fit."""
         with self._lock:
             self._db(background=True).execute(
-                "INSERT INTO fits (account_id, snapshot_id, fitted_at, summary) "
-                "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) "
+                "INSERT INTO fits (account_id, snapshot_id, fitted_at, summary, view, log_version) "
+                "SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) "
                 "ON CONFLICT (account_id) DO UPDATE SET snapshot_id = excluded.snapshot_id, "
-                "fitted_at = excluded.fitted_at, summary = excluded.summary",
-                (account_id, snapshot_id, fitted_at, summary, account_id),
-            )
+                "fitted_at = excluded.fitted_at, summary = excluded.summary, "
+                "view = excluded.view, log_version = excluded.log_version",
+                (
+                    account_id, fit.snapshot_id, fit.fitted_at, fit.summary, fit.view,
+                    fit.log_version, account_id,
+                ),
+            )  # fmt: skip
 
-    def stored_fit(self, account_id: str) -> tuple[str, str] | None:
-        """The account's latest stored fit: (snapshot id, summary JSON)."""
+    def stored_fit(self, account_id: str) -> tuple[StoredFit, int] | None:
+        """The account's latest stored fit, and the account's ``log_version`` now."""
         with self._lock:
             row = (
                 self._db()
                 .execute(
-                    "SELECT snapshot_id, summary FROM fits WHERE account_id = ?", (account_id,)
+                    "SELECT f.snapshot_id, f.fitted_at, f.summary, f.view, f.log_version, "
+                    "a.log_version FROM fits f JOIN accounts a ON a.id = f.account_id "
+                    "WHERE f.account_id = ?",
+                    (account_id,),
                 )
                 .fetchone()
             )
-        return None if row is None else (str(row[0]), str(row[1]))
+        if row is None:
+            return None
+        fit = StoredFit(
+            snapshot_id=str(row[0]),
+            fitted_at=int(row[1]),
+            summary=str(row[2]),
+            view=None if row[3] is None else str(row[3]),
+            log_version=None if row[4] is None else int(row[4]),
+        )
+        return fit, int(row[5])
 
     # -- settings ------------------------------------------------------------------------------
 
@@ -781,6 +838,7 @@ class OutcomeStore:
                     "ON CONFLICT (account_id, key) DO UPDATE SET value = excluded.value",
                     (account_id, key, value),
                 )
+                self._counted(db, account_id, 0)
 
     def get_server_setting(self, key: str) -> str | None:
         with self._lock:

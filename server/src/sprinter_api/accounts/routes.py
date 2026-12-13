@@ -161,6 +161,12 @@ def _limited(retry_after: int | None, code: ErrorCode = "rate-limited") -> None:
         raise ApiProblem(429, code, "too many attempts; wait a moment", retry_after_s=retry_after)
 
 
+def _too_many(retry_after: int) -> ApiProblem:
+    return ApiProblem(
+        429, "too-many-attempts", "too many attempts; wait a moment", retry_after_s=retry_after
+    )
+
+
 def _expired() -> ApiProblem:
     return ApiProblem(400, "challenge-expired", "the passkey request expired; start again")
 
@@ -404,33 +410,39 @@ def auth_router() -> APIRouter:
         name = body.username.lower()
         limits = svc.limits
         by_address, by_account = limits.recovery_address, limits.recovery_account
+        _limited(limits.recover_requests.hit(address))
         with limits.recovering_lock:
             if address in limits.recovering:
                 raise ApiProblem(429, "too-many-attempts", "one attempt at a time", retry_after_s=1)
             limits.recovering.add(address)
         try:
-            _limited(by_address.reserve(address), "too-many-attempts")
-            locked = by_account.reserve(name)
-            if locked is not None:
-                by_address.refund(address)  # this one was never tried
-                _limited(locked, "too-many-attempts")
+            from_address = by_address.reserve(address)
+            if isinstance(from_address, int):
+                raise _too_many(from_address)
+            for_name = by_account.reserve(name)
+            if isinstance(for_name, int):
+                by_address.refund(from_address)  # this one was never tried
+                raise _too_many(for_name)
             try:
                 account = store_call(svc.accounts.use_recovery_code, name, body.code, svc.now())
             except BaseException:  # not checked (busy, or the store failed): nothing counts
-                by_address.refund(address)
-                by_account.refund(name)
+                by_address.refund(from_address)
+                by_account.refund(for_name)
                 raise
             if account is None:
                 log.info("recovery code refused")
-                lockouts = [by_address.settle(address, False), by_account.settle(name, False)]
+                lockouts = [
+                    by_address.settle(from_address, False),
+                    by_account.settle(for_name, False),
+                ]
                 lockout = max((x for x in lockouts if x is not None), default=None)
                 if lockout is not None:
                     raise ApiProblem(
                         429, "too-many-attempts", "too many failed attempts", retry_after_s=lockout
                     )
                 raise ApiProblem(401, "recovery-failed", "this username and code do not match")
-            by_address.settle(address, True)
-            by_account.settle(name, True)
+            by_address.settle(from_address, True)
+            by_account.settle(for_name, True)
         finally:
             with limits.recovering_lock:
                 limits.recovering.discard(address)
@@ -444,6 +456,7 @@ def auth_router() -> APIRouter:
         svc = services(request)
         address = client(request)
         throttle = svc.limits.link_address
+        _limited(svc.limits.recover_requests.hit(address))
         _limited(throttle.locked(address), "too-many-attempts")
         account = store_call(svc.accounts.use_recovery_link, body.token, svc.now())
         if account is None:

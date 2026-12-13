@@ -884,7 +884,7 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
         host.outcomes_changed(aid)
         r = browser.post("/api/account/delete", json={"confirmUsername": "ALICE"}, headers=AUTH)
         assert r.status_code == 204 and "Max-Age=0" in r.headers["set-cookie"]
-        for table in (host._summaries, host._full, host._engines, host._generation, host._due):
+        for table in (host._summaries, host._views, host._engines, host._generation, host._due):
             assert aid not in table
         assert services(admin).accounts.row_counts(aid) == dict.fromkeys(
             ("accounts", "passkeys", "sessions", "recovery_codes", "links", "profiles",
@@ -942,7 +942,7 @@ def test_inactive_accounts_are_deleted_but_never_the_last_admin(tmp_path: Path) 
             assert svc.accounts.account(kept.id) is not None
         assert svc.accounts.account(old.id) is None
         assert svc.outcomes.count(old.id) == 0
-        for table in (host._summaries, host._full, host._engines, host._generation):
+        for table in (host._summaries, host._views, host._engines, host._generation):
             assert old.id not in table  # forget() ran
         use_session(client, old_token)
         assert client.get("/api/status").status_code == 401
