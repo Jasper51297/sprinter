@@ -46,6 +46,10 @@ dev = [
     # protoc for `make proto` (regenerates the committed GTFS-RT + OVapi bindings).
     "grpcio-tools>=1.70",
     "types-protobuf>=6.30",
+    # The software passkey authenticator of the tests (P-256 keys, CBOR attestations); both are
+    # dependencies of webauthn already, named here because the tests import them.
+    "cryptography>=51.0.1",
+    "cbor2>=6.1.2",
 ]
 
 [build-system]
