@@ -55,11 +55,12 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
     searches and re-estimates.
   - `SPRINTER_LIVE_PER_ACCOUNT_MINUTE` (12): `POST /api/live` per account (the app asks every
     15 s in live mode). `SPRINTER_LIVE_NS_CALLS_PER_MINUTE` (60): calls to NS behind it, all
-    accounts together; cached answers do not count.
+    accounts together, and `SPRINTER_LIVE_NS_CALLS_PER_ACCOUNT_MINUTE` (20) of those for one
+    account; cached answers do not count.
   - `SPRINTER_IMPORTS_PER_ACCOUNT_HOUR` (3): outcome imports.
   - `SPRINTER_WRITES_PER_ACCOUNT_MINUTE` (60): changes to outcomes, the learning setting and
     profiles. `SPRINTER_READS_PER_ACCOUNT_MINUTE` (120): outcome pages, status, the calibration
-    view and the account's events. `SPRINTER_EXPORTS_PER_ACCOUNT_HOUR` (10).
+    view and the account's events. `SPRINTER_EXPORTS_PER_ACCOUNT_HOUR` (3).
   - `SPRINTER_MAX_DATABASE_MB` (4096): above this size of `sprinter.db`, outcome writes answer
     507 `storage-full`.
   - `SPRINTER_CALIBRATED_ENGINES` (4, 1–32): engines built with an account's calibration kept in
@@ -183,6 +184,11 @@ In NPM, *Hosts -> Proxy Hosts -> Add Proxy Host*:
 
 NPM must forward `X-Forwarded-For`.
 
+The API relies on NPM buffering its responses (nginx's `proxy_buffering on`, NPM's default; do
+not add `proxy_buffering off;` in the Advanced tab). An export streams from the API into NPM's
+buffers at once, so the server's one export slot is free again whatever the client's speed;
+without buffering, a slow download holds that slot until it ends.
+
 ## 4. Running the published image
 
 CI (`.github/workflows/ci.yml`) publishes the image to `ghcr.io/<owner>/sprinter`, where
@@ -293,17 +299,17 @@ survives updates.
 | What | Value | Where it is set |
 |---|---|---|
 | Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes`, `PATCH /api/outcomes/{id}` and the passkey `…/finish` routes; 8 KiB for `PUT /api/profiles`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
-| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts; per account: 60 changes per minute, 120 reads per minute, 3 imports and 10 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
+| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts, at most 20 of them for one account; per account: 60 changes per minute, 120 reads per minute, 3 imports and 3 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
 | One at a time | one outcome import and one export on the whole server (503 `busy`); one recovery attempt per client address; 2 scrypt hashes in the process | `sprinter_api/app.py`, `accounts/tokens.py` |
 | Per account | at most 20 sessions (a new one ends the least recently used) and 10 passkeys | `sprinter_contracts/account.py` |
 | Sign-up | 3 accounts per client address per hour, 20 per day overall, 200 accounts at most (429 `sign-up-limit`); the admin changes them in the app | `SPRINTER_SIGN_UP*`, `SPRINTER_MAX_ACCOUNTS`; then the database |
-| Failed attempts | passkey sign-ins and step-ups, recovery codes and links (per address) and the device token: 5 failures within 10 minutes lock the key out for 15 minutes; recovery codes per username: 30 failures within 24 hours pause it for an hour (429) | `FailureThrottle`, `sprinter_api/auth.py`, `limits.py` |
+| Failed attempts | passkey sign-ins and step-ups, recovery codes and links (per address) and the device token: 5 failures within 10 minutes lock the key out for 15 minutes; recovery codes per username: 30 failures within 24 hours pause it for an hour (429; this count is not kept for new names once its table is full) | `FailureThrottle`, `sprinter_api/auth.py`, `limits.py` |
 | Sessions | 30 days after the last use, 180 days at most; recovery sessions 15 minutes; a passkey check opens admin and sensitive account routes for 5 minutes | `sprinter_api/accounts/store.py` |
 | Retention | accounts unused for 548 days are deleted (never the last enabled admin), audit entries after 365 days; checked at start and every 6 hours | `SPRINTER_INACTIVE_DAYS`, `SPRINTER_AUDIT_DAYS` |
 | Concurrency | 2 searches or re-estimates at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
 | Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
-| Learning | fits run in one background worker, one at a time for the server: an account's log is fitted again 2 s after its latest change, and no sooner than 10 s after its previous fit; a search waits up to 10 s for its account's first fit on an engine. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines (only searches keep them) and 8 full fits are kept | `HostOptions`, `SPRINTER_CALIBRATED_ENGINES` |
+| Learning | fits run in one background worker, one at a time for the server: an account's log is fitted again 2 s after its latest change, and no sooner than 10 s after its previous fit. Every fit is stored, and after a restart or a new timetable an account plans with its stored fit at once while it is fitted again; one search per account waits up to 2 s, on the event loop, for an account's first fit (the calibration view likewise for a full fit). A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines (only searches keep them) and 8 full fits are kept | `HostOptions`, `SPRINTER_CALIBRATED_ENGINES` |
 | Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
 | Outcome log | at most 20,000 records per account (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |

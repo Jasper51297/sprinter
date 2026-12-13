@@ -44,15 +44,20 @@ without the setting only `localhost` gets a relying party (for local testing) an
 routes answer 503 elsewhere. Registration requires a discoverable credential and user
 verification, with attestation `none`; authentication requires user verification and a
 signature counter that grows (or stays 0, as synced passkeys report); the stored counter only
-moves forward. Challenges are 32 random bytes, kept in the API's memory with what they are for
-(and the account and session where that applies), removed when a finish request names them, and
-expired after 5 minutes. Ceremonies without a session (sign-up, sign-in, the claim) and signed-in
-ones (a new passkey, step-up) have separate stores, keyed by client address and by account; one
-key holds at most 4 pending challenges (a new one drops that key's oldest), and a full store
-(10,000 live challenges) refuses new ones (503 `busy`) instead of dropping another key's.
+moves forward. Ceremonies without a session (sign-up, sign-in, the claim) keep nothing on the
+server while pending: the challenge is a token signed with HMAC-SHA256 under a key made at
+process start and held in memory only (never in `.env` or the database). It names the ceremony,
+its expiry (5 minutes) and, for sign-up and the claim, the username, user handle and invite; a
+finish request is checked against the MAC (constant-time), the ceremony and the expiry before
+the WebAuthn response, and the challenge is recorded as spent only after that response
+verified, so it works once (at most 100,000 live spent challenges are held; beyond, a finish
+answers 503 `busy`). A restart ends pending ones. Signed-in ceremonies (a new passkey, step-up)
+keep 32 random bytes in memory with the account and session, removed when a finish request names
+them and expired after 5 minutes; one account holds at most 4 pending (a new one drops its
+oldest), and a full store (10,000 live challenges) refuses new ones (503 `busy`).
 Registration and step-up options are limited to 10 per account per minute. A finish request
-whose challenge is unknown or expired answers 400 `challenge-expired` and is not counted as a
-failed credential. Sign-in sends no credential list: the browser offers the passkeys it holds for
+whose challenge is unknown, forged, expired or spent answers 400 `challenge-expired` and is not
+counted as a failed credential. Sign-in sends no credential list: the browser offers the passkeys it holds for
 the site, so sign-in needs no username; the assertion must carry the account's user handle. An
 account may have up to 10 passkeys (409 `passkey-limit`); the last one cannot be removed.
 
@@ -117,7 +122,7 @@ deletion (step-up, and the username typed again).
 | A session | 30 days after its last use, 180 days after it began (15 minutes for a recovery session), or its end above; ended sessions are deleted when found and by the cleanup |
 | Invite and recovery links | their expiry (deleted by the cleanup), or the deletion of the account a recovery link is for |
 | Audit entries | `SPRINTER_AUDIT_DAYS` (365 by default); an entry about a deleted account keeps its random id, which nothing else names |
-| Passkey challenges | 5 minutes, in memory |
+| Passkey challenges | 5 minutes: signed-in ones in memory; others in the challenge itself, only spent ones in memory |
 | Failure counts and rate-limit windows | in memory, at most 15 minutes for lockouts and one hour for windows; at most 10,000 keys each |
 | What was learned | in memory, recomputed from the outcome log; dropped for a deleted account |
 | Pre-migration copies | until deleted by hand (`docs/deploy.md`) |
@@ -133,19 +138,19 @@ volume, and an export someone downloaded.
   The guard (`sprinter_api/guard.py`, the outermost middleware) resolves the cookie before
   routing and before a single body byte is read, so a request without a session costs neither
   parsing nor memory (401 `signed-out`; an ended session's cookie is cleared in that answer).
-  `/api/live` is limited per account and by a server-wide budget of NS calls per minute, on top
-  of its 15 s cache per train (NS's refusals included) and one NS call per train at a time.
+  `/api/live` is limited per account and by a server-wide budget of NS calls per minute, of
+  which one account may use only its share (20 of 60 by default), on top of its 15 s cache per
+  train (NS's refusals included) and one NS call per train at a time.
 - **Sign-up abuse and resource exhaustion.** Sign-ups are capped at 3 per client address per
   hour, 20 per day overall and 200 accounts (the admin can change all three, and close sign-up
   or make it invite-only). The day's count and the number of accounts come from the database,
   so a restart does not reset them; the admin screen shows when each cap last refused a
   sign-up, and a bulk action disables or deletes the user accounts created in a time range that
-  have no outcomes. Sign-up options, which create a challenge, are limited to 10 per address per
-  hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
+  have no outcomes. Sign-up options are limited to 10 per address per hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
   `SPRINTER_MAX_DATABASE_MB` (outcome writes beyond answer 507 `storage-full`); deleting an
   account gives its pages back to the file system (incremental vacuum). Per account: 60 changes
   to outcomes, the learning setting and profiles per minute, 120 reads (outcome pages, status,
-  the calibration view, events) per minute, 3 imports and 10 exports per hour. One import and
+  the calibration view, events) per minute, 3 imports and 3 exports per hour. One import and
   one export run at a time on the whole server (503 `busy`); an import is read only once it has
   that slot and is parsed record by record, an export is streamed page by page, and the
   outcome list answers pages of at most 500, so neither holds a whole log as objects. The store's
@@ -156,13 +161,16 @@ volume, and an export someone downloaded.
   kept (each about 15 MiB on a 5-day snapshot: they share the timetables of the engine in
   service), and only searches keep them.
 - **Account takeover through recovery codes and links.** A code has about 59 bits. Each attempt
-  is counted as a failure before its code is hashed and taken back when it succeeds, and one
-  client address has one attempt in flight at a time, so concurrent requests cannot all pass the
-  check. Per client address, five failures within 10 minutes lock it out for 15 minutes; per
-  username, 30 failures within 24 hours pause code recovery for an hour (soft enough that a
-  stranger's few tries do not lock the owner out; an admin's recovery link still works). At most
-  2 scrypt hashes (16 MiB each) run at a time in the process; one that cannot start within 2 s
-  answers 503 `busy`. An unknown username costs the same scrypt hash and answers exactly as a
+  is counted as a failure before its code is hashed, and one client address has one attempt in
+  flight at a time, so concurrent requests cannot all pass the check. Only a verified code clears
+  the failures; an attempt that was never checked (its username paused, or the server busy)
+  gives back just its own count. Per client address, five failures within 10 minutes lock it out
+  for 15 minutes; per username, 30 failures within 24 hours pause code recovery for an hour
+  (soft enough that a stranger's few tries do not lock the owner out; an admin's recovery link
+  still works). The per-username count fails open: when its table is full of other names, a new
+  name is not counted, so made-up names cannot close recovery for everyone, and the per-address
+  limit still bounds the attempts. At most 2 scrypt hashes (16 MiB each) run at a time in the
+  process; a code check finding both slots taken answers 503 `busy` at once. An unknown username costs the same scrypt hash and answers exactly as a
   wrong code. Codes are stored as scrypt hashes, links as SHA-256 of
   256-bit tokens, and both are single use (an update that must change exactly one row). A
   recovery session can only register a passkey, lasts 15 minutes and is never a step-up; the
@@ -199,9 +207,11 @@ volume, and an export someone downloaded.
   sign-ins, step-ups, recovery attempts and claims are throttled per address. The per-address
   key is the address uvicorn derives from `X-Forwarded-For`, trusted **only** from
   `FORWARDED_ALLOW_IPS` (NPM); an IPv6 client counts by its /64 network. A key whose window
-  still holds requests is never dropped to make room for others; when the table (10,000 keys)
-  is full of open windows, sign-up and recovery refuse new keys, other limits let them through
-  uncounted. If `FORWARDED_ALLOW_IPS` does not name NPM, all clients share NPM's address and
+  still holds requests is never dropped to make room for others. When their table (25,000 keys)
+  is full of open windows, the limits of sign-up and of recovery by address refuse new keys;
+  they also count each /64 under its /48, which may use four times the limit, so one
+  subscriber's /64s cannot fill them. Other limits (10,000 keys) let new keys through
+  uncounted when full. If `FORWARDED_ALLOW_IPS` does not name NPM, all clients share NPM's address and
   every per-address limit becomes global; the API logs a warning once when `X-Forwarded-For`
   arrives from a peer uvicorn does not trust.
 - **XSS / injection in the PWA.** Every response carries a strict CSP (`default-src 'self'`, no
@@ -225,6 +235,8 @@ volume, and an export someone downloaded.
   10 s. Records cannot drive the fit to numbers that are not finite: every number of seconds in
   a record lies within one day, impossible outcomes are left out, the fit works in log space, and
   a state that is not finite or not within its bounds is refused.
+  Each account's latest fit is stored (`fits`, derived from its own outcomes only), deleted
+  with the account, and checked again the same way when it is read back after a restart.
 - **Path traversal.** Path parameters are outcome ids (`^[A-Za-z0-9_-]{1,64}$`) and random ids
   of passkeys, sessions, accounts and links (`^[A-Za-z0-9_-]{16,64}$`). The app's files are
   served by Starlette's `StaticFiles` from `SPRINTER_STATIC_DIR`.
@@ -288,8 +300,9 @@ volume, and an export someone downloaded.
   issue recovery links for any account; a recovery link an admin issues can take over that
   account. The audit log records it, but an admin is trusted.
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
-- Challenges, failure counts and rate-limit windows live in one API process's memory: a restart
-  resets the per-address windows and lockouts (the database caps on sign-up hold).
+- Challenges (and the key that signs them), failure counts and rate-limit windows live in one
+  API process's memory: a restart ends pending ceremonies and resets the per-address windows
+  and lockouts (the database caps on sign-up hold).
 - The NS quota is not published; the budget of NS calls per minute is a setting
   (`SPRINTER_LIVE_NS_CALLS_PER_MINUTE`), not derived from NS's terms.
 - Dependencies, base images, CI tools and the published image are scanned on each push and

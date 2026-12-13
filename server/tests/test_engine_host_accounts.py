@@ -57,12 +57,15 @@ def other(client: Any, username: str) -> TestClient:
     return c
 
 
-def restarted(host: EngineHost) -> None:
-    """As after a restart or a new timetable: no fit or calibrated engine kept."""
+def restarted(host: EngineHost, client: Any = None) -> None:
+    """As after a restart: no fit or calibrated engine in memory. With ``client``, the stored
+    fits go too (as before an account's first fit)."""
     with host._lock:
         host._summaries.clear()
         host._full.clear()
         host._engines.clear()
+    if client is not None:
+        services(client).outcomes.run(lambda db: db.execute("DELETE FROM fits"))
 
 
 def test_status_and_the_calibration_view_never_fit_in_the_request(data_dir: Path) -> None:
@@ -87,7 +90,8 @@ def test_status_and_the_calibration_view_never_fit_in_the_request(data_dir: Path
         started = time.perf_counter()
         status = client.get("/api/status", headers=AUTH).json()["calibration"]
         assert time.perf_counter() - started < 5  # answered from what is known
-        assert (status["updating"], status["inUse"], status["learning"]) == (True, False, "on")
+        # The stored fit is in use while the worker fits again.
+        assert (status["updating"], status["inUse"], status["learning"]) == (True, True, "on")
         r = client.get("/api/calibration", headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (503, "calibration-pending")
         assert int(r.headers["Retry-After"]) > 0
@@ -150,7 +154,7 @@ def test_a_search_waits_for_its_first_fit_from_the_worker(data_dir: Path) -> Non
         calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=0.1
     )
     with app(data_dir, options=options) as (client, host):
-        restarted(host)
+        restarted(host, client)
         release = threading.Event()
         real = host._learn
 
@@ -365,3 +369,258 @@ def test_an_accounts_fits_keep_a_minimum_interval(data_dir: Path) -> None:
         host.wait_idle(60)
         assert len(starts) == 2
         assert starts[1] - starts[0] >= 1.4
+
+
+class _SlowOverlayBuild:
+    """A ``Timetables`` stand-in: the planned timetable is built; an overlay's build waits for
+    ``gate`` and then fails."""
+
+    def __init__(self) -> None:
+        self.planned = object()
+        self.builds: list[object] = []
+        self.entered = threading.Event()
+        self.gate = threading.Event()
+
+    def cached(self, overlay: object = None) -> object:
+        return self.planned if overlay is None else None
+
+    def timetable(self, overlay: object = None) -> object:
+        self.builds.append(overlay)
+        if overlay is None:
+            return self.planned
+        self.entered.set()
+        self.gate.wait(30)
+        raise RuntimeError("the overlay does not fit the snapshot")
+
+
+def test_shared_timetables_never_hold_a_planned_search_and_remember_a_failed_overlay() -> None:
+    inner = _SlowOverlayBuild()
+    shared = eh.SharedTimetables(inner)  # type: ignore[arg-type]
+    first, second = object(), object()
+    failures: list[BaseException] = []
+
+    def build() -> None:
+        try:
+            shared.timetable(first)  # type: ignore[arg-type]
+        except BaseException as exc:  # the test inspects it
+            failures.append(exc)
+
+    worker = threading.Thread(target=build)
+    worker.start()
+    assert inner.entered.wait(10)
+    started = time.perf_counter()
+    assert shared.timetable() is inner.planned  # while the overlay build runs
+    assert time.perf_counter() - started < 0.5
+    inner.gate.set()
+    worker.join(10)
+    assert [type(e) for e in failures] == [RuntimeError]
+    with pytest.raises(eh.TimetableUnavailable):
+        shared.timetable(first)  # type: ignore[arg-type]
+    assert inner.builds == [first]  # not built again
+    with pytest.raises(RuntimeError):
+        shared.timetable(second)  # type: ignore[arg-type]  # another overlay is tried
+    assert inner.builds == [first, second]
+
+
+def _blocked_learn(host: EngineHost) -> tuple[threading.Event, list[str]]:
+    """Make the worker's fits wait for the returned event; the list records their accounts."""
+    gate, order = threading.Event(), []
+    real = host._learn
+
+    def blocked(account: str, loaded: Any) -> Any:
+        order.append(account)
+        gate.wait(30)
+        return real(account, loaded)
+
+    host._learn = blocked  # type: ignore[method-assign]
+    return gate, order
+
+
+def _timed(fn: Any) -> tuple[Any, float]:
+    started = time.perf_counter()
+    result = fn()
+    return result, time.perf_counter() - started
+
+
+def test_a_restart_plans_calibrated_at_once_from_the_stored_fit(data_dir: Path) -> None:
+    with app(data_dir) as (client, host):
+        view = search(client)
+        post(client, outcome(view, "a"))
+        host.wait_idle(60)
+        stored = services(client).outcomes.stored_fit(account_id(client))
+        assert stored is not None and stored[0] == host.loaded().manifest.snapshot_id  # type: ignore[union-attr]
+    with app(data_dir) as (client, host):  # a restart: a new process on the same data
+        gate, order = _blocked_learn(host)
+        answer, took = _timed(lambda: search(client))
+        assert answer["calibration"] == {"used": True, "outcomes": 1}
+        assert took < 1.5  # did not wait for the fit
+        status = client.get("/api/status", headers=AUTH).json()["calibration"]
+        assert (status["inUse"], status["updating"], status["outcomesUsed"]) == (True, True, 1)
+        gate.set()
+        host.wait_idle(60)
+        assert order == [account_id(client)]  # fitted again in the background
+        status = client.get("/api/status", headers=AUTH).json()["calibration"]
+        assert (status["inUse"], status["updating"]) == (True, False)
+        # The stored fit goes with its account.
+        user = other(client, "leaver")
+        post(user, outcome(view, "b"))
+        host.wait_idle(60)
+        uid = account_id(client, "leaver")
+        assert services(client).outcomes.stored_fit(uid) is not None
+        step_up(user, user.cookies.get("__Host-sprinter"))
+        r = user.post("/api/account/delete", json={"confirmUsername": "leaver"}, headers=AUTH)
+        assert r.status_code == 204
+        assert services(client).outcomes.stored_fit(uid) is None
+
+
+def test_a_stored_fit_that_cannot_be_used_plans_without_calibration(data_dir: Path) -> None:
+    options = HostOptions(
+        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=0.2
+    )
+    with app(data_dir) as (client, host):
+        post(client, outcome(search(client), "a"))
+        host.wait_idle(60)
+    store_path = data_dir / "sprinter.db"
+    import json
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(store_path)) as db:
+        (summary,) = db.execute("SELECT summary FROM fits").fetchone()
+        value = json.loads(summary)
+        for entry in value["state"]["personal"].values():
+            entry["alpha"] = 50.0  # beyond the caps
+        db.execute("UPDATE fits SET summary = ?", (json.dumps(value),))
+        db.commit()
+    with app(data_dir, options=options) as (client, host):
+        gate, _ = _blocked_learn(host)
+        answer, took = _timed(lambda: search(client))
+        assert answer["calibration"]["used"] is False and took < 1.5
+        gate.set()
+        host.wait_idle(60)
+        assert search(client)["calibration"]["used"] is True  # the new fit
+    with closing(sqlite3.connect(store_path)) as db:
+        db.execute("UPDATE fits SET summary = 'not json'")
+        db.commit()
+    with app(data_dir, options=options) as (client, host):
+        gate, _ = _blocked_learn(host)
+        assert search(client)["calibration"]["used"] is False  # waited 0.2 s, then planned
+        gate.set()
+
+
+def test_waiting_for_a_first_fit_holds_no_threadpool_thread(data_dir: Path) -> None:
+    """With one threadpool thread, another account's request answers while a search waits
+    for its account's first fit."""
+    import anyio
+
+    options = HostOptions(
+        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=1.5
+    )
+    with app(data_dir, options=options) as (client, host):
+        post(client, outcome(search(client), "a"))
+        host.wait_idle(60)
+        observer = other(client, "observer")
+        observer.portal = client.portal  # the same event loop and threadpool
+
+        async def one_thread() -> None:
+            anyio.to_thread.current_default_thread_limiter().total_tokens = 1
+
+        assert client.portal is not None
+        client.portal.call(one_thread)
+        restarted(host, client)
+        gate, order = _blocked_learn(host)
+        waited: list[float] = []
+        searching = threading.Thread(
+            target=lambda: waited.append(_timed(lambda: search(client))[1])
+        )
+        searching.start()
+        deadline = time.monotonic() + 10
+        while not order and time.monotonic() < deadline:  # the fit runs: the search waits
+            time.sleep(0.01)
+        time.sleep(0.1)
+        r, took = _timed(lambda: observer.get("/api/profiles", headers=AUTH))
+        assert r.status_code == 200 and took < 0.5
+        searching.join(30)
+        assert waited and waited[0] >= 1.4  # it did wait, on the event loop
+        gate.set()
+
+
+def test_one_request_per_account_waits_for_its_first_fit(data_dir: Path) -> None:
+    options = HostOptions(
+        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=1.5
+    )
+    with app(data_dir, options=options) as (client, host):
+        post(client, outcome(search(client), "a"))
+        host.wait_idle(60)
+        restarted(host, client)
+        gate, _ = _blocked_learn(host)
+        results: list[tuple[bool, float]] = []
+        lock = threading.Lock()
+
+        def one() -> None:
+            answer, took = _timed(lambda: search(client))
+            with lock:
+                results.append((answer["calibration"]["used"], took))
+
+        threads = [threading.Thread(target=one) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        gate.set()
+        times = sorted(took for _, took in results)
+        assert [used for used, _ in results] == [False] * 3
+        assert times[-1] >= 1.4 and times[1] < 1.0  # one waited, the others did not
+
+
+def test_a_waiting_request_puts_its_fit_ahead_of_the_queue(data_dir: Path) -> None:
+    options = HostOptions(
+        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=10.0
+    )
+    with app(data_dir, options=options) as (client, host):
+        view = search(client)
+        users = [other(client, f"user{k}") for k in range(4)]
+        for k, c in enumerate([*users, client]):
+            post(c, outcome(view, f"o{k}"))
+        host.wait_idle(60)
+        restarted(host, client)
+        gate, order = _blocked_learn(host)
+        for c in users:  # each queues its fit; the first one runs and waits for the gate
+            assert c.get("/api/status", headers=AUTH).status_code == 200
+        searching = threading.Thread(target=lambda: search(client))
+        searching.start()
+        deadline = time.monotonic() + 10
+        while not host._waiters and time.monotonic() < deadline:
+            time.sleep(0.01)
+        gate.set()
+        searching.join(30)
+        host.wait_idle(60)
+        ids = [account_id(client, f"user{k}") for k in range(4)]
+        assert order[:2] == [ids[0], account_id(client)]  # the waiting search's fit came next
+        assert order[2:] == ids[1:]
+
+
+def test_a_new_timetable_refits_the_most_recently_active_first(data_dir: Path) -> None:
+    with app(data_dir) as (client, host):
+        view = search(client)
+        users = {name: other(client, name) for name in ("pia", "quin", "rosa")}
+        for k, c in enumerate(users.values()):
+            post(c, outcome(view, f"o{k}"))
+        host.wait_idle(60)
+        for name in ("rosa", "pia", "quin"):  # quin is the most recent
+            assert users[name].get("/api/status", headers=AUTH).status_code == 200
+        gate, order = _blocked_learn(host)
+        manifest = next((data_dir / "runtime/snapshots").glob("*/manifest.json"))
+        stamp = manifest.stat().st_mtime_ns + 1_000_000_000
+        os.utime(manifest, ns=(stamp, stamp))
+        assert host.check(force=True)
+        deadline = time.monotonic() + 60
+        while not order and time.monotonic() < deadline:
+            time.sleep(0.01)
+        # Meanwhile each plans with what it learned on the previous timetable.
+        status = users["pia"].get("/api/status", headers=AUTH).json()["calibration"]
+        assert (status["inUse"], status["updating"]) == (True, True)
+        gate.set()
+        host.wait_idle(120)
+        mine = [a for a in order if a in {account_id(client, n) for n in users}]
+        assert mine == [account_id(client, n) for n in ("quin", "pia", "rosa")]

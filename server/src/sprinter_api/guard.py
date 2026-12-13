@@ -20,7 +20,8 @@ For every ``/api/`` request, before a single body byte is read:
    (``recovery-only``) elsewhere. A request to such a route that names an account in
    ``X-Sprinter-Account`` other than the session's gets 409 (``account-changed``), so a tab that
    missed a sign-in as someone else in another tab files nothing under the wrong account; the
-   public routes never answer 409 for it (the auth state says whose session it is). The session
+   public routes never answer 409 for it (the auth state says whose session it is), and neither
+   does sign-out, so a stale tab can always sign out. The session
    is put in the request scope for the routes. When the database cannot be read, 503.
 5. **Declared size.** A ``Content-Length`` above the route's limit (``limits.body_limit``) gets
    413.
@@ -64,6 +65,7 @@ access_log = logging.getLogger("sprinter.access")
 
 COOKIE = "__Host-sprinter"
 ACCOUNT_HEADER = "x-sprinter-account"
+SIGN_OUT = ("POST", "/api/auth/signout")
 """The account id the app believes it is signed in as (optional)."""
 SESSION_SCOPE = "sprinter.session"
 UNSAFE = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -258,7 +260,12 @@ class Guard:
             # Session routes only: the public ones (the auth state above all) tell the app whose
             # session it is, so they never refuse for this header.
             claimed = headers.get(ACCOUNT_HEADER)
-            if session is not None and claimed is not None and claimed != session.account.id:
+            if (
+                session is not None
+                and claimed is not None
+                and claimed != session.account.id
+                and key != SIGN_OUT  # a stale tab can always sign out
+            ):
                 return Refusal(
                     409, "this tab is signed in as another account", "account-changed", {}
                 )

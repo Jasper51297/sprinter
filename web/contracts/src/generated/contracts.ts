@@ -113,6 +113,9 @@ export interface AccountEvent {
    * UTC seconds since 1970-01-01. Never a naive local time.
    */
   at: number;
+  /**
+   * Opaque, unique within the account, larger for later events (a cursor for ?before=); it says nothing about other accounts' events.
+   */
   id: number;
 }
 /**

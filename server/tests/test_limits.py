@@ -112,3 +112,58 @@ def test_forwarding_from_an_untrusted_peer_is_reported_once(
         warn_untrusted_forwarding({"client": ("172.18.0.2", 1)}, untrusted)
     assert caplog.text.count("SPRINTER_PROXY_IPS") == 1
     assert "203.0.113.5" not in caplog.text
+
+
+# ---- the IPv6 /48 tier of the limiters that fail closed -------------------------------------
+
+
+def test_a_slash_64_key_is_also_counted_under_its_slash_48() -> None:
+    from sprinter_api.auth import WIDE_FACTOR, wider
+
+    assert wider("2001:db8:1:2::/64") == "2001:db8:1::/48"
+    assert wider("198.51.100.7") is None and wider("unknown") is None
+    limiter = RateLimiter(2, 3600, clock=lambda: 0.0, fail_closed=True, max_keys=50, wide=True)
+    allowed = 0
+    for i in range(20):  # one /48, many /64s, two requests each
+        for _ in range(2):
+            allowed += limiter.hit(f"2001:db8:1:{i:x}::/64") is None
+    assert allowed == 2 * WIDE_FACTOR  # the /48 got four /64s' worth
+    assert len(limiter._hits) == WIDE_FACTOR  # so it cannot fill the table with its /64s
+    assert limiter.hit("2001:db8:2:1::/64") is None  # another /48
+    assert limiter.hit("198.51.100.7") is None  # IPv4: per address only
+
+
+def test_failures_of_many_slash_64s_lock_their_slash_48_out() -> None:
+    from sprinter_api.auth import WIDE_FACTOR
+
+    throttle = FailureThrottle(clock=lambda: 0.0, fail_closed=True, max_keys=50, wide=True)
+    for i in range(WIDE_FACTOR):  # four /64s, five failures each: the /48's twenty
+        key = f"2001:db8:1:{i:x}::/64"
+        for _ in range(5):
+            if throttle.reserve(key) is None:
+                throttle.settle(key, False)
+    assert throttle.locked("2001:db8:1:ff::/64") is not None  # a fresh /64 of that /48
+    assert throttle.reserve("2001:db8:1:fe::/64") is not None
+    assert throttle.reserve("2001:db8:2:1::/64") is None  # another /48
+    # A success gives back only that attempt to the /48, never its other failures.
+    other = FailureThrottle(clock=lambda: 0.0, wide=True)
+    for _ in range(3):
+        other.reserve("2001:db8:9:1::/64")
+        other.settle("2001:db8:9:1::/64", False)
+    other.reserve("2001:db8:9:2::/64")
+    other.settle("2001:db8:9:2::/64", True)
+    assert other._wide is not None and len(other._wide._failures["2001:db8:9::/48"]) == 3
+
+
+def test_a_full_fail_closed_table_takes_little_memory() -> None:
+    import tracemalloc
+
+    from sprinter_api.limits import FAIL_CLOSED_KEYS
+
+    tracemalloc.start()
+    limiter = RateLimiter(10, 3600, fail_closed=True, max_keys=FAIL_CLOSED_KEYS)
+    for i in range(FAIL_CLOSED_KEYS):
+        limiter.hit(f"198.{i // 65536}.{i // 256 % 256}.{i % 256}")
+    used = tracemalloc.get_traced_memory()[0]
+    tracemalloc.stop()
+    assert used < 10 * 2**20  # a list per key, not a deque (about 22 MiB)

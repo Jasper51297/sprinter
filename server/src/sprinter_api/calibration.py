@@ -50,7 +50,12 @@ from sprinter_data.calibration import (
     pair_history,
 )
 from sprinter_engine.transfer import validate_calibration
-from sprinter_engine.types import CalibrationState, TimetableSnapshot
+from sprinter_engine.types import (
+    CalibrationState,
+    PairCalibrationEntry,
+    PersonalCalibration,
+    TimetableSnapshot,
+)
 
 from .outcomes import OutcomeStore
 
@@ -257,6 +262,40 @@ def same_state(a: CalibrationState | None, b: CalibrationState | None) -> bool:
     if a is None or b is None:
         return a is b
     return a.personal == b.personal and a.pairs == b.pairs
+
+
+def state_json(state: CalibrationState) -> dict[str, Any]:
+    """The state as JSON (``state_from_json`` reads it back)."""
+    return {
+        "version": state.version,
+        "personal": {k: {"alpha": v.alpha, "n": v.n} for k, v in state.personal.items()},
+        "pairs": {
+            k: {"beta_s": v.beta_s, "sigma_s": v.sigma_s, "n": v.n} for k, v in state.pairs.items()
+        },
+    }
+
+
+def state_from_json(value: Any) -> CalibrationState | None:
+    """A state written by ``state_json``; None when it is not one, or not ``acceptable``."""
+    try:
+        if not isinstance(value, dict) or value.get("version") != 1:
+            return None
+        personal, pairs = value["personal"], value["pairs"]
+        if not isinstance(personal, dict) or not isinstance(pairs, dict):
+            return None
+        state = CalibrationState(
+            personal={
+                str(k): PersonalCalibration(float(v["alpha"]), float(v["n"]))
+                for k, v in personal.items()
+            },
+            pairs={
+                str(k): PairCalibrationEntry(float(v["beta_s"]), float(v["sigma_s"]), float(v["n"]))
+                for k, v in pairs.items()
+            },
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    return state if acceptable(state) else None
 
 
 def _median(values: Sequence[float]) -> float | None:

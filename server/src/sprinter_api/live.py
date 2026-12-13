@@ -1,9 +1,10 @@
 """Live state of single trains from the NS journey endpoint, cached for 15 seconds (NS's
 refusals too).
 
-Each call to NS (a journey, or the station list) first asks ``budget``, the server-wide budget
-of NS calls per minute (``limits.py``); when it is spent, ``LiveBudgetSpent`` says how many
-seconds until the next call is allowed. Answers from the cache cost nothing.
+Each call to NS (a journey, or the station list) first asks ``budget`` with the account the
+call is made for: the account's share and the server-wide budget of NS calls per minute
+(``limits.py``); when either is spent, ``LiveBudgetSpent`` says how many seconds until the next
+call is allowed. Answers from the cache cost nothing.
 
 NS journey stops carry only a UIC code, so station codes come from ``/api/v2/stations``
 (fetched once and cached for a day). A stop whose UIC code is unknown gets ``uic:<code>``, and
@@ -96,7 +97,7 @@ def journey_to_state(
 
 
 class LiveBudgetSpent(Exception):
-    """The server-wide budget of NS calls is spent for now."""
+    """The budget of NS calls (the account's share, or the server's) is spent for now."""
 
     def __init__(self, retry_after_s: int) -> None:
         super().__init__("NS call budget spent")
@@ -116,7 +117,7 @@ class LiveService:
         error_ttl_s: float = ERROR_TTL_S,
         monotonic: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], float] = time.time,
-        budget: Callable[[], int | None] = lambda: None,
+        budget: Callable[[str], int | None] = lambda account: None,
     ) -> None:
         self._ns = ns
         self._budget = budget
@@ -130,16 +131,16 @@ class LiveService:
         self._stations_lock = asyncio.Lock()
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
 
-    def _spend(self) -> None:
-        retry_after = self._budget()
+    def _spend(self, account: str) -> None:
+        retry_after = self._budget(account)
         if retry_after is not None:
             raise LiveBudgetSpent(retry_after)
 
-    async def _stations(self) -> dict[str, str]:
+    async def _stations(self, account: str) -> dict[str, str]:
         async with self._stations_lock:
             now = self._monotonic()
             if self._uic is None or now - self._uic[0] > STATIONS_TTL_S:
-                self._spend()
+                self._spend(account)
                 response = await self._ns.get("/api/v2/stations", {})
                 self._uic = (now, station_map(response.json))
             return self._uic[1]
@@ -153,7 +154,11 @@ class LiveService:
             raise refused[1]
         return None
 
-    async def train(self, service_date: str, train_number: str) -> LiveTrainState:
+    async def train(
+        self, service_date: str, train_number: str, account: str = ""
+    ) -> LiveTrainState:
+        """The train's live state, for ``account`` (whose share of the NS budget a call to NS
+        uses)."""
         key = (service_date, train_number)
         state = self._fresh(key, self._monotonic())
         if state is not None:
@@ -165,10 +170,10 @@ class LiveService:
                 state = self._fresh(key, now)
                 if state is not None:
                     return state
-                uic = await self._stations()
+                uic = await self._stations(account)
                 day = datetime.strptime(service_date, "%Y%m%d").replace(tzinfo=AMS).date()
                 when = datetime.combine(day, dtime(12, 0), tzinfo=AMS)
-                self._spend()
+                self._spend(account)
                 try:
                     response = await self._ns.journey(train_number, date_time=when)
                 except NsApiError as exc:

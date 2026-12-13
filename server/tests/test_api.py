@@ -321,6 +321,29 @@ def test_live_is_limited_per_account_and_by_a_server_wide_ns_budget(
         assert c.post("/api/live", json=body, headers=AUTH).status_code == 200
 
 
+def test_one_account_cannot_spend_the_whole_ns_budget(tmp_path: Path, ns: FakeNs) -> None:
+    limits = Limits.build(
+        LimitSettings(
+            live_per_account_minute=100,
+            live_ns_calls_per_minute=60,
+            live_ns_calls_per_account_minute=3,
+        )
+    )
+    app = create_app(settings(tmp_path), ns_transport=httpx.MockTransport(ns), limits=limits)
+    with TestClient(app, base_url=ORIGIN) as c:
+        _, a = make_account(c, "alice")
+        _, b = make_account(c, "bob")
+        use_session(c, a)
+        two = {"service_date": "20261214", "train_numbers": ["1", "2"]}
+        assert c.post("/api/live", json=two, headers=AUTH).status_code == 200  # stations + 2
+        r = c.post("/api/live", json={**two, "train_numbers": ["3"]}, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (429, "rate-limited")  # alice's share
+        assert c.post("/api/live", json=two, headers=AUTH).status_code == 200  # cached: free
+        use_session(c, b)
+        r = c.post("/api/live", json={**two, "train_numbers": ["3"]}, headers=AUTH)
+        assert r.status_code == 200  # the server's budget is far from spent
+
+
 def test_journey_normalisation_edge_cases() -> None:
     assert station_map({"payload": [{"UICCode": "1"}]}) == {}
     state = journey_to_state(

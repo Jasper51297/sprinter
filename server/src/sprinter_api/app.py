@@ -84,7 +84,7 @@ from sprinter_data.settings import Settings, load_settings
 
 from .accounts.admin import admin_router
 from .accounts.cleanup import CLEANUP_EVERY_S, run_cleanup
-from .accounts.passkeys import Ceremonies
+from .accounts.passkeys import Ceremonies, SignedCeremonies
 from .accounts.routes import account_router, auth_router, profiles_router
 from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
@@ -183,6 +183,7 @@ def limit_settings(settings: Settings) -> LimitSettings:
         search_per_address_minute=settings.sprinter_searches_per_address_minute,
         live_per_account_minute=settings.sprinter_live_per_account_minute,
         live_ns_calls_per_minute=settings.sprinter_live_ns_calls_per_minute,
+        live_ns_calls_per_account_minute=settings.sprinter_live_ns_calls_per_account_minute,
         import_per_account_hour=settings.sprinter_imports_per_account_hour,
         writes_per_account_minute=settings.sprinter_writes_per_account_minute,
         reads_per_account_minute=settings.sprinter_reads_per_account_minute,
@@ -245,7 +246,7 @@ def create_app(
         clock=clock,
         outcomes=outcomes,
         accounts=AccountStore(outcomes, sign_up_defaults(settings)),
-        ceremonies=Ceremonies(),
+        ceremonies=SignedCeremonies(),
         account_ceremonies=Ceremonies(),
         host=host,
         limits=limits or Limits.build(limit_settings(settings)),
@@ -253,12 +254,22 @@ def create_app(
         server_version=f"sprinter-server {_server_version()}",
     )
 
+    def ns_budget(account: str) -> int | None:
+        """One NS call for ``account``: within its share and the server's budget (the share is
+        counted only when the server's allows the call)."""
+        wait = svc.limits.live_ns_account.blocked(account)
+        if wait is None:
+            wait = svc.limits.live_ns.hit("ns")
+        if wait is None:
+            svc.limits.live_ns_account.hit(account)
+        return wait
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         ns: NsClient | None = None
         if settings.ns_api_key is not None and settings.ns_api_key.get_secret_value().strip():
             ns = NsClient(settings.ns_api_key, transport=ns_transport)
-            state["live"] = LiveService(ns, budget=lambda: svc.limits.live_ns.hit("ns"))
+            state["live"] = LiveService(ns, budget=ns_budget)
         await asyncio.to_thread(host.check, force=True)
         tasks = [asyncio.create_task(_watch(host)), asyncio.create_task(_clean(svc))]
         try:
@@ -349,8 +360,9 @@ def create_app(
             store_call, svc.accounts.profile, account_id, body.profile_id
         )
         loaded = await host.ready()
-        # The account's fit comes from the background worker; it is waited for outside the slots.
-        await run_in_threadpool(host.await_fit, account_id, loaded, host.options.fit_wait_s)
+        # The account's fit comes from the background worker; a first one is waited for on the
+        # event loop, outside the slots and the threadpool.
+        await host.fit_for(account_id, loaded)
 
         def plan() -> bytes:
             return host.search(host.planner(account_id, loaded), body, profile)
@@ -364,7 +376,7 @@ def create_app(
             store_call, svc.accounts.profile, account_id, body.profile_id
         )
         loaded = await host.ready()
-        await run_in_threadpool(host.await_fit, account_id, loaded, host.options.fit_wait_s)
+        await host.fit_for(account_id, loaded)
 
         def estimate() -> bytes:
             return host.reestimate(host.planner(account_id, loaded), body, profile)
@@ -451,13 +463,16 @@ def create_app(
     # ---- what was learned from the account's outcomes (decisions M13-M15) -----------------
 
     @api.get("/calibration")
-    def calibration(current: Account) -> Response:
+    async def calibration(current: Account) -> Response:
         limited(svc.limits.read_account.hit(current.account.id))
         loaded = host.loaded()
         if loaded is None:
             raise host.unavailable()
+        await host.full_fit(current.account.id, loaded)  # on the event loop, bounded
         try:
-            view = outcome_call(host.calibration_view, current.account.id, loaded)
+            view = await run_in_threadpool(
+                outcome_call, host.calibration_view, current.account.id, loaded
+            )
         except CalibrationPending:
             raise ApiProblem(
                 503, "calibration-pending", "what was learned is being worked out", retry_after_s=2
@@ -492,7 +507,10 @@ def create_app(
         if service is None:
             raise HTTPException(503, "NS API not configured")
         try:
-            trains = [await service.train(body.service_date, n) for n in body.train_numbers]
+            trains = [
+                await service.train(body.service_date, n, current.account.id)
+                for n in body.train_numbers
+            ]
         except LiveBudgetSpent as exc:
             raise ApiProblem(
                 429,

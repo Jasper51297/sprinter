@@ -19,14 +19,21 @@ from api_helpers import (
     NOW,
     REPO,
     account_id,
+    make_account,
     running_app,
     services,
     step_up,
     use_session,
 )
-from passkey_helpers import SoftAuthenticator
+from passkey_helpers import SoftAuthenticator, b64url, unb64url
 from sprinter_api.accounts import tokens
-from sprinter_api.accounts.passkeys import Ceremonies, CeremoniesFull, RelyingParty
+from sprinter_api.accounts.passkeys import (
+    Ceremonies,
+    CeremoniesFull,
+    RelyingParty,
+    SignedCeremonies,
+)
+from sprinter_api.errors import ApiProblem
 from sprinter_api.limits import Limits, LimitSettings
 from sprinter_contracts.account import (
     MAX_PASSKEYS,
@@ -271,6 +278,20 @@ def test_a_request_for_another_account_is_refused(tmp_path: Path) -> None:
             "/api/auth/signin/options", headers={**AUTH, "X-Sprinter-Account": "someone-else"}
         )
         assert r.status_code == 200
+        # A stale tab can always sign out.
+        r = client.post(
+            "/api/auth/signout", headers={**AUTH, "X-Sprinter-Account": "someone-else-entirely"}
+        )
+        assert r.status_code == 204
+        assert client.get("/api/status").status_code == 401
+
+
+def test_an_account_exports_at_most_three_times_an_hour(tmp_path: Path) -> None:
+    with running_app(tmp_path, limits=Limits.build(LimitSettings())) as (client, _):
+        for _ in range(3):
+            assert client.get("/api/outcomes/export", headers=AUTH).status_code == 200
+        r = client.get("/api/account/export", headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
 
 
 def test_the_account_sees_its_own_security_events(tmp_path: Path) -> None:
@@ -317,6 +338,130 @@ def test_the_account_sees_its_own_security_events(tmp_path: Path) -> None:
         text = str(page) + str(older)
         assert "jasper" not in text and account_id(admin, "jasper") not in text
         assert set(events[0]) == {"id", "at", "action", "actor"}
+
+
+def test_account_event_ids_are_the_accounts_own_and_a_link_is_an_admins_doing(
+    tmp_path: Path,
+) -> None:
+    from sprinter_api.accounts.store import EVENT_ID_SCALE
+
+    with with_admin(tmp_path) as (admin, admin_device):
+        browser = other_client(admin)
+        sign_up(browser, SoftAuthenticator(), "alice")
+        aid = account_id(admin, "alice")
+        before = browser.get("/api/account/events", headers=AUTH).json()["entries"]
+        assert [e["id"] for e in before] == [NOW * EVENT_ID_SCALE]  # its first event
+        assert real_step_up(admin, admin_device).status_code == 200
+        sign_up(other_client(admin, "192.0.2.5"), SoftAuthenticator(), "bob")
+        bid = account_id(admin, "bob")
+        for _ in range(3):  # other accounts' events leave alice's ids as they are
+            admin.put(f"/api/admin/accounts/{bid}/disabled", json={"disabled": True}, headers=AUTH)
+            admin.put(f"/api/admin/accounts/{bid}/disabled", json={"disabled": False}, headers=AUTH)
+        link = admin.post(f"/api/admin/accounts/{aid}/recovery-link", headers=AUTH).json()
+        r = other_client(admin, "192.0.2.6").post(
+            "/api/auth/recover/link", json={"token": link["token"]}, headers=AUTH
+        )
+        assert r.status_code == 200
+        events = browser.get("/api/account/events", headers=AUTH).json()["entries"]
+        assert [(e["action"], e["actor"], e["id"]) for e in events] == [
+            ("recovery.link-used", "admin", NOW * EVENT_ID_SCALE + 2),
+            ("link.recovery-created", "admin", NOW * EVENT_ID_SCALE + 1),
+            ("account.created", "you", NOW * EVENT_ID_SCALE),
+        ]
+        page = browser.get(f"/api/account/events?before={events[1]['id']}", headers=AUTH).json()
+        assert [e["action"] for e in page["entries"]] == ["account.created"]
+        r = browser.get(f"/api/account/events?before={2**60}", headers=AUTH)
+        assert r.status_code == 422  # beyond any id
+
+
+def test_bulk_actions_skip_an_account_that_changed_meanwhile(tmp_path: Path) -> None:
+    from sprinter_api.accounts.store import AccountStore
+
+    with running_app(tmp_path) as (client, _):
+        svc = services(client)
+        admin_id = account_id(client)
+        logger, logger_token = make_account(client, "logger")
+        promoted, _ = make_account(client, "promoted")
+        idle, _ = make_account(client, "idle")
+        original = AccountStore.delete_account
+
+        def changed_meanwhile(
+            self: Any, actor: Any, target_id: str, now: int, *a: Any, **kw: Any
+        ) -> Any:
+            if target_id == logger.id:  # its first outcome arrives after the pick
+                use_session(client, logger_token)
+                body = {"record": record("first"), "display": None}
+                assert client.post("/api/outcomes", json=body, headers=AUTH).status_code == 201
+            if target_id == promoted.id:  # made an admin after the pick
+                svc.outcomes.run(
+                    lambda db: db.execute(
+                        "UPDATE accounts SET role = 'admin' WHERE id = ?", (promoted.id,)
+                    )
+                )
+            return original(self, actor, target_id, now, *a, **kw)
+
+        AccountStore.delete_account = changed_meanwhile  # type: ignore[method-assign]
+        try:
+            done = svc.accounts.bulk(admin_id, "delete", 0, 2**40, svc.now())
+        finally:
+            AccountStore.delete_account = original  # type: ignore[method-assign]
+        assert done == [idle.id]
+        assert svc.outcomes.count(logger.id) == 1 and svc.accounts.account(promoted.id) is not None
+        disabler, _ = make_account(client, "disabler")
+        svc.outcomes.run(
+            lambda db: db.execute("UPDATE accounts SET role = 'admin' WHERE id = ?", (disabler.id,))
+        )
+        assert disabler.id not in svc.accounts.bulk(admin_id, "disable", 0, 2**40, svc.now())
+
+
+def test_a_refused_deletion_leaves_everything_in_place(tmp_path: Path) -> None:
+    """The last-admin check and the deletion of the account row are one transaction, before any
+    outcome goes: an admin disabled while the deletion runs cannot leave it half done."""
+    with running_app(tmp_path) as (client, _):
+        svc = services(client)
+        other_admin = account_id(client)
+        target, token = make_account(client, "target")
+        svc.outcomes.run(
+            lambda db: db.execute("UPDATE accounts SET role = 'admin' WHERE id = ?", (target.id,))
+        )
+        use_session(client, token)
+        for i in range(3):
+            body = {"record": record(f"r{i}"), "display": None}
+            assert client.post("/api/outcomes", json=body, headers=AUTH).status_code == 201
+        calls = [0]
+        real_run, real_transaction = svc.outcomes.run, svc.outcomes.transaction
+
+        def disable_other_admin_on_the_third_call() -> None:
+            calls[0] += 1  # the third store call is after any up-front check
+            if calls[0] == 3:
+                real_run(
+                    lambda db: db.execute(
+                        "UPDATE accounts SET disabled = 1 WHERE id = ?", (other_admin,)
+                    )
+                )
+
+        def run(fn: Any) -> Any:
+            disable_other_admin_on_the_third_call()
+            return real_run(fn)
+
+        def transaction(fn: Any) -> Any:
+            disable_other_admin_on_the_third_call()
+            return real_transaction(fn)
+
+        svc.outcomes.run, svc.outcomes.transaction = run, transaction  # type: ignore[method-assign]
+        try:
+            deleted = svc.accounts.delete_account(target.id, target.id, svc.now())
+        except ApiProblem as exc:
+            assert exc.code == "last-admin"
+            deleted = False
+        finally:
+            svc.outcomes.run, svc.outcomes.transaction = real_run, real_transaction  # type: ignore[method-assign]
+        # Either all of it went, or none of it.
+        if deleted:
+            assert svc.accounts.account(target.id) is None and svc.outcomes.count(target.id) == 0
+        else:
+            assert svc.accounts.account(target.id) is not None
+            assert svc.outcomes.count(target.id) == 3
 
 
 # ---- the smaller hardening ------------------------------------------------------------------
@@ -396,3 +541,155 @@ def test_the_reserved_names_reach_the_app() -> None:
 def test_the_auth_state_names_the_audit_retention(tmp_path: Path) -> None:
     with running_app(tmp_path, sprinter_audit_days=90) as (client, _):
         assert state(client)["auditDays"] == 90
+
+
+# ---- R2: ceremonies without a session keep nothing until they succeed -----------------------
+
+
+def _credential(challenge: bytes) -> dict[str, Any]:
+    return {"response": {"clientDataJSON": _client_data(challenge)}}
+
+
+def test_signed_challenges_carry_their_ceremony_and_are_spent_once() -> None:
+    now = [1_800_000_000.0]
+    store = SignedCeremonies(key=b"k" * 32, clock=lambda: now[0], max_spent=2)
+    handle = b"h" * 32
+    signup = store.start(
+        "signup", RP, username="newcomer", user_handle=handle, invite_hash="ab" * 32
+    )
+    taken = store.take(_credential(signup.challenge), "signup", RP)
+    assert taken is not None
+    assert (taken.username, taken.user_handle, taken.invite_hash) == ("newcomer", handle, "ab" * 32)
+    signin = store.start("signin", RP)
+    assert store.take(_credential(signin.challenge), "signin", RP) is not None
+    forged = bytearray(signin.challenge)
+    forged[10] ^= 1  # a random byte changed: the MAC no longer matches
+    assert store.take(_credential(bytes(forged)), "signin", RP) is None
+    assert store.take(_credential(signin.challenge), "signup", RP) is None  # another ceremony
+    other_site = RelyingParty("other.example", "https://other.example")
+    assert store.take(_credential(signin.challenge), "signin", other_site) is None
+    restarted = SignedCeremonies(clock=lambda: now[0])  # another key, as after a restart
+    assert restarted.take(_credential(signin.challenge), "signin", RP) is None
+    assert store.spend(signin) is True
+    assert store.take(_credential(signin.challenge), "signin", RP) is None  # spent
+    assert store.spend(signin) is False
+    assert store.spend(signup) is True
+    with pytest.raises(CeremoniesFull):  # two live spent challenges held: refuse, never drop
+        store.spend(store.start("signin", RP))
+    now[0] += 301  # every challenge expired: refused, and the spent ones are let go
+    late = store.start("signin", RP)
+    assert store.take(_credential(signup.challenge), "signup", RP) is None
+    assert store.spend(late) is True
+
+
+def test_sign_in_options_from_many_addresses_keep_nothing_on_the_server(tmp_path: Path) -> None:
+    with with_admin(tmp_path, limits=Limits.build(LimitSettings())) as (admin, _):
+        svc = services(admin)
+        device = SoftAuthenticator()
+        sign_up(other_client(admin, "198.51.100.7"), device, "victim")
+        for i in range(300):
+            c = other_client(admin, f"2001:db8:{i // 256:x}:{i % 256:x}::1")
+            for _ in range(4):
+                assert c.post("/api/auth/signin/options", headers=AUTH).status_code == 200
+        assert len(svc.ceremonies._spent) == 2  # the two sign-ups' challenges, nothing pending
+        assert sign_in(other_client(admin, "198.51.100.8"), device).status_code == 200
+
+
+def test_a_forged_expired_wrong_or_reused_sign_in_challenge_is_refused(tmp_path: Path) -> None:
+    with with_admin(tmp_path) as (admin, _):
+        svc = services(admin)
+        device = SoftAuthenticator()
+        sign_up(other_client(admin, "198.51.100.7"), device, "victim")
+        browser = other_client(admin, "198.51.100.9")
+
+        def finish(credential: dict[str, Any]) -> Any:
+            return browser.post(
+                "/api/auth/signin/finish", json={"credential": credential}, headers=AUTH
+            )
+
+        def options() -> dict[str, Any]:
+            r = browser.post("/api/auth/signin/options", headers=AUTH)
+            assert r.status_code == 200
+            result: dict[str, Any] = r.json()
+            return result
+
+        forged = options()
+        raw = bytearray(unb64url(forged["publicKey"]["challenge"]))
+        raw[8] ^= 1
+        forged["publicKey"]["challenge"] = b64url(bytes(raw))
+        r = finish(device.get(forged))
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")
+        signup = browser.post(
+            "/api/auth/signup/options", json={"username": "other", **PRIVACY}, headers=AUTH
+        ).json()
+        wrong = options()
+        wrong["publicKey"]["challenge"] = signup["publicKey"]["challenge"]
+        r = finish(device.get(wrong))  # a sign-up challenge answered as a sign-in
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")
+        stale = options()
+        real_clock = svc.ceremonies._clock
+        svc.ceremonies._clock = lambda: real_clock() + 301  # type: ignore[method-assign]
+        r = finish(device.get(stale))
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")
+        svc.ceremonies._clock = real_clock  # type: ignore[method-assign]
+        credential = device.get(options())
+        assert finish(credential).status_code == 200
+        r = other_client(admin, "198.51.100.10").post(
+            "/api/auth/signin/finish", json={"credential": credential}, headers=AUTH
+        )
+        assert (r.status_code, r.json()["code"]) == (400, "challenge-expired")  # replayed
+
+
+# ---- R3, R4: the recovery throttle ----------------------------------------------------------
+
+
+def _recover(client: Any, username: str, code: str = "aaaa-bbbb-cccc") -> Any:
+    return client.post("/api/auth/recover", json={"username": username, "code": code}, headers=AUTH)
+
+
+def test_made_up_usernames_do_not_close_code_recovery_for_everyone(tmp_path: Path) -> None:
+    from sprinter_api.auth import MAX_TRACKED_CLIENTS
+
+    with with_admin(tmp_path, limits=Limits.build(LimitSettings())) as (admin, _):
+        codes = sign_up(other_client(admin, "10.0.0.1"), SoftAuthenticator(), "grace")[
+            "recoveryCodes"
+        ]
+        throttle = services(admin).limits.recovery_account
+        for i in range(MAX_TRACKED_CLIENTS):  # failed attempts for made-up names fill its table
+            assert throttle.reserve(f"ghost{i:05d}") is None
+            throttle.settle(f"ghost{i:05d}", False)
+        assert _recover(other_client(admin, "198.51.100.1"), "zz000").status_code == 401
+        r = _recover(other_client(admin, "10.9.9.9"), "grace", codes[0])
+        assert r.status_code == 200, r.text
+
+
+def test_a_paused_username_or_a_busy_server_does_not_reset_an_address(tmp_path: Path) -> None:
+    with with_admin(tmp_path, limits=Limits.build(LimitSettings())) as (admin, _):
+        sign_up(other_client(admin, "10.0.0.1"), SoftAuthenticator(), "paused")
+        sign_up(other_client(admin, "10.0.0.2"), SoftAuthenticator(), "target")
+        for n in range(30):  # pause one username's code recovery
+            _recover(other_client(admin, f"198.18.0.{n}"), "paused")
+        attacker = other_client(admin, "203.0.113.50")
+        for _ in range(2):
+            assert _recover(attacker, "target").status_code == 401
+        r = _recover(attacker, "paused")  # refused by the username's pause: never tried
+        assert (r.status_code, r.json()["code"]) == (429, "too-many-attempts")
+        assert _recover(attacker, "target").status_code == 401  # the third failure
+        for _ in range(tokens.HASHING_AT_ONCE):  # every scrypt slot taken
+            assert tokens._HASHING.acquire(blocking=False)
+        try:
+            r, took = _timed(lambda: _recover(attacker, "target"))
+            assert (r.status_code, r.json()["code"]) == (503, "busy")
+            assert took < 1.0  # no wait for a slot in a threadpool thread
+        finally:
+            for _ in range(tokens.HASHING_AT_ONCE):
+                tokens._HASHING.release()
+        assert _recover(attacker, "target").status_code == 401  # the fourth
+        r = _recover(attacker, "target")  # the fifth locks the address out
+        assert (r.status_code, r.json()["code"]) == (429, "too-many-attempts")
+
+
+def _timed(fn: Any) -> tuple[Any, float]:
+    started = time.perf_counter()
+    result = fn()
+    return result, time.perf_counter() - started

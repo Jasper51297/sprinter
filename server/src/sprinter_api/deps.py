@@ -22,7 +22,7 @@ from fastapi.exceptions import RequestValidationError
 
 from sprinter_data.settings import Settings
 
-from .accounts.passkeys import Ceremonies, RelyingParty, relying_party
+from .accounts.passkeys import Ceremonies, RelyingParty, SignedCeremonies, relying_party
 from .accounts.store import SESSION_MAX_S, AccountStore, Session
 from .accounts.tokens import HashBusy
 from .auth import DeviceAuth
@@ -41,8 +41,9 @@ class Services:
     clock: Callable[[], float]
     outcomes: OutcomeStore
     accounts: AccountStore
-    ceremonies: Ceremonies
-    """Ceremonies without a session (sign-up, sign-in, claim), keyed by client address."""
+    ceremonies: SignedCeremonies
+    """Ceremonies without a session (sign-up, sign-in, claim): signed challenges, nothing kept
+    until one is spent."""
     account_ceremonies: Ceremonies
     """Signed-in ceremonies (a new passkey, step-up), keyed by account."""
     host: EngineHost

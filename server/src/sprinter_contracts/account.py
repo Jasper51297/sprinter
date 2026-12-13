@@ -402,7 +402,10 @@ class AccountEvent(ApiContract):
     """A security event of the account, as its owner sees it: who acted is "you", "admin" (an
     admin) or "system" (the server itself), never another account."""
 
-    id: int
+    id: int = Field(
+        description="Opaque, unique within the account, larger for later events (a cursor for "
+        "?before=); it says nothing about other accounts' events."
+    )
     at: Epoch
     action: AuditAction
     actor: EventActor

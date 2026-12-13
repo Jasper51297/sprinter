@@ -888,7 +888,7 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
             assert aid not in table
         assert services(admin).accounts.row_counts(aid) == dict.fromkeys(
             ("accounts", "passkeys", "sessions", "recovery_codes", "links", "profiles",
-             "outcomes", "settings"), 0
+             "outcomes", "settings", "fits"), 0
         )  # fmt: skip
         with closing(sqlite3.connect(tmp_path / "sprinter.db")) as conn:
             for query in (
