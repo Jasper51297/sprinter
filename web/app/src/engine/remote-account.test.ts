@@ -49,7 +49,7 @@ function json(body: unknown, status = 200): Response {
 
 const empty = (): Response => new Response(null, { status: 204 });
 
-function serverWith(replies: Response[]) {
+function serverWith(replies: Response[], account: string | null = null) {
   const calls: { method: string; url: string; headers: Headers; body: unknown }[] = [];
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
@@ -62,7 +62,11 @@ function serverWith(replies: Response[]) {
     const reply = replies.shift();
     return reply === undefined ? Promise.reject(new Error('no reply')) : Promise.resolve(reply);
   });
-  const http = createHttp({ fetch: fetchMock as unknown as typeof fetch, online: () => true });
+  const http = createHttp({
+    fetch: fetchMock as unknown as typeof fetch,
+    online: () => true,
+    account: () => account,
+  });
   const passkeys: Passkeys & { created: unknown[]; used: unknown[] } = {
     created: [],
     used: [],
@@ -333,6 +337,53 @@ describe('remote account: the account itself', () => {
   });
 });
 
+describe('remote account: which requests name the expected account', () => {
+  it('the public auth requests name none; the others name the signed-in account', async () => {
+    const { account, calls } = serverWith(
+      [json(STATE), json(OPTIONS), json(STATE), json(STATE), json([PASSKEY]), empty()],
+      ID,
+    );
+    await account.state();
+    await account.signIn();
+    await account.recover('rider', 'abcd-efgh');
+    await account.passkeys();
+    await account.signOut();
+    expect(calls.map((c) => [c.url, c.headers.get('X-Sprinter-Account')])).toEqual([
+      ['/api/auth/state', null],
+      ['/api/auth/signin/options', null],
+      ['/api/auth/signin/finish', null],
+      ['/api/auth/recover', null],
+      ['/api/account/passkeys', ID],
+      ['/api/auth/signout', ID],
+    ]);
+  });
+});
+
+describe('remote account: security events', () => {
+  it('reads them newest first, older ones by entry number', async () => {
+    const page = {
+      entries: [{ id: 5, at: 1, action: 'recovery.link-used', actor: 'you' }],
+      nextBefore: 5,
+    };
+    const { account, calls } = serverWith([json(page), json({ entries: [], nextBefore: null })]);
+    expect(await account.events(null)).toEqual(page);
+    await account.events(5);
+    expect(calls.map((c) => c.url)).toEqual([
+      '/api/account/events',
+      '/api/account/events?before=5',
+    ]);
+  });
+
+  it('refuses events of the wrong shape (an unknown actor, a missing action)', async () => {
+    const { account } = serverWith([
+      json({ entries: [{ id: 1, at: 1, action: 'x', actor: 'mallory' }], nextBefore: null }),
+      json({ entries: [{ id: 1, at: 1, actor: 'you' }], nextBefore: null }),
+    ]);
+    await expect(account.events(null)).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(account.events(null)).rejects.toMatchObject({ kind: 'bad-response' });
+  });
+});
+
 describe('remote admin', () => {
   it('calls the admin routes with ids in the path and changes in the body', async () => {
     const { admin, calls } = serverWith([
@@ -378,6 +429,23 @@ describe('remote admin', () => {
     for (const c of calls.filter((x) => x.method !== 'GET')) {
       expect(c.headers.get('Content-Type')).toBe('application/json');
     }
+  });
+
+  it('refuses names that are not text, and link tokens without the server shape', async () => {
+    const entry = { id: 1, at: 1, action: 'account.disabled', actorId: null, targetId: null };
+    const link = { id: ID, kind: 'invite', createdAt: 1, expiresAt: 2, usedAt: null };
+    const { admin } = serverWith([
+      json({ entries: [{ ...entry, actor: { html: '<b>' }, target: null }], nextBefore: null }),
+      json({ entries: [{ ...entry, actor: null, target: 7 }], nextBefore: null }),
+      json({ links: [{ ...link, accountId: null, username: ['x'] }] }),
+      json({ ...LINK, token: 'short' }, 201),
+      json({ ...LINK, token: `${'T'.repeat(43)}/../x` }, 201),
+    ]);
+    await expect(admin.audit(null)).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(admin.audit(null)).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(admin.links()).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(admin.invite(24)).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(admin.invite(24)).rejects.toMatchObject({ kind: 'bad-response' });
   });
 
   it('refuses answers of the wrong shape', async () => {

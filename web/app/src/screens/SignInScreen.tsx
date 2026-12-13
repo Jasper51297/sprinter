@@ -7,15 +7,18 @@
  * - Sign-up asks for a username, an optional passkey name and the privacy notice; the server
  *   answers with 8 recovery codes, which the app shows once.
  * - Recovery takes a username and a recovery code, or the token of an admin's recovery link
- *   from the address (`#/recover/<token>`), and gives a recovery session in which the only
- *   thing to do is add a new passkey.
+ *   (read from the address before anything else, `link.ts`), and gives a recovery session in
+ *   which the only thing to do is add a new passkey. That screen names the account being
+ *   recovered, with "Not yours? Cancel", because a recovery link can be sent by anyone who has
+ *   one for their own account.
  * - The claim is offered while the server says it is claimable (no admin yet, and a device
  *   token configured). It uses the device token the single-user app left on this phone, or one
- *   typed in, and sends the profiles edited on this phone. After it succeeds, the token and
- *   those profiles are deleted from the phone.
+ *   typed in ("Use a different token"), and sends the profiles edited on this phone. After it
+ *   succeeds, the token and those profiles are deleted from the phone, and the phone notes the
+ *   new account as the one its earlier outcomes belong to (`legacyOwner`).
  *
- * Link tokens are dropped from the address as soon as the screen has read them. Usernames,
- * codes and tokens go to the server in POST bodies only and are never stored on the phone.
+ * Usernames, codes and tokens go to the server in POST bodies only and are never stored on the
+ * phone; a link token is forgotten once used.
  */
 import type { AuthState, MobilityProfile, ProfileId } from '@sprinter/contracts';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
@@ -29,7 +32,8 @@ import {
   PROFILE_ORDER,
   sanitizeProfiles,
 } from '../domain/profiles.ts';
-import { forgetLinkToken, href, navigate, type Route } from '../routes.ts';
+import type { LinkCapture, LinkToken } from '../link.ts';
+import { href, navigate, type Route } from '../routes.ts';
 import { useApp } from '../state.tsx';
 import type { Store } from '../storage/db.ts';
 import { PrivacyNotice } from './PrivacyScreen.tsx';
@@ -45,6 +49,9 @@ export interface SignedOutProps {
   readonly state: AuthState;
   readonly account: AccountApi;
   readonly store: Store;
+  /** The invite or recovery link read from the address; null when there is none. */
+  readonly link: LinkToken | null;
+  readonly links: LinkCapture;
   readonly passkeysSupported: boolean;
 }
 
@@ -107,7 +114,12 @@ function HelpedField(props: {
   );
 }
 
-function UsernameField(props: { readonly value: string; readonly onChange: (v: string) => void }) {
+function UsernameField(props: {
+  readonly value: string;
+  readonly onChange: (v: string) => void;
+  /** "off" where a password manager must not pair it with a secret field (the claim). */
+  readonly autoComplete?: string;
+}) {
   return (
     <HelpedField
       label="Username"
@@ -120,7 +132,7 @@ function UsernameField(props: { readonly value: string; readonly onChange: (v: s
           id={id}
           aria-describedby={describedBy}
           name="username"
-          autoComplete="username"
+          autoComplete={props.autoComplete ?? 'username'}
           autoCapitalize="none"
           spellCheck={false}
           maxLength={24}
@@ -200,14 +212,14 @@ export function SignedOutScreens(props: SignedOutProps) {
   if (r.name === 'signup' && !props.state.claimable) {
     return (
       <Shell>
-        <SignUp {...props} invite={r.invite} />
+        <SignUp {...props} />
       </Shell>
     );
   }
   if (r.name === 'recover' && !props.state.claimable) {
     return (
       <Shell>
-        <Recover {...props} token={r.token} />
+        <Recover {...props} />
       </Shell>
     );
   }
@@ -268,7 +280,7 @@ function SignIn(props: SignedOutProps) {
           <ul className="link-list">
             {(state.signUp === 'open' || state.signUp === 'invite') && (
               <li>
-                <a href={href({ name: 'signup', invite: null })}>
+                <a href={href({ name: 'signup' })}>
                   {state.signUp === 'open'
                     ? 'Create an account'
                     : 'Create an account (with an invite link)'}
@@ -276,9 +288,7 @@ function SignIn(props: SignedOutProps) {
               </li>
             )}
             <li>
-              <a href={href({ name: 'recover', token: null })}>
-                Lost your passkey? Recover your account
-              </a>
+              <a href={href({ name: 'recover' })}>Lost your passkey? Recover your account</a>
             </li>
           </ul>
         </>
@@ -289,24 +299,15 @@ function SignIn(props: SignedOutProps) {
 
 // ---- sign up --------------------------------------------------------------------------------
 
-function SignUp(props: SignedOutProps & { readonly invite: string | null }) {
-  const { auth, state, account } = props;
-  const [invite, setInvite] = useState<string | null>(props.invite);
+function SignUp(props: SignedOutProps) {
+  const { auth, state, account, links } = props;
+  const link = props.link?.kind === 'invite' ? props.link : null;
+  const invite = link?.token ?? null;
   const [username, setUsername] = useState('');
   const [label, setLabel] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-
-  // An invite token from the address: keep it here, drop it from the address.
-  if (props.invite !== null && props.invite !== invite) {
-    setInvite(props.invite);
-  }
-  useEffect(() => {
-    if (props.invite !== null) {
-      forgetLinkToken({ name: 'signup', invite: null });
-    }
-  }, [props.invite]);
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -322,6 +323,7 @@ function SignUp(props: SignedOutProps & { readonly invite: string | null }) {
     setBusy(true);
     try {
       auth.acceptNew(await account.signUp({ username: name, label: label.trim() || null }, invite));
+      links.clear();
       navigate({ name: 'search' });
     } catch (err) {
       setProblems([failureText(err)]);
@@ -342,6 +344,17 @@ function SignUp(props: SignedOutProps & { readonly invite: string | null }) {
           {state.signUp === 'closed'
             ? 'Sign-up is closed on this Sprinter server.'
             : 'Sign-up opens once this Sprinter server has its admin account.'}
+        </p>
+        {back}
+      </section>
+    );
+  }
+  if (link !== null && invite === null) {
+    return (
+      <section className="screen sign-up" aria-labelledby="sign-up-title">
+        <h2 id="sign-up-title">Create an account</h2>
+        <p role="alert">
+          This invite link is incomplete. Copy the whole link from the message you were sent.
         </p>
         {back}
       </section>
@@ -384,29 +397,22 @@ function SignUp(props: SignedOutProps & { readonly invite: string | null }) {
 
 // ---- recovery -------------------------------------------------------------------------------
 
-function Recover(props: SignedOutProps & { readonly token: string | null }) {
-  const { auth, account } = props;
-  const [token, setToken] = useState<string | null>(props.token);
+function Recover(props: SignedOutProps) {
+  const { auth, account, links } = props;
+  const link = props.link?.kind === 'recovery' ? props.link : null;
+  const token = link?.token ?? null;
   const [username, setUsername] = useState('');
   const [code, setCode] = useState('');
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
-  // A recovery link token from the address: keep it here, drop it from the address.
-  if (props.token !== null && props.token !== token) {
-    setToken(props.token);
-  }
-  useEffect(() => {
-    if (props.token !== null) {
-      forgetLinkToken({ name: 'recover', token: null });
-    }
-  }, [props.token]);
-
   const run = async (call: () => Promise<AuthState>, refused: string): Promise<void> => {
     setBusy(true);
     setProblems([]);
     try {
-      auth.accept(await call());
+      const state = await call();
+      links.clear();
+      auth.accept(state);
     } catch (err) {
       const text =
         err instanceof ApiFailure && err.code === 'recovery-failed' ? refused : failureText(err);
@@ -441,9 +447,19 @@ function Recover(props: SignedOutProps & { readonly token: string | null }) {
         Recovery lets you add a new passkey, nothing else, within 15 minutes. Adding it signs out
         every other session of your account.
       </p>
+      {link !== null && token === null && (
+        <p role="alert">
+          This recovery link is incomplete. Copy the whole link from the message you were sent, or
+          use a recovery code.
+        </p>
+      )}
       {token !== null ? (
         <>
-          <p>You opened a recovery link from the admin of this server. It works once.</p>
+          <p>
+            You opened a recovery link. It works once, and lets whoever uses it add a passkey to the
+            account it was made for. The next screen names that account: use the link only if it is
+            yours.
+          </p>
           <button
             type="button"
             className="button primary"
@@ -546,6 +562,8 @@ function Claim(props: SignedOutProps) {
   const { auth, state, account, store } = props;
   const [phone, setPhone] = useState<PhoneLeftovers | null>(null);
   const [typedToken, setTypedToken] = useState('');
+  /** Type a token even though the phone holds one. */
+  const [typeOwn, setTypeOwn] = useState(false);
   const [username, setUsername] = useState('');
   const [label, setLabel] = useState('');
   const [accepted, setAccepted] = useState(false);
@@ -577,7 +595,7 @@ function Claim(props: SignedOutProps) {
       return;
     }
     const name = username.trim();
-    const token = phone.token ?? typedToken.trim();
+    const token = phone.token !== null && !typeOwn ? phone.token : typedToken.trim();
     const found = accountProblems(name, label.trim());
     if (!DEVICE_TOKEN.test(token)) {
       found.push('That does not look like a device token (16–256 letters, digits or -._~+/=).');
@@ -598,12 +616,21 @@ function Claim(props: SignedOutProps) {
       );
       try {
         await forgetLeftovers(store);
+        // Outcomes an earlier version logged on this phone belong to this account.
+        if (result.state.account !== null) {
+          await store.set('legacyOwner', result.state.account.id);
+        }
       } catch {
         // The server refuses the token from now on; a leftover copy opens nothing.
       }
       auth.acceptNew(result);
       navigate({ name: 'search' });
     } catch (err) {
+      if (err instanceof ApiFailure && err.code === 'claim-unavailable') {
+        // Someone else claimed it meanwhile: back to the sign-in screen, with the reason.
+        void auth.refresh(failureText(err));
+        return;
+      }
       setProblems([failureText(err)]);
       setBusy(false);
     }
@@ -622,11 +649,16 @@ function Claim(props: SignedOutProps) {
         <p role="status">Looking for a device token on this phone…</p>
       ) : (
         <form onSubmit={(e) => void submit(e)} noValidate>
-          {phone.token !== null ? (
-            <p className="note">
-              This phone holds the device token of the earlier Sprinter app. It is used for this,
-              then deleted from the phone.
-            </p>
+          {phone.token !== null && !typeOwn ? (
+            <div className="note">
+              <p>
+                This phone holds the device token of the earlier Sprinter app. It is used for this,
+                then deleted from the phone.
+              </p>
+              <button type="button" className="button subtle" onClick={() => setTypeOwn(true)}>
+                Use a different token
+              </button>
+            </div>
           ) : (
             <HelpedField
               label="Device token"
@@ -640,7 +672,7 @@ function Claim(props: SignedOutProps) {
                   aria-describedby={describedBy}
                   type="password"
                   name="device-token"
-                  autoComplete="off"
+                  autoComplete="one-time-code"
                   autoCapitalize="none"
                   spellCheck={false}
                   value={typedToken}
@@ -655,7 +687,7 @@ function Claim(props: SignedOutProps) {
               go with the account.
             </p>
           )}
-          <UsernameField value={username} onChange={setUsername} />
+          <UsernameField value={username} onChange={setUsername} autoComplete="off" />
           <PasskeyNameField value={label} onChange={setLabel} />
           <PrivacyConsent state={state} checked={accepted} onChange={setAccepted} />
           <Problems items={problems} />
@@ -672,6 +704,8 @@ function Claim(props: SignedOutProps) {
 
 export function RecoveryPasskeyScreen(props: {
   readonly auth: Auth;
+  /** The account the recovery session belongs to. */
+  readonly username: string;
   readonly account: AccountApi;
   readonly passkeysSupported: boolean;
 }) {
@@ -691,9 +725,9 @@ export function RecoveryPasskeyScreen(props: {
     setProblems([]);
     try {
       await account.addPasskey(name || null);
-      // The server answered with a new full session.
+      // The server answered with a new full session; other tabs hear of it.
       navigate({ name: 'search' });
-      await auth.refresh();
+      await auth.changed();
     } catch (err) {
       setProblems([failureText(err)]);
       setBusy(false);
@@ -714,9 +748,21 @@ export function RecoveryPasskeyScreen(props: {
     <Shell>
       <section className="screen recovery-passkey" aria-labelledby="recovery-passkey-title">
         <h2 id="recovery-passkey-title">Add a new passkey</h2>
+        <div className="note recovering" role="status">
+          <p>
+            Recovering the account <strong>{props.username}</strong>.
+          </p>
+          <p>
+            Not yours? Cancel: a passkey added here signs you in to that account, and everything you
+            log goes into it.
+          </p>
+          <button type="button" className="button subtle" onClick={() => void cancel()}>
+            Not my account: cancel
+          </button>
+        </div>
         <p>
-          Recovery accepted. Add a new passkey on this device to get back into your account. This
-          signs out every other session of your account. You have 15 minutes.
+          Add a new passkey on this device to get back into the account. This signs out every other
+          session of the account. You have 15 minutes.
         </p>
         <NoPasskeys supported={props.passkeysSupported} />
         <form onSubmit={(e) => void add(e)} noValidate>
@@ -736,21 +782,9 @@ export function RecoveryPasskeyScreen(props: {
 
 // ---- a link opened while signed in ------------------------------------------------------------
 
-export function LinkWhileSignedIn(props: { readonly route: Route }) {
+/** A sign-up or recovery route while signed in (its link token, if any, is already dropped). */
+export function LinkWhileSignedIn() {
   const app = useApp();
-  const { route } = props;
-  const hasToken =
-    (route.name === 'signup' && route.invite !== null) ||
-    (route.name === 'recover' && route.token !== null);
-  useEffect(() => {
-    if (hasToken) {
-      forgetLinkToken(
-        route.name === 'signup'
-          ? { name: 'signup', invite: null }
-          : { name: 'recover', token: null },
-      );
-    }
-  }, [hasToken, route.name]);
   return (
     <section className="screen" aria-labelledby="link-title">
       <h2 id="link-title">You are signed in</h2>

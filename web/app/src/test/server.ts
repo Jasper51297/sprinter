@@ -26,7 +26,14 @@ import type {
   StoredOutcome,
   TransferEstimate,
 } from '@sprinter/contracts';
-import type { AccountApi, AdminApi, AppEngine, ClaimProfiles, OutcomeLog } from '../engine/api.ts';
+import type {
+  AccountApi,
+  AdminApi,
+  AppEngine,
+  ClaimProfiles,
+  OutcomeLog,
+  SecurityEvent,
+} from '../engine/api.ts';
 import { ApiFailure, SIGNED_OUT_TEXT } from '../engine/http.ts';
 import { DEFAULT_PROFILES, PROFILE_ORDER, type ProfileSet } from '../domain/profiles.ts';
 import { SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS, TOKEN } from './fixtures.ts';
@@ -356,6 +363,8 @@ export interface AccountsFake {
   links: LinkView[];
   signUpSettings: SignUpSettings;
   audit: AuditEntry[];
+  /** The account's security events, newest first (`GET /api/account/events`). */
+  events: SecurityEvent[];
   readonly claims: { token: string; username: string; phone: ClaimProfiles }[];
   readonly signUps: { username: string; invite: string | null }[];
   /** Set to make the next calls fail (any method but `state`). */
@@ -464,6 +473,11 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
         targetId: 'gone0000abcdefghijklmnop',
         target: null,
       },
+    ],
+    events: [
+      { id: 3, at: now - 60, action: 'recovery.link-used', actor: 'you' },
+      { id: 2, at: now - 120, action: 'link.recovery-created', actor: 'admin' },
+      { id: 1, at: now - 86400, action: 'passkey.added', actor: 'you' },
     ],
     claims: [],
     signUps: [],
@@ -608,7 +622,12 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
     async claim(token, acct, phone) {
       enter('claim');
       if (!fake.auth.claimable) {
-        throw new ApiFailure('conflict', 'Already claimed.', 409, 'claim-unavailable');
+        throw new ApiFailure(
+          'conflict',
+          'This Sprinter server already has its admin account.',
+          409,
+          'claim-unavailable',
+        );
       }
       if (token !== TOKEN) {
         throw new ApiFailure('refused', 'Your Sprinter server refused this device token.', 401);
@@ -708,6 +727,14 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
         calibrationSettings: { enabled: true, learnFrom: null },
         outcomes: [],
         audit: [],
+      };
+    },
+    async events(before) {
+      full('events');
+      const older = fake.events.filter((e) => before === null || e.id < before);
+      return {
+        entries: older.slice(0, 2),
+        nextBefore: older.length > 2 ? (older[1]?.id ?? null) : null,
       };
     },
     async deleteAccount(confirm) {

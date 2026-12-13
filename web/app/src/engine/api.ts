@@ -107,6 +107,27 @@ export interface ClaimProfiles {
 }
 
 /**
+ * A security event of the signed-in account (`GET /api/account/events`): passkeys added,
+ * renamed or removed, recovery codes and links used, sessions ended, new recovery codes, and
+ * what an admin did to the account. `actor` says who did it: the account itself, an admin, or
+ * the server (`system`). The server's contract for this route is not in the generated types
+ * yet; this is the shape the app reads.
+ */
+export interface SecurityEvent {
+  readonly id: number;
+  readonly at: Epoch;
+  readonly action: string;
+  readonly actor: 'you' | 'admin' | 'system';
+}
+
+export interface SecurityEventPage {
+  /** Newest first. */
+  readonly entries: readonly SecurityEvent[];
+  /** Pass as `before` for older events; null when there are none. */
+  readonly nextBefore: number | null;
+}
+
+/**
  * Sign-up, sign-in, recovery, the claim, step-up, the signed-in account and its profiles
  * (`/api/auth`, `/api/account`, `/api/profiles`). The passkey ceremonies (options from the
  * server, the browser's passkey dialog, the answer to the server) are one call each.
@@ -140,6 +161,8 @@ export interface AccountApi {
   newRecoveryCodes(): Promise<string[]>;
   /** Everything the server holds about the account. */
   exportAll(): Promise<AccountExport>;
+  /** Recent security events, newest first; `before` (an event id) for older ones. */
+  events(before: number | null): Promise<SecurityEventPage>;
   /** Deletes the account and all its data; the username typed again confirms it. */
   deleteAccount(confirmUsername: string): Promise<void>;
   /** The account's four profiles and the one new searches start with. */

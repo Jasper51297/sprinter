@@ -5,7 +5,9 @@
  * The stand-in keeps the server's session rules: a session is the `__Host-sprinter` cookie
  * (HttpOnly, set by the stand-in's answers or put in the browser up front for a signed-in
  * start), every route but the public auth routes answers 401 `signed-out` without it, and every
- * state-changing request without `Content-Type: application/json` answers 415.
+ * state-changing request without `Content-Type: application/json` answers 415. A request whose
+ * `X-Sprinter-Account` names another account than the session's answers 409 `account-changed`
+ * (as when another tab signed in with another account).
  *
  * Routes registered later take precedence, so a spec can still answer one path itself (for
  * example `/api/live`). Most specs block service workers and route on the page; a spec that keeps
@@ -120,6 +122,8 @@ export interface FakeRequest {
   readonly path: string;
   readonly body: unknown;
   readonly headers: Record<string, string>;
+  /** A public auth route (no session needed). */
+  readonly public: boolean;
 }
 
 export interface FakeServer {
@@ -132,6 +136,8 @@ export interface FakeServer {
   /** What `GET /api/auth/state` says besides the account. */
   auth: Omit<AuthState, 'account' | 'recoveryOnly' | 'stepUpUntil'>;
   profiles: { profiles: MobilityProfile[]; active: ProfileId };
+  /** The account the session cookie belongs to (another tab may change it). */
+  account: AuthState['account'] & object;
   /**
    * Answers a route the stand-in does not know (passkey ceremonies in a spec); return false to
    * leave it to the stand-in.
@@ -146,6 +152,9 @@ export const ACCOUNT = {
   createdAt: SAMPLE_NOW - 30 * 86400,
   lastSeenAt: SAMPLE_NOW - (SAMPLE_NOW % 86400),
 } as const;
+
+/** The header that names the account the app expects. */
+export const ACCOUNT_HEADER = 'x-sprinter-account';
 
 const PUBLIC = new Set([
   'GET /api/auth/state',
@@ -210,6 +219,7 @@ export async function fakeServer(
       sessionMaxDays: 180,
     },
     profiles: { profiles: PROFILE_ORDER.map((id) => DEFAULT_PROFILES[id]), active: 'running' },
+    account: { ...ACCOUNT },
     extra: async () => false,
   };
   await target.route('**/api/**', async (route) => {
@@ -217,12 +227,18 @@ export async function fakeServer(
     const path = new URL(req.url()).pathname;
     const body: unknown = req.postData() === null ? null : req.postDataJSON();
     const headers = await req.allHeaders();
-    const request: FakeRequest = { method: req.method(), path, body, headers };
-    server.requests.push(request);
     const cookies = (headers['cookie'] ?? '').split(/;\s*/);
     const session = cookies.includes(`${COOKIE}=${SESSION}`);
     const item = /^\/api\/outcomes\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1];
     const key = `${req.method()} ${item === undefined ? path : '/api/outcomes/{id}'}`;
+    const request: FakeRequest = {
+      method: req.method(),
+      path,
+      body,
+      headers,
+      public: PUBLIC.has(key),
+    };
+    server.requests.push(request);
     if (UNSAFE.has(req.method()) && headers['content-type'] !== 'application/json') {
       return route.fulfill({
         status: 415,
@@ -232,6 +248,13 @@ export async function fakeServer(
     if (!session && !PUBLIC.has(key)) {
       return route.fulfill({ status: 401, json: { detail: 'signed out', code: 'signed-out' } });
     }
+    const expected = headers[ACCOUNT_HEADER];
+    if (session && !PUBLIC.has(key) && expected !== undefined && expected !== server.account.id) {
+      return route.fulfill({
+        status: 409,
+        json: { detail: 'the session belongs to another account', code: 'account-changed' },
+      });
+    }
     if (await server.extra(route, request)) {
       return undefined;
     }
@@ -239,7 +262,7 @@ export async function fakeServer(
       case 'GET /api/auth/state': {
         const state: AuthState = {
           ...server.auth,
-          account: session ? ACCOUNT : null,
+          account: session ? server.account : null,
           recoveryOnly: false,
           stepUpUntil: null,
         };
@@ -329,11 +352,22 @@ export async function appReady(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Plan a journey' })).toBeVisible();
 }
 
-/** Every request the app made: no bearer token outside the claim, JSON on every change. */
+/**
+ * Every request the app made: no bearer token outside the claim, JSON on every change, and the
+ * expected account named on every request that needs a session.
+ */
 export function expectCleanRequests(requests: readonly FakeRequest[]): void {
   for (const r of requests) {
     if (!r.path.startsWith('/api/auth/claim/')) {
       expect(r.headers['authorization'], `${r.method} ${r.path}`).toBeUndefined();
+    }
+    if (r.public) {
+      expect(r.headers[ACCOUNT_HEADER], `${r.method} ${r.path} names no account`).toBeUndefined();
+    } else {
+      const named = r.headers[ACCOUNT_HEADER] ?? '';
+      expect(/^[A-Za-z0-9_-]{16,64}$/.test(named), `${r.method} ${r.path} names the account`).toBe(
+        true,
+      );
     }
     if (UNSAFE.has(r.method)) {
       expect(r.headers['content-type'], `${r.method} ${r.path}`).toBe('application/json');

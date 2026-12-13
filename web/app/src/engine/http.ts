@@ -8,6 +8,13 @@
  *   without a body: the server refuses a state-changing request without it (415).
  * - Only the two claim requests carry an `Authorization: Bearer` header, with the device token
  *   (`RequestOptions.bearer`).
+ * - While an account is signed in, every request that needs a session names it in
+ *   `X-Sprinter-Account` (its random id, `HttpDeps.account`). The public auth requests (auth
+ *   state, sign-up, sign-in, recovery, the claim) name none (`RequestOptions.named: false`):
+ *   the auth state is how the app learns who the session belongs to. The session cookie is shared by every tab of the browser; when
+ *   another tab signed in with another account, the server answers 409 `account-changed`, and
+ *   the app switches to the account the cookie now belongs to.
+ * - Redirects are refused (`redirect: 'error'`): the API never redirects.
  * - Journeys travel in POST bodies, never in URLs (CLAUDE.md rule 9).
  * - Answers are never cached: `cache: 'no-store'` here, `Cache-Control: no-store` from the
  *   server, and the service worker leaves `/api` alone.
@@ -28,6 +35,11 @@ export type FailureKind =
   | 'signed-out'
   /** 403 `step-up-required`: the request needs a fresh passkey check first. */
   | 'step-up-required'
+  /** 409 `account-changed`: the session cookie belongs to another account than this tab's
+   * (another tab signed in or out). */
+  | 'account-changed'
+  /** A passkey check was done for a request that needs a new tap to go on (a new passkey). */
+  | 'tap-again'
   /** 401 or 403 for another reason: a passkey or recovery code not accepted, a disabled
    * account, admins only, sign-up closed, a recovery session. */
   | 'refused'
@@ -89,6 +101,11 @@ export function failureText(error: unknown): string {
 export const OFFLINE_TEXT = 'Offline: Sprinter needs a connection to your server.';
 export const NO_CONNECTION_TEXT = 'No connection to your Sprinter server.';
 export const SIGNED_OUT_TEXT = 'You are signed out. Sign in again.';
+export const ACCOUNT_CHANGED_TEXT =
+  'Another tab or window changed the account this browser is signed in with. Sprinter switches ' +
+  'to it.';
+/** The header that names the account this tab expects the session to belong to. */
+export const ACCOUNT_HEADER = 'X-Sprinter-Account';
 
 export const DEFAULT_TIMEOUT_MS = 15_000;
 /** Search and re-estimate: the server may wait up to 20 s for its engine to warm up. */
@@ -108,6 +125,8 @@ export interface RequestOptions {
   readonly timeoutMs?: number;
   /** The device token, sent as a bearer token: the claim of the first admin account only. */
   readonly bearer?: string;
+  /** false: a public auth request, which names no account (default true). */
+  readonly named?: boolean;
 }
 
 export interface Http {
@@ -117,6 +136,8 @@ export interface Http {
 
 export interface HttpDeps {
   readonly fetch?: typeof fetch;
+  /** The id of the account this tab is signed in with; null when signed out. */
+  readonly account?: () => string | null;
   /** False when the phone knows it has no network (`navigator.onLine`). */
   readonly online?: () => boolean;
 }
@@ -239,6 +260,10 @@ export async function failureOf(res: Response): Promise<ApiFailure> {
       if (code === 'forbidden') {
         return fail('conflict', 'Delete your own account on the Account screen.');
       }
+      // Compared as text: the server's contract adds this code with the account check.
+      if ((code as string | null) === 'account-changed') {
+        return fail('account-changed', ACCOUNT_CHANGED_TEXT);
+      }
       return fail(
         'conflict',
         known ?? `Your Sprinter server refused this: ${detail ?? 'conflict'}.`,
@@ -332,6 +357,10 @@ export function createHttp(deps: HttpDeps = {}): Http {
     if (options.bearer !== undefined) {
       headers['Authorization'] = `Bearer ${options.bearer}`;
     }
+    const account = options.named === false ? null : (deps.account?.() ?? null);
+    if (account !== null) {
+      headers[ACCOUNT_HEADER] = account;
+    }
     let body: string | undefined;
     if (options.text !== undefined) {
       body = options.text;
@@ -346,6 +375,7 @@ export function createHttp(deps: HttpDeps = {}): Http {
         ...(body === undefined ? {} : { body }),
         cache: 'no-store',
         credentials: 'same-origin',
+        redirect: 'error',
         referrerPolicy: 'no-referrer',
         signal: controller.signal,
       });

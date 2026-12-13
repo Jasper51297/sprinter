@@ -3,7 +3,7 @@
  * (through the server, only when you press them). Above the list, "Where you beat the model":
  * per station and platform pair your outcomes, how your time compared with the model's, and the
  * correction the server learned (`GET /api/calibration`). Also reports outcomes an earlier app
- * version kept on this phone and their upload.
+ * version kept on this phone and their upload, or asks whether to add them to this account.
  */
 import { OUTCOME_LIMITS, type CalibrationView, type StoredOutcome } from '@sprinter/contracts';
 import { useEffect, useState, type ChangeEvent } from 'react';
@@ -26,11 +26,41 @@ import { useApp } from '../state.tsx';
 
 const MIB = 1024 * 1024;
 
+/** Outcomes an earlier version left on this phone: moved, refused, or (for an account they were
+ * not given to) the question whether to add them. */
+function LegacyOffer(props: { readonly count: number }) {
+  const app = useApp();
+  const [busy, setBusy] = useState(false);
+  const name = app.user?.username ?? 'this account';
+  return (
+    <div className="note legacy-offer" role="group" aria-label="Outcomes on this phone">
+      <p>
+        This phone holds {props.count} outcome(s) logged by an earlier version of Sprinter, before
+        accounts. They may be someone else&apos;s. Nothing is sent unless you choose to.
+      </p>
+      <button
+        type="button"
+        className="button subtle"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void app.addLegacyOutcomes().finally(() => setBusy(false));
+        }}
+      >
+        Add them to {name}
+      </button>
+    </div>
+  );
+}
+
 function LegacyNotice() {
   const app = useApp();
   const legacy = app.legacy;
   if (legacy.kind === 'pending') {
     return null;
+  }
+  if (legacy.kind === 'offer') {
+    return <LegacyOffer count={legacy.count} />;
   }
   const movedNote = (moved: number) =>
     moved > 0 && (

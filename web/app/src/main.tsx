@@ -1,19 +1,26 @@
 /**
- * Entry point: open local storage, connect to the server's API, register the service worker, and
- * delete the data cache an earlier app version left behind.
+ * Entry point. Its first statement reads an invite or recovery link token from the address and
+ * replaces the address with the link's route (`link.ts`), before storage, the service worker or
+ * any request (the modules imported here make no request when loaded). Then: open local
+ * storage, connect to the server's API, register the service worker, and delete the data cache
+ * an earlier app version left behind.
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
+import { accountHolder, App } from './App.tsx';
+import { broadcastAuthChannel } from './auth.tsx';
 import { createHttp } from './engine/http.ts';
 import { browserPasskeys } from './engine/passkey.ts';
 import { createRemoteAccount, createRemoteAdmin } from './engine/remote-account.ts';
 import { createRemoteEngine } from './engine/remote-engine.ts';
 import { createRemoteOutcomes } from './engine/remote-outcomes.ts';
+import { captureLinks } from './link.ts';
 import { registerServiceWorker } from './pwa.ts';
 import { openStore, type Store } from './storage/db.ts';
 import { removeOldCaches } from './storage/old-caches.ts';
 import './styles.css';
+
+const links = captureLinks(window);
 
 async function start(): Promise<void> {
   const container = document.getElementById('root');
@@ -34,7 +41,8 @@ async function start(): Promise<void> {
     return;
   }
   void removeOldCaches();
-  const http = createHttp();
+  const holder = accountHolder();
+  const http = createHttp({ account: holder.get });
   const passkeys = browserPasskeys();
   const updates = registerServiceWorker();
   root.render(
@@ -47,6 +55,9 @@ async function start(): Promise<void> {
         store={store}
         updates={updates}
         passkeysSupported={passkeys.supported()}
+        links={links}
+        channel={broadcastAuthChannel()}
+        accountHolder={holder}
       />
     </StrictMode>,
   );

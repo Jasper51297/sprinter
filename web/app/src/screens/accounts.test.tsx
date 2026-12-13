@@ -412,7 +412,10 @@ describe('account screen', () => {
     const user = userEvent.setup();
     const accounts = memoryAccounts();
     await renderApp({ accounts, hash: '#/account' });
-    expect(await screen.findByText(/Signed in as/)).toHaveTextContent('Signed in as rider.');
+    expect(await screen.findByText(/^Signed in as/, { selector: 'section p' })).toHaveTextContent(
+      'Signed in as rider.',
+    );
+    expect(screen.getByTestId('whoami')).toHaveTextContent('Signed in as rider');
     await user.click(await screen.findByRole('button', { name: 'Rename Phone' }));
     const name = screen.getByLabelText('New name for Phone');
     await user.clear(name);
@@ -506,6 +509,15 @@ describe('admin screen', () => {
     const user = userEvent.setup();
     const accounts = memoryAccounts({ role: 'admin' });
     accounts.steppedUp = false;
+    // A server that (wrongly) sent journey details along: the screen shows only what it knows.
+    accounts.accounts = accounts.accounts.map(
+      (a) =>
+        ({
+          ...a,
+          lastJourney: 'Schiedam Centrum → Utrecht Centraal',
+          outcomesList: [{ station: 'Rotterdam Centraal' }],
+        }) as typeof a,
+    );
     await renderApp({ accounts, hash: '#/admin' });
     // Four requests need the check at once: one dialog.
     const dialog = await screen.findByRole('dialog');
@@ -517,8 +529,14 @@ describe('admin screen', () => {
     expect(rows[0]).toHaveTextContent('12 outcome(s) · 1 passkey(s) · 2 session(s)');
     expect(within(rows[0]!).queryByRole('button', { name: /Disable/ })).toBeNull();
     expect(within(rows[0]!).queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(within(rows[0]!).queryByRole('button', { name: /Remove admin/ })).toBeNull();
+    expect(document.body.textContent).not.toContain('Schiedam');
+    expect(document.body.textContent).not.toContain('Rotterdam');
 
     await user.click(within(rows[1]!).getByRole('button', { name: 'Disable second' }));
+    const ask = within(rows[1]!).getByRole('group', { name: /^Disable second\?/ });
+    expect(accounts.accounts[1]?.disabled).toBe(false); // not before it is confirmed
+    await user.click(within(ask).getByRole('button', { name: 'Disable second' }));
     expect(await screen.findByText('second is disabled and signed out everywhere.')).toBeVisible();
     expect(accounts.accounts[1]?.disabled).toBe(true);
     expect(await within(list).findByRole('button', { name: 'Enable second' })).toBeInTheDocument();
@@ -542,10 +560,31 @@ describe('admin screen', () => {
     const user = userEvent.setup();
     await renderApp({ accounts: memoryAccounts({ role: 'admin' }), hash: '#/admin' });
     await user.click(await screen.findByRole('button', { name: 'Recovery link for second' }));
+    const ask = screen.getByRole('group', { name: /^Create a recovery link for second\?/ });
+    expect(ask).toHaveTextContent('second sees its use in their security events');
+    await user.click(within(ask).getByRole('button', { name: 'Create the recovery link' }));
     const shown = await screen.findByRole('group', { name: 'New link' });
     const address = within(shown).getByLabelText<HTMLInputElement>('Link address');
     expect(address.value).toContain('/#/recover/R');
     expect(await screen.findByText('Recovery for second')).toBeInTheDocument();
+  });
+
+  it('asks before making someone an admin, with what that means; cancel changes nothing', async () => {
+    const user = userEvent.setup();
+    const accounts = memoryAccounts({ role: 'admin' });
+    await renderApp({ accounts, hash: '#/admin' });
+    const list = await screen.findByRole('list', { name: 'Accounts' });
+    const rows = within(list).getAllByRole('listitem');
+    await user.click(within(rows[1]!).getByRole('button', { name: 'Make admin: second' }));
+    const ask = within(rows[1]!).getByRole('group', { name: /^Make second an admin\?/ });
+    expect(ask).toHaveTextContent('can recover any account');
+    await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(accounts.accounts[1]?.role).toBe('user');
+    expect(accounts.calls).not.toContain('admin.setRole');
+    await user.click(within(rows[1]!).getByRole('button', { name: 'Make admin: second' }));
+    await user.click(within(rows[1]!).getByRole('button', { name: 'Make second an admin' }));
+    expect(await screen.findByText('second is an admin.')).toBeVisible();
+    expect(accounts.accounts[1]?.role).toBe('admin');
   });
 
   it('changes the sign-up mode and caps', async () => {

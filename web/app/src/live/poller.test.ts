@@ -76,6 +76,28 @@ describe('startLivePolling', () => {
     stop();
   });
 
+  it('names the account, refuses redirects, and stops on 409 account-changed', async () => {
+    const fetchFn = vi.fn<typeof fetch>(() =>
+      respond(409, { detail: 'another account', code: 'account-changed' }),
+    );
+    const updates: LivePollState[] = [];
+    const changed = vi.fn();
+    startLivePolling({
+      request,
+      account: 'acct0001abcdefghijklmnop',
+      onUpdate: (s) => updates.push(s),
+      onAccountChanged: changed,
+      fetchFn,
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const init = fetchFn.mock.calls[0]![1]!;
+    expect(new Headers(init.headers).get('X-Sprinter-Account')).toBe('acct0001abcdefghijklmnop');
+    expect(init.redirect).toBe('error');
+    expect(updates.at(-1)?.error).toBe('account-changed');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the last good data when the network fails or the reply is malformed', async () => {
     let call = 0;
     const fetchFn = vi.fn(() => {

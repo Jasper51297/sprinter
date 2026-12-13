@@ -23,8 +23,11 @@ function problem(status: number, detail: string, code?: string, headers = {}): R
   return json({ detail, ...(code === undefined ? {} : { code }) }, status, headers);
 }
 
-/** An engine whose fetch answers with `replies` in turn; `online` can change. */
-function engineWith(replies: Reply[], options: { online?: boolean } = {}) {
+/** An engine whose fetch answers with `replies` in turn; `online` and the account can change. */
+function engineWith(
+  replies: Reply[],
+  options: { online?: boolean; account?: () => string | null } = {},
+) {
   const calls: Call[] = [];
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(url), init: init ?? {} });
@@ -37,6 +40,7 @@ function engineWith(replies: Reply[], options: { online?: boolean } = {}) {
   const http = createHttp({
     fetch: fetchMock as unknown as typeof fetch,
     online: () => options.online ?? true,
+    ...(options.account === undefined ? {} : { account: options.account }),
   });
   return { engine: createRemoteEngine(http), calls, fetchMock };
 }
@@ -96,6 +100,7 @@ describe('remote engine: requests', () => {
       expect(new Headers(init.headers).get('Content-Type')).toBeNull();
       expect(init.cache).toBe('no-store');
       expect(init.credentials).toBe('same-origin');
+      expect(init.redirect).toBe('error');
       expect(init.referrerPolicy).toBe('no-referrer');
       expect(init.body).toBeUndefined();
     }
@@ -118,6 +123,28 @@ describe('remote engine: requests', () => {
     expect(await engine.reestimate(REESTIMATE)).toBeNull();
     expect(calls[0]!.url).toBe('/api/reestimate');
     expect(JSON.parse(calls[0]!.init.body as string)).toEqual(REESTIMATE);
+  });
+});
+
+describe('remote engine: the account this tab expects', () => {
+  it('names the signed-in account in X-Sprinter-Account, read for every request', async () => {
+    let account: string | null = 'acct0001abcdefghijklmnop';
+    const { engine, calls } = engineWith([json(SAMPLE_STATUS)], { account: () => account });
+    await engine.status();
+    account = null; // signed out
+    await engine.status();
+    expect(calls.map((c) => new Headers(c.init.headers).get('X-Sprinter-Account'))).toEqual([
+      'acct0001abcdefghijklmnop',
+      null,
+    ]);
+  });
+
+  it('409 account-changed: another tab changed the account', async () => {
+    const e = await failure(search, [
+      problem(409, 'the session is another account', 'account-changed'),
+    ]);
+    expect(e.kind).toBe('account-changed');
+    expect(e.message).toMatch(/Another tab or window changed the account/);
   });
 });
 

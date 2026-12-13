@@ -5,8 +5,9 @@
  * It shows account metadata only (username, role, created, last day of use, disabled, and the
  * number of outcomes, passkeys and sessions), never journeys or outcomes. Every admin request
  * needs a passkey check within the last 5 minutes; the step-up dialog asks for one when the
- * server does, so the first visit asks once. A new link is shown once, as a full address to
- * send; the server keeps only its hash.
+ * server does, so the first visit asks once. Disabling, deleting, making or removing an admin and
+ * creating a recovery link each ask once more; your own row has no Disable, Delete or Remove
+ * admin. A new link is shown once, as a full address to send; the server keeps only its hash.
  */
 import type {
   AdminAccount,
@@ -61,7 +62,12 @@ function who(name: string | null, id: string | null): string {
 /** A link, shown once: its full address, a copy button, its expiry. */
 function NewLink(props: { readonly link: LinkCreated; readonly onDone: () => void }) {
   const { link } = props;
-  const url = linkUrl(link.kind, link.token);
+  let url: string | null = null;
+  try {
+    url = linkUrl(link.kind, link.token);
+  } catch {
+    url = null; // a token without the server's shape: never shown
+  }
   const [copied, setCopied] = useState<string | null>(null);
   return (
     <div className="item new-link" role="group" aria-label="New link">
@@ -70,13 +76,20 @@ function NewLink(props: { readonly link: LinkCreated; readonly onDone: () => voi
         Shown only now. Send it over a channel you trust; it works once, until{' '}
         {formatDateTime(link.expiresAt)}.
       </p>
-      <input readOnly aria-label="Link address" value={url} onFocus={(e) => e.target.select()} />
+      {url === null ? (
+        <p className="error" role="alert">
+          The server sent a link the app cannot use. Create a new one.
+        </p>
+      ) : (
+        <input readOnly aria-label="Link address" value={url} onFocus={(e) => e.target.select()} />
+      )}
       <div className="actions">
         <button
           type="button"
           className="button subtle"
+          disabled={url === null}
           onClick={() =>
-            void navigator.clipboard.writeText(url).then(
+            void navigator.clipboard.writeText(url ?? '').then(
               () => setCopied('Copied.'),
               () => setCopied('Copying is not allowed here: select the address and copy it.'),
             )
@@ -97,6 +110,73 @@ function NewLink(props: { readonly link: LinkCreated; readonly onDone: () => voi
   );
 }
 
+type RowAction = 'disable' | 'grant' | 'revoke' | 'recovery' | 'delete';
+
+interface Confirming {
+  readonly id: string;
+  readonly action: RowAction;
+}
+
+/** The question asked before an action on an account, and its two answers. */
+function ConfirmRow(props: {
+  readonly account: AdminAccount;
+  readonly action: RowAction;
+  readonly busy: boolean;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  const u = props.account.username;
+  const [question, yes]: [string, string] = (() => {
+    switch (props.action) {
+      case 'disable':
+        return [
+          `Disable ${u}? It is signed out everywhere and cannot sign in until it is enabled.`,
+          `Disable ${u}`,
+        ];
+      case 'grant':
+        return [
+          `Make ${u} an admin? An admin manages every account, invite and recovery link, and the sign-up settings, and can recover any account.`,
+          `Make ${u} an admin`,
+        ];
+      case 'revoke':
+        return [
+          `Remove admin from ${u}? ${u} keeps the account as a user.`,
+          `Remove admin from ${u}`,
+        ];
+      case 'recovery':
+        return [
+          `Create a recovery link for ${u}? Whoever opens it can add a passkey to ${u}'s account and sign in to it. ${u} sees its use in their security events.`,
+          'Create the recovery link',
+        ];
+      case 'delete':
+        return [
+          `Delete ${u} and all its data? This cannot be undone.`,
+          `Delete ${u} and all its data`,
+        ];
+    }
+  })();
+  return (
+    <div className="actions confirm" role="group" aria-label={question}>
+      <p>{question}</p>
+      <button
+        type="button"
+        className={
+          props.action === 'delete' || props.action === 'disable'
+            ? 'button danger'
+            : 'button primary'
+        }
+        disabled={props.busy}
+        onClick={props.onConfirm}
+      >
+        {yes}
+      </button>
+      <button type="button" className="button subtle" onClick={props.onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
 function Accounts(props: { readonly onLink: (link: LinkCreated) => void }) {
   const app = useApp();
   const admin = app.admin;
@@ -104,7 +184,7 @@ function Accounts(props: { readonly onLink: (link: LinkCreated) => void }) {
   const [list, setList] = useState<AdminAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(
@@ -133,6 +213,27 @@ function Accounts(props: { readonly onLink: (link: LinkCreated) => void }) {
       setMessage(`Not done: ${failureText(e)}`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** Does a confirmed action; the answer is the message to show. */
+  const perform = async (a: AdminAccount, action: RowAction): Promise<string> => {
+    switch (action) {
+      case 'disable':
+        await admin.setDisabled(a.id, true);
+        return `${a.username} is disabled and signed out everywhere.`;
+      case 'grant':
+        await admin.setRole(a.id, 'admin');
+        return `${a.username} is an admin.`;
+      case 'revoke':
+        await admin.setRole(a.id, 'user');
+        return `${a.username} is no longer an admin.`;
+      case 'recovery':
+        props.onLink(await admin.recoveryLink(a.id));
+        return `Recovery link for ${a.username} created.`;
+      case 'delete':
+        await admin.deleteAccount(a.id);
+        return `${a.username} and all its data are deleted.`;
     }
   };
 
@@ -167,74 +268,68 @@ function Accounts(props: { readonly onLink: (link: LinkCreated) => void }) {
               Created {formatDay(a.createdAt)} · last used {formatDay(a.lastSeenAt)} · {a.outcomes}{' '}
               outcome(s) · {a.passkeys} passkey(s) · {a.sessions} session(s)
             </span>
-            {deleting === a.id ? (
-              <div className="actions" role="group" aria-label={`Delete ${a.username}?`}>
-                <button
-                  type="button"
-                  className="button danger"
-                  disabled={busy}
-                  onClick={() =>
-                    void act(async () => {
-                      await admin.deleteAccount(a.id);
-                      setDeleting(null);
-                      return `${a.username} and all its data are deleted.`;
-                    })
-                  }
-                >
-                  Delete {a.username} and all its data
-                </button>
-                <button type="button" className="button subtle" onClick={() => setDeleting(null)}>
-                  Cancel
-                </button>
-              </div>
+            {confirming?.id === a.id ? (
+              <ConfirmRow
+                account={a}
+                action={confirming.action}
+                busy={busy}
+                onCancel={() => setConfirming(null)}
+                onConfirm={() =>
+                  void act(async () => {
+                    const done = await perform(a, confirming.action);
+                    setConfirming(null);
+                    return done;
+                  })
+                }
+              />
             ) : (
               <div className="actions">
+                {a.id !== me && a.disabled && (
+                  <button
+                    type="button"
+                    className="button subtle"
+                    disabled={busy}
+                    aria-label={`Enable ${a.username}`}
+                    onClick={() =>
+                      void act(async () => {
+                        await admin.setDisabled(a.id, false);
+                        return `${a.username} is enabled.`;
+                      })
+                    }
+                  >
+                    Enable
+                  </button>
+                )}
+                {a.id !== me && !a.disabled && (
+                  <button
+                    type="button"
+                    className="button subtle"
+                    disabled={busy}
+                    aria-label={`Disable ${a.username}`}
+                    onClick={() => setConfirming({ id: a.id, action: 'disable' })}
+                  >
+                    Disable
+                  </button>
+                )}
                 {a.id !== me && (
                   <button
                     type="button"
                     className="button subtle"
                     disabled={busy}
-                    aria-label={`${a.disabled ? 'Enable' : 'Disable'} ${a.username}`}
+                    aria-label={`${a.role === 'admin' ? 'Remove admin from' : 'Make admin:'} ${a.username}`}
                     onClick={() =>
-                      void act(async () => {
-                        await admin.setDisabled(a.id, !a.disabled);
-                        return a.disabled
-                          ? `${a.username} is enabled.`
-                          : `${a.username} is disabled and signed out everywhere.`;
-                      })
+                      setConfirming({ id: a.id, action: a.role === 'admin' ? 'revoke' : 'grant' })
                     }
                   >
-                    {a.disabled ? 'Enable' : 'Disable'}
+                    {a.role === 'admin' ? 'Remove admin' : 'Make admin'}
                   </button>
                 )}
                 <button
                   type="button"
                   className="button subtle"
                   disabled={busy}
-                  aria-label={`${a.role === 'admin' ? 'Remove admin from' : 'Make admin:'} ${a.username}`}
-                  onClick={() =>
-                    void act(async () => {
-                      const role = a.role === 'admin' ? 'user' : 'admin';
-                      await admin.setRole(a.id, role);
-                      return role === 'admin'
-                        ? `${a.username} is an admin.`
-                        : `${a.username} is no longer an admin.`;
-                    })
-                  }
-                >
-                  {a.role === 'admin' ? 'Remove admin' : 'Make admin'}
-                </button>
-                <button
-                  type="button"
-                  className="button subtle"
-                  disabled={busy}
                   aria-label={`Recovery link for ${a.username}`}
-                  onClick={() =>
-                    void act(async () => {
-                      props.onLink(await admin.recoveryLink(a.id));
-                      return `Recovery link for ${a.username} created.`;
-                    })
-                  }
+                  onClick={() => setConfirming({ id: a.id, action: 'recovery' })}
                 >
                   Recovery link
                 </button>
@@ -244,7 +339,7 @@ function Accounts(props: { readonly onLink: (link: LinkCreated) => void }) {
                     className="button subtle"
                     disabled={busy}
                     aria-label={`Delete ${a.username}`}
-                    onClick={() => setDeleting(a.id)}
+                    onClick={() => setConfirming({ id: a.id, action: 'delete' })}
                   >
                     Delete
                   </button>
@@ -585,7 +680,8 @@ export function AdminScreen() {
       <h2 id="admin-title">Admin</h2>
       <p className="sub">
         Account details only: outcomes and journeys stay private. Every admin action is in the audit
-        log.
+        log. A recovery link lets whoever opens it add a passkey to that account and sign in to it;
+        the account&apos;s owner sees its use in their security events.
       </p>
       {link !== null && <NewLink link={link} onDone={() => setLink(null)} />}
 

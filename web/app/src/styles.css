@@ -911,3 +911,25 @@ legend {
   border-radius: 12px;
   background: var(--surface);
 }
+
+/* The signed-in account, always in the header. */
+.whoami {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+}
+
+/* A recovery session names the account being recovered, prominently. */
+.recovering {
+  border-left-color: var(--warn);
+  font-size: 1.05rem;
+}
+
+/* The question before an admin action on an account. */
+.confirm {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.confirm p {
+  margin: 0;
+}

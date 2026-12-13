@@ -74,7 +74,12 @@ export function buildLiveTarget(
   };
 }
 
-function useLivePoll(target: LiveTarget | null, onSignedOut: () => void): LivePollState {
+function useLivePoll(
+  target: LiveTarget | null,
+  account: string | null,
+  onSignedOut: () => void,
+  onAccountChanged: () => void,
+): LivePollState {
   const [state, setState] = useState<LivePollState>({
     response: null,
     receivedAt: null,
@@ -86,10 +91,16 @@ function useLivePoll(target: LiveTarget | null, onSignedOut: () => void): LivePo
     if (request === null) {
       return undefined;
     }
-    return startLivePolling({ request, onUpdate: setState, onSignedOut });
+    return startLivePolling({
+      request,
+      account,
+      onUpdate: setState,
+      onSignedOut,
+      onAccountChanged,
+    });
     // `key` captures the request's content; the object itself is rebuilt on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, onSignedOut]);
+  }, [key, account, onSignedOut, onAccountChanged]);
   return state;
 }
 
@@ -133,7 +144,7 @@ export function LiveScreen(props: {
           ),
     [it, leg, lookup, leads, app.search],
   );
-  const poll = useLivePoll(target, app.signedOut);
+  const poll = useLivePoll(target, app.user?.id ?? null, app.signedOut, app.accountChanged);
   const now = useTicker(app.now);
   const wake = useWakeLock(target !== null);
   const [searching, setSearching] = useState(false);

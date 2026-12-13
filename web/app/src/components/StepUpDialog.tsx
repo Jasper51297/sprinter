@@ -1,13 +1,14 @@
 /**
  * The step-up dialog: a request needs a fresh passkey check (admin actions, adding or removing
- * a passkey, new recovery codes, deleting the account). The tap on "Confirm with passkey"
- * starts the browser's passkey dialog; afterwards the waiting request is tried once more.
- * "Cancel" ends it with a message instead.
+ * a passkey, new recovery codes, deleting the account). It names the waiting action or actions.
+ * The tap on "Confirm with passkey" starts the browser's passkey dialog; afterwards the waiting
+ * requests go on. "Cancel" ends them with a message instead.
  */
 import { useEffect, useRef, useState } from 'react';
 import { failureText } from '../engine/http.ts';
 
 export function StepUpDialog(props: {
+  readonly actions: readonly string[];
   readonly confirm: () => Promise<void>;
   readonly onCancel: () => void;
 }) {
@@ -38,7 +39,8 @@ export function StepUpDialog(props: {
       >
         <h2 id="step-up-title">Confirm it is you</h2>
         <p id="step-up-text">
-          This needs a fresh check with your passkey. It stays valid for 5 minutes.
+          To {props.actions.join(', and to ')}, Sprinter needs a fresh check with your passkey. It
+          stays valid for 5 minutes.
         </p>
         {error !== null && (
           <p className="error" role="alert">

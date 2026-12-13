@@ -11,9 +11,12 @@
  * - Profiles live on the server, with the account. Until they arrive the app shows the defaults;
  *   a search sends only the profile id, and the server plans with its stored profile.
  * - The latest search is kept on the phone (`lastSearch`) with the id of its account, and shown
- *   again only to that account.
+ *   again only to that account. Before saving it the app asks the server who is signed in: when
+ *   another tab changed the account meanwhile, nothing is saved and the app switches to it.
  * - After the first status in a session, outcomes an earlier app version kept on the phone are
- *   uploaded once (`domain/legacy-outcomes.ts`).
+ *   uploaded once, to the account this phone's claim created (`legacyOwner`). Any other account
+ *   is asked first (`addLegacyOutcomes`; nothing moves unless its owner chooses to)
+ *   (`domain/legacy-outcomes.ts`).
  */
 import {
   SEARCH_LIMITS,
@@ -47,7 +50,7 @@ import type {
 } from './engine/api.ts';
 import { ApiFailure, failureText, type FailureKind } from './engine/http.ts';
 import { checkSearchView } from './engine/remote-engine.ts';
-import { uploadLegacyOutcomes, type LegacyState } from './domain/legacy-outcomes.ts';
+import { legacyCount, uploadLegacyOutcomes, type LegacyState } from './domain/legacy-outcomes.ts';
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILES,
@@ -125,12 +128,16 @@ export interface AppValue {
   /** Stores the profile's defaults on the server. Throws `ApiFailure`. */
   resetProfile(id: ProfileId): Promise<void>;
   setLegacy(state: LegacyState): void;
+  /** Move the outcomes an earlier version left on this phone to this account (you chose to). */
+  addLegacyOutcomes(): Promise<void>;
   /** Ends the session on the server, forgets the latest search here. Throws `ApiFailure`. */
   signOut(): Promise<void>;
   /** After the account deleted itself: forget the latest search, show the sign-in screen. */
   accountDeleted(): Promise<void>;
   /** A live request found the session ended. */
   signedOut(): void;
+  /** A request found the session belongs to another account (another tab). */
+  accountChanged(): void;
 }
 
 const AppContext = createContext<AppValue | null>(null);
@@ -222,11 +229,13 @@ export interface AppDeps {
   readonly signedOut: (notice?: string) => void;
   /** The server answered after it could not be reached at start: ask who is signed in. */
   readonly reconnected: () => void;
+  /** A request found the session belongs to another account: ask who is signed in. */
+  readonly accountChanged: () => void;
 }
 
 export function useAppState(deps: AppDeps): LoadState {
   const { engine, outcomes, account, admin, store, now, user, authState } = deps;
-  const { signedOut, reconnected } = deps;
+  const { signedOut, reconnected, accountChanged } = deps;
   const userId = user?.id ?? null;
   const [local, setLocal] = useState<Local | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -326,7 +335,19 @@ export function useAppState(deps: AppDeps): LoadState {
     return () => window.removeEventListener('online', retry);
   }, [failed, refreshServer]);
 
-  // Outcomes an earlier version kept on the phone: upload once the server has answered. After a
+  const moveLegacy = useCallback(
+    () =>
+      uploadLegacyOutcomes({ store, outcomes }).then((result) => {
+        setLegacy(result);
+        if ((result.kind === 'done' || result.kind === 'failed') && result.moved > 0) {
+          setOutcomesVersion((v) => v + 1);
+        }
+      }),
+    [store, outcomes],
+  );
+
+  // Outcomes an earlier version kept on the phone: once the server has answered, move them when
+  // this account is the one they belong to, or else count them for the question. After a
   // failure, the next status answer (a retry) tries again.
   const status = server.status;
   useEffect(() => {
@@ -334,6 +355,7 @@ export function useAppState(deps: AppDeps): LoadState {
       status === null ||
       userId === null ||
       legacy.kind === 'done' ||
+      legacy.kind === 'offer' ||
       uploading.current ||
       attempted.current === status
     ) {
@@ -341,25 +363,42 @@ export function useAppState(deps: AppDeps): LoadState {
     }
     attempted.current = status;
     uploading.current = true;
-    void uploadLegacyOutcomes({ store, outcomes })
-      .then((result) => {
-        setLegacy(result);
-        if (result.kind !== 'pending' && result.moved > 0) {
-          setOutcomesVersion((v) => v + 1);
+    const owner = store.get('legacyOwner').catch(() => null);
+    void owner
+      .then(async (id) => {
+        if (id === userId) {
+          await moveLegacy();
+          return;
         }
+        const count = await legacyCount(store);
+        setLegacy(count === 0 ? { kind: 'done', moved: 0, kept: [] } : { kind: 'offer', count });
       })
       .finally(() => {
         uploading.current = false;
       });
-  }, [status, userId, legacy.kind, store, outcomes]);
+  }, [status, userId, legacy.kind, store, moveLegacy]);
+
+  const addLegacyOutcomes = useCallback(async () => {
+    if (userId === null) {
+      return;
+    }
+    await store.set('legacyOwner', userId);
+    await moveLegacy();
+  }, [store, userId, moveLegacy]);
 
   const snapshotId = server.status?.snapshotId ?? null;
   const searchWith = useCallback(
     async (request: SearchRequest) => {
       const view = await engine.search(request);
       const receivedAt = now();
+      // The session cookie is shared with other tabs: make sure it is still this account's.
+      const who = await account.state().catch(() => null);
+      if (who !== null && who.account?.id !== userId) {
+        accountChanged();
+        return;
+      }
       setLocal({ search: view, searchAt: receivedAt });
-      if (userId !== null) {
+      if (userId !== null && who !== null) {
         await store.set('lastSearch', {
           view,
           receivedAt,
@@ -370,7 +409,7 @@ export function useAppState(deps: AppDeps): LoadState {
         void refreshServer(); // a new timetable: new dates, ages and station list
       }
     },
-    [engine, store, now, userId, snapshotId, refreshServer],
+    [engine, account, store, now, userId, snapshotId, refreshServer, accountChanged],
   );
 
   const runSearch = useCallback(
@@ -512,9 +551,11 @@ export function useAppState(deps: AppDeps): LoadState {
       saveProfile,
       resetProfile,
       setLegacy,
+      addLegacyOutcomes,
       signOut,
       accountDeleted,
       signedOut: liveSignedOut,
+      accountChanged,
     },
   };
 }

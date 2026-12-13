@@ -1,22 +1,31 @@
 /**
  * The account screen (`#/account`): your passkeys (add, rename, remove), where you are signed in
- * (end one session or all others), new recovery codes, export of everything the server holds
- * about you, sign-out, and deleting the account.
+ * (end one session or all others), new recovery codes, recent security events, export of
+ * everything the server holds about you, sign-out, and deleting the account.
  *
  * Adding or removing a passkey, new recovery codes and deleting the account need a fresh
  * passkey check; the step-up dialog asks for it when the server does (`engine/session.ts`).
- * New recovery codes are shown once, here, and never stored.
+ * After that check, adding a passkey needs one more tap (the browser makes a passkey only right
+ * after a tap). New recovery codes are shown once, here, and never stored. Passkey names are
+ * shown without invisible formatting characters (Unicode Cf, such as right-to-left marks), so
+ * a name cannot disguise itself.
  */
 import type { PasskeyView, SessionView } from '@sprinter/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { RecoveryCodes } from '../components/RecoveryCodes.tsx';
 import { downloadJson } from '../download.ts';
-import { failureText } from '../engine/http.ts';
+import type { SecurityEvent } from '../engine/api.ts';
+import { ApiFailure, failureText } from '../engine/http.ts';
 import { amsterdamDate, formatDateTime, formatDay } from '../domain/time.ts';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
 const LABEL = /^[^\p{Cc}]{1,60}$/u;
+
+/** A passkey name as shown: without invisible formatting characters. */
+export function shownLabel(label: string): string {
+  return label.replace(/\p{Cf}/gu, '') || 'Passkey';
+}
 
 function Passkeys() {
   const app = useApp();
@@ -53,7 +62,11 @@ function Passkeys() {
       setMessage(await work());
       await load();
     } catch (e) {
-      setMessage(`Not done: ${failureText(e)}`);
+      setMessage(
+        e instanceof ApiFailure && e.kind === 'tap-again'
+          ? e.message
+          : `Not done: ${failureText(e)}`,
+      );
     } finally {
       setBusy(false);
     }
@@ -69,7 +82,7 @@ function Passkeys() {
     void act(async () => {
       const added = await account.addPasskey(label || null);
       setNewLabel('');
-      return `Passkey "${added.label}" added.`;
+      return `Passkey "${shownLabel(added.label)}" added.`;
     });
   };
 
@@ -102,7 +115,7 @@ function Passkeys() {
       <ul className="item-list" aria-label="Your passkeys">
         {list.map((p) => (
           <li key={p.id} className="item">
-            <strong>{p.label}</strong>
+            <strong>{shownLabel(p.label)}</strong>
             <span className="sub">
               Added {formatDay(p.createdAt)} · last used{' '}
               {p.lastUsedAt === null ? 'never' : formatDateTime(p.lastUsedAt)} ·{' '}
@@ -111,7 +124,7 @@ function Passkeys() {
             {renaming === p.id ? (
               <form className="inline-form" onSubmit={(e) => rename(e, p.id)} noValidate>
                 <label className="field">
-                  <span>New name for {p.label}</span>
+                  <span>New name for {shownLabel(p.label)}</span>
                   <input
                     maxLength={60}
                     value={renameText}
@@ -128,7 +141,7 @@ function Passkeys() {
                 </div>
               </form>
             ) : removing === p.id ? (
-              <div className="actions" role="group" aria-label={`Remove ${p.label}?`}>
+              <div className="actions" role="group" aria-label={`Remove ${shownLabel(p.label)}?`}>
                 <button
                   type="button"
                   className="button primary"
@@ -137,11 +150,11 @@ function Passkeys() {
                     void act(async () => {
                       await account.removePasskey(p.id);
                       setRemoving(null);
-                      return `Passkey "${p.label}" removed.`;
+                      return `Passkey "${shownLabel(p.label)}" removed.`;
                     })
                   }
                 >
-                  Remove {p.label}
+                  Remove {shownLabel(p.label)}
                 </button>
                 <button type="button" className="button subtle" onClick={() => setRemoving(null)}>
                   Keep it
@@ -152,10 +165,10 @@ function Passkeys() {
                 <button
                   type="button"
                   className="button subtle"
-                  aria-label={`Rename ${p.label}`}
+                  aria-label={`Rename ${shownLabel(p.label)}`}
                   onClick={() => {
                     setRenaming(p.id);
-                    setRenameText(p.label);
+                    setRenameText(shownLabel(p.label));
                   }}
                 >
                   Rename
@@ -164,7 +177,7 @@ function Passkeys() {
                   <button
                     type="button"
                     className="button subtle"
-                    aria-label={`Remove ${p.label}`}
+                    aria-label={`Remove ${shownLabel(p.label)}`}
                     onClick={() => setRemoving(p.id)}
                   >
                     Remove
@@ -358,6 +371,100 @@ function NewCodes() {
   );
 }
 
+const EVENT_TEXT: Readonly<Record<string, string>> = {
+  'account.created': 'Account created',
+  'account.claimed': 'Admin account claimed',
+  'account.disabled': 'Account disabled',
+  'account.enabled': 'Account enabled',
+  'role.granted': 'Made an admin',
+  'role.revoked': 'No longer an admin',
+  'passkey.added': 'Passkey added',
+  'passkey.renamed': 'Passkey renamed',
+  'passkey.removed': 'Passkey removed',
+  'recovery.code-used': 'Recovery code used',
+  'recovery.link-used': 'Recovery link used',
+  'recovery.codes-replaced': 'New recovery codes made',
+  'link.recovery-created': 'Recovery link created for this account',
+  'link.revoked': 'Recovery link revoked',
+  'session.ended': 'Session signed out',
+  'sessions.ended': 'Sessions signed out',
+};
+
+const ACTOR_TEXT: Readonly<Record<SecurityEvent['actor'], string>> = {
+  you: 'by you',
+  admin: 'by an admin',
+  system: 'by the server',
+};
+
+/** What happened to the account's security, newest first, and who did it. */
+function SecurityEvents() {
+  const app = useApp();
+  const account = app.account;
+  const [events, setEvents] = useState<SecurityEvent[] | null>(null);
+  const [next, setNext] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(
+    (before: number | null): Promise<void> =>
+      account.events(before).then(
+        (page) => {
+          setEvents((old) =>
+            before === null || old === null ? [...page.entries] : [...old, ...page.entries],
+          );
+          setNext(page.nextBefore);
+          setError(null);
+        },
+        (e: unknown) => setError(failureText(e)),
+      ),
+    [account],
+  );
+
+  useEffect(() => {
+    void load(null);
+  }, [load]);
+
+  const older = (before: number): void => {
+    setBusy(true);
+    void load(before).finally(() => setBusy(false));
+  };
+
+  return (
+    <>
+      <p className="sub">
+        Check these after a recovery: an admin can create a recovery link for any account, and each
+        use of one is listed here.
+      </p>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {events === null ? (
+        error === null && <p role="status">Loading…</p>
+      ) : events.length === 0 ? (
+        <p className="sub">No security events yet.</p>
+      ) : (
+        <ul className="item-list" aria-label="Security events">
+          {events.map((e) => (
+            <li key={e.id} className="item">
+              <span>
+                {EVENT_TEXT[e.action] ?? e.action} {ACTOR_TEXT[e.actor]}
+              </span>
+              <span className="sub">{formatDateTime(e.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {next !== null && (
+        <button type="button" className="button subtle" disabled={busy} onClick={() => older(next)}>
+          Older events
+        </button>
+      )}
+    </>
+  );
+}
+
 function YourData() {
   const app = useApp();
   const [message, setMessage] = useState<string | null>(null);
@@ -497,6 +604,11 @@ export function AccountScreen() {
       <section aria-labelledby="codes-section-title">
         <h3 id="codes-section-title">Recovery codes</h3>
         <NewCodes />
+      </section>
+
+      <section aria-labelledby="events-title">
+        <h3 id="events-title">Recent security events</h3>
+        <SecurityEvents />
       </section>
 
       <section aria-labelledby="data-section-title">

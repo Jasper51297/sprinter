@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { href, parseRoute, type Route } from './routes.ts';
+import { href, linkUrl, parseRoute, type Route } from './routes.ts';
 
 describe('hash routes', () => {
   it('round-trips every route', () => {
@@ -15,26 +15,25 @@ describe('hash routes', () => {
       { name: 'account' },
       { name: 'admin' },
       { name: 'privacy' },
-      { name: 'signup', invite: null },
-      { name: 'signup', invite: 'I'.repeat(43) },
-      { name: 'recover', token: null },
-      { name: 'recover', token: 'R'.repeat(43) },
+      { name: 'signup' },
+      { name: 'recover' },
     ];
     for (const r of routes) {
       expect(parseRoute(href(r))).toEqual(r);
     }
   });
 
-  it('reads link tokens only in their shape', () => {
-    expect(parseRoute(`#/invite/${'a'.repeat(43)}`)).toEqual({
-      name: 'signup',
-      invite: 'a'.repeat(43),
-    });
-    expect(parseRoute('#/invite/short')).toEqual({ name: 'signup', invite: null });
-    expect(parseRoute(`#/recover/${'a'.repeat(20)}%3Cscript`)).toEqual({
-      name: 'recover',
-      token: null,
-    });
+  it('never carries a link token: links are read by link.ts', () => {
+    expect(parseRoute(`#/invite/${'a'.repeat(43)}`)).toEqual({ name: 'signup' });
+    expect(parseRoute(`#/recover/${'a'.repeat(43)}`)).toEqual({ name: 'recover' });
+  });
+
+  it("builds link addresses only from tokens of the server's shape", () => {
+    expect(linkUrl('invite', 'I'.repeat(43))).toBe(
+      `${window.location.origin}/#/invite/${'I'.repeat(43)}`,
+    );
+    expect(() => linkUrl('recovery', 'short')).toThrow();
+    expect(() => linkUrl('recovery', `${'R'.repeat(43)}/x`)).toThrow();
   });
 
   it('falls back safely on junk', () => {

@@ -1,8 +1,9 @@
 /**
  * The privacy notice: who runs the server (`operator.ts`, placeholders until the operator fills
  * them in), what the server stores per account and what it does not, how long it keeps it
- * (the numbers come from the server's `GET /api/auth/state`), export and deletion, and the
- * safety note. Shown at `#/privacy` signed in or not, and inside the sign-up and claim forms.
+ * (the numbers come from the server's `GET /api/auth/state`), what an admin can do (including
+ * recovering any account with a recovery link), export and deletion, and the safety note. Shown
+ * at `#/privacy` signed in or not, and inside the sign-up and claim forms.
  */
 import type { AuthState } from '@sprinter/contracts';
 import { OPERATOR } from '../operator.ts';
@@ -94,6 +95,16 @@ export function PrivacyNotice(props: { readonly retention: Retention | null }) {
           they are deleted: {OPERATOR.backupRetention}.
         </li>
       </ul>
+
+      <h3>What an admin can do</h3>
+      <p>
+        An admin of this server sees account details only (username, when it was created and last
+        used, and how many outcomes, passkeys and sessions it has), never your journeys or outcomes.
+        An admin can disable or delete an account, and can create a recovery link for any account:
+        whoever opens that link can add a passkey to the account and sign in to it. Each use of a
+        recovery link, and every admin action on your account, is listed under &quot;Recent security
+        events&quot; on your Account screen.
+      </p>
 
       <h3>Your data, your choice</h3>
       <p>

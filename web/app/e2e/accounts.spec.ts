@@ -274,3 +274,37 @@ test('the claim: the device token left on the phone creates the admin account, t
   await appReady(page);
   expectCleanRequests(server.requests);
 });
+
+test('another tab signs in with another account: this tab switches to it', async ({ page }) => {
+  const server = await fakeServer(page);
+  await page.goto('/');
+  await appReady(page);
+  await expect(page.getByTestId('whoami')).toHaveText('Signed in as rider');
+  // The other tab's sign-in replaced the shared session cookie's account.
+  server.account = { ...server.account, id: 'acct0002bobbobbobbobbobb', username: 'bob' };
+  await page.getByRole('link', { name: 'History' }).click();
+  await expect(page.getByTestId('whoami')).toHaveText('Signed in as bob');
+  const refused = server.requests.filter((r) => r.headers['x-sprinter-account'] === ACCOUNT.id);
+  expect(refused.length).toBeGreaterThan(0);
+  const last = refused.at(-1);
+  const afterSwitch =
+    last === undefined ? [] : server.requests.slice(server.requests.indexOf(last) + 1);
+  expect(
+    afterSwitch.some((r) => r.headers['x-sprinter-account'] === 'acct0002bobbobbobbobbobb'),
+  ).toBe(true);
+  expectCleanRequests(server.requests);
+});
+
+test("a recovery link's token leaves the address before the app asks anything", async ({
+  page,
+}) => {
+  const server = await fakeServer(page, undefined, { signedIn: false });
+  const token = 'R'.repeat(43);
+  await page.goto(`/#/recover/${token}.`);
+  await expect(page.getByRole('button', { name: 'Use this recovery link' })).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#/recover');
+  expect(server.requests.every((r) => !JSON.stringify(r).includes(token))).toBe(true);
+  // The entry was replaced, not pushed: going back leaves the app instead of finding the token.
+  await page.goBack();
+  expect(page.url()).toBe('about:blank');
+});

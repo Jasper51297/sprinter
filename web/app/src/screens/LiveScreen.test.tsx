@@ -129,8 +129,8 @@ describe('live mode', () => {
     expect(screen.getByRole('status')).toHaveTextContent('You were signed out. Sign in again.');
     expect(screen.queryByTestId('verdict')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    // The saved search stays on the phone for this account, shown again after sign-in.
-    expect(await store.get('lastSearch')).not.toBeUndefined();
+    // Signed out, by whatever path: the latest search leaves the phone.
+    await waitFor(async () => expect(await store.get('lastSearch')).toBeUndefined());
   });
 
   it("asks the server to re-estimate after a platform change, with the search's snapshot", async () => {

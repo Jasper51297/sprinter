@@ -7,11 +7,14 @@
  * nothing here reads or keeps it.
  *
  * - The claim's two requests carry the device token as a bearer token; no other request does.
+ * - The public auth requests (auth state, sign-up, sign-in, recovery, the claim) name no
+ *   account (`named: false`); every other request names the one this tab is signed in with.
  *   A refused token there is `refused` (not `signed-out`: nobody was signed in).
  * - Ids in URLs (passkeys, sessions, accounts, links) are random server ids, checked against
  *   the server's pattern before sending. Usernames, codes, tokens and journeys travel in POST
  *   bodies only. The audit page's `before` query value is an entry number.
- * - Each answer's shape is checked before the screens see it (`bad-response` otherwise).
+ * - Each answer's shape is checked before the screens see it (`bad-response` otherwise),
+ *   including every text the screens show (usernames, labels, link tokens).
  */
 import type {
   AccountExport,
@@ -26,7 +29,8 @@ import type {
   SignUpResult,
   SignUpSettings,
 } from '@sprinter/contracts';
-import type { AccountApi, AdminApi } from './api.ts';
+import { LINK_TOKEN } from '../link.ts';
+import type { AccountApi, AdminApi, SecurityEventPage } from './api.ts';
 import { ApiFailure, retryText, type Http } from './http.ts';
 import type { Passkeys, WebAuthnJson } from './passkey.ts';
 import { badResponse, isObject } from './remote-engine.ts';
@@ -53,6 +57,7 @@ function check<T>(ok: (v: unknown) => boolean): (v: unknown) => T {
 const isNum = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
 const isStr = (v: unknown): boolean => typeof v === 'string';
 const isNumOrNull = (v: unknown): boolean => v === null || isNum(v);
+const isStrOrNull = (v: unknown): boolean => v === null || isStr(v);
 
 const isAccountView = (v: unknown): boolean =>
   isObject(v) &&
@@ -133,13 +138,16 @@ const isLinkCreated = (v: unknown): boolean =>
   isObject(v) &&
   isStr(v['id']) &&
   (v['kind'] === 'invite' || v['kind'] === 'recovery') &&
-  isStr(v['token']) &&
+  typeof v['token'] === 'string' &&
+  LINK_TOKEN.test(v['token']) &&
   isNum(v['expiresAt']);
 
 const isLink = (v: unknown): boolean =>
   isObject(v) &&
   isStr(v['id']) &&
   (v['kind'] === 'invite' || v['kind'] === 'recovery') &&
+  isStrOrNull(v['accountId']) &&
+  isStrOrNull(v['username']) &&
   isNum(v['createdAt']) &&
   isNum(v['expiresAt']) &&
   isNumOrNull(v['usedAt']);
@@ -151,11 +159,34 @@ const isSignUpSettings = (v: unknown): boolean =>
   isNum(v['perDay']) &&
   isNum(v['maxAccounts']);
 
+const isAuditEntry = (e: unknown): boolean =>
+  isObject(e) &&
+  isNum(e['id']) &&
+  isNum(e['at']) &&
+  isStr(e['action']) &&
+  isStrOrNull(e['actorId']) &&
+  isStrOrNull(e['actor']) &&
+  isStrOrNull(e['targetId']) &&
+  isStrOrNull(e['target']);
+
 const isAuditPage = (v: unknown): boolean =>
   isObject(v) &&
   Array.isArray(v['entries']) &&
+  v['entries'].every(isAuditEntry) &&
+  isNumOrNull(v['nextBefore']);
+
+const ACTORS: readonly unknown[] = ['you', 'admin', 'system'];
+
+const isEventPage = (v: unknown): boolean =>
+  isObject(v) &&
+  Array.isArray(v['entries']) &&
   v['entries'].every(
-    (e) => isObject(e) && isNum(e['id']) && isNum(e['at']) && isStr(e['action']),
+    (e) =>
+      isObject(e) &&
+      isNum(e['id']) &&
+      isNum(e['at']) &&
+      isStr(e['action']) &&
+      ACTORS.includes(e['actor']),
   ) &&
   isNumOrNull(v['nextBefore']);
 
@@ -196,10 +227,11 @@ async function claimStep<T>(step: () => Promise<T>): Promise<T> {
 
 export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi {
   return {
-    state: async () => checkAuthState(await http.call('GET', '/api/auth/state')),
+    state: async () => checkAuthState(await http.call('GET', '/api/auth/state', { named: false })),
 
     async signUp(account, invite) {
       const options = await http.call('POST', '/api/auth/signup/options', {
+        named: false,
         json: {
           username: account.username,
           acceptPrivacy: true,
@@ -209,30 +241,36 @@ export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi 
       const credential = await passkeys.create(publicKeyOf(options));
       return checkSignUpResult(
         await http.call('POST', '/api/auth/signup/finish', {
+          named: false,
           json: { credential, label: account.label },
         }),
       );
     },
 
     async signIn() {
-      const options = await http.call('POST', '/api/auth/signin/options');
+      const options = await http.call('POST', '/api/auth/signin/options', { named: false });
       const credential = await passkeys.get(publicKeyOf(options));
       return checkAuthState(
-        await http.call('POST', '/api/auth/signin/finish', { json: { credential } }),
+        await http.call('POST', '/api/auth/signin/finish', { named: false, json: { credential } }),
       );
     },
 
     recover: async (username, code) =>
-      checkAuthState(await http.call('POST', '/api/auth/recover', { json: { username, code } })),
+      checkAuthState(
+        await http.call('POST', '/api/auth/recover', { named: false, json: { username, code } }),
+      ),
 
     recoverWithLink: async (token) =>
-      checkAuthState(await http.call('POST', '/api/auth/recover/link', { json: { token } })),
+      checkAuthState(
+        await http.call('POST', '/api/auth/recover/link', { named: false, json: { token } }),
+      ),
 
     async claim(deviceToken, account, phone) {
       const options = await claimStep(() =>
         http.call('POST', '/api/auth/claim/options', {
           json: { username: account.username, acceptPrivacy: true },
           bearer: deviceToken,
+          named: false,
         }),
       );
       const credential = await passkeys.create(publicKeyOf(options));
@@ -246,6 +284,7 @@ export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi 
               activeProfile: phone.activeProfile,
             },
             bearer: deviceToken,
+            named: false,
           }),
         ),
       );
@@ -314,6 +353,16 @@ export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi 
     async deleteAccount(confirmUsername) {
       await http.call('POST', '/api/account/delete', { json: { confirmUsername } });
     },
+
+    events: async (before) =>
+      check<SecurityEventPage>(isEventPage)(
+        await http.call(
+          'GET',
+          before === null
+            ? '/api/account/events'
+            : `/api/account/events?before=${Math.trunc(before)}`,
+        ),
+      ),
 
     profiles: async () => checkProfilesView(await http.call('GET', '/api/profiles')),
 

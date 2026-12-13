@@ -3,7 +3,9 @@
 import { render, screen, type RenderResult } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { SearchView } from '@sprinter/contracts';
-import { App } from '../App.tsx';
+import { accountHolder as newAccountHolder, App, type AccountHolder } from '../App.tsx';
+import type { AuthChannel } from '../auth.tsx';
+import { captureLinks, type LinkCapture } from '../link.ts';
 import type { AppEngine, Epoch, OutcomeLog } from '../engine/api.ts';
 import type { Store } from '../storage/db.ts';
 import { freshStore, SAMPLE, SAMPLE_NOW, TOKEN } from './fixtures.ts';
@@ -26,6 +28,27 @@ export interface Rendered<
   readonly outcomes: O;
   readonly accounts: AccountsFake;
   readonly store: Store;
+  readonly links: LinkCapture;
+  readonly accountHolder: AccountHolder;
+}
+
+let lastLinks: LinkCapture | null = null;
+
+/** Tabs that hear each other (a stand-in for the browser's BroadcastChannel). */
+export function sharedChannel(): AuthChannel & { readonly announced: number } {
+  const listeners = new Set<() => void>();
+  const channel = {
+    announced: 0,
+    announce() {
+      channel.announced += 1;
+      listeners.forEach((l) => l());
+    },
+    listen(onChange: () => void) {
+      listeners.add(onChange);
+      return () => listeners.delete(onChange);
+    },
+  };
+  return channel;
 }
 
 /** The id of the account `memoryAccounts()` signs in. */
@@ -54,6 +77,8 @@ export async function renderApp<
     accounts?: AccountsFake;
     hash?: string;
     passkeysSupported?: boolean;
+    channel?: AuthChannel;
+    stepUpWaitMs?: number;
   } = {},
 ): Promise<Rendered<E, O>> {
   const store = options.store ?? (await freshStore());
@@ -61,6 +86,11 @@ export async function renderApp<
   const outcomes = options.outcomes ?? (memoryOutcomes() as unknown as O);
   const accounts = options.accounts ?? memoryAccounts();
   window.location.hash = options.hash ?? '';
+  // As main.tsx does first of all: a link token leaves the address before anything renders.
+  lastLinks?.dispose();
+  const links = captureLinks(window);
+  lastLinks = links;
+  const accountHolder: AccountHolder = newAccountHolder();
   const result = render(
     <App
       engine={engine}
@@ -70,9 +100,13 @@ export async function renderApp<
       store={store}
       now={options.now ?? (() => SAMPLE_NOW)}
       passkeysSupported={options.passkeysSupported ?? true}
+      links={links}
+      accountHolder={accountHolder}
+      {...(options.channel === undefined ? {} : { channel: options.channel })}
+      {...(options.stepUpWaitMs === undefined ? {} : { stepUpWaitMs: options.stepUpWaitMs })}
     />,
   );
-  return { ...result, engine, outcomes, accounts, store };
+  return { ...result, engine, outcomes, accounts, store, links, accountHolder };
 }
 
 /** Schiedam Centrum → Utrecht Centraal, leave now: the question the sample search answers. */
