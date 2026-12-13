@@ -116,6 +116,7 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
 | Concurrency | 2 searches or re-estimates at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
 | Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
+| Learning | the outcome log is fitted again 2 s after the latest change to it or to the learning setting; a changed fit puts a new, warmed-up engine on the same timetable in service, like a reload | `HostOptions.calibration_debounce_s` |
 | Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
 | Outcome log | at most 20,000 records (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 22.13 MiB (records of the largest allowed size, live context included; about 10.1 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
@@ -136,8 +137,10 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
   and listing it raised the process's resident memory by at most about 250 MiB over idle. More service days
   (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again before raising them.
 - **Outcome log.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
-  container user (uid 10001). Its schema version is in `PRAGMA user_version`; an API that finds
-  a newer version than it knows answers 503 on `/api/outcomes` instead of changing the file.
+  container user (uid 10001). It also holds the learning setting (table `settings`). Its schema
+  version is in `PRAGMA user_version` (2); an older file gains the missing table on first use,
+  and an API that finds a newer version than it knows answers 503 on `/api/outcomes` instead of
+  changing the file.
   It is backed up with the volume; `GET /api/outcomes/export` returns its records in the
   app's export format.
 

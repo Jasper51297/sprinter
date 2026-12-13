@@ -44,6 +44,13 @@ correction)". `requiredPaceMps` subtracts the wait from the budget before conver
 model reads it to count logged outcomes per platform pair); the search has no time-bucket logic
 of its own: `create_engine` takes no calibration.
 
+**Saying so (CLAUDE.md rule 8).** A personal estimate that calibration changed (α ≠ 1, or an
+entry for the pair) carries `learned`: the speed factor, the pair's correction (0 without an
+entry) and the age-weighted outcome counts behind each. Its assumptions include "includes a
+correction learned from your logged outcomes: speed ×0.93 (from 24 outcomes); this platform pair
+at this time of day +12 s (from 6 outcomes)"; the pair's part only when it has an entry. Counts
+below 10 have one decimal. The conservative estimate is never calibrated and has no `learned`.
+
 **Input checks.** The engine refuses (with `TransferInputError`, never a plan) a profile with a
 non-positive or non-finite speed, a negative or non-finite time, or a confidence floor outside
 0–1; a mode config without an enabled mode or with a negative time; and calibration with α ≤ 0,
@@ -82,6 +89,97 @@ used: `σ / sqrt(1 + n/5)`. The `sigmaS` of a calibration entry is not used.
 - Staying on the same trip is not a transfer.
 - Boarding is possible only where `pickup = 0`, alighting only where `drop_off = 0` (GTFS types
   1, 2 and 3 all count as impossible).
+
+## How calibration is fitted (`server/src/sprinter_data/calibration/`)
+
+The API server fits the calibration state from the outcome log (`docs/engine.md`, "How the API
+hosts the engine"). The fit is a pure function: `fit_calibration(records, now, interpreter,
+learn_from=...)` takes the stored `OutcomeRecord`s, the current time, a `TransferInterpreter`
+over the timetable in service and the setting's "learn only from outcomes logged after", and
+returns a `CalibrationFit` whose `state` is the engine's `CalibrationState`.
+
+**What an outcome observes** (`observe.py`). The fit compares what happened with the
+uncalibrated personal model:
+
+- **M**, the model's movement, is `on_platform + horizontal + vertical` from the predicted
+  breakdown. The breakdown keeps these terms uncalibrated and puts the whole correction (any wait
+  included) in `calibration`, so leaving that term out gives the uncalibrated model.
+- **P**, the physical fixed part, is `alight + gates`. The door-close lead and the reserve are
+  margins on top of the time you physically need; an outcome says whether you caught the train,
+  so they are not observed, and calibration cannot learn them away.
+- **A**, the available time, is the live `available_s` when the outcome was logged in live mode,
+  and the search's `available_s` otherwise. Live data more than 60 s old (STALE, decision M9)
+  still gives A, but counts as no live data below.
+- **W = T − P** is the movement you actually needed, T the time from arrival to the doors of the
+  onward train.
+
+Each outcome bounds W:
+
+| Outcome | Observation | Spread σ |
+|---|---|---|
+| any, with seconds noted (s) | W = A − P − s (made), A − P + s (missed); the outcome gives the sign | √(15² + 10² [+ 30²]) s |
+| room, no seconds | W < A − P − 10 s | √(15² [+ 30²]) s |
+| just, no seconds | A − P − 10 s ≤ W ≤ A − P | √(15² [+ 30²]) s |
+| missed, no seconds | W > A − P | √(15² [+ 30²]) s |
+
+15 s is the day-to-day spread of your own time on one pair (door position, crowds), 10 s the
+spread of the seconds you estimate, and the bracketed 30 s is added without live data at most
+60 s old
+(minute-rounded published times, small delays). Without such live data a miss, with or without
+seconds, only says W > A − P, and only with probability 0.5: otherwise it is taken to be
+explained by a late inbound train, which says nothing about your pace. Such a miss can therefore
+never push a correction far.
+
+**Which pair and which time.** An outcome counts for its logged platform pair, except when live
+data changed the onward platform: the walk went to the platform live data named, so the outcome
+counts for that pair, with M taken from the transfer model for it (the default parameters of the
+logged profile) and P from the breakdown. When the current timetable does not know that platform
+the outcome is left out (`platform-unknown`). A prediction that was the official change time (a
+breakdown holding only `reserve`) takes M and P from the transfer model too; without a model path
+it is left out (`no-model`). The time bucket is taken when the walk started: the record's
+`inbound_arrival`, or `at` for records without it. The weight is 0.5^(age / 365 days)
+(decision M15), the age counted from the same moment.
+
+**Model and estimate** (`fit.py`). W = α_p × M + β_k + ε with α_p = 1 + a_p for the logged
+profile p and β_k for the pair and bucket k. Priors (decision M13), each worth 10 of the most
+precise observations (σ_ref = √(15² + 10²) s):
+
+- β_k ~ N(0, σ_ref² / 10): n precise outcomes on a pair give n / (n + 10) of what they show, so a
+  correction is halfway after 10;
+- a shared a_0 ~ N(0, σ_ref² / (10 M̄²)) and a_p ~ N(a_0, σ_ref² / (10 M̄_p²)), M̄² the weighted
+  mean of M² over all outcomes or the profile's. A profile without outcomes of its own gets
+  1 + a_0.
+
+α and the β's are told apart by how a deviation scales with the walk's length across pairs: with
+outcomes on one pair only, the priors decide how much of it is pace and how much the pair.
+
+The estimate maximises the weighted, penalised likelihood of the observations with EM: the E-step
+replaces each observation by the expected W given its bound and the current parameters (for a
+miss without fresh live data, mixed with the chance that it says nothing); the M-step is one pass
+of exact coordinate updates (every β, every a_p, then a_0), each clipped to its bounds. It stops
+when no parameter moves more than 10⁻⁷ in an iteration (at most 5,000 iterations). Records are
+processed in (`at`, id) order, so the result does not depend on the order they are stored in.
+
+**Bounds.** α_p and 1 + a_0 stay within 0.7–1.4 and β within −30 s (decision M14) to +180 s. The
+upper bound is a data-quality guard: a pair that seems to need three more minutes points at a
+wrong path or platform, not at your pace. The engine keeps the fixed terms whole whatever the
+calibration.
+
+**What the engine gets.** `PersonalCalibration(alpha=α_p, n)` for every profile, with n the
+age-weighted count of all outcomes used (every outcome informs every profile's factor through
+a_0); `PairCalibrationEntry(beta_s=β_k, sigma_s, n)` per pair and bucket with outcomes, n their
+age-weighted count and `sigma_s` the prior-and-data spread of β_k (the engine does not use it).
+Without any outcome used the state is `None`.
+
+**History** (`history.py`). Per platform pair (attributed as above; an outcome the fit could not
+interpret under its logged pair): the number of outcomes, room / just / missed, and the median of
+W − M over the outcomes with seconds noted: your time on your feet minus the model's (margins
+excluded); negative means you were faster. Every outcome counts, whatever the setting.
+
+The tests (`server/tests/test_calibration_fit.py`) generate outcomes from known α and β and check
+recovery as outcomes and pairs grow, the halfway point after 10 outcomes, the bounds, the decay,
+the direction of each censored outcome, the weaker miss without live data, the attribution after
+a platform change, and that the fit does not depend on the order of the records.
 
 ## PathFeatures semantics (what the station builder must produce)
 

@@ -210,9 +210,9 @@ export async function enterToken(page: Page): Promise<void> {
 
 /** Schiedam Centrum → Utrecht Centraal, leave now, default profile. */
 export async function searchSchiedamToUtrecht(page: Page): Promise<void> {
-  await page.getByLabel('From').fill('schied');
+  await page.getByLabel('From', { exact: true }).fill('schied');
   await page.getByRole('button', { name: /Schiedam Centrum/ }).click();
-  await page.getByLabel('To').fill('ut');
+  await page.getByLabel('To', { exact: true }).fill('ut');
   await page.getByRole('button', { name: /Utrecht Centraal/ }).click();
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('heading', { name: 'Sprinter bets' })).toBeVisible();

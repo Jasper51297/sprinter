@@ -15,6 +15,8 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
 | Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
 | Station maps | image (`/app/stations`) | Public data, reviewed in git. |
 | Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
+| Learning setting | the same database, table `settings` (key `calibration`): learning on or off, and the time from which outcomes count. Written through `PUT /api/calibration/settings`. | Says little by itself; it travels with the outcome log. |
+| What was learned | the API process's memory only: speed factors, corrections per platform pair and time bucket, and the history per station and pair, recomputed from the outcome log. Served by `GET /api/calibration`. | Derived from the outcome log: it shows which stations and platforms you use. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
 | Mobility profiles, device token, latest search result | the phone (IndexedDB); profiles are sent with each search and re-estimate, the token with every `/api` request | The token is the only credential; the latest search shows where you travel. |
 
@@ -51,6 +53,12 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   characters `A–Z a–z 0–9 _ -` (so every stored id can be addressed in a URL), station,
   platform and trip ids of 1–64 characters from a fixed ASCII set, display names of at most 60
   characters without control characters, finite JSON numbers, known enums and breakdown terms.
+- **The learning routes.** `GET /api/calibration` and `GET`/`PUT /api/calibration/settings`
+  sit behind the same device token, origin check and lockout as every `/api` route. The setting
+  is a `CalibrationSettings` contract (a JSON boolean and an epoch or null, unknown fields
+  refused) within the 4096-byte body limit; it is stored with a parameterised statement. A
+  change starts a fit in the background after a 2 s pause, at most one at a time, so repeated
+  changes cost one fit, not one each.
 - **Path traversal.** The API's only path parameter is an outcome id, which must match
   `^[A-Za-z0-9_-]{1,64}$`. The app's files are served by Starlette's `StaticFiles` from
   `SPRINTER_STATIC_DIR`.
@@ -95,7 +103,8 @@ D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
   query strings name trains and dates).
 - Anything that identifies a journey travels in a POST body (`/api/search`,
   `/api/reestimate`, `/api/live`, `/api/outcomes`), never in a URL, so it does not show up in
-  NPM's access log either. The only identifier in a URL is an outcome record's random id
+  NPM's access log either. The fit logs counts only (outcomes used of outcomes stored, learning
+  on or off) and the class of an error, never stations, platforms or trips. The only identifier in a URL is an outcome record's random id
   (`PATCH`/`DELETE /api/outcomes/{id}`).
 - The server keeps search requests and results in memory only while answering. Every `/api`
   answer without its own caching rule carries `Cache-Control: no-store`.
