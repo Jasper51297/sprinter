@@ -260,3 +260,45 @@ def test_assesses_live_risk_from_the_realtime_delay() -> None:
     assert close(lg.risk.p_make, normal_cdf(lg.slack_s / math.sqrt(10**2 + 30**2)), 9)
     assert lg.risk.drivers[0].kind == "inbound-delay"
     assert engine.search(q(net), overlay) == first
+
+
+def test_engines_of_one_snapshot_share_their_timetables_and_answer_the_same() -> None:
+    """Engines built with one ``Timetables`` (here: one uncalibrated, one with another profile's
+    models) search the very same timetable objects, and answer exactly as engines with their own."""
+    from sprinter_engine.engine import Timetables, create_engine
+    from sprinter_engine.types import CalibrationState, PersonalCalibration
+
+    net = hub().build()
+    snap = net.snapshot
+    shared = Timetables(snap, {t.id: i for i, t in enumerate(snap.trips)})
+    calibration = CalibrationState(personal={"running": PersonalCalibration(0.8, 12)}, pairs={})
+    plain = create_engine(
+        snap, create_transfer_models(snap, net.stations), create_risk_model(snap, None), shared
+    )
+    tuned = create_engine(
+        snap,
+        create_transfer_models(snap, net.stations, calibration),
+        create_risk_model(snap, None, calibration),
+        shared,
+    )
+    overlay = overlay_of(
+        [
+            {
+                "trip_id": trip_id(net, "IC 1"),
+                "cancelled": False,
+                "stops": [stop(2, arrival_delay_s=30)],
+            }
+        ]
+    )
+    for over in (None, overlay):
+        assert plain.timetable(over) is tuned.timetable(over)
+        assert plain.search(q(net), over) == engine_for(net).search(q(net), over)
+        alone = SprinterEngine(
+            snap,
+            create_transfer_models(snap, net.stations, calibration),
+            create_risk_model(snap, None, calibration),
+        )
+        assert tuned.search(q(net), over) == alone.search(q(net), over)
+    assert plain.timetable(overlay) is shared.timetable(overlay)
+    # Each engine without a source keeps its own, as before.
+    assert engine_for(net).timetable() is not engine_for(net).timetable()
