@@ -349,8 +349,9 @@ def create_app(
             store_call, svc.accounts.profile, account_id, body.profile_id
         )
         loaded = await host.ready()
-        # The account's fit comes from the background worker; it is waited for outside the slots.
-        await run_in_threadpool(host.await_fit, account_id, loaded, host.options.fit_wait_s)
+        # The account's fit comes from the background worker; a first one is waited for on the
+        # event loop, outside the slots and the threadpool.
+        await host.fit_for(account_id, loaded)
 
         def plan() -> bytes:
             return host.search(host.planner(account_id, loaded), body, profile)
@@ -364,7 +365,7 @@ def create_app(
             store_call, svc.accounts.profile, account_id, body.profile_id
         )
         loaded = await host.ready()
-        await run_in_threadpool(host.await_fit, account_id, loaded, host.options.fit_wait_s)
+        await host.fit_for(account_id, loaded)
 
         def estimate() -> bytes:
             return host.reestimate(host.planner(account_id, loaded), body, profile)
@@ -451,13 +452,16 @@ def create_app(
     # ---- what was learned from the account's outcomes (decisions M13-M15) -----------------
 
     @api.get("/calibration")
-    def calibration(current: Account) -> Response:
+    async def calibration(current: Account) -> Response:
         limited(svc.limits.read_account.hit(current.account.id))
         loaded = host.loaded()
         if loaded is None:
             raise host.unavailable()
+        await host.full_fit(current.account.id, loaded)  # on the event loop, bounded
         try:
-            view = outcome_call(host.calibration_view, current.account.id, loaded)
+            view = await run_in_threadpool(
+                outcome_call, host.calibration_view, current.account.id, loaded
+            )
         except CalibrationPending:
             raise ApiProblem(
                 503, "calibration-pending", "what was learned is being worked out", retry_after_s=2

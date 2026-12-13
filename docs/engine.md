@@ -48,6 +48,14 @@ Calibration reaches the engine only through the transfer and risk models: `creat
 none. It accepts only the transfer models made by `create_transfer_models`, because the compiled
 search reads their tables (`NeededTables`), not their methods.
 
+Engines of one snapshot may share their timetables: `create_engine(snapshot, models, risk,
+timetables)` takes a `TimetableSource`, for example one `Timetables(snapshot)` passed to every
+engine of that snapshot (the API's calibrated engines share the engine in service's). The source
+must belong to the very same snapshot object; an engine whose source gives a timetable of
+another snapshot raises `ValueError` on every search. `Timetables` builds the planned timetable
+and the latest overlay's on first use and is not synchronised: callers that share one between
+threads serialise `timetable()` (`cached()` only reads).
+
 ## The timetable as the search sees it (`search/timetable`, `realtime/overlay`)
 
 The snapshot is a table of *stop events*: one row per stop of one trip on one date, with UTC
@@ -483,7 +491,8 @@ outcome log (decision D19).
   On a change it builds a new engine in a background thread, runs one warm-up search on it and
   then puts it in service; searches meanwhile use the previous engine. Data that fails to load
   leaves the previous engine in service and is not tried again until it changes. A new engine
-  drops every account's fit and calibrated engine (they belong to the previous timetable).
+  drops every account's full fit and calibrated engine (they belong to the previous timetable);
+  each account plans with its last fit's state until it is fitted again.
 - **Calibration per account** (`sprinter_api/calibration.py`). An account's *planner* is the
   engine in service plus the account's fit of its outcome log (`docs/transfer-model.md`, "How
   calibration is fitted"): all its stored outcomes, the server's clock, its setting, and the
@@ -491,23 +500,33 @@ outcome log (decision D19).
   fitted, the account plans with an engine whose transfer and risk models get that
   `CalibrationState`; otherwise with the engine in service, exactly as `make verify` builds it.
   - **Fits run in one background worker only**, one at a time for the whole server, and at most
-    one queued per account. A search or re-estimate whose account has no fit on the engine in
-    service asks the worker for one and waits up to `fit_wait_s` (10 s) before it takes a search
-    slot; if the fit does not come in time, it plans without calibration and says so
-    (`SearchView.calibration.used`). `GET /api/status` never waits: it queues the fit and
-    answers `updating`. `GET /api/calibration` waits up to `view_wait_s` (5 s), then answers 503
-    `calibration-pending`.
+    one queued per account; no request fits or waits in a threadpool thread.
+  - **Stored fits.** Every fit is stored in the database (table `fits`: the snapshot id it was
+    fitted on, and its summary with the `CalibrationState`), and goes with its account. When the
+    host holds nothing for an account (after a restart), the stored fit is read and planned with
+    at once, as a provisional summary, while the worker fits the account again; the status says
+    `updating` meanwhile. A stored state that the checks or the engine refuse plans without
+    calibration.
+  - **First fits.** An account with neither (its first fit) has its fit put ahead of every
+    other queued fit, and one request per account waits for it on the event loop, up to
+    `fit_wait_s` (2 s), before it takes a search slot; further requests of that account plan
+    without calibration at once, and say so (`SearchView.calibration.used`). `GET /api/status`
+    never waits: it queues the fit and answers `updating`. `GET /api/calibration` waits the same
+    way for the full fit, up to `view_wait_s` (2 s), then answers 503 `calibration-pending`.
   - **What is kept.** For every account, a small summary of its latest fit (the
-    `CalibrationState` and the counts the status shows); the full fit, with its observations and
-    history per pair (about 10 MiB for 20,000 outcomes), for the `MAX_FULL_FITS` (8) accounts
-    fitted most recently, for the calibration view. The fit reads the log page by page into
-    compact records (`fit_records`): the fields it uses only, ids interned.
+    `CalibrationState` and the counts the status shows), up to 4,096, the least recently active
+    account's dropped first; the full fit, with its observations and history per pair (about
+    10 MiB for 20,000 outcomes), for the `MAX_FULL_FITS` (8) accounts fitted most recently, for
+    the calibration view. The fit reads the log page by page into compact records
+    (`fit_records`): the fields it uses only, ids interned.
   - **Calibrated engines** are kept for the `calibrated_engines` (4, at least 1,
     `SPRINTER_CALIBRATED_ENGINES`) accounts that searched most recently. Only a search keeps
     one; the status and the calibration view never build an engine. Every calibrated engine
-    searches the timetables of the engine in service (one `TimetableSource` per snapshot, built
-    once under a lock), so it holds only its transfer and risk models (about 15 MiB on a 5-day
-    snapshot) and is built in about 25 ms.
+    searches the timetables of the engine in service (`SharedTimetables`, one per snapshot), so
+    it holds only its transfer and risk models (about 15 MiB on a 5-day snapshot) and is built
+    in about 25 ms. A built timetable is handed out without a lock; builds are serialised, the
+    planned one and the overlay ones under separate locks, and an overlay whose timetable could
+    not be built is not tried again (its searches run on planned times).
   - **Refused states.** A state that is not finite, lies outside the bounds or fails
     `validate_calibration` is refused before the engine sees it; the worker also builds the
     engine once to learn whether the engine accepts the state. Either way the account plans
@@ -530,16 +549,17 @@ outcome log (decision D19).
     a fit or a search that ends after the deletion keeps nothing for it.
   - **A new timetable.** When a new snapshot starts loading, the calibrated engines are dropped
     first, so they are not held next to the new engine; while it loads, searches build
-    calibrated engines without keeping them. Once it is in service, every fit is dropped, the
-    accounts that had one are fitted again in the background, and calibrated engines are built
-    again by their accounts' next searches.
+    calibrated engines without keeping them. Once it is in service, every full fit is dropped,
+    every summary becomes a provisional one on the new engine, the accounts that had one are
+    fitted again in the background, the most recently active first, and calibrated engines are
+    built again by their accounts' next searches.
   - At shutdown the worker stops before the outcome store closes; a closed store never opens
     again. One account's outcomes never change another account's plans.
 - **Warm-up.** The warm-up search (Running profile, one hour, at most 3 transfers, from 08:00
   on the first service day, for the first of Schiedam Centrum → Utrecht Centraal, Rotterdam
   Centraal → Amsterdam Centraal and Utrecht Centraal → Amsterdam Centraal the snapshot has;
   without any, from one trip's first stop to its last, a minute before it leaves) pays the
-  numba compile of the first search in the process and builds the timetable index. Until the
+  numba compile of the first search in the process and builds the planned timetable. Until the
   first engine is in service, a search waits up to 20 s for it and then answers 503.
 - **Concurrency.** Searches and re-estimates run in the threadpool, two at a time; a request
   that cannot start within 5 s answers 503. The per-profile caches (`lru.py`) are shared by

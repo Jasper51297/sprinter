@@ -1398,6 +1398,7 @@ class AccountStore:
                 "profiles": "SELECT COUNT(*) FROM profiles WHERE account_id = ?",
                 "outcomes": "SELECT COUNT(*) FROM outcomes WHERE account_id = ?",
                 "settings": "SELECT COUNT(*) FROM settings WHERE account_id = ?",
+                "fits": "SELECT COUNT(*) FROM fits WHERE account_id = ?",
             }
             out = {}
             for table, sql in queries.items():

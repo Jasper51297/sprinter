@@ -225,6 +225,8 @@ volume, and an export someone downloaded.
   10 s. Records cannot drive the fit to numbers that are not finite: every number of seconds in
   a record lies within one day, impossible outcomes are left out, the fit works in log space, and
   a state that is not finite or not within its bounds is refused.
+  Each account's latest fit is stored (`fits`, derived from its own outcomes only), deleted
+  with the account, and checked again the same way when it is read back after a restart.
 - **Path traversal.** Path parameters are outcome ids (`^[A-Za-z0-9_-]{1,64}$`) and random ids
   of passkeys, sessions, accounts and links (`^[A-Za-z0-9_-]{16,64}$`). The app's files are
   served by Starlette's `StaticFiles` from `SPRINTER_STATIC_DIR`.

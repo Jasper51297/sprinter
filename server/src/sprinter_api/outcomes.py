@@ -8,6 +8,10 @@ Tables of the outcome log, each scoped by ``account_id`` (every query names the 
   The key is (``account_id``, ``id``), so two accounts can use the same record id.
 - ``settings``: per-account settings as JSON text by key (``calibration``: the learning loop's
   ``CalibrationSettings``, see ``calibration.py``).
+- ``fits``: the latest fit of each account's learning loop (``put_fit``): the snapshot id it was
+  fitted on, when, and its summary as JSON (the ``CalibrationState`` and the counts the status
+  shows), so the engine host can plan with it at once after a restart or a new timetable. Rows
+  go with their account (a foreign key).
 
 ``account_id`` is ``UNCLAIMED`` (the empty string) for rows written before accounts existed;
 the claim of the first admin account gives them to that account (``accounts/store.py``). The
@@ -201,8 +205,16 @@ def _add_missing_columns(conn: sqlite3.Connection) -> None:
                 )
 
 
-_INDEXES = ("CREATE INDEX IF NOT EXISTS audit_by_target ON audit (target_id, id)",)
-"""Indexes a schema 3 file may lack (created on every open, cheaply when present)."""
+_ADDED = (
+    "CREATE INDEX IF NOT EXISTS audit_by_target ON audit (target_id, id)",
+    "CREATE TABLE IF NOT EXISTS fits ("
+    " account_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,"
+    " snapshot_id TEXT NOT NULL,"
+    " fitted_at INTEGER NOT NULL,"
+    " summary TEXT NOT NULL"
+    ")",
+)
+"""Tables and indexes a schema 3 file may lack (created on every open, cheaply when present)."""
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -430,7 +442,7 @@ class OutcomeStore:
             with conn:
                 conn.execute("BEGIN")
                 _add_missing_columns(conn)
-                for statement in _INDEXES:
+                for statement in _ADDED:
                     conn.execute(statement)
             if int(conn.execute("PRAGMA auto_vacuum").fetchone()[0]) != 2:
                 # An older file: switch to incremental vacuum once (VACUUM rewrites the file).
@@ -697,6 +709,32 @@ class OutcomeStore:
                     self._counted(db, account_id, new)
                     added += new
         return ImportResult(added=added, skipped=len(ids) - added)
+
+    # -- fits ----------------------------------------------------------------------------------
+
+    def put_fit(self, account_id: str, snapshot_id: str, fitted_at: int, summary: str) -> None:
+        """Store the account's latest fit (replacing the one before); nothing when the account
+        no longer exists. For the background fit (``background=True`` reads)."""
+        with self._lock:
+            self._db(background=True).execute(
+                "INSERT INTO fits (account_id, snapshot_id, fitted_at, summary) "
+                "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?) "
+                "ON CONFLICT (account_id) DO UPDATE SET snapshot_id = excluded.snapshot_id, "
+                "fitted_at = excluded.fitted_at, summary = excluded.summary",
+                (account_id, snapshot_id, fitted_at, summary, account_id),
+            )
+
+    def stored_fit(self, account_id: str) -> tuple[str, str] | None:
+        """The account's latest stored fit: (snapshot id, summary JSON)."""
+        with self._lock:
+            row = (
+                self._db()
+                .execute(
+                    "SELECT snapshot_id, summary FROM fits WHERE account_id = ?", (account_id,)
+                )
+                .fetchone()
+            )
+        return None if row is None else (str(row[0]), str(row[1]))
 
     # -- settings ------------------------------------------------------------------------------
 
