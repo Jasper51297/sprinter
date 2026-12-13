@@ -66,7 +66,8 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
 
 No one can sign up until an admin account exists. The first one is *claimed* in the app with
 the device token (`POST /api/auth/claim/options` and `…/finish`): pick a username and register
-a passkey. The answer holds 8 recovery codes, shown once; keep them somewhere safe. The claim works only
+a passkey. A phone the single-user app was used on finds the token it stored; on any other
+device, type it in ("Create your admin account"). The answer holds 8 recovery codes, shown once; keep them somewhere safe. The claim works only
 while no admin account exists; afterwards the server refuses the device token on every route.
 Then remove `SPRINTER_DEVICE_TOKEN_SHA256` from `.env` and restart the api:
 
@@ -75,7 +76,11 @@ docker compose up -d api
 ```
 
 The claimed account takes over the outcome log and the learning setting the server held before
-accounts existed. From the admin screen the admin chooses the sign-up mode (`open`, `invite`,
+accounts existed.
+
+The privacy notice in the app names the operator and says how long backups are kept: fill in
+`web/app/src/operator.ts` (until then it shows placeholders in square brackets) and build the
+image from that checkout before others sign up. From the admin screen the admin chooses the sign-up mode (`open`, `invite`,
 `closed`) and caps, issues invite and recovery links, and manages accounts; admin actions need a
 passkey check within the last 5 minutes.
 

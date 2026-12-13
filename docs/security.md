@@ -24,7 +24,7 @@ learning setting. Decisions D3, D16–D20 and CLAUDE.md rules 4, 9 and 10 set th
 | Audit log | `audit`: time, actor id, action, target id | Who did what to which account; no journeys, usernames or addresses. |
 | Pre-migration copies | `/data/sprinter.schema<version>.db` (mode 0600) | The database as it was before a schema migration, deleted rows included. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
-| The phone | the session cookie, and the latest search result in IndexedDB | The cookie is the account's credential in that browser. |
+| The phone | the session cookie, and the latest search result in IndexedDB; on a phone the single-user app was used on, its device token, until the claim or until the app sees that an admin exists | The cookie is the account's credential in that browser. |
 
 ## Accounts
 

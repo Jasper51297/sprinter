@@ -7,15 +7,16 @@ what each screen does and the rules behind it.
 The app is a thin client of your Sprinter server. It plans nothing itself: every search, every
 re-estimate in live mode and every logged outcome goes to the server's API
 (`server/src/sprinter_api`, see `docs/engine.md` and `docs/security.md`), which runs the routing
-engine, applies its realtime data and stores the outcome log. The app needs a connection to the
-server and a device token; without a token it asks for one, and without a connection it says so.
+engine, applies its realtime data and stores each account's outcome log and profiles. The app
+needs a connection to the server and an account: signed out it shows the sign-in screens, and
+without a connection it says so.
 
 ## Running it
 
 | Command | What it does |
 |---|---|
 | `make app` | Builds the app into `web/app/dist`. The API serves a build at `/` when `SPRINTER_STATIC_DIR` points at it; the Docker image builds its own copy. |
-| `make e2e` | Builds it and runs the browser tests in a mobile Chromium (Playwright's Pixel 7 profile) against a stand-in for the server. Installs Playwright's Chromium if it is missing. |
+| `make e2e` | Builds it and runs the browser tests in a mobile Chromium (Playwright's Pixel 7 profile) against a stand-in for the server, at `http://localhost:4173` (passkeys need a host name, not an IP address). Installs Playwright's Chromium if it is missing. |
 | `cd web && npm run dev -w @sprinter/app` | Development server with hot reload. `/api` is forwarded to a local server on `127.0.0.1:8000` (`make serve-api`). |
 | `make check` | Also covers the app: lint, types and the unit/component tests. |
 
@@ -23,17 +24,33 @@ server and a device token; without a token it asks for one, and without a connec
 
 `web/app/src/engine/` holds the app's whole connection to the server:
 
-- `api.ts`: the two interfaces the screens use. `AppEngine` (status, station options, search,
-  re-estimate) and `OutcomeLog` (list, log, set seconds, undo, export, import). Their types are
-  the generated contracts from `@sprinter/contracts`.
-- `http.ts`: every request. Same origin and relative URLs (`/api/...`), the device token as a
-  bearer token, `cache: 'no-store'`, and a timeout: 40 s for search and re-estimate (the server
-  may wait up to 20 s for its engine to warm up), 120 s for an import, 15 s for everything else.
-  The token is read from the phone's storage for every request, so a token saved in Settings is
-  used by the very next request, without a reload. The timeout starts before that read, so a
-  storage that does not answer ends the request with a message instead of leaving it waiting.
-- `remote-engine.ts` and `remote-outcomes.ts`: the two interfaces over these requests. Each
-  answer's shape is checked before the screens see it.
+- `api.ts`: the four interfaces the screens use. `AppEngine` (status, station options, search,
+  re-estimate), `OutcomeLog` (list, log, set seconds, undo, export, import, what was learned),
+  `AccountApi` (auth state, sign-up, sign-in, recovery, the claim, step-up, sign-out, passkeys,
+  sessions, recovery codes, export, deletion, profiles) and `AdminApi` (the admin routes). Their
+  types are the generated contracts from `@sprinter/contracts`.
+- `http.ts`: every request. Same origin and relative URLs (`/api/...`), `cache: 'no-store'`,
+  `credentials: 'same-origin'`, and a timeout: 40 s for search and re-estimate (the server may
+  wait up to 20 s for its engine to warm up), 120 s for an import, 15 s for everything else.
+  The session is the server's `__Host-sprinter` cookie, which is HttpOnly: the browser sends it
+  with every request and the app never reads or writes it. Every `POST`, `PUT`, `PATCH` and
+  `DELETE` declares `Content-Type: application/json`, with or without a body (the server answers
+  415 otherwise). Only the two claim requests carry an `Authorization: Bearer` header, with the
+  device token.
+- `passkey.ts`: the browser's passkey dialogs (`navigator.credentials.create` and `.get`). The
+  server sends WebAuthn options as JSON; the browser's own converters
+  (`PublicKeyCredential.parseCreationOptionsFromJSON`, `parseRequestOptionsFromJSON` and
+  `credential.toJSON()`) turn them into the browser's form and back where the browser has them,
+  and a small base64url conversion of the binary fields does it where it does not.
+- `remote-engine.ts`, `remote-outcomes.ts` and `remote-account.ts`: the interfaces over these
+  requests. A passkey ceremony is one call: the server's options, the browser's dialog, the
+  answer to the server. Each answer's shape is checked before the screens see it. Ids in URLs
+  (outcomes, passkeys, sessions, accounts, links) are checked against the server's id patterns
+  before they are sent.
+- `session.ts`: wrappers around those interfaces. Any request answering 401 `signed-out` tells
+  the app, which shows the sign-in screen; an account or admin request answering 403
+  `step-up-required` opens the step-up dialog and is tried once more after it (see "Accounts
+  and signing in").
 
 **Failures in plain words.** Every failure becomes a message the screens show as it is:
 
@@ -42,28 +59,39 @@ server and a device token; without a token it asks for one, and without a connec
 | network error | "No connection to your Sprinter server." ("Offline: Sprinter needs a connection to your server." when the phone reports it has no network) |
 | no answer in time | "No connection to your Sprinter server. It did not answer within 15 s." |
 | 502/503/504 without the API's JSON | "No connection to your Sprinter server. The proxy in front of it got no answer." |
-| 401 | "Device token refused: check it in Settings." |
-| 403 | the server does not expect the address the app is open at (`SPRINTER_PUBLIC_ORIGIN`) |
-| 429 `rate-limited` | "Too many searches: try again in 12 s." (from `Retry-After`) |
-| 429 after refused tokens | "Too many refused device tokens: try again in 15 min." |
+| 401 `signed-out` | the sign-in screen, with "You were signed out. Sign in again." |
+| 401 or 403 for another reason | the server's reason in plain words: "This passkey was not accepted.", "This account is disabled. Ask the admin of this Sprinter server.", "Only an admin can do this.", "This recovery session can only add a new passkey.", "Sign-up is closed on this Sprinter server.", "Sign-up needs a valid invite link from the admin." |
+| 403 `step-up-required` | the step-up dialog |
+| 403 `cross-origin` | the server does not expect the address the app is open at (`SPRINTER_PUBLIC_ORIGIN`) |
+| 400 `challenge-expired` | "The passkey request expired. Start again." |
+| 415 | "Your Sprinter server refused the format of this request (HTTP 415). Reload the app." |
+| 429 `rate-limited` | "Too many requests: try again in 12 s." (from `Retry-After`) |
+| 429 `sign-up-limit` | "Too many sign-ups right now: try again in 40 min." |
+| 429 `too-many-attempts` | "Too many failed attempts: try again in 15 min." (at the claim: "Too many refused device tokens: …") |
 | 503 `no-data` / `warming-up` / `busy` | no timetable yet / starting its routing engine / busy with other searches |
 | 409 `snapshot-changed` | "The timetable on your server was updated after this search. Search again." |
 | 409 `outcome-log-full` | "The outcome log on your server is full (20,000 records)." |
-| 404 `not-found` | "This outcome is no longer on your Sprinter server." |
-| 422 | the server's refusal, with the names of the failing fields (`unknown-station` and `invalid-profile` have their own wording) |
-| no token from the phone's storage in time | "Sprinter could not read the device token from this phone's storage. Close other Sprinter tabs or windows and try again." (nothing is sent) |
+| 409 for another reason | "This username is taken. Choose another.", "The server must keep at least one enabled admin.", "This is your only passkey: add another one before removing it.", "This Sprinter server already has its admin account." |
+| 404 `not-found` | "This outcome is no longer on your Sprinter server." for an outcome, "This is no longer on your Sprinter server." for anything else |
+| 422 | the server's refusal, with the names of the failing fields (`unknown-station`, `invalid-profile`, `username-invalid` and `confirmation-mismatch` have their own wording) |
+| the browser's passkey dialog fails | "The passkey request was cancelled or timed out.", "This device already holds a passkey for this account.", "Passkeys do not work at this address. …", or "This browser does not support passkeys. …" |
 
-Without a device token nothing is sent. The app asks for `/api/status` first and only then for
-the station options, so a refused token costs one failed attempt, not two. It asks again when a
-token is saved, when you press "Try again", and when the phone comes back online after a
-failure, except after a 401, a 403 or a lockout (429): those wait for a new token or "Try
-again", so a wrong token never adds failed attempts by itself.
+The app asks for `/api/status` first and only then for the station options and the account's
+profiles. It asks again when you press "Try again" and when the phone comes back online after a
+failure, except after a refusal (signed out, another refusal, a lockout or another origin): those
+wait for "Try again" or a new sign-in, so a refused request never adds failed attempts by
+itself.
 
 **What the app keeps on the phone** (IndexedDB database `sprinter`, store `kv`,
-`web/app/src/storage/db.ts`): your edited profiles and the active one, the device token, and the
-latest search result with the time it arrived (so results and live mode survive a restart).
-Profiles go with every search and re-estimate. Outcomes are on the server. The app opens the
-database at whatever version it has and never upgrades it.
+`web/app/src/storage/db.ts`): the latest search result with the time it arrived and the id of
+the account it belongs to, so results and live mode survive a restart. It is shown again only to
+that account; signing out and deleting the account remove it. Profiles and outcomes are on the
+server, with the account. The single-user app version kept the device token, the edited profiles
+and the active profile there (`deviceToken`, `profiles`, `activeProfile`): the app reads them
+only for the claim of the first admin account, deletes all three after a successful claim, and
+deletes the device token at start once the server has an admin account. The session cookie is
+not in IndexedDB and the app cannot read it. The app opens the database at whatever version it
+has and never upgrades it.
 
 **Outcomes from an earlier version.** In a database an earlier app version created, an
 `outcomes` store holds outcomes logged on the phone. After the first successful `/api/status` of
@@ -75,8 +103,135 @@ and keep logging there: nothing waits for it, and what it logs meanwhile moves a
 attempt. A record the server refuses (422), or one it would refuse (outcomes logged on demo data,
 whose trip ids contain spaces), stays on the phone; History offers to download or delete those.
 Any other failure stops the move; what was not moved stays, and the app tries again after the
-next status answer. The old cache of timetable files an earlier version kept (Cache Storage
-`sprinter-data-v1`) is deleted at every start.
+next status answer. The outcomes go to the account signed in at that moment. The old cache of
+timetable files an earlier version kept (Cache Storage `sprinter-data-v1`) is deleted at every
+start.
+
+## Accounts and signing in
+
+Each person has an account on the server (decisions D17–D20, `docs/security.md`). The app's
+part is in `web/app/src/auth.tsx` (whether this browser is signed in, and the step-up dialog),
+`web/app/src/screens/SignInScreen.tsx`, `AccountScreen.tsx`, `AdminScreen.tsx` and
+`PrivacyScreen.tsx`.
+
+**At start** the app asks the server whether this browser is signed in (`GET /api/auth/state`)
+and shows "Starting Sprinter…" until it answers:
+
+- signed out: the sign-in screens, without the bottom navigation;
+- a recovery session: the screen that adds a new passkey, and nothing else;
+- signed in: the app;
+- the server cannot be reached: the app opens with its normal screens, which say so, and asks
+  again when the phone comes back online or the first server answer after "Try again" arrives.
+
+**Sign in.** "Sign in with a passkey" asks the server for options
+(`POST /api/auth/signin/options`), opens the browser's passkey dialog, which offers the passkeys
+this device holds for the site (no username is typed), and sends the answer
+(`POST /api/auth/signin/finish`). The server's answer sets the session cookie. The screen links
+to sign-up (when the server's sign-up mode is `open` or `invite`), recovery and the privacy
+notice. When the server has no admin account and no device token configured, the screen says so
+instead.
+
+**Sign up** (`#/signup`, or an invite link `#/invite/<token>`). A username (3–24 letters, digits,
+`-` or `_`; capitals are accepted and the server stores the lower-case form), an optional name
+for the passkey (at most 60 characters) and the privacy notice, which can be read in place and
+must be accepted. In the `closed` mode the screen says sign-up is closed; in the `invite` mode it
+asks for an invite link. The app sends the username and, with an invite, its token in the POST
+body (`POST /api/auth/signup/options`), opens the browser's dialog to make a passkey, and sends
+the answer with the passkey's name (`…/finish`). The server answers with 8 recovery codes, which
+the app shows once with "Copy codes" and "I saved them", then the app opens. The codes stay in
+memory only while shown.
+
+**Recovery** (`#/recover`, or a recovery link `#/recover/<token>` from an admin). A username and
+one recovery code (`POST /api/auth/recover`), or for a link "Use this recovery link"
+(`POST /api/auth/recover/link`). Either gives a recovery session of 15 minutes, in which the app
+shows only "Add a new passkey" (with an optional name). Adding it
+(`POST /api/account/passkeys/options` and `…/finish`) ends every other session of the account,
+the server answers with a new full session, and the app opens. "Cancel and sign out" ends the
+recovery session.
+
+**Link tokens** (invite and recovery) arrive in the URL fragment, which browsers never send to a
+server. The screen keeps the token in memory and replaces the address with the route without it
+(`history.replaceState`, `forgetLinkToken` in `web/app/src/routes.ts`), so it stays out of the
+address bar and the history. It is sent only in a POST body, never in a URL, and never stored or
+logged. A link opened while signed in drops its token the same way and says it is for people who
+are not signed in.
+
+**The claim of the first admin account.** While the server says it can be claimed (no admin yet
+and a device token configured, `claimable`), the sign-in screen is replaced by "Create your admin
+account": username, passkey name and the privacy notice as at sign-up, and the device token. A
+phone that still holds the single-user app's token uses it (and says so); otherwise a password
+field takes it, and it is not stored. The claim sends the token as a bearer token on its two
+requests (`POST /api/auth/claim/options` and `…/finish`), with the profiles edited on this phone
+(those that differ from the defaults) and the active profile. The server gives the new admin
+account the outcome log and learning setting it already holds. After a successful claim the app
+deletes the token and those profiles from the phone and shows the 8 recovery codes. A refused
+token says "Your Sprinter server refused this device token."
+
+**Step-up.** Adding or removing a passkey, new recovery codes, deleting the account and every
+admin request need a passkey check within the last 5 minutes (the server's rule; a sign-in,
+sign-up or claim counts as one). When the server answers 403 `step-up-required`, the app shows
+the dialog "Confirm it is you". "Confirm with passkey" runs the check
+(`POST /api/auth/step-up/options` and `…/finish`, with the account's passkeys), and the waiting
+request is tried once more. The tap starts the browser's dialog, since some browsers allow a
+passkey dialog only right after a tap. Requests that need the check at the same time share one
+dialog. A failed check can be tried again in the dialog; "Cancel" ends the waiting request with
+"It needs a check with your passkey first."
+
+**Signed out.** Any request that answers 401 `signed-out` (the session expired or was signed out
+elsewhere, or the account was disabled or deleted), live mode's polling included, ends the
+signed-in screens: the app asks the server again and shows the sign-in screen with "You were
+signed out. Sign in again." The latest search stays on the phone for that account. Signing out
+on purpose (`POST /api/auth/signout`) removes the latest search and returns to the start.
+
+**Account** (`#/account`, linked from Settings):
+
+- who is signed in, the role and when the account was created; **Sign out**;
+- **Passkeys**: name, when added and last used, and whether it is synced to other devices.
+  Rename (`PATCH`), remove (asks once more; only while there is more than one; step-up), and add
+  one with an optional name (step-up);
+- **Where you are signed in**: this browser and every other session, with when it began, was last
+  used and ends at the latest; "Sign out there" for one, "Sign out everywhere else" for all
+  others;
+- **New recovery codes** (asks once more; step-up): 8 new codes, shown once, here; the earlier
+  ones stop working;
+- **Export all my data** (`GET /api/account/export`): one JSON file
+  (`sprinter-account-<date>.json`) with the account, passkeys (without keys), sessions,
+  profiles, learning setting, outcomes and the audit entries about it;
+- **Delete my account**: the username typed again (`POST /api/account/delete`, step-up). The
+  server deletes the account and all its data; the app removes the latest search and shows the
+  sign-in screen with "Your account and all its data were deleted."
+
+**Admin** (`#/admin`, linked from Settings for admins only; for anyone else the screen says it
+is for admins and asks the server nothing). It shows account metadata only, never journeys or
+outcomes. The first visit asks for one step-up.
+
+- **Accounts**, newest first: username with tags (admin, disabled, you), created, last day of
+  use, and the number of outcomes, passkeys and sessions. For each: Disable or Enable (disabling
+  signs the account out everywhere), Make admin or Remove admin, Recovery link, and Delete (asks
+  once more). Your own account has no Disable or Delete (the account screen deletes it).
+- **Links**: "Create invite link", valid for 1, 7 or 30 days, and the open links (invite, or
+  recovery for an account; created, valid until, used) with Revoke for unused ones. A new invite
+  or recovery link is shown once as a full address (`<origin>/#/invite/<token>` or
+  `<origin>/#/recover/<token>`) with "Copy link"; the server keeps only its hash.
+- **Sign-up**: who can sign up (anyone with the address, only with an invite link, nobody) and
+  the three caps: sign-ups from one address per hour (1–1,000), per day all together
+  (1–10,000) and accounts at most (1–100,000).
+- **Audit log**, newest first: who did what to which account, and when ("the server" for the
+  inactive cleanup, "a deleted account" for one that no longer exists); "Older entries" pages
+  back.
+
+**Privacy notice** (`#/privacy`; linked from the sign-in screens and Settings, and readable inside
+the sign-up and claim forms). It is a template: who runs the server and how to reach them, how
+long backups are kept and what the proxy in front of the server logs come from
+`web/app/src/operator.ts`, which shows placeholders in square brackets (`[operator name]`,
+`[contact address]`, …) until the operator fills it in and rebuilds the app. The notice says
+what the server stores per account and what it does not (journeys searched, e-mail address, real
+name, location, analytics), that network addresses are used in memory only for limits, how long
+data is kept (the account's inactivity limit and the session lengths come from
+`GET /api/auth/state`; audit entries for the period set on the server, 365 days by default),
+that the account screen exports and deletes everything, and the safety note: running between
+platforms is at your own risk, and Sprinter's bets, chances and walking times are Sprinter's own
+estimates, not NS information.
 
 ## Screens
 
@@ -84,24 +239,23 @@ The header of every screen except live mode says whether the app reaches your se
 its data is: "Timetable: 3 h old · Delays: 7 days old · Station maps: loaded · Live: 40 s old".
 Ages are the server's (`ageS`, measured on its clock) plus the time since the answer arrived. The
 live part is the realtime status of the latest search, or, before one, what the server would use
-now. Instead of the ages it shows "Not connected: enter your device token in Settings.", "Offline:
-Sprinter needs a connection to your server." or the latest connection failure.
+now. Instead of the ages it shows "Offline: Sprinter needs a connection to your server." or the
+latest connection failure.
 
 ### 1. Search
 
-Without a device token, this screen only explains that Sprinter plans on your own server and
-links to Settings ("Enter device token").
-
-With one: from and to are typed into two station fields. Typing part of a name ("rotterdam c")
+From and to are typed into two station fields. Typing part of a name ("rotterdam c")
 or the station code ("ut") shows up to eight matching stations from the server's station list
 (`GET /api/station-options`); tap one. A button swaps from and to. "Leave now" is the default;
 "Leave at…" lets you pick a date and time, always in Amsterdam time. Under that is the profile
-chip row (Relaxed, Brisk, Running, Sprint). A fresh install starts on Running (decision M10); the
-chosen profile is remembered. The Search button sits at the bottom of the screen, within reach of
-your thumb.
+chip row (Relaxed, Brisk, Running, Sprint). A new account starts on Running (decision M10); the
+chosen profile is stored with the account (`PUT /api/profiles/active`), and a refused change is
+undone with the reason. The Search button sits at the bottom of the screen, within reach of your
+thumb.
 
 A search asks `POST /api/search` for departures in the next hour with at most three changes (the
-server's defaults, `SEARCH_LIMITS` in `@sprinter/contracts`), with your active profile.
+server's defaults, `SEARCH_LIMITS` in `@sprinter/contracts`), with your active profile's id; the
+server plans with the profile stored under that id.
 
 Under the time choice the screen shows which days the server's timetable covers ("Timetable on
 your server: Mon 14 Dec – Tue 15 Dec.", from `GET /api/status`; the server's
@@ -198,13 +352,14 @@ A full-screen view meant to be read at arm's length while running:
 - Log outcome and Exit live mode.
 
 While open, the app asks `POST /api/live` every 15 seconds for the trains of the change that
-have a train number (device token as bearer token, journey only in the request body) and keeps
-the screen on with the Screen Wake Lock API. A 401 or 403 stops the polling; a 429 waits for the
-`Retry-After`. The operator's door-close lead comes from `/api/status` (20 s when the server has
+have a train number (with the session cookie and `Content-Type: application/json`, journey only
+in the request body) and keeps the screen on with the Screen Wake Lock API. A 401 stops the
+polling and shows the sign-in screen ("You were signed out. Sign in again."); a 403 stops the
+polling; a 429 waits for the `Retry-After`. The operator's door-close lead comes from `/api/status` (20 s when the server has
 not answered).
 
 **After a platform change** the app asks `POST /api/reestimate` for your estimate of the walk to
-the new platform, with the search's `snapshotId` and profile (`web/app/src/live/reestimate.ts`).
+the new platform, with the search's `snapshotId` and profile id (`web/app/src/live/reestimate.ts`).
 Until an estimate arrives the verdict is at best TIGHT. A failure that may pass is tried again,
 and the screen says so ("New platform, no new estimate yet: No connection to your Sprinter
 server. Trying again in 10 s."):
@@ -302,17 +457,20 @@ edited, but each profile has a switch **"Respect the NS whistle (no boarding in 
 before departure)"**, off by default (decision M11). Off, Sprinter may suggest a change that only
 works by boarding after the whistle, always with the warning above. Official options and
 fallbacks always respect the whistle, and their chance is the same whichever way the switch is
-set. A stored profile without this setting counts as off. Profiles are stored on the phone and
-sent with every search and re-estimate.
+set. A stored profile without this setting counts as off. Profiles are stored on the server with
+the account (`GET /api/profiles`; saving and resetting send all four with `PUT /api/profiles`),
+so they follow the account to another phone. Searches and re-estimates send only the profile's
+id. The form appears once the account's profiles have arrived; a save the server refuses says
+"Not saved:" with the reason.
 
 **Settings**:
 
-- the **device token**, typed once and stored on the phone only. It is never shown again; you
-  can replace or remove it. It is not part of the app's code;
+- **your account**: who is signed in, and links to the account screen, the admin screen (admins
+  only) and the privacy notice;
 - **your Sprinter server**: the routing engine's state, when the timetable and the delay history
   were built and how old they are, whether station maps are loaded, the live data a search would
   use now, and the attribution; or why the server could not be reached, with "Try again";
-- **learning from your outcomes** (with a device token and a server that answers): what the
+- **learning from your outcomes** (with a server that answers): what the
   server learns and its limits; whether searches use what was learned, from how many of your
   outcomes; the switch **"Plan with what was learned from my outcomes"**
   (`PUT /api/calibration/settings`); your speed factors (the shared one, and each profile with
@@ -336,11 +494,18 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
 
 ## Security and privacy
 
-- No secrets in the code or the build; no `VITE_*` variables at all. The device token is typed
-  in at runtime and kept on the phone.
-- Journeys travel only in POST bodies (`/api/search`, `/api/reestimate`, `/api/live`,
-  `/api/outcomes`). The only value in a URL is an outcome's random id, checked against the
-  server's id pattern before it is sent.
+- No secrets in the code or the build; no `VITE_*` variables at all. The session is an HttpOnly
+  cookie the app's code cannot read. The device token appears only in a claim: read from the
+  phone (where the single-user app left it) or typed in, sent as a bearer token on the two claim
+  requests, and then deleted from the phone.
+- Recovery codes are shown once and kept in memory only while shown. Link tokens are dropped
+  from the address as soon as they are read.
+- Journeys, usernames, recovery codes and link tokens travel only in POST bodies. The only values
+  in URLs are random ids (of an outcome, passkey, session, account or link), checked against the
+  server's id patterns before they are sent, and the audit log's entry number.
+- The app sends `Content-Type: application/json` on every state-changing request, which a
+  cross-site HTML form cannot send (the server's CSRF defence, with `SameSite=Strict` and its
+  origin check).
 - The built page carries a strict Content-Security-Policy in a meta tag: scripts, styles,
   workers and connections only from the app's own origin, nothing inline. The server sends its
   own CSP header on every response, which adds `frame-ancestors 'none'` (see
@@ -355,25 +520,50 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
 - **Unit and component tests** (`npm test` in `web/`; `make test` and `make check` run them with
   coverage). The screens run against a fixture `AppEngine` that answers with the recorded server
   answer `data/fixtures/snapshots/sample-search.json` (Schiedam Centrum → Utrecht Centraal,
-  Monday 14 December 2026 08:00, Running) and an in-memory `OutcomeLog` (`web/app/src/test/`).
+  Monday 14 December 2026 08:00, Running), an in-memory `OutcomeLog`, and in-memory accounts
+  (`memoryAccounts`: signed in as a user unless a test says otherwise, with the server's session,
+  recovery-only and step-up rules, passkeys, sessions, profiles, the claim and the admin routes;
+  `web/app/src/test/`).
   That log answers 404 for an unknown id and adds only new ids on import, as the server does,
   but validates nothing; the server's record rules are tested on the server, and the app's own
   copy of them (`acceptedRecord`) in `domain/outcome.test.ts`. The screen tests cover search →
-  results → transfer → log → history; the token prompt and a token taking effect without a
-  reload; connection failures, "Try again", and no automatic retry after a refused token; the
+  results → transfer → log → history; signed out, the sign-in screen and a sign-in taking effect
+  without a reload; connection failures, "Try again", and no automatic retry after a lockout; the
   realtime texts and Refresh; the timetable days; live mode GO → NO-GO → STALE, the re-estimate
   with the search's `snapshotId`, its retries (backoff, `Retry-After`, back online, none after a
-  401) and the 409 "Search again"; the live context of an outcome logged in live mode, with the
-  age of stale data; results in the order the server sends them; the whistle warning; profiles
-  and their ranges; settings; export and import through the server; and what was learned
+  refusal), the 409 "Search again" and the sign-in screen when live polling finds the session
+  ended; the live context of an outcome logged in live mode, with the age of stale data; results
+  in the order the server sends them; the whistle warning; profiles stored on the server (all
+  four sent on save, the stored labels and active profile shown, a refused save or switch said),
+  their ranges; settings; export and import through the server; and what was learned
   (`screens/calibration.test.tsx`): History's summary, the Settings switch and reset (with a
   refusal), the learned correction's note, and the inbound arrival in a logged outcome. The
   in-memory `OutcomeLog` answers `/api/calibration` with a view the test chooses.
-- **The server connection** (`engine/remote-engine.test.ts`, `engine/remote-outcomes.test.ts`),
-  against a mocked `fetch`: request methods, paths, headers and bodies; a new token used at once;
-  nothing sent without a token; a storage that does not give the token ends the request; and the
-  message for every failure in the table above (network error, offline, timeout, proxy error,
-  401, 403, both 429s, each 503, 409, 404, 413, 422, 500, unreadable answers).
+- **Accounts** (`screens/accounts.test.tsx`): sign-in and its failures; sign-up with its checks,
+  the privacy notice and the recovery codes shown once; the `closed` and `invite` modes, with the
+  invite token leaving the address and reaching the server; recovery by code and by link, the
+  recovery session's passkey and its cancel; the claim with the phone's token and edited
+  profiles (deleted afterwards) and with a typed token (a refused one said, never stored); the
+  leftover token deleted once an admin exists; any signed-out answer leading to the sign-in
+  screen; a saved search shown to its own account only; a server unreachable at start; the
+  step-up dialog (the request tried once more, cancel, a failed check tried again); the account
+  screen (rename, add, remove, sessions, new codes, export, delete with the username, sign-out
+  forgetting the latest search); the admin screen (one step-up for its first requests, metadata
+  only, disable, invite and recovery links shown once as full addresses, sign-up settings with
+  their ranges, the audit log and its older entries, closed to a user); the privacy notice's
+  placeholders, retention and safety note; a link opened while signed in.
+- **The server connection** (`engine/remote-engine.test.ts`, `engine/remote-outcomes.test.ts`,
+  `engine/remote-account.test.ts`), against a mocked `fetch`: request methods, paths, headers and
+  bodies; no `Authorization` header except on the two claim requests; `Content-Type:
+  application/json` on every state-changing request, a `DELETE` or `POST` without a body
+  included; the passkey ceremonies (options, dialog, finish) and that nothing more is sent when
+  the dialog fails; only server ids in URLs; and the message for every failure in the table
+  above (network error, offline, timeout, proxy error, 401, 403, 415, each 429, each 503, 409,
+  404, 413, 422, 500, unreadable answers, a refused or locked-out device token).
+- **Passkeys and sessions** (`engine/passkey.test.ts`, `engine/session.test.ts`): base64url;
+  options and credentials converted with and without the browser's converters; the passkey
+  dialog's failures in plain words and a browser without passkeys; the signed-out notice; the
+  step-up run once with one more try, a cancelled step-up, and other failures passed through.
 - **Storage and old outcomes** (`storage/db.test.ts`, `domain/legacy-outcomes.test.ts`,
   `storage/old-caches.test.ts`): a database left by an earlier version is read and its records
   are moved one by one with their display names, each deleted from the phone only after the
@@ -382,13 +572,20 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   for the next attempt; a failure keeps what was not moved; records the server refuses stay
   until you delete them; the old data cache is deleted.
 - **Browser tests** (`make e2e`), against the production build and a stand-in for the server on
-  `/api/*` that answers with the same sample: a search (the request body, the results); realtime
-  in a result (live data 20 s old and a delayed arrival, then planned times after Refresh); the
-  token prompt with no request sent; no connection, then "Try again"; with the service worker
+  `/api/*` that answers with the same sample and keeps the server's session rules (the HttpOnly
+  `__Host-sprinter` cookie, 401 without it, 415 without the JSON content type): passkey sign-up,
+  sign-out and sign-in without a username, and the claim with the device token left in
+  IndexedDB, all with Chromium's virtual authenticator (CDP `WebAuthn`, discoverable credentials,
+  user verification), the stand-in checking each answer's challenge, origin and ceremony type and
+  at sign-in the credential and user handle; a search (the request body, the results); realtime
+  in a result (live data 20 s old and a delayed arrival, then planned times after Refresh); signed
+  out, the sign-in screen with nothing asked but the auth state; no connection, then "Try again";
+  with the service worker
   in control, real `/api` answers pass it and none lands in Cache Storage, and offline the shell
   opens and says it needs the server instead of showing earlier answers; an outcome logged and
   shown in History; "where you beat the model" in History and the learning switch in Settings
   against a stand-in `/api/calibration`; live mode GO → NO-GO with the fallback → STALE against a
   simulated `/api/live`,
   with the clock under test control; and an installable web app manifest. The tests also check
-  that the browser reports no CSP violations.
+  that the browser reports no CSP violations, and that no request carries an `Authorization`
+  header outside the claim.
