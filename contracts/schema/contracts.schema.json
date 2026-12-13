@@ -88,6 +88,7 @@
           "type": "integer"
         },
         "id": {
+          "description": "Opaque, unique within the account, larger for later events (a cursor for ?before=); it says nothing about other accounts' events.",
           "type": "integer"
         }
       },
