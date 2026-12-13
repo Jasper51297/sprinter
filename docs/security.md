@@ -139,8 +139,9 @@ volume, and an export someone downloaded.
   routing and before a single body byte is read, so a request without a session costs neither
   parsing nor memory (401 `signed-out`; an ended session's cookie is cleared in that answer).
   `/api/live` is limited per account and by a server-wide budget of NS calls per minute, of
-  which one account may use only its share (20 of 60 by default), on top of its 15 s cache per
-  train (NS's refusals included) and one NS call per train at a time.
+  which one account may use 10 (of 60 by default), and only 3 once three quarters of the
+  minute's calls are spent, so a few busy accounts cannot spend it for everyone; on top come its
+  15 s cache per train (NS's refusals included) and one NS call per train at a time.
 - **Sign-up abuse and resource exhaustion.** Sign-ups are capped at 3 per client address per
   hour, 20 per day overall and 200 accounts (the admin can change all three, and close sign-up
   or make it invite-only). The day's count and the number of accounts come from the database,

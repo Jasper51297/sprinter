@@ -167,3 +167,22 @@ def test_a_full_fail_closed_table_takes_little_memory() -> None:
     used = tracemalloc.get_traced_memory()[0]
     tracemalloc.stop()
     assert used < 10 * 2**20  # a list per key, not a deque (about 22 MiB)
+
+
+def test_near_the_servers_ns_limit_only_light_accounts_get_a_call() -> None:
+    from sprinter_api.limits import NsBudget
+
+    clock = [0.0]
+    budget = NsBudget(
+        RateLimiter(20, 60, clock=lambda: clock[0]), RateLimiter(10, 60, clock=lambda: clock[0])
+    )
+    assert [budget.spend("heavy") for _ in range(10)] == [None] * 10
+    assert budget.spend("heavy") is not None  # its own ten a minute
+    assert [budget.spend("busy") for _ in range(5)] == [None] * 5  # 15 of 20: 75 % spent
+    assert budget.spend("busy") is not None  # five calls already: it waits
+    light = [budget.spend("light") for _ in range(4)]
+    assert light[:3] == [None] * 3 and light[3] is not None  # fewer than three: it gets them
+    assert [budget.spend("new") for _ in range(2)] == [None, None]  # 20 of 20
+    assert budget.spend("other") is not None  # the server's minute is spent
+    clock[0] += 61
+    assert budget.spend("heavy") is None  # a new minute

@@ -37,7 +37,7 @@ docs/deploy.md):
 | search and re-estimate | client address | 60 per minute |
 | ``POST /api/live`` | account | 12 per minute |
 | calls to NS behind ``/api/live`` (cached answers are free) | the server | 60 per minute |
-| calls to NS behind ``/api/live`` (cached answers are free) | account | 20 per minute |
+| calls to NS behind ``/api/live`` (cached answers are free) | account | 10 per minute |
 | outcome import | account | 3 per hour |
 | changes to outcomes, the learning setting and profiles | account | 60 per minute |
 | outcome pages, status, the calibration view, account events | account | 120 per minute |
@@ -46,6 +46,9 @@ docs/deploy.md):
 | sign-up options | client address | 10 per hour |
 | sign-in and step-up options | client address | 30 per minute |
 | failed passkey sign-ins, recovery codes and links | address (codes: also account) | 5 in 10 min |
+
+Once 75 % of the server's NS calls of the minute are spent, only accounts that made fewer than
+3 calls within the minute get another (``NsBudget``).
 
 Five failures within 10 minutes lock the key out for 15 minutes (``auth.FailureThrottle``).
 Sign-ups within 24 hours and the number of accounts are counted in the database
@@ -152,6 +155,23 @@ class RateLimiter:
         """Like ``hit``, without counting a request."""
         return self._check(client, limit, count=False)
 
+    @property
+    def limit(self) -> int:
+        return self._limit
+
+    def used(self, client: str) -> tuple[int, int]:
+        """The requests ``client`` made within the window, and the seconds until the oldest of
+        them leaves it (0 without any)."""
+        now = self._clock()
+        with self._lock:
+            times = self._hits.get(client)
+            if not times:
+                return 0, 0
+            expire(times, now - self._window_s, inclusive=True)
+            if not times:
+                return 0, 0
+            return len(times), max(1, math.ceil(times[0] + self._window_s - now))
+
     def _make_room(self, now: float) -> bool:
         """Drop keys whose windows have emptied (the caller holds the lock); True when there is
         room for one more key."""
@@ -193,6 +213,43 @@ class RateLimiter:
             return None
 
 
+FAIR_SHARE_FROM = 0.75
+"""The part of the server's NS calls per minute after which only light users get a call."""
+FAIR_SHARE_CALLS = 3
+"""Accounts that made this many NS calls within the minute wait once the server's minute is
+``FAIR_SHARE_FROM`` spent."""
+
+
+class NsBudget:
+    """The NS calls behind ``/api/live``: each account at most its own per-minute limit, all
+    accounts together the server's; once ``FAIR_SHARE_FROM`` of the server's minute is spent,
+    only an account that made fewer than ``FAIR_SHARE_CALLS`` calls within the minute gets one,
+    so a few busy accounts cannot spend the minute for everyone. Thread-safe."""
+
+    def __init__(self, server: RateLimiter, per_account: RateLimiter) -> None:
+        self._server = server
+        self._account = per_account
+        self._lock = threading.Lock()
+
+    def spend(self, account: str) -> int | None:
+        """One NS call for ``account``: None when it may be made (and it is counted), else the
+        seconds to wait."""
+        with self._lock:
+            wait = self._account.blocked(account)
+            if wait is not None:
+                return wait
+            spent, frees_in = self._server.used("ns")
+            if spent >= FAIR_SHARE_FROM * self._server.limit:
+                mine, mine_frees_in = self._account.used(account)
+                if mine >= FAIR_SHARE_CALLS:
+                    return max(1, min(frees_in, mine_frees_in))
+            wait = self._server.hit("ns")
+            if wait is not None:
+                return wait
+            self._account.hit(account)
+            return None
+
+
 @dataclass(frozen=True, slots=True)
 class LimitSettings:
     """The sizes of the limits (``Settings.limit_settings()`` reads them from the environment)."""
@@ -201,7 +258,7 @@ class LimitSettings:
     search_per_address_minute: int = 60
     live_per_account_minute: int = 12
     live_ns_calls_per_minute: int = 60
-    live_ns_calls_per_account_minute: int = 20
+    live_ns_calls_per_account_minute: int = 10
     import_per_account_hour: int = 3
     sign_up_options_per_address_hour: int = 10
     sign_in_options_per_address_minute: int = 30
@@ -237,12 +294,17 @@ class Limits:
     recovery_account: FailureThrottle = field(
         default_factory=lambda: FailureThrottle(name="recovery (account)")
     )
+    live_ns_budget: NsBudget = field(init=False)
+    """The NS budget over ``live_ns`` and ``live_ns_account``."""
     recovering: set[str] = field(default_factory=set)
     """Client addresses with a recovery attempt in flight (one at a time each)."""
     recovering_lock: threading.Lock = field(default_factory=threading.Lock)
     link_address: FailureThrottle = field(
         default_factory=lambda: FailureThrottle(name="recovery link")
     )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "live_ns_budget", NsBudget(self.live_ns, self.live_ns_account))
 
     @classmethod
     def build(
