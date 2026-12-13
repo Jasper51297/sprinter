@@ -37,6 +37,7 @@ docs/deploy.md):
 | search and re-estimate | client address | 60 per minute |
 | ``POST /api/live`` | account | 12 per minute |
 | calls to NS behind ``/api/live`` (cached answers are free) | the server | 60 per minute |
+| calls to NS behind ``/api/live`` (cached answers are free) | account | 20 per minute |
 | outcome import | account | 3 per hour |
 | changes to outcomes, the learning setting and profiles | account | 60 per minute |
 | outcome pages, status, the calibration view, account events | account | 120 per minute |
@@ -200,6 +201,7 @@ class LimitSettings:
     search_per_address_minute: int = 60
     live_per_account_minute: int = 12
     live_ns_calls_per_minute: int = 60
+    live_ns_calls_per_account_minute: int = 20
     import_per_account_hour: int = 3
     sign_up_options_per_address_hour: int = 10
     sign_in_options_per_address_minute: int = 30
@@ -217,6 +219,7 @@ class Limits:
     search_address: RateLimiter
     live_account: RateLimiter
     live_ns: RateLimiter
+    live_ns_account: RateLimiter
     import_account: RateLimiter
     write_account: RateLimiter
     read_account: RateLimiter
@@ -251,6 +254,7 @@ class Limits:
             search_address=RateLimiter(s.search_per_address_minute, 60, clock=clock),
             live_account=RateLimiter(s.live_per_account_minute, 60, clock=clock),
             live_ns=RateLimiter(s.live_ns_calls_per_minute, 60, clock=clock),
+            live_ns_account=RateLimiter(s.live_ns_calls_per_account_minute, 60, clock=clock),
             import_account=RateLimiter(s.import_per_account_hour, 3600, clock=clock),
             write_account=RateLimiter(s.writes_per_account_minute, 60, clock=clock),
             read_account=RateLimiter(s.reads_per_account_minute, 60, clock=clock),

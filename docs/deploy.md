@@ -55,7 +55,8 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
     searches and re-estimates.
   - `SPRINTER_LIVE_PER_ACCOUNT_MINUTE` (12): `POST /api/live` per account (the app asks every
     15 s in live mode). `SPRINTER_LIVE_NS_CALLS_PER_MINUTE` (60): calls to NS behind it, all
-    accounts together; cached answers do not count.
+    accounts together, and `SPRINTER_LIVE_NS_CALLS_PER_ACCOUNT_MINUTE` (20) of those for one
+    account; cached answers do not count.
   - `SPRINTER_IMPORTS_PER_ACCOUNT_HOUR` (3): outcome imports.
   - `SPRINTER_WRITES_PER_ACCOUNT_MINUTE` (60): changes to outcomes, the learning setting and
     profiles. `SPRINTER_READS_PER_ACCOUNT_MINUTE` (120): outcome pages, status, the calibration
@@ -288,7 +289,7 @@ survives updates.
 | What | Value | Where it is set |
 |---|---|---|
 | Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes`, `PATCH /api/outcomes/{id}` and the passkey `…/finish` routes; 8 KiB for `PUT /api/profiles`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
-| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts; per account: 60 changes per minute, 120 reads per minute, 3 imports and 10 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
+| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts, at most 20 of them for one account; per account: 60 changes per minute, 120 reads per minute, 3 imports and 10 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
 | One at a time | one outcome import and one export on the whole server (503 `busy`); one recovery attempt per client address; 2 scrypt hashes in the process | `sprinter_api/app.py`, `accounts/tokens.py` |
 | Per account | at most 20 sessions (a new one ends the least recently used) and 10 passkeys | `sprinter_contracts/account.py` |
 | Sign-up | 3 accounts per client address per hour, 20 per day overall, 200 accounts at most (429 `sign-up-limit`); the admin changes them in the app | `SPRINTER_SIGN_UP*`, `SPRINTER_MAX_ACCOUNTS`; then the database |

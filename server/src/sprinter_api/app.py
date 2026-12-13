@@ -183,6 +183,7 @@ def limit_settings(settings: Settings) -> LimitSettings:
         search_per_address_minute=settings.sprinter_searches_per_address_minute,
         live_per_account_minute=settings.sprinter_live_per_account_minute,
         live_ns_calls_per_minute=settings.sprinter_live_ns_calls_per_minute,
+        live_ns_calls_per_account_minute=settings.sprinter_live_ns_calls_per_account_minute,
         import_per_account_hour=settings.sprinter_imports_per_account_hour,
         writes_per_account_minute=settings.sprinter_writes_per_account_minute,
         reads_per_account_minute=settings.sprinter_reads_per_account_minute,
@@ -253,12 +254,22 @@ def create_app(
         server_version=f"sprinter-server {_server_version()}",
     )
 
+    def ns_budget(account: str) -> int | None:
+        """One NS call for ``account``: within its share and the server's budget (the share is
+        counted only when the server's allows the call)."""
+        wait = svc.limits.live_ns_account.blocked(account)
+        if wait is None:
+            wait = svc.limits.live_ns.hit("ns")
+        if wait is None:
+            svc.limits.live_ns_account.hit(account)
+        return wait
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         ns: NsClient | None = None
         if settings.ns_api_key is not None and settings.ns_api_key.get_secret_value().strip():
             ns = NsClient(settings.ns_api_key, transport=ns_transport)
-            state["live"] = LiveService(ns, budget=lambda: svc.limits.live_ns.hit("ns"))
+            state["live"] = LiveService(ns, budget=ns_budget)
         await asyncio.to_thread(host.check, force=True)
         tasks = [asyncio.create_task(_watch(host)), asyncio.create_task(_clean(svc))]
         try:
@@ -496,7 +507,10 @@ def create_app(
         if service is None:
             raise HTTPException(503, "NS API not configured")
         try:
-            trains = [await service.train(body.service_date, n) for n in body.train_numbers]
+            trains = [
+                await service.train(body.service_date, n, current.account.id)
+                for n in body.train_numbers
+            ]
         except LiveBudgetSpent as exc:
             raise ApiProblem(
                 429,
