@@ -367,9 +367,10 @@ class SearchView(ApiContract):
 
 
 class ReestimateRequest(ApiContract):
-    """``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
-    Indices are those of a search result, and ``snapshotId`` is that result's: the server
-    refuses (409) when its timetable is no longer the one the indices came from."""
+    """``POST /api/reestimate``: the personal estimate for one transfer after a platform change,
+    with the signed-in account's stored profile ``profileId``. Indices are those of a search
+    result, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is
+    no longer the one the indices came from."""
 
     complex_idx: Index
     from_platform_idx: Index
@@ -379,7 +380,7 @@ class ReestimateRequest(ApiContract):
     inbound_trip_idx: Index
     onward_trip_idx: Index
     at: StrictEpoch
-    profile_id: ProfileId = Field(description="The account's stored profile to estimate with.")
+    profile_id: ProfileId
     snapshot_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
 
 

@@ -6,11 +6,13 @@
 #   scripts/smoke-image.sh [image]     default: $IMAGE, else sprinter:local
 #
 # The device token is generated here, used once and thrown away; only its SHA-256 reaches the
-# container, as SPRINTER_DEVICE_TOKEN_SHA256. Without a snapshot the engine state is "no-data".
+# container, as SPRINTER_DEVICE_TOKEN_SHA256. A fresh container has no accounts.
 # Checks: /healthz answers 200; / serves the PWA with a Content-Security-Policy; /api/status
-# answers 401 without the token, 200 with it (engineState "no-data"), and 403 to a cross-origin
-# request (Origin, or Sec-Fetch-Site: cross-site) even with the token; the process runs as uid
-# 10001; the root filesystem is read-only; /data is writable; the worker's modules import.
+# answers 401 without a session, and with the device token too (it opens only the claim);
+# /api/auth/state says the first admin account can be claimed; the claim's options answer with
+# the token and 401 without; a cross-origin request (Origin, or Sec-Fetch-Site: cross-site) gets
+# 403; the process runs as uid 10001; the root filesystem is read-only; /data is writable; the
+# worker's modules import.
 # The container and its volume are removed afterwards.
 # Needs docker, curl and python3. Runs on bash 3.2 (macOS).
 set -euo pipefail
@@ -77,21 +79,29 @@ check "GET / serves the PWA" yes "$(grep -qi '<div id="root"' "$work/root.html" 
 check "GET / sends a Content-Security-Policy" yes \
   "$(grep -qi '^content-security-policy:' "$work/root.headers" && echo yes || echo no)"
 
-check "GET /api/status without the token" 401 "$(status_of "$base/api/status")"
-code=$(curl --silent --max-time 10 --header @"$work/auth" --output "$work/status.json" \
-  --write-out '%{http_code}' "$base/api/status" || true)
-check "GET /api/status with the token" 200 "$code"
-check "engineState without a snapshot" no-data "$(python3 -I -c '
+check "GET /api/status without a session" 401 "$(status_of "$base/api/status")"
+check "GET /api/status with the device token" 401 \
+  "$(status_of --header @"$work/auth" "$base/api/status")"
+code=$(curl --silent --max-time 10 --output "$work/state.json" --write-out '%{http_code}' \
+  "$base/api/auth/state" || true)
+check "GET /api/auth/state" 200 "$code"
+check "the first admin account can be claimed" True "$(python3 -I -c '
 import json, sys
 try:
-    print(json.load(open(sys.argv[1]))["engineState"])
+    print(json.load(open(sys.argv[1]))["claimable"])
 except Exception as exc:
     print(type(exc).__name__)
-' "$work/status.json")"
-check "GET /api/status from another origin" 403 \
-  "$(status_of --header @"$work/auth" --header 'Origin: https://cross-site.example' "$base/api/status")"
-check "GET /api/status marked cross-site" 403 \
-  "$(status_of --header @"$work/auth" --header 'Sec-Fetch-Site: cross-site' "$base/api/status")"
+' "$work/state.json")"
+claim=(--request POST --header 'Content-Type: application/json'
+  --data '{"username":"smoke","acceptPrivacy":true}')
+check "POST /api/auth/claim/options without the token" 401 \
+  "$(status_of "${claim[@]}" "$base/api/auth/claim/options")"
+check "POST /api/auth/claim/options with the token" 200 \
+  "$(status_of "${claim[@]}" --header @"$work/auth" "$base/api/auth/claim/options")"
+check "GET /api/auth/state from another origin" 403 \
+  "$(status_of --header 'Origin: https://cross-site.example' "$base/api/auth/state")"
+check "GET /api/auth/state marked cross-site" 403 \
+  "$(status_of --header 'Sec-Fetch-Site: cross-site' "$base/api/auth/state")"
 
 check "runs as uid 10001" 10001 "$(docker exec "$cid" id -u 2>&1 || true)"
 check "root filesystem is read-only" refused \

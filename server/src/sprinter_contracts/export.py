@@ -116,7 +116,8 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (ProfilesView, "serialization"),
     (ProfilesUpdate, "validation"),
     (ActiveProfile, "validation"),
-    (AccountExport, "serialization"),
+    # Holds outcome records: the one (validation) shape the outcome log uses everywhere.
+    (AccountExport, "validation"),
     (AdminAccountList, "serialization"),
     (RoleUpdate, "validation"),
     (DisabledUpdate, "validation"),

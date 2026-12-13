@@ -42,11 +42,11 @@ from .routes import json_response
 from .store import RECOVERY_LINK_S, Session
 
 PublicIdPath = Annotated[str, PathParam(pattern=PUBLIC_ID)]
+Admin = Annotated[Session, Depends(admin)]
 
 
 def admin_router() -> APIRouter:
     router = APIRouter(prefix="/api/admin")
-    Admin = Annotated[Session, Depends(admin)]
 
     def account_view(request: Request, account_id: str) -> Response:
         found = store_call(services(request).accounts.admin_account, account_id)

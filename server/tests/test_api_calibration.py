@@ -13,14 +13,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api_helpers import (
     AUTH,
     FIXTURE_GTFS,
+    ORIGIN,
     STATIONS,
     account_id,
     install_delay_model,
     install_snapshot,
+    make_account,
     running_app,
     use_session,
 )
@@ -876,3 +879,90 @@ def test_calibration_is_retried_when_the_outcome_log_comes_back(
         # The store tells the host when it recovers.
         assert host._outcomes is not None
         assert host._outcomes.on_recover == host._store_recovered
+
+
+# ---- per account -----------------------------------------------------------------------------
+
+
+def second_account(client: Any, username: str = "bob") -> TestClient:
+    _, token = make_account(client, username)
+    other = TestClient(client.app, base_url=ORIGIN)
+    use_session(other, token)
+    return other
+
+
+def test_one_accounts_outcomes_do_not_change_anothers_plans(data_dir: Path) -> None:
+    with app(data_dir) as (alice, host):
+        plain = search(alice)
+        bob = second_account(alice)
+        for i in range(12):
+            post(alice, outcome(plain, f"o{i}"))
+        host.wait_idle(120)
+        assert search(alice)["calibration"] == {"used": True, "outcomes": 12}
+        theirs = search(bob)
+        assert theirs["calibration"] == {"used": False, "outcomes": 0}
+        assert theirs["result"] == plain["result"]
+        assert calibration(bob)["outcomes"] == 0
+        status = bob.get("/api/status", headers=AUTH).json()["calibration"]
+        assert (status["inUse"], status["outcomesUsed"]) == (False, 0)
+        # Bob's own outcomes are learned from separately; Alice's plans do not move.
+        before = search(alice)
+        for i in range(3):
+            post(bob, outcome(plain, f"b{i}", outcome="missed", spare=None))
+        host.wait_idle(120)
+        assert search(bob)["calibration"] == {"used": True, "outcomes": 3}
+        assert search(alice) == before
+
+
+def test_calibrated_engines_are_kept_in_a_bounded_lru(data_dir: Path) -> None:
+    with app(data_dir, options=HostOptions(calibration_debounce_s=0.0, calibrated_engines=1)) as (
+        alice,
+        host,
+    ):
+        plain = search(alice)
+        bob = second_account(alice)
+        post(alice, outcome(plain, "a"))
+        post(bob, outcome(plain, "b", outcome="missed", spare=None))
+        host.wait_idle(120)
+        loaded = host.loaded()
+        assert loaded is not None
+        for _ in range(2):  # each search finds its own calibration, rebuilt when evicted
+            a, b = search(alice), search(bob)
+            assert a["calibration"]["used"] and b["calibration"]["used"]
+            assert a["result"] != b["result"]
+            assert len(host._engines) == 1
+        # An account without calibration shares the engine in service.
+        carol = second_account(alice, "carol")
+        assert search(carol)["result"] == plain["result"]
+        assert host.planner(account_id(alice, "carol"), loaded).engine is loaded.engine
+
+
+def test_a_log_that_cannot_be_read_keeps_the_accounts_calibrated_engine(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = HostOptions(
+        calibration_debounce_s=0.0, calibration_retry_s=0.3, calibration_retry_max_s=0.3
+    )
+    with app(data_dir, options=options) as (client, host):
+        plain = search(client)
+        for i in range(3):
+            post(client, outcome(plain, f"o{i}"))
+        host.wait_idle(120)
+        assert search(client)["calibration"] == {"used": True, "outcomes": 3}
+        real = OutcomeStore.records
+
+        def unreadable(self: OutcomeStore, account: str, *, background: bool = False) -> Any:
+            raise StoreError("outcome database unavailable")
+
+        monkeypatch.setattr(OutcomeStore, "records", unreadable)
+        post(client, outcome(plain, "o3"))
+        host.wait_idle(120)
+        assert not host.calibration_behind(account_id(client))  # waiting for its retry
+        assert search(client)["calibration"] == {"used": True, "outcomes": 3}  # kept
+        monkeypatch.setattr(OutcomeStore, "records", real)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if search(client)["calibration"]["outcomes"] == 4:
+                break
+            time.sleep(0.1)
+        assert search(client)["calibration"] == {"used": True, "outcomes": 4}

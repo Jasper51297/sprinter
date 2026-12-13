@@ -54,10 +54,6 @@ export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing';
  * via the `definition` "SegmentKind".
  */
 export type SegmentKind = 'platform' | 'walk' | 'stairs' | 'escalator' | 'lift' | 'crossing';
-/**
- * The four mobility profiles. Their parameter values live with the engine and are editable.
- */
-export type ProfileId1 = 'relaxed' | 'brisk' | 'running' | 'sprint';
 
 /**
  * All Sprinter boundary contracts. Generated from pydantic models; do not edit.
@@ -97,7 +93,7 @@ export interface AccountExport {
    * UTC seconds since 1970-01-01. Never a naive local time.
    */
   exportedAt: number;
-  formatVersion: 1;
+  formatVersion?: 1;
   outcomes: StoredOutcome[];
   passkeys: PasskeyView[];
   /**
@@ -188,7 +184,7 @@ export interface CalibrationSettings {
  * ``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "StoredOutcome-Output".
+ * via the `definition` "StoredOutcome".
  */
 export interface StoredOutcome {
   display: OutcomeDisplay | null;
@@ -209,7 +205,7 @@ export interface OutcomeDisplay {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "OutcomeRecord-Output".
+ * via the `definition` "OutcomeRecord".
  */
 export interface OutcomeRecord {
   /**
@@ -220,24 +216,24 @@ export interface OutcomeRecord {
   /**
    * Set when the outcome was logged in live mode.
    */
-  live: LiveContext | null;
+  live?: LiveContext | null;
   outcome: Outcome;
   predicted: PredictedTransfer;
   profile_id: ProfileId;
-  spare_s: number | null;
+  spare_s?: number | null;
   transfer: TransferRef;
 }
 /**
  * What live mode showed when the outcome was logged there.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "LiveContext-Output".
+ * via the `definition` "LiveContext".
  */
 export interface LiveContext {
   /**
    * How old the live data was when the outcome was logged, in whole seconds: the logging time minus the fetch time of the oldest live train state used (null or absent: no live data, or not recorded).
    */
-  age_s: number | null;
+  age_s?: number | null;
   /**
    * Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train).
    */
@@ -245,7 +241,7 @@ export interface LiveContext {
   /**
    * The movement in that re-estimate, with your profile: on_platform + horizontal + vertical (null or absent: no platform change, no estimate, or not recorded).
    */
-  movement_s: number | null;
+  movement_s?: number | null;
   /**
    * Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate).
    */
@@ -261,7 +257,7 @@ export interface LiveContext {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "PredictedTransfer-Output".
+ * via the `definition` "PredictedTransfer".
  */
 export interface PredictedTransfer {
   available_s: number;
@@ -275,7 +271,7 @@ export interface PredictedTransfer {
   /**
    * Your personal estimate for this transfer, also when the prediction above is the official change time (the search's personalNeeded). Null or absent: no path for your profile, or not recorded; the calibration fit then leaves an official-time prediction out.
    */
-  personal: PersonalPrediction | null;
+  personal?: PersonalPrediction | null;
 }
 /**
  * The personal model's estimate with your profile as you had it set (uncalibrated parts).
@@ -295,7 +291,7 @@ export interface PersonalPrediction {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "TransferRef-Output".
+ * via the `definition` "TransferRef".
  */
 export interface TransferRef {
   complex_id: string;
@@ -303,7 +299,7 @@ export interface TransferRef {
   /**
    * When the inbound train arrived at the station as the search had it (planned, or realtime when the search used live data): where the walk starts. Null or absent: not recorded (the calibration fit then uses the record's `at`).
    */
-  inbound_arrival: number | null;
+  inbound_arrival?: number | null;
   inbound_trip_id: string;
   onward_trip_id: string;
   /**
@@ -1218,38 +1214,6 @@ export interface LinkView {
   username: string | null;
 }
 /**
- * What live mode showed when the outcome was logged there.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "LiveContext-Input".
- */
-export interface LiveContext1 {
-  /**
-   * How old the live data was when the outcome was logged, in whole seconds: the logging time minus the fetch time of the oldest live train state used (null or absent: no live data, or not recorded).
-   */
-  age_s?: number | null;
-  /**
-   * Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train).
-   */
-  available_s: number | null;
-  /**
-   * The movement in that re-estimate, with your profile: on_platform + horizontal + vertical (null or absent: no platform change, no estimate, or not recorded).
-   */
-  movement_s?: number | null;
-  /**
-   * Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate).
-   */
-  needed_s: number | null;
-  /**
-   * True when that platform differs from the one the search planned.
-   */
-  platform_changed: boolean;
-  /**
-   * The onward platform the live data assigned (null: it named none).
-   */
-  platform_code: string | null;
-}
-/**
  * POST body for /api/live (a POST so journeys never appear in proxy access logs).
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1375,64 +1339,7 @@ export interface OutcomeExport {
   /**
    * @maxItems 20000
    */
-  records: OutcomeRecord1[];
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "OutcomeRecord-Input".
- */
-export interface OutcomeRecord1 {
-  /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
-   */
-  at: number;
-  id: string;
-  /**
-   * Set when the outcome was logged in live mode.
-   */
-  live?: LiveContext1 | null;
-  outcome: Outcome;
-  predicted: PredictedTransfer1;
-  profile_id: ProfileId;
-  spare_s?: number | null;
-  transfer: TransferRef1;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "PredictedTransfer-Input".
- */
-export interface PredictedTransfer1 {
-  available_s: number;
-  /**
-   * Seconds per term of the estimate (TransferBreakdown, snake_case).
-   */
-  breakdown: {
-    [k: string]: number | undefined;
-  };
-  needed_s: number;
-  /**
-   * Your personal estimate for this transfer, also when the prediction above is the official change time (the search's personalNeeded). Null or absent: no path for your profile, or not recorded; the calibration fit then leaves an official-time prediction out.
-   */
-  personal?: PersonalPrediction | null;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "TransferRef-Input".
- */
-export interface TransferRef1 {
-  complex_id: string;
-  from_platform_id: string;
-  /**
-   * When the inbound train arrived at the station as the search had it (planned, or realtime when the search used live data): where the walk starts. Null or absent: not recorded (the calibration fit then uses the record's `at`).
-   */
-  inbound_arrival?: number | null;
-  inbound_trip_id: string;
-  onward_trip_id: string;
-  /**
-   * GTFS service date YYYYMMDD (Europe/Amsterdam).
-   */
-  service_date: string;
-  to_platform_id: string;
+  records: OutcomeRecord[];
 }
 /**
  * Finishes a passkey ceremony: sign-up, sign-in, step-up or adding a passkey.
@@ -1623,9 +1530,10 @@ export interface RecoveryCodes {
   codes: string[];
 }
 /**
- * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
- * Indices are those of a search result, and ``snapshotId`` is that result's: the server
- * refuses (409) when its timetable is no longer the one the indices came from.
+ * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change,
+ * with the signed-in account's stored profile ``profileId``. Indices are those of a search
+ * result, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is
+ * no longer the one the indices came from.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "ReestimateRequest".
@@ -1636,7 +1544,7 @@ export interface ReestimateRequest {
   fromPlatformIdx: number;
   inboundTripIdx: number;
   onwardTripIdx: number;
-  profileId: ProfileId1;
+  profileId: ProfileId;
   snapshotId: string;
   /**
    * The newly assigned platform code of the onward train ('7a').
@@ -2023,14 +1931,4 @@ export interface TimetableStatus {
   source: 'network' | 'missing';
   validFrom: number | null;
   validTo: number | null;
-}
-/**
- * ``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "StoredOutcome-Input".
- */
-export interface StoredOutcome1 {
-  display: OutcomeDisplay | null;
-  record: OutcomeRecord1;
 }

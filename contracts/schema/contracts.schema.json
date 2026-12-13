@@ -73,7 +73,7 @@
         },
         "outcomes": {
           "items": {
-            "$ref": "#/$defs/StoredOutcome-Output"
+            "$ref": "#/$defs/StoredOutcome"
           },
           "type": "array"
         },
@@ -103,7 +103,6 @@
         }
       },
       "required": [
-        "formatVersion",
         "exportedAt",
         "account",
         "privacyAcceptedAt",
@@ -1653,7 +1652,7 @@
       "title": "LinkView",
       "type": "object"
     },
-    "LiveContext-Input": {
+    "LiveContext": {
       "additionalProperties": false,
       "description": "What live mode showed when the outcome was logged there.",
       "properties": {
@@ -1733,92 +1732,6 @@
         "platform_changed",
         "available_s",
         "needed_s"
-      ],
-      "title": "LiveContext",
-      "type": "object"
-    },
-    "LiveContext-Output": {
-      "additionalProperties": false,
-      "description": "What live mode showed when the outcome was logged there.",
-      "properties": {
-        "age_s": {
-          "anyOf": [
-            {
-              "maximum": 4294967295,
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "How old the live data was when the outcome was logged, in whole seconds: the logging time minus the fetch time of the oldest live train state used (null or absent: no live data, or not recorded)."
-        },
-        "available_s": {
-          "anyOf": [
-            {
-              "maximum": 86400,
-              "minimum": -86400,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train)."
-        },
-        "movement_s": {
-          "anyOf": [
-            {
-              "maximum": 86400,
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The movement in that re-estimate, with your profile: on_platform + horizontal + vertical (null or absent: no platform change, no estimate, or not recorded)."
-        },
-        "needed_s": {
-          "anyOf": [
-            {
-              "maximum": 86400,
-              "minimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate)."
-        },
-        "platform_changed": {
-          "description": "True when that platform differs from the one the search planned.",
-          "type": "boolean"
-        },
-        "platform_code": {
-          "anyOf": [
-            {
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The onward platform the live data assigned (null: it named none)."
-        }
-      },
-      "required": [
-        "platform_code",
-        "platform_changed",
-        "available_s",
-        "needed_s",
-        "movement_s",
-        "age_s"
       ],
       "title": "LiveContext",
       "type": "object"
@@ -2302,7 +2215,7 @@
         },
         "records": {
           "items": {
-            "$ref": "#/$defs/OutcomeRecord-Input"
+            "$ref": "#/$defs/OutcomeRecord"
           },
           "maxItems": 20000,
           "type": "array"
@@ -2316,7 +2229,7 @@
       "title": "OutcomeExport",
       "type": "object"
     },
-    "OutcomeRecord-Input": {
+    "OutcomeRecord": {
       "additionalProperties": false,
       "properties": {
         "at": {
@@ -2332,7 +2245,7 @@
         "live": {
           "anyOf": [
             {
-              "$ref": "#/$defs/LiveContext-Input"
+              "$ref": "#/$defs/LiveContext"
             },
             {
               "type": "null"
@@ -2345,7 +2258,7 @@
           "$ref": "#/$defs/Outcome"
         },
         "predicted": {
-          "$ref": "#/$defs/PredictedTransfer-Input"
+          "$ref": "#/$defs/PredictedTransfer"
         },
         "profile_id": {
           "$ref": "#/$defs/ProfileId"
@@ -2364,7 +2277,7 @@
           "default": null
         },
         "transfer": {
-          "$ref": "#/$defs/TransferRef-Input"
+          "$ref": "#/$defs/TransferRef"
         }
       },
       "required": [
@@ -2374,70 +2287,6 @@
         "profile_id",
         "predicted",
         "outcome"
-      ],
-      "title": "OutcomeRecord",
-      "type": "object"
-    },
-    "OutcomeRecord-Output": {
-      "additionalProperties": false,
-      "properties": {
-        "at": {
-          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "id": {
-          "pattern": "^[A-Za-z0-9_-]{1,64}$",
-          "type": "string"
-        },
-        "live": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/LiveContext-Output"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Set when the outcome was logged in live mode."
-        },
-        "outcome": {
-          "$ref": "#/$defs/Outcome"
-        },
-        "predicted": {
-          "$ref": "#/$defs/PredictedTransfer-Output"
-        },
-        "profile_id": {
-          "$ref": "#/$defs/ProfileId"
-        },
-        "spare_s": {
-          "anyOf": [
-            {
-              "maximum": 600,
-              "minimum": -600,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "transfer": {
-          "$ref": "#/$defs/TransferRef-Output"
-        }
-      },
-      "required": [
-        "id",
-        "at",
-        "transfer",
-        "profile_id",
-        "predicted",
-        "outcome",
-        "spare_s",
-        "live"
       ],
       "title": "OutcomeRecord",
       "type": "object"
@@ -2904,7 +2753,7 @@
       "title": "PlatformState",
       "type": "object"
     },
-    "PredictedTransfer-Input": {
+    "PredictedTransfer": {
       "additionalProperties": false,
       "properties": {
         "available_s": {
@@ -2955,62 +2804,6 @@
         "needed_s",
         "available_s",
         "breakdown"
-      ],
-      "title": "PredictedTransfer",
-      "type": "object"
-    },
-    "PredictedTransfer-Output": {
-      "additionalProperties": false,
-      "properties": {
-        "available_s": {
-          "maximum": 86400,
-          "minimum": -86400,
-          "type": "number"
-        },
-        "breakdown": {
-          "additionalProperties": {
-            "maximum": 86400,
-            "minimum": -86400,
-            "type": "number"
-          },
-          "description": "Seconds per term of the estimate (TransferBreakdown, snake_case).",
-          "propertyNames": {
-            "enum": [
-              "alight",
-              "on_platform",
-              "horizontal",
-              "vertical",
-              "gates",
-              "door_lead",
-              "reserve",
-              "calibration"
-            ]
-          },
-          "type": "object"
-        },
-        "needed_s": {
-          "maximum": 86400,
-          "minimum": 0,
-          "type": "number"
-        },
-        "personal": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PersonalPrediction"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Your personal estimate for this transfer, also when the prediction above is the official change time (the search's personalNeeded). Null or absent: no path for your profile, or not recorded; the calibration fit then leaves an official-time prediction out."
-        }
-      },
-      "required": [
-        "needed_s",
-        "available_s",
-        "breakdown",
-        "personal"
       ],
       "title": "PredictedTransfer",
       "type": "object"
@@ -3270,7 +3063,7 @@
     },
     "ReestimateRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change.\nIndices are those of a search result, and ``snapshotId`` is that result's: the server\nrefuses (409) when its timetable is no longer the one the indices came from.",
+      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change,\nwith the signed-in account's stored profile ``profileId``. Indices are those of a search\nresult, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is\nno longer the one the indices came from.",
       "properties": {
         "at": {
           "maximum": 4294967295,
@@ -3294,8 +3087,7 @@
           "type": "integer"
         },
         "profileId": {
-          "$ref": "#/$defs/ProfileId",
-          "description": "The account's stored profile to estimate with."
+          "$ref": "#/$defs/ProfileId"
         },
         "snapshotId": {
           "maxLength": 100,
@@ -4622,7 +4414,7 @@
       "title": "StopUpdate",
       "type": "object"
     },
-    "StoredOutcome-Input": {
+    "StoredOutcome": {
       "additionalProperties": false,
       "description": "``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.",
       "properties": {
@@ -4637,32 +4429,7 @@
           ]
         },
         "record": {
-          "$ref": "#/$defs/OutcomeRecord-Input"
-        }
-      },
-      "required": [
-        "record",
-        "display"
-      ],
-      "title": "StoredOutcome",
-      "type": "object"
-    },
-    "StoredOutcome-Output": {
-      "additionalProperties": false,
-      "description": "``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.",
-      "properties": {
-        "display": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/OutcomeDisplay"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "record": {
-          "$ref": "#/$defs/OutcomeRecord-Output"
+          "$ref": "#/$defs/OutcomeRecord"
         }
       },
       "required": [
@@ -4945,7 +4712,7 @@
       "title": "TransferLeg",
       "type": "object"
     },
-    "TransferRef-Input": {
+    "TransferRef": {
       "additionalProperties": false,
       "properties": {
         "complex_id": {
@@ -4996,62 +4763,6 @@
         "inbound_trip_id",
         "onward_trip_id",
         "service_date"
-      ],
-      "title": "TransferRef",
-      "type": "object"
-    },
-    "TransferRef-Output": {
-      "additionalProperties": false,
-      "properties": {
-        "complex_id": {
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
-          "type": "string"
-        },
-        "from_platform_id": {
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
-          "type": "string"
-        },
-        "inbound_arrival": {
-          "anyOf": [
-            {
-              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
-              "maximum": 4294967295,
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "When the inbound train arrived at the station as the search had it (planned, or realtime when the search used live data): where the walk starts. Null or absent: not recorded (the calibration fit then uses the record's `at`)."
-        },
-        "inbound_trip_id": {
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
-          "type": "string"
-        },
-        "onward_trip_id": {
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
-          "type": "string"
-        },
-        "service_date": {
-          "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
-          "pattern": "^\\d{8}$",
-          "type": "string"
-        },
-        "to_platform_id": {
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
-          "type": "string"
-        }
-      },
-      "required": [
-        "complex_id",
-        "from_platform_id",
-        "to_platform_id",
-        "inbound_trip_id",
-        "onward_trip_id",
-        "service_date",
-        "inbound_arrival"
       ],
       "title": "TransferRef",
       "type": "object"
