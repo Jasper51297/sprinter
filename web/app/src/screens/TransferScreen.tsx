@@ -42,7 +42,9 @@ export function TransferScreen(props: {
   const { lookup, query } = app.search;
   const n = t.needed;
   const flags = n.safetyFlags;
-  const rows = breakdownRows(n.breakdown);
+  // A search saved by an earlier app version has no `learned`.
+  const rows = breakdownRows(n.breakdown, n.learned ?? null);
+  const inbound = it.legs[props.leg - 1];
   const segments = n.path.segments;
   return (
     <section className="screen transfer-screen" aria-labelledby="tr-title">
@@ -219,7 +221,12 @@ export function TransferScreen(props: {
             Live mode
           </a>
         )}
-        <OutcomeLogger leg={t} lookup={lookup} profileId={query.profile.id} />
+        <OutcomeLogger
+          leg={t}
+          lookup={lookup}
+          profileId={query.profile.id}
+          inboundArrival={inbound?.kind === 'ride' ? inbound.arrival : null}
+        />
       </div>
     </section>
   );

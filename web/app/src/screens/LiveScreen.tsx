@@ -301,6 +301,7 @@ export function LiveScreen(props: {
           lookup={lookup}
           profileId={profile.id}
           live={liveObservationOf(a)}
+          inboundArrival={target?.inbound.plannedArrival ?? null}
         />
         <a
           className="button"

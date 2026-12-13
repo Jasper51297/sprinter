@@ -4,9 +4,11 @@
  * Records follow the `OutcomeRecord` contract and are stored on the server (`OutcomeLog`). The
  * transfer and the prediction are those of the search the transfer came from; an outcome logged
  * in live mode also records what live data showed and how old it was then (`live`, see
- * `liveObservationOf` in live.ts). The
- * names shown in the history list (`display`) come from the same search and are kept within the
- * server's limits (`OUTCOME_LIMITS`). Calibration from these records is not part of the app.
+ * `liveObservationOf` in live.ts). The record also carries when the inbound train arrived as
+ * the search had it (`inbound_arrival`): the server's learning loop takes the time of day of the
+ * walk from it. The names shown in the history list (`display`) come from the same search and
+ * are kept within the server's limits (`OUTCOME_LIMITS`). The server learns from these records;
+ * the app only shows what it learned (`domain/calibration.ts`).
  */
 import {
   OUTCOME_LIMITS,
@@ -54,6 +56,8 @@ export function buildOutcomeRecord(args: {
   readonly outcome: Outcome;
   /** Set when logged in live mode: what live data showed (see `liveObservationOf`). */
   readonly live?: LiveObservation | null;
+  /** When the inbound train arrived as the search had it (the ride before the transfer). */
+  readonly inboundArrival?: Epoch | null;
 }): StoredOutcome | null {
   const { leg, lookup } = args;
   const complex = lookup.complexes[leg.complexIdx];
@@ -73,6 +77,7 @@ export function buildOutcomeRecord(args: {
     inbound_trip_id: inbound.id,
     onward_trip_id: onward.id,
     service_date: inbound.serviceDate,
+    inbound_arrival: args.inboundArrival ?? null,
   };
   const b = leg.needed.breakdown;
   const predicted: PredictedTransfer = {
@@ -192,6 +197,7 @@ const TRANSFER_KEYS = [
   'inbound_trip_id',
   'onward_trip_id',
   'service_date',
+  'inbound_arrival',
 ] as const;
 const ID = new RegExp(OUTCOME_LIMITS.idPattern);
 const REF = new RegExp(OUTCOME_LIMITS.refIdPattern);
@@ -248,6 +254,9 @@ export function acceptedRecord(v: unknown): OutcomeRecord | null {
     TRANSFER_KEYS.slice(0, 5).every((k) => typeof t[k] === 'string' && REF.test(t[k])) &&
     typeof t['service_date'] === 'string' &&
     /^\d{8}$/.test(t['service_date']) &&
+    (t['inbound_arrival'] === undefined ||
+      t['inbound_arrival'] === null ||
+      wholeSeconds(t['inbound_arrival'])) &&
     (PROFILE_ORDER as readonly unknown[]).includes(profile) &&
     (OUTCOMES as readonly unknown[]).includes(outcome) &&
     isObj(p) &&

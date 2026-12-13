@@ -6,9 +6,14 @@
  * An outcome id is the only journey-related value that appears in a URL (`PATCH`/`DELETE
  * /api/outcomes/{id}`); it is a random id and must match the server's id pattern, which this
  * module checks before sending.
+ *
+ * What the server learned from the log comes from `GET /api/calibration`, and its setting is
+ * changed with `PUT /api/calibration/settings`.
  */
 import {
   OUTCOME_LIMITS,
+  type CalibrationSettings,
+  type CalibrationView,
   type ImportResult,
   type OutcomeExport,
   type StoredOutcome,
@@ -37,6 +42,34 @@ function checkStored(v: unknown): StoredOutcome {
     throw badResponse();
   }
   return v;
+}
+
+function isSettings(v: unknown): v is CalibrationSettings {
+  return (
+    isObject(v) &&
+    typeof v['enabled'] === 'boolean' &&
+    (v['learnFrom'] === null || typeof v['learnFrom'] === 'number')
+  );
+}
+
+function isSpeed(v: unknown): boolean {
+  return isObject(v) && typeof v['factor'] === 'number' && typeof v['outcomes'] === 'number';
+}
+
+function isCalibration(v: unknown): v is CalibrationView {
+  return (
+    isObject(v) &&
+    isSettings(v['settings']) &&
+    typeof v['inUse'] === 'boolean' &&
+    typeof v['outcomesUsed'] === 'number' &&
+    isSpeed(v['overall']) &&
+    Array.isArray(v['profiles']) &&
+    v['profiles'].every(isSpeed) &&
+    Array.isArray(v['stations']) &&
+    v['stations'].every(
+      (s) => isObject(s) && typeof s['complexId'] === 'string' && Array.isArray(s['pairs']),
+    )
+  );
 }
 
 function itemPath(id: string): string {
@@ -78,6 +111,20 @@ export function createRemoteOutcomes(http: Http): OutcomeLog {
         throw badResponse();
       }
       return v as unknown as ImportResult;
+    },
+    async calibration() {
+      const v = await http.call('GET', '/api/calibration');
+      if (!isCalibration(v)) {
+        throw badResponse();
+      }
+      return v;
+    },
+    async setCalibrationSettings(settings) {
+      const v = await http.call('PUT', '/api/calibration/settings', { json: settings });
+      if (!isSettings(v)) {
+        throw badResponse();
+      }
+      return v;
     },
   };
 }

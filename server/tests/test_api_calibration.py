@@ -23,8 +23,10 @@ from sprinter_api.engine_host import HostOptions, Loaded, default_warmup
 from sprinter_api.outcomes import SCHEMA_VERSION, OutcomeStore
 from sprinter_contracts.calibration import CalibrationSettings, CalibrationView
 from sprinter_contracts.modes import load_mode_config
+from sprinter_contracts.outcome import BREAKDOWN_TERMS as BREAKDOWN
 from sprinter_contracts.search import SearchView, StatusView
 from sprinter_data.snapshot.build import ensure_snapshot
+from sprinter_data.verify.load import load_snapshot
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.serialize import to_json
 from sprinter_engine.time_ams import time_bucket
@@ -349,6 +351,68 @@ def test_a_fit_that_changes_nothing_keeps_the_engine(data_dir: Path) -> None:
         host.wait_idle(120)
         again = host.loaded()
         assert again is not None and again.engine is engine and again is not loaded
+
+
+def test_official_times_and_platform_changes_are_read_with_the_model(
+    data_dir: Path, fixture_snapshot: Path
+) -> None:
+    snap = load_snapshot(fixture_snapshot)
+    with app(data_dir) as (client, host):
+        plain = search(client)
+        leg, _ = first_bet(plain)
+        to_code = plain["lookup"]["platforms"][str(leg["to"]["plannedIdx"])]["code"]
+        other = next(
+            p
+            for p in snap.platforms
+            if p.complex_idx == leg["complexIdx"]
+            and p.mode == "rail"
+            and p.code is not None
+            and p.code not in ("6", to_code)
+        )
+
+        def changed(rid: str, code: str) -> dict[str, Any]:
+            body = outcome(plain, rid, spare=30)
+            body["record"]["live"].update(platform_code=code, platform_changed=True)
+            return body
+
+        def official(rid: str, from_platform: str | None = None) -> dict[str, Any]:
+            body = outcome(plain, rid)
+            body["record"]["predicted"].update(
+                needed_s=180, breakdown={**dict.fromkeys(BREAKDOWN, 0), "reserve": 180}
+            )
+            if from_platform is not None:
+                body["record"]["transfer"]["from_platform_id"] = from_platform
+            return body
+
+        for body in (
+            changed("moved", str(other.code)),
+            changed("lost", "99z"),
+            official("official"),
+            official("gone", "no-such-platform"),
+        ):
+            post(client, body)
+        host.wait_idle(120)
+        view = calibration(client)
+        assert view["outcomesUsed"] == 2
+        assert view["leftOut"] == [
+            {"reason": "no-model", "outcomes": 1},
+            {"reason": "platform-unknown", "outcomes": 1},
+        ]
+        pairs = {
+            (p["fromPlatform"]["id"], p["toPlatform"]["code"]): p
+            for station in view["stations"]
+            for p in station["pairs"]
+        }
+        moved = next(p for (_, code), p in pairs.items() if code == other.code)
+        assert moved["outcomes"] == 1 and moved["timed"] == 1 and moved["corrections"]
+        logged = next(
+            p for (frm, code), p in pairs.items() if code == to_code and frm != "no-such-platform"
+        )
+        # The official-time outcome and the one whose new platform is unknown stay on the pair.
+        assert logged["outcomes"] == 2 and len(logged["corrections"]) == 1
+        assert logged["corrections"][0]["outcomes"] == 1
+        unknown = pairs[("no-such-platform", to_code)]
+        assert unknown["fromPlatform"] == {"id": "no-such-platform", "code": None, "mode": None}
 
 
 def test_without_live_data_a_miss_weighs_less(tmp_path: Path, fixture_snapshot: Path) -> None:

@@ -91,7 +91,7 @@ export const PLANNING_TIMEOUT_MS = 40_000;
 /** Import: up to 23 MiB up, then 20,000 records stored. */
 export const IMPORT_TIMEOUT_MS = 120_000;
 
-export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RequestOptions {
   /** A value sent as JSON. */

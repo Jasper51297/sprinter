@@ -1,13 +1,23 @@
 /**
  * Screen 5b: your logged outcomes, stored on your Sprinter server, with JSON export and import
- * (through the server, only when you press them). Also reports outcomes an earlier app version
- * kept on this phone and their upload.
+ * (through the server, only when you press them). Above the list, "Where you beat the model":
+ * per station and platform pair your outcomes, how your time compared with the model's, and the
+ * correction the server learned (`GET /api/calibration`). Also reports outcomes an earlier app
+ * version kept on this phone and their upload.
  */
-import { OUTCOME_LIMITS, type StoredOutcome } from '@sprinter/contracts';
+import { OUTCOME_LIMITS, type CalibrationView, type StoredOutcome } from '@sprinter/contracts';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { TokenPrompt } from '../components/TokenPrompt.tsx';
 import { downloadJson } from '../download.ts';
 import { failureText } from '../engine/http.ts';
+import {
+  correctionText,
+  outcomesText,
+  platformNameText,
+  tallyText,
+  verdictOf,
+  versusText,
+} from '../domain/calibration.ts';
 import { discardLegacyOutcomes, keptExport } from '../domain/legacy-outcomes.ts';
 import { OUTCOME_LABEL } from '../domain/outcome.ts';
 import { amsterdamDate, formatDateTime } from '../domain/time.ts';
@@ -80,6 +90,76 @@ function LegacyNotice() {
   );
 }
 
+function learningText(view: CalibrationView): string {
+  if (!view.settings.enabled) {
+    return 'Learning is off (Settings): searches use the model as it is.';
+  }
+  if (!view.inUse) {
+    return 'Nothing learned yet: searches use the model as it is.';
+  }
+  return `Searches use what your server learned from ${outcomesText(view.effectiveOutcomes)}.`;
+}
+
+/** "Where you beat the model": every station with outcomes, and its platform pairs. */
+function BeatTheModel(props: {
+  readonly view: CalibrationView | null;
+  readonly error: string | null;
+  readonly stationName: (complexId: string) => string;
+}) {
+  const { view, error } = props;
+  return (
+    <section className="beat-model" aria-labelledby="beat-title">
+      <h3 id="beat-title">Where you beat the model</h3>
+      {error !== null ? (
+        <p className="note" role="status">
+          The summary could not be loaded: {error}
+        </p>
+      ) : view === null ? (
+        <p>Loading…</p>
+      ) : (
+        <>
+          <p className="sub">
+            Your time on your feet (getting off to the doors) against the model&apos;s, from the
+            outcomes where you noted seconds. {learningText(view)}
+            {view.updating && ' Your server is learning from your latest changes.'}
+          </p>
+          {view.stations.length === 0 ? (
+            <p>No outcomes yet.</p>
+          ) : (
+            <ul className="beat-list">
+              {view.stations.map((s) => (
+                <li key={s.complexId} className={`beat-${verdictOf(s.medianVsModelS)}`}>
+                  <h4>{s.name ?? props.stationName(s.complexId)}</h4>
+                  <p className="beat-verdict">{versusText(s.medianVsModelS, s.timed)}</p>
+                  <p className="sub">{tallyText(s)}</p>
+                  <ul className="pair-list">
+                    {s.pairs.map((pair) => (
+                      <li key={`${pair.fromPlatform.id}|${pair.toPlatform.id}`}>
+                        <strong>
+                          {platformNameText(pair.fromPlatform)} →{' '}
+                          {platformNameText(pair.toPlatform)}
+                        </strong>
+                        <span>{versusText(pair.medianVsModelS, pair.timed)}</span>
+                        <span className="sub">{tallyText(pair)}</span>
+                        <span className="sub">
+                          Learned correction:{' '}
+                          {pair.corrections.length === 0
+                            ? 'none yet'
+                            : pair.corrections.map(correctionText).join('; ')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function HistoryScreen() {
   const app = useApp();
   if (app.token === null) {
@@ -92,6 +172,8 @@ function History() {
   const app = useApp();
   const [items, setItems] = useState<StoredOutcome[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  const [learned, setLearned] = useState<CalibrationView | null>(null);
+  const [learnedError, setLearnedError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,6 +192,26 @@ function History() {
       (err: unknown) => {
         if (!cancelled) {
           setListError(failureText(err));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [outcomes, version, outcomesVersion]);
+
+  useEffect(() => {
+    let cancelled = false;
+    outcomes.calibration().then(
+      (view) => {
+        if (!cancelled) {
+          setLearned(view);
+          setLearnedError(null);
+        }
+      },
+      (err: unknown) => {
+        if (!cancelled) {
+          setLearnedError(failureText(err));
         }
       },
     );
@@ -171,6 +273,10 @@ function History() {
       <h2 id="history-title">History</h2>
       <p className="sub">Your logged transfers, stored on your Sprinter server.</p>
       <LegacyNotice />
+      {listError === null && (
+        <BeatTheModel view={learned} error={learnedError} stationName={stationName} />
+      )}
+      <h3>Your outcomes</h3>
       {listError !== null ? (
         <div className="server-problem">
           <p className="error" role="alert">
