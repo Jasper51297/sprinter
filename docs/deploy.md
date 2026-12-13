@@ -30,15 +30,28 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
   `FORWARDED_ALLOW_IPS` (default `127.0.0.1`): only this source may set `X-Forwarded-For`, and
   the API throttles failed logins per client address.
 - `SPRINTER_SNAPSHOT_DAYS` (optional): service days per nightly timetable, see "Notes".
+- `SPRINTER_IMAGE` (optional): the image to run. Set it to a tag of the image CI publishes to
+  GHCR, e.g. `ghcr.io/<owner>/sprinter:sha-1a2b3c4` (see "4. Running the published image").
+  Unset, compose runs `sprinter:local`, built from this checkout.
 
 `chmod 600 .env`. It is never copied into the image.
 
-## 2. Build and start
+## 2. Start
+
+With `SPRINTER_IMAGE` set to a GHCR tag (log in to GHCR once first, see section 4):
+
+```sh
+docker compose pull
+docker compose up -d --no-build
+docker compose logs -f worker   # first start downloads GTFS-NL and the delay archive
+```
+
+`--no-build` makes compose fail when the image cannot be pulled, instead of building this
+checkout under the GHCR name. With `SPRINTER_IMAGE` unset, build from this checkout instead:
 
 ```sh
 docker compose build
 docker compose up -d
-docker compose logs -f worker   # first start downloads GTFS-NL and the delay archive
 ```
 
 On first start, when there is no current snapshot, the worker builds today's snapshot, and when
@@ -95,13 +108,82 @@ In NPM, *Hosts -> Proxy Hosts -> Add Proxy Host*:
 
 NPM must forward `X-Forwarded-For`.
 
-## 4. Updating
+## 4. Running the published image
+
+CI (`.github/workflows/ci.yml`) publishes the image to `ghcr.io/<owner>/sprinter`, where
+`<owner>` is the GitHub account in lower case, for `linux/amd64` and `linux/arm64`, only after
+every check and the image's vulnerability scan and smoke test passed:
+
+| Tag | Pushed by | Points to |
+|---|---|---|
+| `sha-<7 hex>` | each push to `main`, and each manual run of the workflow on `main` | the image of that commit |
+| `main` | the same | the newest of those |
+| `X.Y.Z` | a pushed git tag `vX.Y.Z` | that release |
+| `latest` | a pushed git tag `vX.Y.Z` without a pre-release suffix | the newest release |
+
+Each run's summary (GitHub: *Actions -> ci -> the run*) lists the tags and the image digest; the
+run's `image-attestations-<commit>` artifact holds the SBOM and the build provenance. The
+package inherits the repository's access: check under the package's settings that its
+visibility is private.
+
+**Log in once, on the server.** GHCR accepts a personal access token (classic) for
+`docker login`; give it only the `read:packages` scope, which downloads images and reads their
+metadata, and an expiry date
+([GitHub Docs: Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-with-a-personal-access-token-classic)).
+A classic token is not limited to one package: it can read every package the account can read.
+
+```sh
+docker login ghcr.io -u <github-user>   # paste the token at the prompt, not on the command line
+```
+
+Docker stores the token in `~/.docker/config.json` of the user who ran the command, base64
+encoded but not encrypted, unless a credential helper is configured. Keep that file mode 600.
+When the token expires, pulls fail with `unauthorized`; create a new one and log in again.
+
+**Pin and update.** Set `SPRINTER_IMAGE` in `.env` to a `sha-…` (or `X.Y.Z`) tag, then:
+
+```sh
+docker compose images                  # note the tag that runs now: the rollback target
+docker compose pull
+docker compose up -d --no-build
+```
+
+A manual run of the workflow on `main` (*Actions -> ci -> Run workflow*) rebuilds the newest
+commit with the Debian security updates of that moment and moves its `sha-…` tag and `main` to
+the new image. To run one exact build regardless, pin its digest instead of a tag:
+`SPRINTER_IMAGE=ghcr.io/<owner>/sprinter@sha256:<digest from the run summary>`.
+
+**Roll back.** Set `SPRINTER_IMAGE` back to the previous tag and run
+`docker compose up -d --no-build`. The `sprinter-data` volume is kept. The outcome log carries a
+schema version: an API older than the log's schema answers 503 on `/api/outcomes` and leaves
+the file alone, so after a rollback across a schema change the log is unavailable until the
+newer image runs again.
+
+**Which image runs.**
+
+```sh
+docker compose images                                  # repository and tag per service
+docker inspect --format '{{.Image}}' sprinter-api-1    # image ID of the running api container
+docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' sprinter-api-1
+docker image inspect --format '{{join .RepoDigests "\n"}}' "$(docker inspect --format '{{.Image}}' sprinter-api-1)"
+```
+
+The `org.opencontainers.image.revision` label is the git commit the image was built from; the
+repo digest matches the digest in the run summary.
+
+## 5. Updating a build from source
+
+With `SPRINTER_IMAGE` unset:
 
 ```sh
 git pull
 docker compose build --pull
 docker compose up -d
 ```
+
+`make image` builds the same image with the Debian security updates of the day
+(`SECURITY_UPDATES_STAMP`, see the Dockerfile), and `make scan-image` and `make smoke-image` check
+it as CI does.
 
 Data in the `sprinter-data` volume (GTFS download, snapshots, overlay, realtime archive, delay
 history, delay model, the outcome log `sprinter.db`) survives updates. To rotate the device token: new token, new hash in

@@ -1,0 +1,12 @@
+# Accepted residual risks for the image scan (scripts/scan-image.sh: CI, make scan-image, the
+# weekly scan). A finding listed here does not fail the scan until its expiry date; after that it
+# fails again and must be fixed or accepted anew.
+#
+# One entry per finding: the reason and the person who accepted it on comment lines, then the ID
+# with its expiry (Trivy's `exp:` attribute, at most a few months ahead), for example:
+#
+#   # libfoo in the Debian base image; the vulnerable function is only reached through the
+#   # foo CLI, which Sprinter never runs. Accepted by <name>, 2026-12-12.
+#   CVE-2026-12345 exp:2027-03-31
+#
+# There is no accepted finding.
