@@ -44,6 +44,25 @@ describe('sign-in', () => {
     expect(await screen.findByRole('heading', { name: 'Plan a journey' })).toBeInTheDocument();
   });
 
+  it('an expired passkey request (a server restart) says to start again; the next tap works', async () => {
+    const user = userEvent.setup();
+    const accounts = memoryAccounts({ signedIn: false });
+    await renderApp({ accounts });
+    accounts.failure = new ApiFailure(
+      'invalid',
+      'The passkey request expired. Tap the button to start again.',
+      400,
+      'challenge-expired',
+    );
+    await user.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The passkey request expired. Tap the button to start again.',
+    );
+    accounts.failure = null;
+    await user.click(screen.getByRole('button', { name: 'Sign in with a passkey' }));
+    expect(await screen.findByRole('heading', { name: 'Plan a journey' })).toBeInTheDocument();
+  });
+
   it('says when the browser has no passkeys', async () => {
     await renderApp({ accounts: memoryAccounts({ signedIn: false }), passkeysSupported: false });
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -169,6 +188,27 @@ describe('recovery', () => {
     expect(await screen.findByRole('heading', { name: 'Plan a journey' })).toBeInTheDocument();
     expect(accounts.passkeys.map((p) => p.label)).toEqual(['Phone', 'New phone']);
     expect(accounts.calls).not.toContain('stepUp'); // a recovery session needs no step-up
+  });
+
+  it('a busy server during recovery says to try again in a moment', async () => {
+    const user = userEvent.setup();
+    const accounts = memoryAccounts({ signedIn: false });
+    await renderApp({ accounts, hash: '#/recover' });
+    await user.type(await screen.findByLabelText('Username'), 'rider');
+    await user.type(screen.getByLabelText('Recovery code'), GOOD_CODE);
+    accounts.failure = new ApiFailure(
+      'unavailable',
+      'Your Sprinter server is busy. Try again in a moment.',
+      503,
+      'busy',
+    );
+    await user.click(screen.getByRole('button', { name: 'Recover' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your Sprinter server is busy. Try again in a moment.',
+    );
+    accounts.failure = null;
+    await user.click(screen.getByRole('button', { name: 'Recover' }));
+    expect(await screen.findByRole('heading', { name: 'Add a new passkey' })).toBeInTheDocument();
   });
 
   it("an admin's recovery link: the token leaves the address and goes in the POST body", async () => {

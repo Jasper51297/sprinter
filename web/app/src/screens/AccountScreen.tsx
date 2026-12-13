@@ -396,7 +396,7 @@ const EVENT_TEXT: Readonly<Partial<Record<AccountEvent['action'], string>>> = {
   'passkey.renamed': 'Passkey renamed',
   'passkey.removed': 'Passkey removed',
   'recovery.code-used': 'Recovery code used',
-  'recovery.link-used': 'Recovery link used',
+  'recovery.link-used': 'Recovery link (created by an admin) used to add a passkey',
   'recovery.codes-replaced': 'New recovery codes made',
   'link.recovery-created': 'Recovery link created for this account',
   'link.revoked': 'Recovery link revoked',
@@ -409,6 +409,15 @@ const ACTOR_TEXT: Readonly<Record<AccountEvent['actor'], string>> = {
   admin: 'by an admin',
   system: 'by the server',
 };
+
+/** Actions whose wording already says who acted: the server names the admin who created a
+ * recovery link as the actor of its use. */
+const SAYS_WHO: ReadonlySet<AccountEvent['action']> = new Set(['recovery.link-used']);
+
+function eventText(e: AccountEvent): string {
+  const text = EVENT_TEXT[e.action] ?? e.action;
+  return SAYS_WHO.has(e.action) ? text : `${text} ${ACTOR_TEXT[e.actor]}`;
+}
 
 /** What happened to the account's security, newest first, and who did it. */
 function SecurityEvents() {
@@ -462,9 +471,7 @@ function SecurityEvents() {
         <ul className="item-list" aria-label="Security events">
           {events.map((e) => (
             <li key={e.id} className="item">
-              <span>
-                {EVENT_TEXT[e.action] ?? e.action} {ACTOR_TEXT[e.actor]}
-              </span>
+              <span>{eventText(e)}</span>
               <span className="sub">{formatDateTime(e.at)}</span>
             </li>
           ))}

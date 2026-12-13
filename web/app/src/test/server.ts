@@ -499,7 +499,7 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
       },
     ],
     events: [
-      { id: 3, at: now - 60, action: 'recovery.link-used', actor: 'you' },
+      { id: 3, at: now - 60, action: 'recovery.link-used', actor: 'admin' },
       { id: 2, at: now - 120, action: 'link.recovery-created', actor: 'admin' },
       { id: 1, at: now - 86400, action: 'passkey.added', actor: 'you' },
     ],

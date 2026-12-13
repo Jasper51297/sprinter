@@ -9,7 +9,8 @@
  *   not end up in proxy logs (CLAUDE.md rule 9).
  * - 401 stops polling and reports that the session ended (`onSignedOut`); 409
  *   `account-changed` stops polling and reports it (`onAccountChanged`); 403 stops polling. 429
- *   backs off for Retry-After.
+ *   (the account's share of NS calls is spent) backs off for Retry-After and keeps the last
+ *   good data.
  * - Responses are validated against the LiveResponse contract before use.
  */
 import type { LiveRequest, LiveResponse } from '@sprinter/contracts';
@@ -40,7 +41,9 @@ export const POLL_ERROR_TEXT: Readonly<Record<LivePollError, string>> = {
   'signed-out': 'You are signed out: sign in again to get live data.',
   'account-changed': 'Another tab changed the account this browser is signed in with.',
   refused: 'The server refused live data for this session.',
-  'rate-limited': 'The server asked us to slow down; retrying later.',
+  'rate-limited':
+    'Live data is busy for your account (it shares the NS calls with others); showing the last ' +
+    'known data and asking again in a moment.',
   offline: 'No connection to your Sprinter server.',
   server: 'The server had a problem; retrying.',
   'bad-response': 'The server sent something unexpected; retrying.',

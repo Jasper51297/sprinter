@@ -26,6 +26,18 @@ describe('base64url', () => {
     expect([...fromBase64url('')]).toEqual([]);
   });
 
+  it("carries the server's long signed challenges byte for byte", () => {
+    for (const length of [32, 54, 97, 150]) {
+      const challenge = Uint8Array.from({ length }, (_, i) => (i * 37 + length) % 256);
+      const text = toBase64url(challenge);
+      const options = creationOptions({ ...CREATION, challenge: text });
+      expect([...(options.challenge as Uint8Array)]).toEqual([...challenge]);
+      expect(toBase64url(options.challenge as Uint8Array)).toBe(text);
+      const request = requestOptions({ challenge: text });
+      expect([...(request.challenge as Uint8Array)]).toEqual([...challenge]);
+    }
+  });
+
   it('refuses text that is not base64url', () => {
     expect(() => fromBase64url('a+b/')).toThrow();
     expect(() => fromBase64url('a=')).toThrow();

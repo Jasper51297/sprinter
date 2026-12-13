@@ -98,6 +98,29 @@ describe('startLivePolling', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the last good data and says so when the account's share of NS calls is spent", async () => {
+    let call = 0;
+    const fetchFn = vi.fn(() => {
+      call += 1;
+      return call === 1
+        ? respond(200)
+        : respond(
+            429,
+            { detail: 'live data is busy', code: 'rate-limited' },
+            { 'Retry-After': '30' },
+          );
+    });
+    const updates: LivePollState[] = [];
+    const stop = startLivePolling({ request, onUpdate: (s) => updates.push(s), fetchFn });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(updates.at(-1)).toMatchObject({ error: 'rate-limited', response: good });
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(fetchFn).toHaveBeenCalledTimes(2); // waits the Retry-After, no faster
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
   it('keeps the last good data when the network fails or the reply is malformed', async () => {
     let call = 0;
     const fetchFn = vi.fn(() => {

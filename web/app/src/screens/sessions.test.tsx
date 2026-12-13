@@ -353,7 +353,9 @@ describe('recovery and security events', () => {
     await renderApp({ hash: '#/account' });
     const list = await screen.findByRole('list', { name: 'Security events' });
     const items = within(list).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent('Recovery link used by you');
+    // The server names the admin who created the link as the actor of its use.
+    expect(items[0]).toHaveTextContent('Recovery link (created by an admin) used to add a passkey');
+    expect(items[0]).not.toHaveTextContent('by an admin used');
     expect(items[1]).toHaveTextContent('Recovery link created for this account by an admin');
     await user.click(screen.getByRole('button', { name: 'Older events' }));
     expect(await within(list).findByText(/Passkey added by you/)).toBeInTheDocument();

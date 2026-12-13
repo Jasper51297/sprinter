@@ -70,7 +70,7 @@ without a connection it says so.
 | 403 `step-up-required` | the step-up dialog |
 | 403 `cross-origin` | the server does not expect the address the app is open at (`SPRINTER_PUBLIC_ORIGIN`) |
 | 401 `claim-refused` | "Your Sprinter server refused this device token." (the claim) |
-| 400 `challenge-expired` | "The passkey request expired. Tap the button to start again." (the server does not count it as a failed attempt) |
+| 400 `challenge-expired` | "The passkey request expired. Tap the button to start again." (after five minutes, a server restart between the two halves of a passkey request, or an answer sent twice; the server does not count it as a failed attempt) |
 | 415 | "Your Sprinter server refused the format of this request (HTTP 415). Reload the app." |
 | 429 `rate-limited` | "Too many requests: try again in 12 s." (from `Retry-After`); the server limits each account's searches, reads, writes, exports and passkey requests |
 | 429 `sign-up-limit` | "Too many sign-ups right now: try again in 40 min." |
@@ -258,8 +258,10 @@ for the new one.
   created or claimed; passkeys added, renamed or removed; recovery codes and links used;
   sessions signed out; new recovery codes; what an admin did to the account: disabled, enabled,
   role, recovery links created and revoked), each "by you", "by an admin" or "by the server",
-  with its time. A line above says an admin can create a recovery link for any account and that
-  each use is listed here;
+  with its time. The use of a recovery link reads "Recovery link (created by an admin) used to
+  add a passkey", without an actor: the server names the admin who created the link as its
+  actor. Older pages are asked for with the `nextBefore` the server gave, as it is. A line above
+  says an admin can create a recovery link for any account and that each use is listed here;
 - **Export all my data** (`GET /api/account/export`): one JSON file
   (`sprinter-account-<date>.json`) with the account, passkeys (without keys), sessions,
   profiles, learning setting, outcomes and the audit entries about it;
@@ -434,8 +436,11 @@ While open, the app asks `POST /api/live` every 15 seconds for the trains of the
 have a train number (with the session cookie and `Content-Type: application/json`, journey only
 in the request body) and keeps the screen on with the Screen Wake Lock API. A 401 stops the
 polling and shows the sign-in screen ("You were signed out. Sign in again."); a 403 stops the
-polling; a 429 waits for the `Retry-After`. The operator's door-close lead comes from `/api/status` (20 s when the server has
-not answered).
+polling. A 429 (the account's share of the server's NS calls is spent) waits for the
+`Retry-After`, keeps the last known data on screen (it turns STALE when it is older than 60 s)
+and says "Live data is busy for your account (it shares the NS calls with others); showing the
+last known data and asking again in a moment." The operator's door-close lead comes from
+`/api/status` (20 s when the server has not answered).
 
 **After a platform change** the app asks `POST /api/reestimate` for your estimate of the walk to
 the new platform, with the search's `snapshotId` and profile id (`web/app/src/live/reestimate.ts`).
