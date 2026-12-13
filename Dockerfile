@@ -36,14 +36,14 @@ RUN uv sync --locked --no-dev
 FROM python-base AS runtime
 # Debian security updates published after the base image was built, and no pip (the app runs
 # from the uv-built venv; pip and the packages it vendors are not needed at runtime).
-# SECURITY_UPDATES_KEY is part of the cache key of every RUN below: CI passes its run id, so each
+# SECURITY_UPDATES_STAMP is part of the cache key of every RUN below: CI passes its run id, so each
 # CI run applies the updates of that moment, and the builds within one run share the layer.
-ARG SECURITY_UPDATES_KEY=""
-RUN echo "security updates key: ${SECURITY_UPDATES_KEY:-none}" \
+ARG SECURITY_UPDATES_STAMP=""
+RUN echo "security updates stamp: ${SECURITY_UPDATES_STAMP:-none}" \
  && apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get upgrade --yes \
  && rm -rf /var/lib/apt/lists/* \
- && python -m pip uninstall --yes --no-input pip
+ && python -m pip uninstall --yes --no-input --root-user-action=ignore pip
 RUN groupadd --system --gid 10001 sprinter \
  && useradd --system --uid 10001 --gid sprinter --home-dir /nonexistent --shell /usr/sbin/nologin sprinter \
  && mkdir -p /data \

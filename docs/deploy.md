@@ -182,7 +182,7 @@ docker compose up -d
 ```
 
 `make image` builds the same image with the Debian security updates of the day
-(`SECURITY_UPDATES_KEY`, see the Dockerfile), and `make scan-image` and `make smoke-image` check
+(`SECURITY_UPDATES_STAMP`, see the Dockerfile), and `make scan-image` and `make smoke-image` check
 it as CI does.
 
 Data in the `sprinter-data` volume (GTFS download, snapshots, overlay, realtime archive, delay

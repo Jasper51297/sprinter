@@ -175,7 +175,7 @@ jobs:
 
   # The image: built for linux/amd64, scanned and smoke-tested; only then, for main and v* tags,
   # built for linux/amd64 and linux/arm64 and pushed. The second build reuses the first build's
-  # amd64 layers (same builder, same SECURITY_UPDATES_KEY), so the pushed amd64 image has the
+  # amd64 layers (same builder, same SECURITY_UPDATES_STAMP), so the pushed amd64 image has the
   # layers that were scanned and tested.
   image:
     name: container image
@@ -237,7 +237,7 @@ jobs:
           load: true
           tags: sprinter:ci
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: SECURITY_UPDATES_KEY=${{ github.run_id }}-${{ github.run_attempt }}
+          build-args: SECURITY_UPDATES_STAMP=${{ github.run_id }}-${{ github.run_attempt }}
           provenance: false
           sbom: false
           cache-from: ${{ env.CACHE_FROM }}
@@ -270,7 +270,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
-          build-args: SECURITY_UPDATES_KEY=${{ github.run_id }}-${{ github.run_attempt }}
+          build-args: SECURITY_UPDATES_STAMP=${{ github.run_id }}-${{ github.run_attempt }}
           provenance: mode=max
           sbom: true
           cache-from: ${{ env.CACHE_FROM }}

@@ -183,7 +183,7 @@ sast-web: ## Semgrep security rules over the TypeScript in web/, offline
 	scripts/sast-web.sh
 
 image: ## Build the image for this machine as $(IMAGE), with today's Debian security updates
-	docker buildx build --load --build-arg SECURITY_UPDATES_KEY=local-$$(date +%F) -t $(IMAGE) .
+	docker buildx build --load --build-arg SECURITY_UPDATES_STAMP=local-$$(date +%F) -t $(IMAGE) .
 
 scan-image: ## Trivy scan of $(IMAGE): fails on HIGH or CRITICAL with a fix (see .trivyignore)
 	scripts/scan-image.sh $(IMAGE)
