@@ -23,9 +23,13 @@ typical record with an inbound arrival and a personal estimate, without live con
 Rate limits (``RateLimiter``): at most ``limit`` requests per key within any ``window_s``
 seconds (a sliding window); the next one gets 429 with ``Retry-After``. A key is an account id,
 a client address (the address uvicorn derives from ``X-Forwarded-For`` behind the trusted proxy)
-or one key for the whole server. At most ``MAX_TRACKED_CLIENTS`` keys are remembered (least
-recently seen dropped). ``Limits`` holds every limiter the API uses; ``LimitSettings`` their
-sizes (from the server settings, docs/deploy.md):
+or one key for the whole server. At most ``MAX_TRACKED_CLIENTS`` keys are remembered, a key
+with requests in its window never dropped to make room. The limiters of sign-up and of recovery
+by address refuse a new key when their table is full (fail closed), track up to
+``FAIL_CLOSED_KEYS`` keys, and count an IPv6 /64 also under its /48, which may use four times
+the limit, so filling them takes many /48 networks, not one subscriber's /64s. ``Limits`` holds
+every limiter the API uses; ``LimitSettings`` their sizes (from the server settings,
+docs/deploy.md):
 
 | What | Key | Default |
 |---|---|---|
@@ -53,17 +57,19 @@ import math
 import re
 import threading
 import time
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .auth import FailureThrottle
+from .auth import WIDE_FACTOR, FailureThrottle, expire, wider
 
 DEFAULT_BODY_BYTES = 4096
 ROUTING_BODY_BYTES = 64 * 1024
 OUTCOME_BODY_BYTES = 16 * 1024
 IMPORT_BODY_BYTES = 26 * 1024 * 1024
 MAX_TRACKED_CLIENTS = 10_000
+FAIL_CLOSED_KEYS = 25_000
+"""Keys tracked by the limiters that refuse new keys when full (sign-up, recovery)."""
 RECOVERY_ACCOUNT_FAILURES = 30
 """Failed recovery codes per username within 24 hours before that username's code recovery
 pauses for an hour (an admin's recovery link still works)."""
@@ -102,7 +108,8 @@ class RateLimiter:
     At most ``max_keys`` keys are tracked. A key whose window still holds requests is never
     dropped to make room (that would reset its count); keys whose windows have emptied are. When
     every tracked key still has an open window, a new key is refused (``fail_closed``, for
-    sign-up and recovery) or let through without being counted."""
+    sign-up and recovery) or let through without being counted. With ``wide``, an IPv6 /64 key
+    is also counted under its /48, which may use ``WIDE_FACTOR`` times the limit."""
 
     def __init__(
         self,
@@ -112,6 +119,7 @@ class RateLimiter:
         clock: Callable[[], float] = time.monotonic,
         fail_closed: bool = False,
         max_keys: int = MAX_TRACKED_CLIENTS,
+        wide: bool = False,
     ) -> None:
         if limit < 1 or window_s <= 0:
             raise ValueError("a rate limit needs a positive limit and window")
@@ -120,8 +128,19 @@ class RateLimiter:
         self._clock = clock
         self._fail_closed = fail_closed
         self._max_keys = max_keys
-        self._hits: OrderedDict[str, deque[float]] = OrderedDict()
+        self._hits: OrderedDict[str, list[float]] = OrderedDict()
         self._lock = threading.Lock()
+        self._wide = (
+            RateLimiter(
+                limit * WIDE_FACTOR,
+                window_s,
+                clock=clock,
+                fail_closed=fail_closed,
+                max_keys=max_keys,
+            )
+            if wide
+            else None
+        )
 
     def hit(self, client: str, limit: int | None = None) -> int | None:
         """Count one request; None when allowed, else the seconds until the next is allowed.
@@ -142,6 +161,19 @@ class RateLimiter:
         return len(self._hits) < self._max_keys
 
     def _check(self, client: str, limit: int | None, *, count: bool) -> int | None:
+        wide_key = None if self._wide is None else wider(client)
+        if self._wide is not None and wide_key is not None:
+            wide_limit = None if limit is None else limit * WIDE_FACTOR
+            wait = self._wide._check(wide_key, wide_limit, count=False)
+            if wait is not None:
+                return wait
+            result = self._check_own(client, limit, count=count)
+            if result is None and count:
+                self._wide._check(wide_key, wide_limit, count=True)
+            return result
+        return self._check_own(client, limit, count=count)
+
+    def _check_own(self, client: str, limit: int | None, *, count: bool) -> int | None:
         allowed = self._limit if limit is None else limit
         now = self._clock()
         with self._lock:
@@ -149,11 +181,10 @@ class RateLimiter:
             if times is None:
                 if not self._make_room(now):
                     return math.ceil(self._window_s) if self._fail_closed else None
-                times = deque()
+                times = []
                 self._hits[client] = times
             self._hits.move_to_end(client)
-            while times and now - times[0] >= self._window_s:
-                times.popleft()
+            expire(times, now - self._window_s, inclusive=True)
             if len(times) >= allowed:
                 return max(1, math.ceil(times[0] + self._window_s - now))
             if count:
@@ -224,15 +255,26 @@ class Limits:
             write_account=RateLimiter(s.writes_per_account_minute, 60, clock=clock),
             read_account=RateLimiter(s.reads_per_account_minute, 60, clock=clock),
             export_account=RateLimiter(s.exports_per_account_hour, 3600, clock=clock),
-            sign_up_address=RateLimiter(3, 3600, clock=clock, fail_closed=True),
+            sign_up_address=RateLimiter(
+                3, 3600, clock=clock, fail_closed=True, max_keys=FAIL_CLOSED_KEYS, wide=True
+            ),
             sign_up_options=RateLimiter(
-                s.sign_up_options_per_address_hour, 3600, clock=clock, fail_closed=True
+                s.sign_up_options_per_address_hour,
+                3600,
+                clock=clock,
+                fail_closed=True,
+                max_keys=FAIL_CLOSED_KEYS,
+                wide=True,
             ),
             sign_in_options=RateLimiter(s.sign_in_options_per_address_minute, 60, clock=clock),
             ceremony_account=RateLimiter(s.ceremonies_per_account_minute, 60, clock=clock),
             sign_in_failures=FailureThrottle(clock=clock, name="passkey sign-in"),
             recovery_address=FailureThrottle(
-                clock=clock, name="recovery (client)", fail_closed=True
+                clock=clock,
+                name="recovery (client)",
+                fail_closed=True,
+                max_keys=FAIL_CLOSED_KEYS,
+                wide=True,
             ),
             # Fails open: made-up usernames filling its table must not close recovery for all;
             # the per-address limit bounds the attempts.
@@ -243,5 +285,11 @@ class Limits:
                 clock=clock,
                 name="recovery (account)",
             ),
-            link_address=FailureThrottle(clock=clock, name="recovery link", fail_closed=True),
+            link_address=FailureThrottle(
+                clock=clock,
+                name="recovery link",
+                fail_closed=True,
+                max_keys=FAIL_CLOSED_KEYS,
+                wide=True,
+            ),
         )

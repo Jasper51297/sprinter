@@ -206,9 +206,11 @@ volume, and an export someone downloaded.
   sign-ins, step-ups, recovery attempts and claims are throttled per address. The per-address
   key is the address uvicorn derives from `X-Forwarded-For`, trusted **only** from
   `FORWARDED_ALLOW_IPS` (NPM); an IPv6 client counts by its /64 network. A key whose window
-  still holds requests is never dropped to make room for others; when the table (10,000 keys)
-  is full of open windows, sign-up and recovery refuse new keys, other limits let them through
-  uncounted. If `FORWARDED_ALLOW_IPS` does not name NPM, all clients share NPM's address and
+  still holds requests is never dropped to make room for others. When their table (25,000 keys)
+  is full of open windows, the limits of sign-up and of recovery by address refuse new keys;
+  they also count each /64 under its /48, which may use four times the limit, so one
+  subscriber's /64s cannot fill them. Other limits (10,000 keys) let new keys through
+  uncounted when full. If `FORWARDED_ALLOW_IPS` does not name NPM, all clients share NPM's address and
   every per-address limit becomes global; the API logs a warning once when `X-Forwarded-For`
   arrives from a peer uvicorn does not trust.
 - **XSS / injection in the PWA.** Every response carries a strict CSP (`default-src 'self'`, no
