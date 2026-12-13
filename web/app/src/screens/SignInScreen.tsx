@@ -20,7 +20,12 @@
  * Usernames, codes and tokens go to the server in POST bodies only and are never stored on the
  * phone; a link token is forgotten once used.
  */
-import type { AuthState, MobilityProfile, ProfileId } from '@sprinter/contracts';
+import {
+  ACCOUNT_LIMITS,
+  type AuthState,
+  type MobilityProfile,
+  type ProfileId,
+} from '@sprinter/contracts';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { Auth } from '../auth.tsx';
 import type { AccountApi } from '../engine/api.ts';
@@ -38,7 +43,7 @@ import { useApp } from '../state.tsx';
 import type { Store } from '../storage/db.ts';
 import { PrivacyNotice } from './PrivacyScreen.tsx';
 
-const USERNAME = /^[A-Za-z0-9_-]{3,24}$/;
+const USERNAME = new RegExp(ACCOUNT_LIMITS.usernamePattern);
 const LABEL = /^[^\p{Cc}]{1,60}$/u;
 const DEVICE_TOKEN = /^[A-Za-z0-9._~+/=-]{16,256}$/;
 const CODE = /^[A-Za-z0-9 -]{1,64}$/;
@@ -55,11 +60,22 @@ export interface SignedOutProps {
   readonly passkeysSupported: boolean;
 }
 
+/** A username the server refuses whatever else (its reserved names and prefixes). */
+export function reservedUsername(username: string): boolean {
+  const name = username.toLowerCase();
+  return (
+    (ACCOUNT_LIMITS.reservedUsernames as readonly string[]).includes(name) ||
+    ACCOUNT_LIMITS.reservedPrefixes.some((prefix) => name.startsWith(prefix))
+  );
+}
+
 /** Problems with a username and passkey name, in plain words; empty when fine. */
 function accountProblems(username: string, label: string): string[] {
   const problems: string[] = [];
   if (!USERNAME.test(username)) {
     problems.push('A username has 3–24 letters, digits, - or _.');
+  } else if (reservedUsername(username)) {
+    problems.push('This username is not available (it is reserved). Choose another.');
   }
   if (label !== '' && !LABEL.test(label)) {
     problems.push('A passkey name has at most 60 characters.');

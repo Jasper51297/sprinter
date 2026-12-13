@@ -208,7 +208,33 @@ describe('remote engine: every failure becomes a plain message', () => {
       503,
       problem(503, 'the server is busy; try again shortly', 'busy', { 'Retry-After': '2' }),
       'unavailable',
-      'Your Sprinter server is busy with other searches. Try again in a moment.',
+      'Your Sprinter server is busy. Try again in a moment.',
+    ],
+    [
+      503,
+      problem(503, 'what was learned is being worked out', 'calibration-pending', {
+        'Retry-After': '2',
+      }),
+      'calibration-pending',
+      'Your Sprinter server is still working out what it learned from your outcomes.',
+    ],
+    [
+      507,
+      problem(507, "the server's storage is full", 'storage-full'),
+      'storage-full',
+      "Your Sprinter server's storage is full: nothing more can be stored. Tell its admin.",
+    ],
+    [
+      409,
+      problem(409, 'at most 10 passkeys', 'passkey-limit'),
+      'conflict',
+      'An account holds at most 10 passkeys: remove one first.',
+    ],
+    [
+      400,
+      problem(400, 'the passkey request expired; start again', 'challenge-expired'),
+      'invalid',
+      'The passkey request expired. Tap the button to start again.',
     ],
     [
       503,

@@ -11,10 +11,13 @@
  * Tests give the screens their own implementations of these interfaces (`src/test/`).
  */
 import type {
+  AccountEventsPage,
   AccountExport,
   AdminAccount,
   AuditPage,
   AuthState,
+  BulkAction,
+  BulkResult,
   CalibrationSettings,
   CalibrationView,
   ImportResult,
@@ -35,6 +38,7 @@ import type {
   SessionView,
   SignUpResult,
   SignUpSettings,
+  SignUpView,
   StationOption,
   StatusView,
   StoredOutcome,
@@ -67,10 +71,17 @@ export interface AppEngine {
   reestimate(request: ReestimateRequest): Promise<TransferEstimate | null>;
 }
 
-/** Your outcome log, stored on the server (decision D16). */
+/** One page of the outcome log, newest first. */
+export interface OutcomePage {
+  readonly items: StoredOutcome[];
+  /** True when the page is full, so older outcomes may follow (`list` from `offset + items`). */
+  readonly more: boolean;
+}
+
+/** Your outcome log, stored on the server (decisions D16, D19). */
 export interface OutcomeLog {
-  /** Newest first. */
-  list(): Promise<StoredOutcome[]>;
+  /** One page, newest first, from `offset`; at most `OUTCOME_LIMITS.listPage` outcomes. */
+  list(offset: number): Promise<OutcomePage>;
   /** Stores the outcome under its record's id. */
   add(outcome: StoredOutcome): Promise<StoredOutcome>;
   /** Sets the seconds to spare (null clears them). Fails with `not-found` for an unknown id. */
@@ -107,27 +118,6 @@ export interface ClaimProfiles {
 }
 
 /**
- * A security event of the signed-in account (`GET /api/account/events`): passkeys added,
- * renamed or removed, recovery codes and links used, sessions ended, new recovery codes, and
- * what an admin did to the account. `actor` says who did it: the account itself, an admin, or
- * the server (`system`). The server's contract for this route is not in the generated types
- * yet; this is the shape the app reads.
- */
-export interface SecurityEvent {
-  readonly id: number;
-  readonly at: Epoch;
-  readonly action: string;
-  readonly actor: 'you' | 'admin' | 'system';
-}
-
-export interface SecurityEventPage {
-  /** Newest first. */
-  readonly entries: readonly SecurityEvent[];
-  /** Pass as `before` for older events; null when there are none. */
-  readonly nextBefore: number | null;
-}
-
-/**
  * Sign-up, sign-in, recovery, the claim, step-up, the signed-in account and its profiles
  * (`/api/auth`, `/api/account`, `/api/profiles`). The passkey ceremonies (options from the
  * server, the browser's passkey dialog, the answer to the server) are one call each.
@@ -161,8 +151,9 @@ export interface AccountApi {
   newRecoveryCodes(): Promise<string[]>;
   /** Everything the server holds about the account. */
   exportAll(): Promise<AccountExport>;
-  /** Recent security events, newest first; `before` (an event id) for older ones. */
-  events(before: number | null): Promise<SecurityEventPage>;
+  /** Recent security events, newest first; `before` (an event id) for older ones. Who acted is
+   * "you", "admin" or "system", never another account. */
+  events(before: number | null): Promise<AccountEventsPage>;
   /** Deletes the account and all its data; the username typed again confirms it. */
   deleteAccount(confirmUsername: string): Promise<void>;
   /** The account's four profiles and the one new searches start with. */
@@ -186,8 +177,11 @@ export interface AdminApi {
   /** Links not yet expired, newest first. */
   links(): Promise<LinkView[]>;
   revokeLink(linkId: string): Promise<void>;
-  signUpSettings(): Promise<SignUpSettings>;
-  setSignUpSettings(settings: SignUpSettings): Promise<SignUpSettings>;
+  /** The sign-up settings, the number of accounts, and when a cap last refused a sign-up. */
+  signUpSettings(): Promise<SignUpView>;
+  setSignUpSettings(settings: SignUpSettings): Promise<SignUpView>;
+  /** Disable or delete the user accounts without outcomes created in a time range. */
+  bulk(action: BulkAction): Promise<BulkResult>;
   /** Newest first; `before` (an entry id) for older entries. */
   audit(before: number | null): Promise<AuditPage>;
 }

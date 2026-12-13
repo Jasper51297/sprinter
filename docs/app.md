@@ -25,7 +25,8 @@ without a connection it says so.
 `web/app/src/engine/` holds the app's whole connection to the server:
 
 - `api.ts`: the four interfaces the screens use. `AppEngine` (status, station options, search,
-  re-estimate), `OutcomeLog` (list, log, set seconds, undo, export, import, what was learned),
+  re-estimate), `OutcomeLog` (list a page, log, set seconds, undo, export, import, what was
+  learned),
   `AccountApi` (auth state, sign-up, sign-in, recovery, the claim, step-up, sign-out, passkeys,
   sessions, recovery codes, security events, export, deletion, profiles) and `AdminApi` (the
   admin routes). Their
@@ -68,16 +69,19 @@ without a connection it says so.
 | 401 or 403 for another reason | the server's reason in plain words: "This passkey was not accepted.", "This account is disabled. Ask the admin of this Sprinter server.", "Only an admin can do this.", "This recovery session can only add a new passkey.", "Sign-up is closed on this Sprinter server.", "Sign-up needs a valid invite link from the admin." |
 | 403 `step-up-required` | the step-up dialog |
 | 403 `cross-origin` | the server does not expect the address the app is open at (`SPRINTER_PUBLIC_ORIGIN`) |
-| 400 `challenge-expired` | "The passkey request expired. Start again." |
+| 401 `claim-refused` | "Your Sprinter server refused this device token." (the claim) |
+| 400 `challenge-expired` | "The passkey request expired. Tap the button to start again." (the server does not count it as a failed attempt) |
 | 415 | "Your Sprinter server refused the format of this request (HTTP 415). Reload the app." |
-| 429 `rate-limited` | "Too many requests: try again in 12 s." (from `Retry-After`) |
+| 429 `rate-limited` | "Too many requests: try again in 12 s." (from `Retry-After`); the server limits each account's searches, reads, writes, exports and passkey requests |
 | 429 `sign-up-limit` | "Too many sign-ups right now: try again in 40 min." |
-| 429 `too-many-attempts` | "Too many failed attempts: try again in 15 min." (at the claim: "Too many refused device tokens: …") |
-| 503 `no-data` / `warming-up` / `busy` | no timetable yet / starting its routing engine / busy with other searches |
+| 429 `too-many-attempts` | "Too many failed attempts: try again in 15 min." |
+| 503 `no-data` / `warming-up` / `busy` | no timetable yet / starting its routing engine / "Your Sprinter server is busy. Try again in a moment." (searches, imports, exports, recovery, passkey requests) |
+| 503 `calibration-pending` | what was learned is still being worked out: History and Settings say so and ask again later by themselves (see "Logging outcomes and history") |
+| 507 `storage-full` | "Your Sprinter server's storage is full: nothing more can be stored. Tell its admin." |
 | 409 `snapshot-changed` | "The timetable on your server was updated after this search. Search again." |
 | 409 `outcome-log-full` | "The outcome log on your server is full (20,000 records)." |
 | 409 `account-changed` | the app asks who is signed in and switches to that account (see "Tabs") |
-| 409 for another reason | "This username is taken. Choose another.", "The server must keep at least one enabled admin.", "This is your only passkey: add another one before removing it.", "This Sprinter server already has its admin account." |
+| 409 for another reason | "This username is taken. Choose another.", "The server must keep at least one enabled admin.", "This is your only passkey: add another one before removing it.", "An account holds at most 10 passkeys: remove one first." (`passkey-limit`), "This Sprinter server already has its admin account." |
 | 404 `not-found` | "This outcome is no longer on your Sprinter server." for an outcome, "This is no longer on your Sprinter server." for anything else |
 | 422 | the server's refusal, with the names of the failing fields (`unknown-station`, `invalid-profile`, `username-invalid` and `confirmation-mismatch` have their own wording) |
 | the browser's passkey dialog fails | "The passkey request was cancelled or timed out.", "This device already holds a passkey for this account.", "Passkeys do not work at this address. …", or "This browser does not support passkeys. …" |
@@ -145,7 +149,9 @@ notice. When the server has no admin account and no device token configured, the
 instead.
 
 **Sign up** (`#/signup`, or an invite link `#/invite/<token>`). A username (3–24 letters, digits,
-`-` or `_`; capitals are accepted and the server stores the lower-case form), an optional name
+`-` or `_`; capitals are accepted and the server stores the lower-case form; a name on the
+server's reserved list, or starting with one of its reserved prefixes, both in the generated
+`ACCOUNT_LIMITS`, is refused as "not available" before anything is sent), an optional name
 for the passkey (at most 60 characters) and the privacy notice, which can be read in place and
 must be accepted. In the `closed` mode the screen says sign-up is closed; in the `invite` mode it
 asks for an invite link. The app sends the username and, with an invite, its token in the POST
@@ -189,7 +195,8 @@ requests (`POST /api/auth/claim/options` and `…/finish`), with the profiles ed
 account the outcome log and learning setting it already holds. After a successful claim the app
 deletes the token and those profiles from the phone, notes the new account as the owner of
 outcomes an earlier version logged on this phone (`legacyOwner`), and shows the 8 recovery
-codes. A refused token says "Your Sprinter server refused this device token." When someone else
+codes. A refused token (401 `claim-refused`) says "Your Sprinter server refused this device
+token." When someone else
 claimed the server meanwhile (409 `claim-unavailable`), the app asks the server again and shows
 the sign-in screen with "This Sprinter server already has its admin account."
 
@@ -238,19 +245,21 @@ for the new one.
   Names are shown without invisible formatting characters (Unicode category Cf, such as
   right-to-left marks), so a name cannot disguise itself. Rename (`PATCH`), remove (asks once
   more; only while there is more than one; step-up), and add one with an optional name (step-up,
-  then one more tap);
+  then one more tap). At `ACCOUNT_LIMITS.maxPasskeys` (10) passkeys the screen offers no new one
+  and says to remove one first;
 - **Where you are signed in**: this browser and every other session, with when it began, was last
   used and ends at the latest; "Sign out there" for one, "Sign out everywhere else" for all
-  others;
+  others. A line says an account has at most `ACCOUNT_LIMITS.maxSessions` (20) sessions and
+  that signing in once more ends the oldest;
 - **New recovery codes** (asks once more; step-up): 8 new codes, shown once, here; the earlier
   ones stop working;
-- **Recent security events** (`GET /api/account/events`, newest first, "Older events" pages
-  back with `?before=`): what happened to the account's security (passkeys added, renamed or
-  removed; recovery codes and links used; sessions signed out; new recovery codes; what an admin
-  did to the account), each "by you", "by an admin" or "by the server", with its time. A line
-  above says an admin can create a recovery link for any account and that each use is listed
-  here. The app reads each event as `{id, at, action, actor}` with `actor` one of `you`, `admin`
-  and `system`; an action it has no wording for is shown as the server names it;
+- **Recent security events** (`GET /api/account/events`, `AccountEventsPage`, newest first,
+  "Older events" pages back with `?before=`): what happened to the account's security (account
+  created or claimed; passkeys added, renamed or removed; recovery codes and links used;
+  sessions signed out; new recovery codes; what an admin did to the account: disabled, enabled,
+  role, recovery links created and revoked), each "by you", "by an admin" or "by the server",
+  with its time. A line above says an admin can create a recovery link for any account and that
+  each use is listed here;
 - **Export all my data** (`GET /api/account/export`): one JSON file
   (`sprinter-account-<date>.json`) with the account, passkeys (without keys), sessions,
   profiles, learning setting, outcomes and the audit entries about it;
@@ -274,9 +283,16 @@ outcomes. The first visit asks for one step-up.
   recovery for an account; created, valid until, used) with Revoke for unused ones. A new invite
   or recovery link is shown once as a full address (`<origin>/#/invite/<token>` or
   `<origin>/#/recover/<token>`) with "Copy link"; the server keeps only its hash.
-- **Sign-up**: who can sign up (anyone with the address, only with an invite link, nobody) and
-  the three caps: sign-ups from one address per hour (1–1,000), per day all together
-  (1–10,000) and accounts at most (1–100,000).
+- **Accounts without outcomes**: disable or delete, in one go, the user accounts created between
+  two Amsterdam dates (both included) that have logged no outcome (`POST
+  /api/admin/accounts/bulk`; admins are never included). The button and the question before it
+  count the matching accounts in the list above ("Disable 2 account(s)?"); the answer says how
+  many the server changed.
+- **Sign-up** (`SignUpView`): the number of accounts against the account cap, the accounts
+  created in the last 24 hours against the daily cap, and when each of those two caps last
+  refused a sign-up ("never" until it has); who can sign up (anyone with the address, only with
+  an invite link, nobody) and the three caps: sign-ups from one address per hour (1–1,000), per
+  day all together (1–10,000) and accounts at most (1–100,000).
 - **Audit log**, newest first: who did what to which account, and when ("the server" for the
   inactive cleanup, "a deleted account" for one that no longer exists); "Older entries" pages
   back.
@@ -289,7 +305,7 @@ long backups are kept and what the proxy in front of the server logs come from
 what the server stores per account and what it does not (journeys searched, e-mail address, real
 name, location, analytics), that network addresses are used in memory only for limits, how long
 data is kept (the account's inactivity limit and the session lengths come from
-`GET /api/auth/state`; audit entries for the period set on the server, 365 days by default),
+`GET /api/auth/state`, the audit entries' period too, `auditDays`),
 what an admin can see and do (account details only; disable, delete, and recover any account
 with a recovery link, each use listed in the owner's security events), that the account screen
 exports and deletes everything, and the safety note: running between
@@ -495,10 +511,17 @@ learned yet, or that what was learned did not pass its checks (searches then use
 is), and when the server is still learning from a recent change. Lines under it count the
 outcomes not used for learning and say why, for example "Not used for learning: 3 outcomes
 logged without your profile's estimate." When the summary cannot be loaded, the screen says why
-and still shows the list.
+and still shows the list. While the server is still working out what it learned (503
+`calibration-pending`), the screen says so ("This updates by itself.") and asks again after the
+server's `Retry-After`, at least 2 s, doubling the wait each time up to 30 s; after 6 such answers
+it stops and says to look again in a minute (`web/app/src/calibration-view.ts`; Settings does the
+same).
 
-Under **Your outcomes**, the History screen lists your records from the server, newest first;
-records without names (imported ones) show the station's name from the station list and the
+Under **Your outcomes**, the History screen lists your records from the server, newest first, a
+page at a time (`GET /api/outcomes?offset=&limit=`, `OUTCOME_LIMITS.listPage`, 500 outcomes).
+While the latest page came back full, it says "Showing your newest N outcomes." with **Show
+older outcomes**, which asks for the next page; it never shows one page as if it were all.
+Records without names (imported ones) show the station's name from the station list and the
 platform and trip ids.
 **Export JSON** downloads the server's export (`GET /api/outcomes/export`); **Import JSON** sends
 a file as it is to `POST /api/outcomes/import`, which adds the records whose id is new. The app
@@ -620,6 +643,12 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   token field not remembered, and a server claimed meanwhile; the single-user leftovers deleted
   once an admin exists; security events with who did them; the privacy notice on what an admin
   can do; passkey names without formatting characters; the error boundary.
+- **Pages, limits and a busy server** (`screens/limits.test.tsx`): History a page at a time
+  ("Show older outcomes" while a page came back full, gone after a short or empty page); what was
+  learned while the server works it out (the waits, giving up after 6 answers, the view once it
+  comes); the passkey limit and the session cap note; reserved usernames refused before sending;
+  the audit period from the server in the privacy notice; the admin's sign-up view and the bulk
+  action with its count.
 - **Accounts** (`screens/accounts.test.tsx`): sign-in and its failures; sign-up with its checks,
   the privacy notice and the recovery codes shown once; the `closed` and `invite` modes, with the
   invite token leaving the address and reaching the server; recovery by code and by link, the

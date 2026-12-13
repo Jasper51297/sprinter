@@ -123,6 +123,7 @@ describe('profiles screen', () => {
     const accounts = memoryAccounts();
     await renderApp({ hash: '#/', accounts });
     expect(await screen.findByRole('radio', { name: 'Running' })).toBeChecked();
+    await screen.findByText(/Timetable: 3 h old/); // the profiles have arrived too
     accounts.failure = new ApiFailure('no-connection', 'No connection to your Sprinter server.');
     await user.click(screen.getByRole('radio', { name: 'Sprint' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(

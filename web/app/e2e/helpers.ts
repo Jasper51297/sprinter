@@ -217,6 +217,7 @@ export async function fakeServer(
       inactiveDays: 548,
       sessionIdleDays: 30,
       sessionMaxDays: 180,
+      auditDays: 365,
     },
     profiles: { profiles: PROFILE_ORDER.map((id) => DEFAULT_PROFILES[id]), active: 'running' },
     account: { ...ACCOUNT },
@@ -286,10 +287,14 @@ export async function fakeServer(
         return route.fulfill({ json: server.search(body as SearchRequest) });
       case 'POST /api/reestimate':
         return route.fulfill({ json: null });
-      case 'GET /api/outcomes':
-        return route.fulfill({
-          json: [...server.outcomes.values()].sort((a, b) => b.record.at - a.record.at),
-        });
+      case 'GET /api/outcomes': {
+        // One page, newest first, as the server answers it.
+        const query = new URL(req.url()).searchParams;
+        const offset = Number(query.get('offset') ?? '0');
+        const limit = Number(query.get('limit') ?? '500');
+        const all = [...server.outcomes.values()].sort((a, b) => b.record.at - a.record.at);
+        return route.fulfill({ json: all.slice(offset, offset + limit) });
+      }
       case 'POST /api/outcomes': {
         const stored = body as StoredOutcome;
         server.outcomes.set(stored.record.id, stored);

@@ -23,6 +23,7 @@ const STATE: AuthState = {
   inactiveDays: 548,
   sessionIdleDays: 30,
   sessionMaxDays: 180,
+  auditDays: 365,
 };
 const SIGNED_OUT: AuthState = { ...STATE, account: null, stepUpUntil: null };
 const CODES = Array.from({ length: 8 }, (_, i) => `code-${i}`);
@@ -39,6 +40,13 @@ const ADMIN_ACCOUNT = {
 };
 const LINK = { id: ID, kind: 'invite', token: 'T'.repeat(43), expiresAt: 5 };
 const SIGN_UP = { mode: 'invite', perAddressPerHour: 3, perDay: 20, maxAccounts: 200 };
+const SIGN_UP_VIEW = {
+  ...SIGN_UP,
+  accounts: 4,
+  createdLastDay: 1,
+  perDayHitAt: null,
+  maxAccountsHitAt: 1_797_000_000,
+};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -194,19 +202,14 @@ describe('remote account: the claim', () => {
     });
   });
 
-  it('a refused or locked-out device token says so (not "signed out")', async () => {
-    const refused = serverWith([json({ detail: 'unauthorised', code: 'signed-out' }, 401)]);
+  it('a refused device token is claim-refused (not "signed out"); a lockout says so', async () => {
+    const phone = { profiles: [], activeProfile: null };
+    const refused = serverWith([json({ detail: 'unauthorised', code: 'claim-refused' }, 401)]);
     await expect(
-      refused.account.claim(
-        'wrong-token-0123456789',
-        { username: 'admin1', label: null },
-        {
-          profiles: [],
-          activeProfile: null,
-        },
-      ),
+      refused.account.claim('wrong-token-0123456789', { username: 'admin1', label: null }, phone),
     ).rejects.toMatchObject({
       kind: 'refused',
+      code: 'claim-refused',
       message: 'Your Sprinter server refused this device token.',
     });
     const locked = serverWith([
@@ -216,17 +219,10 @@ describe('remote account: the claim', () => {
       }),
     ]);
     await expect(
-      locked.account.claim(
-        'wrong-token-0123456789',
-        { username: 'admin1', label: null },
-        {
-          profiles: [],
-          activeProfile: null,
-        },
-      ),
+      locked.account.claim('wrong-token-0123456789', { username: 'admin1', label: null }, phone),
     ).rejects.toMatchObject({
       kind: 'locked-out',
-      message: 'Too many refused device tokens: try again in 15 min.',
+      message: 'Too many failed attempts: try again in 15 min.',
     });
   });
 });
@@ -395,8 +391,9 @@ describe('remote admin', () => {
       json(LINK, 201),
       json({ links: [] }),
       empty(),
-      json(SIGN_UP),
-      json(SIGN_UP),
+      json(SIGN_UP_VIEW),
+      json(SIGN_UP_VIEW),
+      json({ accounts: 2 }),
       json({ entries: [], nextBefore: null }),
       json({ entries: [], nextBefore: null }),
     ]);
@@ -408,8 +405,10 @@ describe('remote admin', () => {
     expect(await admin.invite(48)).toEqual(LINK);
     expect(await admin.links()).toEqual([]);
     await admin.revokeLink(ID);
-    expect(await admin.signUpSettings()).toEqual(SIGN_UP);
+    expect(await admin.signUpSettings()).toEqual(SIGN_UP_VIEW);
     await admin.setSignUpSettings({ ...SIGN_UP, mode: 'invite' });
+    const bulk = { action: 'disable', createdFrom: 1, createdTo: 2 } as const;
+    expect(await admin.bulk(bulk)).toEqual({ accounts: 2 });
     await admin.audit(null);
     await admin.audit(17);
     expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
@@ -423,6 +422,7 @@ describe('remote admin', () => {
       ['DELETE', `/api/admin/links/${ID}`, undefined],
       ['GET', '/api/admin/sign-up', undefined],
       ['PUT', '/api/admin/sign-up', SIGN_UP],
+      ['POST', '/api/admin/accounts/bulk', { action: 'disable', createdFrom: 1, createdTo: 2 }],
       ['GET', '/api/admin/audit', undefined],
       ['GET', '/api/admin/audit?before=17', undefined],
     ]);

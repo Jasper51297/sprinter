@@ -21,7 +21,7 @@
  * - Every failure is an `ApiFailure` whose message can be shown as it is. Server-written error
  *   details are generic texts (they never echo what was sent) and React escapes them.
  */
-import { OUTCOME_LIMITS, type ApiError } from '@sprinter/contracts';
+import { ACCOUNT_LIMITS, OUTCOME_LIMITS, type ApiError } from '@sprinter/contracts';
 
 export type ErrorCode = NonNullable<ApiError['code']>;
 
@@ -51,13 +51,18 @@ export type FailureKind =
   | 'rate-limited'
   /** 503: no timetable yet, warming up, busy, data failed to load, or not configured. */
   | 'unavailable'
+  /** 503 `calibration-pending`: what was learned is still being worked out; ask later. */
+  | 'calibration-pending'
+  /** 507 `storage-full`: the server's storage cap is reached; outcomes cannot be stored. */
+  | 'storage-full'
   /** 409: the timetable changed since the search a re-estimate belongs to. */
   | 'snapshot-changed'
   /** 404 for an id the server does not have (an outcome, passkey, session, account, link). */
   | 'not-found'
   /** 409: the outcome log holds its maximum number of records. */
   | 'log-full'
-  /** 409 for another reason: a username taken, the last admin or passkey, already claimed. */
+  /** 409 for another reason: a username taken, the last admin or passkey, the passkey limit,
+   * already claimed. */
   | 'conflict'
   /** 400 or 422: the server refused the request's content. */
   | 'invalid'
@@ -181,8 +186,11 @@ const UNAVAILABLE: Partial<Record<ErrorCode, string>> = {
     'Your Sprinter server has no timetable yet. Its worker builds one when it first starts; ' +
     'try again in a few minutes.',
   'warming-up': 'Your Sprinter server is starting its routing engine. Try again in a few seconds.',
-  busy: 'Your Sprinter server is busy with other searches. Try again in a moment.',
+  busy: 'Your Sprinter server is busy. Try again in a moment.',
 };
+
+export const CALIBRATION_PENDING_TEXT =
+  'Your Sprinter server is still working out what it learned from your outcomes.';
 
 /** What an error code means, in plain words (codes not listed fall back to the status). */
 const CODE_TEXT: Partial<Record<ErrorCode, string>> = {
@@ -191,7 +199,9 @@ const CODE_TEXT: Partial<Record<ErrorCode, string>> = {
   'recovery-only': 'This recovery session can only add a new passkey.',
   forbidden: 'Only an admin can do this.',
   'passkey-failed': 'This passkey was not accepted.',
-  'challenge-expired': 'The passkey request expired. Start again.',
+  'challenge-expired': 'The passkey request expired. Tap the button to start again.',
+  'claim-refused': 'Your Sprinter server refused this device token.',
+  'passkey-limit': `An account holds at most ${ACCOUNT_LIMITS.maxPasskeys} passkeys: remove one first.`,
   'account-disabled': 'This account is disabled. Ask the admin of this Sprinter server.',
   'recovery-failed':
     'Recovery refused: the username and code do not match, or the link is used or expired.',
@@ -229,6 +239,11 @@ export async function failureOf(res: Response): Promise<ApiFailure> {
       return code === 'signed-out' || code === null
         ? fail('signed-out', SIGNED_OUT_TEXT)
         : fail('refused', known ?? 'Your Sprinter server refused this.');
+    case 507:
+      return fail(
+        'storage-full',
+        "Your Sprinter server's storage is full: nothing more can be stored. Tell its admin.",
+      );
     case 403:
       if (code === 'cross-origin') {
         return fail('forbidden', CODE_TEXT['cross-origin'] ?? '');
@@ -260,8 +275,7 @@ export async function failureOf(res: Response): Promise<ApiFailure> {
       if (code === 'forbidden') {
         return fail('conflict', 'Delete your own account on the Account screen.');
       }
-      // Compared as text: the server's contract adds this code with the account check.
-      if ((code as string | null) === 'account-changed') {
+      if (code === 'account-changed') {
         return fail('account-changed', ACCOUNT_CHANGED_TEXT);
       }
       return fail(
@@ -304,6 +318,9 @@ export async function failureOf(res: Response): Promise<ApiFailure> {
       }
       return fail('locked-out', `Too many failed attempts: try again ${retryText(retry)}.`);
     case 503: {
+      if (code === 'calibration-pending') {
+        return fail('calibration-pending', CALIBRATION_PENDING_TEXT);
+      }
       const unavailable = code === null ? undefined : UNAVAILABLE[code];
       if (unavailable !== undefined) {
         return fail('unavailable', unavailable);

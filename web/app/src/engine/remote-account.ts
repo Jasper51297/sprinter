@@ -17,21 +17,23 @@
  *   including every text the screens show (usernames, labels, link tokens).
  */
 import type {
+  AccountEventsPage,
   AccountExport,
   AdminAccount,
   AuditPage,
   AuthState,
+  BulkResult,
   LinkCreated,
   LinkView,
   PasskeyView,
   ProfilesView,
   SessionView,
   SignUpResult,
-  SignUpSettings,
+  SignUpView,
 } from '@sprinter/contracts';
 import { LINK_TOKEN } from '../link.ts';
-import type { AccountApi, AdminApi, SecurityEventPage } from './api.ts';
-import { ApiFailure, retryText, type Http } from './http.ts';
+import type { AccountApi, AdminApi } from './api.ts';
+import { ApiFailure, type Http } from './http.ts';
 import type { Passkeys, WebAuthnJson } from './passkey.ts';
 import { badResponse, isObject } from './remote-engine.ts';
 
@@ -152,12 +154,16 @@ const isLink = (v: unknown): boolean =>
   isNum(v['expiresAt']) &&
   isNumOrNull(v['usedAt']);
 
-const isSignUpSettings = (v: unknown): boolean =>
+const isSignUpView = (v: unknown): boolean =>
   isObject(v) &&
   ['open', 'invite', 'closed'].includes(v['mode'] as string) &&
   isNum(v['perAddressPerHour']) &&
   isNum(v['perDay']) &&
-  isNum(v['maxAccounts']);
+  isNum(v['maxAccounts']) &&
+  isNum(v['accounts']) &&
+  isNum(v['createdLastDay']) &&
+  isNumOrNull(v['perDayHitAt']) &&
+  isNumOrNull(v['maxAccountsHitAt']);
 
 const isAuditEntry = (e: unknown): boolean =>
   isObject(e) &&
@@ -196,33 +202,6 @@ function publicKeyOf(v: unknown): WebAuthnJson {
     throw badResponse();
   }
   return v['publicKey'] as WebAuthnJson;
-}
-
-/** The claim's failures in its own words: the device token, not a session, was refused. */
-async function claimStep<T>(step: () => Promise<T>): Promise<T> {
-  try {
-    return await step();
-  } catch (e) {
-    if (e instanceof ApiFailure && e.status === 401) {
-      throw new ApiFailure(
-        'refused',
-        'Your Sprinter server refused this device token.',
-        401,
-        e.code,
-        e.retryAfterS,
-      );
-    }
-    if (e instanceof ApiFailure && e.status === 429) {
-      throw new ApiFailure(
-        'locked-out',
-        `Too many refused device tokens: try again ${retryText(e.retryAfterS)}.`,
-        429,
-        e.code,
-        e.retryAfterS,
-      );
-    }
-    throw e;
-  }
 }
 
 export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi {
@@ -266,27 +245,23 @@ export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi 
       ),
 
     async claim(deviceToken, account, phone) {
-      const options = await claimStep(() =>
-        http.call('POST', '/api/auth/claim/options', {
-          json: { username: account.username, acceptPrivacy: true },
+      const options = await http.call('POST', '/api/auth/claim/options', {
+        json: { username: account.username, acceptPrivacy: true },
+        bearer: deviceToken,
+        named: false,
+      });
+      const credential = await passkeys.create(publicKeyOf(options));
+      return checkSignUpResult(
+        await http.call('POST', '/api/auth/claim/finish', {
+          json: {
+            credential,
+            label: account.label,
+            profiles: phone.profiles,
+            activeProfile: phone.activeProfile,
+          },
           bearer: deviceToken,
           named: false,
         }),
-      );
-      const credential = await passkeys.create(publicKeyOf(options));
-      return checkSignUpResult(
-        await claimStep(() =>
-          http.call('POST', '/api/auth/claim/finish', {
-            json: {
-              credential,
-              label: account.label,
-              profiles: phone.profiles,
-              activeProfile: phone.activeProfile,
-            },
-            bearer: deviceToken,
-            named: false,
-          }),
-        ),
       );
     },
 
@@ -355,7 +330,7 @@ export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi 
     },
 
     events: async (before) =>
-      check<SecurityEventPage>(isEventPage)(
+      check<AccountEventsPage>(isEventPage)(
         await http.call(
           'GET',
           before === null
@@ -377,7 +352,7 @@ export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi 
 export function createRemoteAdmin(http: Http): AdminApi {
   const account = check<AdminAccount>(isAdminAccount);
   const created = check<LinkCreated>(isLinkCreated);
-  const settings = check<SignUpSettings>(isSignUpSettings);
+  const settings = check<SignUpView>(isSignUpView);
   return {
     async accounts() {
       const v = await http.call('GET', '/api/admin/accounts');
@@ -416,6 +391,10 @@ export function createRemoteAdmin(http: Http): AdminApi {
     signUpSettings: async () => settings(await http.call('GET', '/api/admin/sign-up')),
     setSignUpSettings: async (value) =>
       settings(await http.call('PUT', '/api/admin/sign-up', { json: value })),
+    bulk: async (action) =>
+      check<BulkResult>((v) => isObject(v) && isNum(v['accounts']))(
+        await http.call('POST', '/api/admin/accounts/bulk', { json: action }),
+      ),
     audit: async (before) =>
       check<AuditPage>(isAuditPage)(
         await http.call(

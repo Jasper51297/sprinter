@@ -60,13 +60,13 @@ describe('remote outcome log', () => {
       json(updated),
       new Response(null, { status: 204 }),
     ]);
-    expect(await log.list()).toEqual([STORED]);
+    expect(await log.list(0)).toEqual({ items: [STORED], more: false });
     expect(await log.add(STORED)).toEqual(STORED);
     expect(await log.setSpare(STORED.record.id, 4)).toEqual(updated);
     await log.remove(STORED.record.id);
     const id = STORED.record.id;
     expect(calls.map((c) => [c.init.method, c.url])).toEqual([
-      ['GET', '/api/outcomes'],
+      ['GET', '/api/outcomes?offset=0&limit=500'],
       ['POST', '/api/outcomes'],
       ['PATCH', `/api/outcomes/${id}`],
       ['DELETE', `/api/outcomes/${id}`],
@@ -80,6 +80,20 @@ describe('remote outcome log', () => {
     const types = calls.map((c) => new Headers(c.init.headers).get('Content-Type'));
     expect(types).toEqual([null, 'application/json', 'application/json', 'application/json']);
     expect(calls[3]!.init.body).toBeUndefined();
+  });
+
+  it('lists a page at a time; a full page says older outcomes may follow', async () => {
+    const full = Array.from({ length: 500 }, (_, i) => ({
+      ...STORED,
+      record: { ...STORED.record, id: `o${i}` },
+    }));
+    const { log, calls } = logWith([json(full), json([STORED])]);
+    expect((await log.list(0)).more).toBe(true);
+    expect(await log.list(500)).toEqual({ items: [STORED], more: false });
+    expect(calls.map((c) => c.url)).toEqual([
+      '/api/outcomes?offset=0&limit=500',
+      '/api/outcomes?offset=500&limit=500',
+    ]);
   });
 
   it('404 for an id the server does not have', async () => {
@@ -161,7 +175,7 @@ describe('remote outcome log', () => {
 
   it('refuses answers of the wrong shape', async () => {
     const { log } = logWith([json([{ record: 1 }]), json({ records: 1 }), json({ added: 'x' })]);
-    await expect(log.list()).rejects.toMatchObject({ kind: 'bad-response' });
+    await expect(log.list(0)).rejects.toMatchObject({ kind: 'bad-response' });
     await expect(log.exportAll()).rejects.toMatchObject({ kind: 'bad-response' });
     await expect(log.importFile('{}')).rejects.toMatchObject({ kind: 'bad-response' });
   });

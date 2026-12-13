@@ -8,8 +8,9 @@ import type {
   DatasetStatus,
   StatusView,
 } from '@sprinter/contracts';
-import { useEffect, useState } from 'react';
-import { failureText } from '../engine/http.ts';
+import { useState } from 'react';
+import { useCalibrationView } from '../calibration-view.ts';
+import { CALIBRATION_PENDING_TEXT, failureText } from '../engine/http.ts';
 import { leftOutText, outcomesText, REFUSED_TEXT, speedLine } from '../domain/calibration.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge, formatDateTime } from '../domain/time.ts';
@@ -55,32 +56,11 @@ function learningStatus(view: CalibrationView): string {
 function Learning() {
   const app = useApp();
   const outcomes = app.outcomes;
-  const [view, setView] = useState<CalibrationView | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    outcomes.calibration().then(
-      (v) => {
-        if (!cancelled) {
-          setView(v);
-          setError(null);
-        }
-      },
-      (err: unknown) => {
-        if (!cancelled) {
-          setError(failureText(err));
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [outcomes, version]);
+  const { view, error, pending, setView } = useCalibrationView(outcomes, version);
 
   const save = async (settings: CalibrationSettings, done: string): Promise<void> => {
     setBusy(true);
@@ -108,7 +88,11 @@ function Learning() {
     );
   }
   if (view === null) {
-    return <p role="status">Loading…</p>;
+    return (
+      <p role="status">
+        {pending ? `${CALIBRATION_PENDING_TEXT} This updates by itself.` : 'Loading…'}
+      </p>
+    );
   }
   const { settings } = view;
   const factors = [view.overall, ...view.profiles.filter((p) => p.outcomes > 0)];

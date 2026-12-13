@@ -4,36 +4,33 @@
  * imports add only new ids), and accounts in memory (`memoryAccounts`: sessions, step-up,
  * passkeys, profiles, the claim, admin). They record what they were asked.
  */
-import type {
-  AdminAccount,
-  AuditEntry,
-  AuthState,
-  CalibrationSettings,
-  CalibrationView,
-  LinkCreated,
-  LinkView,
-  MobilityProfile,
-  OutcomeExport,
-  PasskeyView,
-  ProfilesView,
-  ReestimateRequest,
-  SearchRequest,
-  SearchView,
-  SessionView,
-  SignUpSettings,
-  StationOption,
-  StatusView,
-  StoredOutcome,
-  TransferEstimate,
+import {
+  OUTCOME_LIMITS,
+  type AccountEvent,
+  type AdminAccount,
+  type AuditEntry,
+  type AuthState,
+  type CalibrationSettings,
+  type CalibrationView,
+  type LinkCreated,
+  type LinkView,
+  type MobilityProfile,
+  type OutcomeExport,
+  type PasskeyView,
+  type ProfilesView,
+  type ReestimateRequest,
+  type SearchRequest,
+  type SearchView,
+  type SessionView,
+  type SignUpSettings,
+  type SignUpView,
+  type BulkAction,
+  type StationOption,
+  type StatusView,
+  type StoredOutcome,
+  type TransferEstimate,
 } from '@sprinter/contracts';
-import type {
-  AccountApi,
-  AdminApi,
-  AppEngine,
-  ClaimProfiles,
-  OutcomeLog,
-  SecurityEvent,
-} from '../engine/api.ts';
+import type { AccountApi, AdminApi, AppEngine, ClaimProfiles, OutcomeLog } from '../engine/api.ts';
 import { ApiFailure, SIGNED_OUT_TEXT } from '../engine/http.ts';
 import { DEFAULT_PROFILES, PROFILE_ORDER, type ProfileSet } from '../domain/profiles.ts';
 import { SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS, TOKEN } from './fixtures.ts';
@@ -120,7 +117,12 @@ export interface MemoryOutcomes extends OutcomeLog {
   failure: ApiFailure | null;
   /** What `/api/calibration` answers; its `settings` follow `setCalibrationSettings`. */
   view: CalibrationView;
+  /** The next this many calibration views answer 503 `calibration-pending`. */
+  calibrationPending: number;
+  readonly calibrationCalls: number[];
   readonly settingsWrites: CalibrationSettings[];
+  /** The page size of `list` (the server's is `OUTCOME_LIMITS.listPage`). */
+  pageSize: number;
 }
 
 /** A server that has learned nothing yet: learning on, no outcomes. */
@@ -168,8 +170,22 @@ export function memoryOutcomes(
     failure: null,
     view,
     settingsWrites: [],
+    calibrationPending: 0,
+    calibrationCalls: [],
+    pageSize: OUTCOME_LIMITS.listPage,
     async calibration() {
       check();
+      log.calibrationCalls.push(Date.now());
+      if (log.calibrationPending > 0) {
+        log.calibrationPending -= 1;
+        throw new ApiFailure(
+          'calibration-pending',
+          'Your Sprinter server is still working out what it learned from your outcomes.',
+          503,
+          'calibration-pending',
+          1,
+        );
+      }
       return log.view;
     },
     async setCalibrationSettings(settings) {
@@ -178,9 +194,11 @@ export function memoryOutcomes(
       log.view = { ...log.view, settings, updating: true };
       return settings;
     },
-    async list() {
+    async list(offset) {
       check();
-      return [...items.values()].sort((a, b) => b.record.at - a.record.at);
+      const all = [...items.values()].sort((a, b) => b.record.at - a.record.at);
+      const page = all.slice(offset, offset + log.pageSize);
+      return { items: page, more: page.length === log.pageSize };
     },
     async add(outcome) {
       check();
@@ -362,9 +380,12 @@ export interface AccountsFake {
   accounts: AdminAccount[];
   links: LinkView[];
   signUpSettings: SignUpSettings;
+  /** When the daily and the account cap last refused a sign-up. */
+  capsHit: { perDay: number | null; maxAccounts: number | null };
+  readonly bulks: BulkAction[];
   audit: AuditEntry[];
   /** The account's security events, newest first (`GET /api/account/events`). */
-  events: SecurityEvent[];
+  events: AccountEvent[];
   readonly claims: { token: string; username: string; phone: ClaimProfiles }[];
   readonly signUps: { username: string; invite: string | null }[];
   /** Set to make the next calls fail (any method but `state`). */
@@ -394,6 +415,7 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
     inactiveDays: 548,
     sessionIdleDays: 30,
     sessionMaxDays: 180,
+    auditDays: 365,
   };
   const profileSet = { ...DEFAULT_PROFILES, ...options.profiles };
   const fake: AccountsFake = {
@@ -454,6 +476,8 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
     ],
     links: [],
     signUpSettings: { mode: 'open', perAddressPerHour: 3, perDay: 20, maxAccounts: 200 },
+    capsHit: { perDay: null, maxAccounts: null },
+    bulks: [],
     audit: [
       {
         id: 2,
@@ -810,12 +834,29 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
     },
     async signUpSettings() {
       admin('admin.signUpSettings');
-      return fake.signUpSettings;
+      return signUpView();
     },
     async setSignUpSettings(settings) {
       admin('admin.setSignUpSettings');
       fake.signUpSettings = settings;
-      return settings;
+      return signUpView();
+    },
+    async bulk(action) {
+      admin('admin.bulk');
+      fake.bulks.push(action);
+      const hit = fake.accounts.filter(
+        (a) =>
+          a.role === 'user' &&
+          a.outcomes === 0 &&
+          a.createdAt >= action.createdFrom &&
+          a.createdAt < action.createdTo,
+      );
+      const ids = new Set(hit.map((a) => a.id));
+      fake.accounts =
+        action.action === 'delete'
+          ? fake.accounts.filter((a) => !ids.has(a.id))
+          : fake.accounts.map((a) => (ids.has(a.id) ? { ...a, disabled: true, sessions: 0 } : a));
+      return { accounts: hit.length };
     },
     async audit(before) {
       admin('admin.audit');
@@ -826,5 +867,14 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
       };
     },
   };
+  function signUpView(): SignUpView {
+    return {
+      ...fake.signUpSettings,
+      accounts: fake.accounts.length,
+      createdLastDay: fake.accounts.filter((a) => a.createdAt > now - 86400).length,
+      perDayHitAt: fake.capsHit.perDay,
+      maxAccountsHitAt: fake.capsHit.maxAccounts,
+    };
+  }
   return Object.assign(fake, { account, admin: adminApi });
 }

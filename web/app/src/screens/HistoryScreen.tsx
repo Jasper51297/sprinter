@@ -1,5 +1,6 @@
 /**
- * Screen 5b: your logged outcomes, stored on your Sprinter server, with JSON export and import
+ * Screen 5b: your logged outcomes, stored on your Sprinter server, a page at a time (newest
+ * first; "Show older outcomes" while a page came back full), with JSON export and import
  * (through the server, only when you press them). Above the list, "Where you beat the model":
  * per station and platform pair your outcomes, how your time compared with the model's, and the
  * correction the server learned (`GET /api/calibration`). Also reports outcomes an earlier app
@@ -8,7 +9,8 @@
 import { OUTCOME_LIMITS, type CalibrationView, type StoredOutcome } from '@sprinter/contracts';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { downloadJson } from '../download.ts';
-import { failureText } from '../engine/http.ts';
+import { CALIBRATION_PENDING_TEXT, failureText } from '../engine/http.ts';
+import { useCalibrationView } from '../calibration-view.ts';
 import {
   correctionText,
   leftOutText,
@@ -138,6 +140,7 @@ function learningText(view: CalibrationView): string {
 function BeatTheModel(props: {
   readonly view: CalibrationView | null;
   readonly error: string | null;
+  readonly pending: boolean;
   readonly stationName: (complexId: string) => string;
 }) {
   const { view, error } = props;
@@ -149,7 +152,9 @@ function BeatTheModel(props: {
           The summary could not be loaded: {error}
         </p>
       ) : view === null ? (
-        <p>Loading…</p>
+        <p role="status">
+          {props.pending ? `${CALIBRATION_PENDING_TEXT} This updates by itself.` : 'Loading…'}
+        </p>
       ) : (
         <>
           <p className="sub">
@@ -204,21 +209,24 @@ function BeatTheModel(props: {
 export function HistoryScreen() {
   const app = useApp();
   const [items, setItems] = useState<StoredOutcome[] | null>(null);
+  /** The latest page was full: older outcomes may follow. */
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
-  const [learned, setLearned] = useState<CalibrationView | null>(null);
-  const [learnedError, setLearnedError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const outcomes = app.outcomes;
   const outcomesVersion = app.outcomesVersion;
+  const calibration = useCalibrationView(outcomes, `${version}:${outcomesVersion}`);
 
   useEffect(() => {
     let cancelled = false;
-    outcomes.list().then(
-      (list) => {
+    outcomes.list(0).then(
+      (page) => {
         if (!cancelled) {
-          setItems(list);
+          setItems(page.items);
+          setMore(page.more);
           setListError(null);
         }
       },
@@ -233,25 +241,23 @@ export function HistoryScreen() {
     };
   }, [outcomes, version, outcomesVersion]);
 
-  useEffect(() => {
-    let cancelled = false;
-    outcomes.calibration().then(
-      (view) => {
-        if (!cancelled) {
-          setLearned(view);
-          setLearnedError(null);
-        }
-      },
-      (err: unknown) => {
-        if (!cancelled) {
-          setLearnedError(failureText(err));
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [outcomes, version, outcomesVersion]);
+  const showOlder = async (): Promise<void> => {
+    if (items === null) {
+      return;
+    }
+    setLoadingMore(true);
+    try {
+      const page = await outcomes.list(items.length);
+      const seen = new Set(items.map((o) => o.record.id));
+      setItems([...items, ...page.items.filter((o) => !seen.has(o.record.id))]);
+      setMore(page.more);
+      setMessage(null);
+    } catch (err) {
+      setMessage(`Older outcomes not loaded: ${failureText(err)}`);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const stationName = (complexId: string): string =>
     app.server.stations.find((s) => s.id === complexId)?.name ?? complexId;
@@ -307,7 +313,12 @@ export function HistoryScreen() {
       <p className="sub">Your logged transfers, stored on your Sprinter server.</p>
       <LegacyNotice />
       {listError === null && (
-        <BeatTheModel view={learned} error={learnedError} stationName={stationName} />
+        <BeatTheModel
+          view={calibration.view}
+          error={calibration.error}
+          pending={calibration.pending}
+          stationName={stationName}
+        />
       )}
       <h3>Your outcomes</h3>
       {listError !== null ? (
@@ -324,7 +335,7 @@ export function HistoryScreen() {
       ) : items.length === 0 ? (
         <p>Nothing logged yet. Use “Log outcome” after a transfer.</p>
       ) : (
-        <ol className="history-list">
+        <ol className="history-list" aria-label="Your outcomes">
           {items.map(({ record: r, display: d }) => (
             <li key={r.id}>
               <strong>
@@ -344,6 +355,19 @@ export function HistoryScreen() {
             </li>
           ))}
         </ol>
+      )}
+      {items !== null && more && (
+        <div className="older">
+          <p className="sub">Showing your newest {items.length} outcomes.</p>
+          <button
+            type="button"
+            className="button subtle"
+            disabled={loadingMore}
+            onClick={() => void showOlder()}
+          >
+            {loadingMore ? 'Loading…' : 'Show older outcomes'}
+          </button>
+        </div>
       )}
       {message !== null && (
         <p className="note" role="status">

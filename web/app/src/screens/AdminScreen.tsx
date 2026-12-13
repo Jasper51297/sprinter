@@ -1,6 +1,7 @@
 /**
  * The admin screen (`#/admin`, admins only): accounts, invite and recovery links, the sign-up
- * mode and caps, and the audit log (decision D20).
+ * mode and caps (with how close sign-up is to them), disabling or deleting accounts without
+ * outcomes in one go, and the audit log (decision D20).
  *
  * It shows account metadata only (username, role, created, last day of use, disabled, and the
  * number of outcomes, passkeys and sessions), never journeys or outcomes. Every admin request
@@ -12,13 +13,15 @@
 import type {
   AdminAccount,
   AuditEntry,
+  BulkAction,
   LinkCreated,
   LinkView,
   SignUpSettings,
+  SignUpView,
 } from '@sprinter/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { failureText } from '../engine/http.ts';
-import { formatDateTime, formatDay } from '../domain/time.ts';
+import { amsterdamDate, amsterdamToEpoch, formatDateTime, formatDay } from '../domain/time.ts';
 import { linkUrl } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
@@ -32,7 +35,10 @@ const AUDIT_TEXT: Readonly<Record<AuditEntry['action'], string>> = {
   'role.granted': 'made an account admin',
   'role.revoked': 'removed admin from an account',
   'passkey.added': 'added a passkey',
+  'passkey.renamed': 'renamed a passkey',
   'passkey.removed': 'removed a passkey',
+  'session.ended': 'signed out a session',
+  'sessions.ended': 'signed out the other sessions',
   'recovery.code-used': 'used a recovery code',
   'recovery.link-used': 'used a recovery link',
   'recovery.codes-replaced': 'made new recovery codes',
@@ -354,7 +360,149 @@ function Accounts(props: { readonly onLink: (link: LinkCreated) => void }) {
           {message}
         </p>
       )}
+      <Bulk accounts={list} onDone={load} />
     </>
+  );
+}
+
+/** 'YYYY-MM-DD' of an Amsterdam date, for a date field. */
+function dateValue(epoch: number): string {
+  const d = amsterdamDate(epoch);
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+}
+
+/** The start of an Amsterdam date ('YYYY-MM-DD'), plus `days` days; null for a bad value. */
+function dayStart(value: string, days = 0): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (m === null) {
+    return null;
+  }
+  return amsterdamToEpoch(Number(m[1]), Number(m[2]), Number(m[3]) + days, 0, 0);
+}
+
+/**
+ * Disable or delete, in one go, the user accounts without outcomes created between two dates
+ * (`POST /api/admin/accounts/bulk`; admins are never touched). The question before it counts
+ * the accounts in the list above that match; the server's answer says how many it changed.
+ */
+function Bulk(props: {
+  readonly accounts: readonly AdminAccount[];
+  readonly onDone: () => Promise<void>;
+}) {
+  const app = useApp();
+  const today = dateValue(app.now());
+  const [action, setAction] = useState<BulkAction['action']>('disable');
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const [asking, setAsking] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const createdFrom = dayStart(from);
+  const createdTo = dayStart(to, 1);
+  const valid = createdFrom !== null && createdTo !== null && createdTo > createdFrom;
+  const matching = valid
+    ? props.accounts.filter(
+        (a) =>
+          a.role === 'user' &&
+          a.outcomes === 0 &&
+          a.createdAt >= createdFrom &&
+          a.createdAt < createdTo &&
+          (action === 'delete' || !a.disabled),
+      ).length
+    : 0;
+  const verb = action === 'disable' ? 'Disable' : 'Delete';
+  const run = async (): Promise<void> => {
+    if (!valid) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const done = await app.admin.bulk({ action, createdFrom, createdTo });
+      setMessage(`${action === 'disable' ? 'Disabled' : 'Deleted'} ${done.accounts} account(s).`);
+      setAsking(false);
+      await props.onDone();
+    } catch (err) {
+      setMessage(`Not done: ${failureText(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="bulk" aria-labelledby="bulk-title">
+      <h4 id="bulk-title">Accounts without outcomes</h4>
+      <p className="sub">
+        Disable or delete, in one go, the user accounts created between two dates that have logged
+        no outcome (after a burst of sign-ups, for example). Admins are never included.
+      </p>
+      <fieldset>
+        <legend>What to do</legend>
+        {(['disable', 'delete'] as const).map((value) => (
+          <label key={value} className="radio">
+            <input
+              type="radio"
+              name="bulk-action"
+              value={value}
+              checked={action === value}
+              onChange={() => {
+                setAction(value);
+                setAsking(false);
+              }}
+            />
+            <span>{value === 'disable' ? 'Disable them' : 'Delete them and their data'}</span>
+          </label>
+        ))}
+      </fieldset>
+      <label className="field">
+        <span>Created from (date)</span>
+        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>Created up to and including (date)</span>
+        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      </label>
+      {!valid && (
+        <p className="error" role="alert">
+          The second date must be on or after the first.
+        </p>
+      )}
+      {asking ? (
+        <div
+          className="actions confirm"
+          role="group"
+          aria-label={`${verb} ${matching} account(s)?`}
+        >
+          <p>
+            {verb} {matching} user account(s) without outcomes, created from {from} up to and
+            including {to}?{action === 'delete' ? ' This cannot be undone.' : ''}
+          </p>
+          <button
+            type="button"
+            className="button danger"
+            disabled={busy}
+            onClick={() => void run()}
+          >
+            {verb} {matching} account(s)
+          </button>
+          <button type="button" className="button subtle" onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="button subtle"
+          disabled={!valid || matching === 0}
+          onClick={() => setAsking(true)}
+        >
+          {matching === 0 ? 'No matching accounts' : `${verb} ${matching} account(s)…`}
+        </button>
+      )}
+      {message !== null && (
+        <p className="note" role="status">
+          {message}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -481,7 +629,7 @@ const CAPS: readonly { key: CapKey; label: string; max: number }[] = [
 function SignUp() {
   const app = useApp();
   const admin = app.admin;
-  const [settings, setSettings] = useState<SignUpSettings | null>(null);
+  const [settings, setSettings] = useState<SignUpView | null>(null);
   const [draft, setDraft] = useState<Record<CapKey, string>>({
     perAddressPerHour: '',
     perDay: '',
@@ -492,7 +640,7 @@ function SignUp() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const show = useCallback((s: SignUpSettings) => {
+  const show = useCallback((s: SignUpView) => {
     setSettings(s);
     setMode(s.mode);
     setDraft({
@@ -539,8 +687,31 @@ function SignUp() {
   if (settings === null) {
     return <p role="status">Loading…</p>;
   }
+  const hit = (at: number | null): string => (at === null ? 'never' : formatDateTime(at));
   return (
     <form onSubmit={(e) => void save(e)} noValidate>
+      <dl className="facts" aria-label="Sign-up so far">
+        <div>
+          <dt>Accounts</dt>
+          <dd>
+            {settings.accounts} of at most {settings.maxAccounts}
+          </dd>
+        </div>
+        <div>
+          <dt>Created in the last 24 hours</dt>
+          <dd>
+            {settings.createdLastDay} of at most {settings.perDay}
+          </dd>
+        </div>
+        <div>
+          <dt>Daily cap last refused a sign-up</dt>
+          <dd>{hit(settings.perDayHitAt)}</dd>
+        </div>
+        <div>
+          <dt>Account cap last refused a sign-up</dt>
+          <dd>{hit(settings.maxAccountsHitAt)}</dd>
+        </div>
+      </dl>
       <fieldset>
         <legend>Who can sign up</legend>
         {(

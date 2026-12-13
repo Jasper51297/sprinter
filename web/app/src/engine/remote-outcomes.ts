@@ -3,6 +3,10 @@
  * outcomes. List, log, set the seconds to spare, undo, export and import. The server validates every record against the
  * `OutcomeRecord` contract; a record it refuses comes back as a 422 naming the failing fields.
  *
+ * The list comes a page at a time (`?offset=&limit=`, at most `OUTCOME_LIMITS.listPage`
+ * outcomes, newest first); a full page says older outcomes may follow. The query holds two
+ * numbers, nothing about a journey.
+ *
  * An outcome id is the only journey-related value that appears in a URL (`PATCH`/`DELETE
  * /api/outcomes/{id}`); it is a random id and must match the server's id pattern, which this
  * module checks before sending.
@@ -95,12 +99,14 @@ async function forItem<T>(call: () => Promise<T>): Promise<T> {
 
 export function createRemoteOutcomes(http: Http): OutcomeLog {
   return {
-    async list() {
-      const v = await http.call('GET', '/api/outcomes');
+    async list(offset) {
+      const page = OUTCOME_LIMITS.listPage;
+      const from = Math.max(0, Math.trunc(offset));
+      const v = await http.call('GET', `/api/outcomes?offset=${from}&limit=${page}`);
       if (!Array.isArray(v) || !v.every(isStored)) {
         throw badResponse();
       }
-      return v;
+      return { items: v, more: v.length === page };
     },
     add: async (outcome) =>
       checkStored(await http.call('POST', '/api/outcomes', { json: outcome })),

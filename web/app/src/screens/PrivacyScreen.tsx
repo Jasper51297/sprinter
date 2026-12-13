@@ -10,7 +10,10 @@ import { OPERATOR } from '../operator.ts';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
-export type Retention = Pick<AuthState, 'inactiveDays' | 'sessionIdleDays' | 'sessionMaxDays'>;
+export type Retention = Pick<
+  AuthState,
+  'inactiveDays' | 'sessionIdleDays' | 'sessionMaxDays' | 'auditDays'
+>;
 
 function days(n: number | undefined, fallback: string): string {
   return n === undefined ? fallback : `${n} days`;
@@ -87,8 +90,7 @@ export function PrivacyNotice(props: { readonly retention: Retention | null }) {
           latest {days(r?.sessionMaxDays, 'after the period this server sets')} after it began.
         </li>
         <li>
-          Audit entries are deleted after the period set on the server (365 days unless the operator
-          changed it).
+          Audit entries about your account: {days(r?.auditDays, 'the period this server sets')}.
         </li>
         <li>
           Deleted data is removed from the database at once; backups of the server keep it until

@@ -10,11 +10,15 @@
  * shown without invisible formatting characters (Unicode Cf, such as right-to-left marks), so
  * a name cannot disguise itself.
  */
-import type { PasskeyView, SessionView } from '@sprinter/contracts';
+import {
+  ACCOUNT_LIMITS,
+  type AccountEvent,
+  type PasskeyView,
+  type SessionView,
+} from '@sprinter/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { RecoveryCodes } from '../components/RecoveryCodes.tsx';
 import { downloadJson } from '../download.ts';
-import type { SecurityEvent } from '../engine/api.ts';
 import { ApiFailure, failureText } from '../engine/http.ts';
 import { amsterdamDate, formatDateTime, formatDay } from '../domain/time.ts';
 import { href } from '../routes.ts';
@@ -191,20 +195,26 @@ function Passkeys() {
       {list.length === 1 && (
         <p className="sub">This is your only passkey: add another before you can remove it.</p>
       )}
-      <form className="inline-form" onSubmit={add} noValidate>
-        <label className="field">
-          <span>Name of the new passkey (optional)</span>
-          <input
-            maxLength={60}
-            value={newLabel}
-            placeholder="For example: laptop"
-            onChange={(e) => setNewLabel(e.target.value)}
-          />
-        </label>
-        <button type="submit" className="button subtle" disabled={busy}>
-          Add a passkey
-        </button>
-      </form>
+      {list.length >= ACCOUNT_LIMITS.maxPasskeys ? (
+        <p className="sub">
+          An account holds at most {ACCOUNT_LIMITS.maxPasskeys} passkeys: remove one to add another.
+        </p>
+      ) : (
+        <form className="inline-form" onSubmit={add} noValidate>
+          <label className="field">
+            <span>Name of the new passkey (optional)</span>
+            <input
+              maxLength={60}
+              value={newLabel}
+              placeholder="For example: laptop"
+              onChange={(e) => setNewLabel(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="button subtle" disabled={busy}>
+            Add a passkey
+          </button>
+        </form>
+      )}
       {message !== null && (
         <p className="note" role="status">
           {message}
@@ -307,6 +317,10 @@ function Sessions() {
           Sign out everywhere else
         </button>
       )}
+      <p className="sub">
+        An account has at most {ACCOUNT_LIMITS.maxSessions} sessions: signing in once more ends the
+        oldest.
+      </p>
       {message !== null && (
         <p className="note" role="status">
           {message}
@@ -371,7 +385,7 @@ function NewCodes() {
   );
 }
 
-const EVENT_TEXT: Readonly<Record<string, string>> = {
+const EVENT_TEXT: Readonly<Partial<Record<AccountEvent['action'], string>>> = {
   'account.created': 'Account created',
   'account.claimed': 'Admin account claimed',
   'account.disabled': 'Account disabled',
@@ -390,7 +404,7 @@ const EVENT_TEXT: Readonly<Record<string, string>> = {
   'sessions.ended': 'Sessions signed out',
 };
 
-const ACTOR_TEXT: Readonly<Record<SecurityEvent['actor'], string>> = {
+const ACTOR_TEXT: Readonly<Record<AccountEvent['actor'], string>> = {
   you: 'by you',
   admin: 'by an admin',
   system: 'by the server',
@@ -400,7 +414,7 @@ const ACTOR_TEXT: Readonly<Record<SecurityEvent['actor'], string>> = {
 function SecurityEvents() {
   const app = useApp();
   const account = app.account;
-  const [events, setEvents] = useState<SecurityEvent[] | null>(null);
+  const [events, setEvents] = useState<AccountEvent[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
