@@ -1,5 +1,11 @@
-"""Shared setup for the API tests: settings, data directories with snapshots, and an app whose
-engine has finished loading."""
+"""Shared setup for the API tests: settings, data directories with snapshots, accounts, and an
+app whose engine has finished loading.
+
+``running_app`` signs its client in by default: it creates an account straight in the store
+(the claim of the first admin, with a stand-in passkey) and puts its session cookie in the
+client's jar. ``AUTH`` is what the tests send along: the JSON content type the guard requires on
+state-changing requests (the session travels as the cookie). ``passkey_helpers`` has the
+software authenticator for tests that go through the real passkey routes."""
 
 from __future__ import annotations
 
@@ -13,12 +19,19 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from sprinter_api.accounts.passkeys import NewPasskey
+from sprinter_api.accounts.store import Account, NewAccount
+from sprinter_api.accounts.tokens import token_hash
 from sprinter_api.app import create_app
+from sprinter_api.deps import Services
 from sprinter_api.engine_host import EngineHost, HostOptions, Loaded, default_warmup
-from sprinter_api.limits import RateLimiter
+from sprinter_api.guard import COOKIE
+from sprinter_api.limits import Limits, LimitSettings
+from sprinter_contracts.account import SignUpSettings
 from sprinter_data.settings import Settings
 
 REPO = Path(__file__).resolve().parents[2]
@@ -29,8 +42,22 @@ STATIONS = REPO / "data/stations"
 DELAY_MODEL = REPO / "data/models/delay-model.json"
 TOKEN = "device-token-for-tests"  # noqa: S105 - test fixture, not a secret
 TOKEN_SHA = hashlib.sha256(TOKEN.encode()).hexdigest()
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
+DEVICE = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+"""The device token, for the claim routes."""
+AUTH = {"Content-Type": "application/json"}
 ORIGIN = "https://sprinter.example.org"
+HOST = "sprinter.example.org"
+OPEN = SignUpSettings(mode="open", per_address_per_hour=1000, per_day=10_000, max_accounts=10_000)
+GENEROUS = LimitSettings(
+    search_per_account_minute=10_000,
+    search_per_address_minute=10_000,
+    live_per_account_minute=10_000,
+    live_ns_calls_per_minute=10_000,
+    import_per_account_hour=10_000,
+    sign_up_options_per_address_hour=10_000,
+    sign_in_options_per_address_minute=10_000,
+)
+"""Limits no ordinary test reaches; the tests of the limits pass their own."""
 NOW = 1_797_250_000  # 2026-12-14 12:26:40 UTC, inside the fixture snapshot's days
 
 
@@ -85,6 +112,62 @@ def write_overlay(data_dir: Path, body: str | dict[str, Any]) -> Path:
     return path
 
 
+def services(app_or_client: FastAPI | TestClient) -> Services:
+    app = app_or_client.app if isinstance(app_or_client, TestClient) else app_or_client
+    found: Services = app.state.services  # type: ignore[union-attr]
+    return found
+
+
+def stand_in_passkey() -> NewPasskey:
+    """A passkey row for accounts made in the store (it never verifies)."""
+    return NewPasskey(os.urandom(16), b"stand-in public key", 0, False)
+
+
+def make_account(
+    app: FastAPI | TestClient, username: str, *, role: str | None = None
+) -> tuple[Account, str]:
+    """An account straight in the store, and the token of a session for it. The first account
+    is made by the claim, so it is an admin; later ones are users. ``role`` changes that. An
+    account that exists gets a new session."""
+    svc = services(app)
+    now = svc.now()
+    known = svc.accounts.account_by_username(username)
+    if known is not None:  # the same data dir again (a restart)
+        return known, svc.accounts.create_session(known.id, now)
+    claim = not svc.accounts.has_admin()
+    account, token, _ = svc.accounts.create_account(
+        NewAccount(
+            username=username,
+            user_handle=os.urandom(32),
+            passkey=stand_in_passkey(),
+            label="test",
+            privacy_accepted=now,
+            claim=claim,
+        ),
+        now,
+        None if claim else OPEN,
+    )
+    if role is not None and account.role != role:
+        assert svc.accounts.set_role(account.id, account.id, role, now)  # type: ignore[arg-type]
+        found = svc.accounts.account(account.id)
+        assert found is not None
+        account = found
+    return account, token
+
+
+def use_session(client: TestClient, token: str | None) -> None:
+    """Send ``token`` as the session cookie from now on (None: no cookie)."""
+    client.cookies.clear()
+    if token is not None:
+        client.cookies.set(COOKIE, token, domain=client.base_url.host, path="/")
+
+
+def step_up(client: TestClient, token: str) -> None:
+    """Mark the session as having passed a passkey check now (the store's own call)."""
+    svc = services(client)
+    svc.accounts.stepped_up(token_hash(token), svc.now())
+
+
 @contextmanager
 def running_app(
     tmp_path: Path,
@@ -92,15 +175,26 @@ def running_app(
     options: HostOptions | None = None,
     warmup: Callable[[Loaded], None] = default_warmup,
     clock: Callable[[], float] = lambda: NOW,
-    limiter: RateLimiter | None = None,
+    limits: Limits | None = None,
     wait: bool = True,
+    signed_in: bool = True,
     **overrides: Any,
 ) -> Iterator[tuple[TestClient, EngineHost]]:
-    """The app on ``tmp_path`` as data dir; with ``wait``, after its first engine load."""
+    """The app on ``tmp_path`` as data dir; with ``wait``, after its first engine load; with
+    ``signed_in``, its client holds the session of an admin account named ``tester``."""
     s = settings(tmp_path, **overrides)
     host = EngineHost(s.paths, options or HostOptions(), clock=clock, warmup=warmup)
-    app = create_app(s, engine_host=host, rate_limiter=limiter, clock=clock)
+    app = create_app(s, engine_host=host, limits=limits or Limits.build(GENEROUS), clock=clock)
     with TestClient(app, base_url=ORIGIN) as client:
         if wait:
             host.wait_idle(120)
+        if signed_in:
+            _, token = make_account(client, "tester")
+            use_session(client, token)
         yield client, host
+
+
+def account_id(client: TestClient, username: str = "tester") -> str:
+    found = services(client).accounts.account_by_username(username)
+    assert found is not None
+    return found.id

@@ -331,12 +331,13 @@ RealtimeStatus = Annotated[RealtimeLive | RealtimePlanned, Field(discriminator="
 
 
 class SearchRequest(ApiContract):
-    """``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values."""
+    """``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values. The
+    server plans with the signed-in account's stored profile ``profileId``."""
 
     from_: StationId = Field(alias="from")
     to: StationId
     depart_after: StrictEpoch
-    profile: MobilityProfile
+    profile_id: ProfileId
     window_s: Annotated[int, Field(strict=True, ge=0, le=MAX_WINDOW_S)] = DEFAULT_WINDOW_S
     max_transfers: Annotated[int, Field(strict=True, ge=0, le=MAX_TRANSFERS)] = (
         DEFAULT_MAX_TRANSFERS
@@ -378,7 +379,7 @@ class ReestimateRequest(ApiContract):
     inbound_trip_idx: Index
     onward_trip_idx: Index
     at: StrictEpoch
-    profile: MobilityProfile
+    profile_id: ProfileId = Field(description="The account's stored profile to estimate with.")
     snapshot_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
 
 
@@ -458,12 +459,36 @@ ErrorCode = Literal[
     "outcome-log-full",
     "body-too-large",
     "failed",
+    "cross-origin",
+    "unsupported-media-type",
+    "signed-out",
+    "recovery-only",
+    "step-up-required",
+    "forbidden",
+    "too-many-attempts",
+    "not-configured",
+    "username-invalid",
+    "username-taken",
+    "sign-up-closed",
+    "sign-up-unavailable",
+    "sign-up-limit",
+    "invite-invalid",
+    "passkey-failed",
+    "challenge-expired",
+    "account-disabled",
+    "recovery-failed",
+    "claim-unavailable",
+    "last-admin",
+    "last-passkey",
+    "confirmation-mismatch",
 ]
 
 
 class ApiError(Contract):
-    """The JSON body of every error answer. ``code`` is set by the routing and outcome routes;
-    ``fields`` names the request fields that failed validation (422), never their values."""
+    """The JSON body of every error answer. ``code`` says what went wrong (``signed-out``: no
+    valid session; ``step-up-required``: a passkey check is needed first; ``recovery-only``: a
+    recovery session may only register a passkey); ``fields`` names the request fields that
+    failed validation (422), never their values."""
 
     detail: str
     code: ErrorCode | None = None

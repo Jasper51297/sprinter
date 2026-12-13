@@ -1,5 +1,9 @@
 """Live state of single trains from the NS journey endpoint, cached for 15 seconds.
 
+Each call to NS (a journey, or the station list) first asks ``budget``, the server-wide budget
+of NS calls per minute (``limits.py``); when it is spent, ``LiveBudgetSpent`` says how many
+seconds until the next call is allowed. Answers from the cache cost nothing.
+
 NS journey stops carry only a UIC code, so station codes come from ``/api/v2/stations``
 (fetched once and cached for a day). A stop whose UIC code is unknown gets ``uic:<code>``, and
 ``uic:unknown`` when it has none. Passing points and stops with neither an arrival nor a
@@ -89,6 +93,14 @@ def journey_to_state(
     )
 
 
+class LiveBudgetSpent(Exception):
+    """The server-wide budget of NS calls is spent for now."""
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__("NS call budget spent")
+        self.retry_after_s = retry_after_s
+
+
 class LiveService:
     def __init__(
         self,
@@ -97,8 +109,10 @@ class LiveService:
         ttl_s: float = LIVE_TTL_S,
         monotonic: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], float] = time.time,
+        budget: Callable[[], int | None] = lambda: None,
     ) -> None:
         self._ns = ns
+        self._budget = budget
         self._ttl_s = ttl_s
         self._monotonic = monotonic
         self._wall_clock = wall_clock
@@ -106,9 +120,15 @@ class LiveService:
         self._uic: tuple[float, dict[str, str]] | None = None
         self._lock = asyncio.Lock()
 
+    def _spend(self) -> None:
+        retry_after = self._budget()
+        if retry_after is not None:
+            raise LiveBudgetSpent(retry_after)
+
     async def _stations(self) -> dict[str, str]:
         now = self._monotonic()
         if self._uic is None or now - self._uic[0] > STATIONS_TTL_S:
+            self._spend()
             response = await self._ns.get("/api/v2/stations", {})
             self._uic = (now, station_map(response.json))
         return self._uic[1]
@@ -123,6 +143,7 @@ class LiveService:
             uic = await self._stations()
             day = datetime.strptime(service_date, "%Y%m%d").replace(tzinfo=AMS).date()
             when = datetime.combine(day, dtime(12, 0), tzinfo=AMS)
+            self._spend()
             response = await self._ns.journey(train_number, date_time=when)
             state = journey_to_state(
                 response.json,

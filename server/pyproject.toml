@@ -30,6 +30,7 @@ dependencies = [
     "osmium==4.3.2",
     "numba>=0.61",
     "numpy>=2.1",
+    "webauthn==3.0.1",
 ]
 
 [dependency-groups]

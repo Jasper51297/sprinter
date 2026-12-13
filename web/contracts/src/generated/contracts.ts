@@ -2,6 +2,13 @@
 // Boundary types keep snake_case field names: they mirror the JSON on the wire.
 
 /**
+ * How an attempted tight transfer went, as logged by the traveller.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Outcome".
+ */
+export type Outcome = 'room' | 'just' | 'missed';
+/**
  * The four mobility profiles. Their parameter values live with the engine and are editable.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -15,6 +22,11 @@ export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
  * via the `definition` "Mode".
  */
 export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "JsonValue".
+ */
+export type JsonValue = unknown;
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Coverage".
@@ -43,12 +55,9 @@ export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing';
  */
 export type SegmentKind = 'platform' | 'walk' | 'stairs' | 'escalator' | 'lift' | 'crossing';
 /**
- * How an attempted tight transfer went, as logged by the traveller.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Outcome".
+ * The four mobility profiles. Their parameter values live with the engine and are editable.
  */
-export type Outcome = 'room' | 'just' | 'missed';
+export type ProfileId1 = 'relaxed' | 'brisk' | 'running' | 'sprint';
 
 /**
  * All Sprinter boundary contracts. Generated from pydantic models; do not edit.
@@ -71,8 +80,392 @@ export interface AccessPoint {
   position_m: number;
 }
 /**
- * The JSON body of every error answer. ``code`` is set by the routing and outcome routes;
- * ``fields`` names the request fields that failed validation (422), never their values.
+ * ``GET /api/account/export``: everything the server holds about the account.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccountExport".
+ */
+export interface AccountExport {
+  account: AccountView;
+  /**
+   * Audit entries whose actor or target it is.
+   */
+  audit: AuditEntry[];
+  calibrationSettings: CalibrationSettings;
+  disabled: boolean;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  exportedAt: number;
+  formatVersion: 1;
+  outcomes: StoredOutcome[];
+  passkeys: PasskeyView[];
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  privacyAcceptedAt: number;
+  profiles: ProfilesView;
+  recoveryCodesLeft: number;
+  sessions: SessionView[];
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccountView".
+ */
+export interface AccountView {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  createdAt: number;
+  id: string;
+  /**
+   * Start (UTC) of the last day the account was used; only the day is kept.
+   */
+  lastSeenAt: number;
+  role: 'user' | 'admin';
+  username: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AuditEntry".
+ */
+export interface AuditEntry {
+  action:
+    | 'account.claimed'
+    | 'account.created'
+    | 'account.deleted'
+    | 'account.deleted-inactive'
+    | 'account.disabled'
+    | 'account.enabled'
+    | 'role.granted'
+    | 'role.revoked'
+    | 'passkey.added'
+    | 'passkey.removed'
+    | 'recovery.code-used'
+    | 'recovery.link-used'
+    | 'recovery.codes-replaced'
+    | 'link.recovery-created'
+    | 'link.invite-created'
+    | 'link.revoked'
+    | 'sign-up.settings-changed'
+    | 'admin.accounts-listed'
+    | 'admin.links-listed'
+    | 'admin.audit-read'
+    | 'admin.sign-up-read';
+  /**
+   * null: no actor, or the account is deleted.
+   */
+  actor: string | null;
+  /**
+   * null: the server itself (the inactive cleanup).
+   */
+  actorId: string | null;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  at: number;
+  id: number;
+  target: string | null;
+  targetId: string | null;
+}
+/**
+ * ``GET``/``PUT /api/calibration/settings``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "CalibrationSettings".
+ */
+export interface CalibrationSettings {
+  /**
+   * Plan with what was learned from your outcomes (off: the model as it is).
+   */
+  enabled: boolean;
+  /**
+   * Only outcomes logged at or after this time are learned from (null: all). Your history still shows every outcome.
+   */
+  learnFrom: number | null;
+}
+/**
+ * ``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "StoredOutcome-Output".
+ */
+export interface StoredOutcome {
+  display: OutcomeDisplay | null;
+  record: OutcomeRecord;
+}
+/**
+ * Names shown in the history list, taken from the search the transfer came from.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OutcomeDisplay".
+ */
+export interface OutcomeDisplay {
+  fromPlatform: string;
+  inbound: string;
+  onward: string;
+  station: string;
+  toPlatform: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OutcomeRecord-Output".
+ */
+export interface OutcomeRecord {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  at: number;
+  id: string;
+  /**
+   * Set when the outcome was logged in live mode.
+   */
+  live: LiveContext | null;
+  outcome: Outcome;
+  predicted: PredictedTransfer;
+  profile_id: ProfileId;
+  spare_s: number | null;
+  transfer: TransferRef;
+}
+/**
+ * What live mode showed when the outcome was logged there.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LiveContext-Output".
+ */
+export interface LiveContext {
+  /**
+   * How old the live data was when the outcome was logged, in whole seconds: the logging time minus the fetch time of the oldest live train state used (null or absent: no live data, or not recorded).
+   */
+  age_s: number | null;
+  /**
+   * Onward departure minus inbound arrival from the live data, in seconds (null: no live data for either train).
+   */
+  available_s: number | null;
+  /**
+   * The movement in that re-estimate, with your profile: on_platform + horizontal + vertical (null or absent: no platform change, no estimate, or not recorded).
+   */
+  movement_s: number | null;
+  /**
+   * Your time needed to the changed platform as the server re-estimated it (null: no platform change, or no estimate).
+   */
+  needed_s: number | null;
+  /**
+   * True when that platform differs from the one the search planned.
+   */
+  platform_changed: boolean;
+  /**
+   * The onward platform the live data assigned (null: it named none).
+   */
+  platform_code: string | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PredictedTransfer-Output".
+ */
+export interface PredictedTransfer {
+  available_s: number;
+  /**
+   * Seconds per term of the estimate (TransferBreakdown, snake_case).
+   */
+  breakdown: {
+    [k: string]: number | undefined;
+  };
+  needed_s: number;
+  /**
+   * Your personal estimate for this transfer, also when the prediction above is the official change time (the search's personalNeeded). Null or absent: no path for your profile, or not recorded; the calibration fit then leaves an official-time prediction out.
+   */
+  personal: PersonalPrediction | null;
+}
+/**
+ * The personal model's estimate with your profile as you had it set (uncalibrated parts).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PersonalPrediction".
+ */
+export interface PersonalPrediction {
+  /**
+   * Getting off plus the ticket gates: alight + gates.
+   */
+  fixed_s: number;
+  /**
+   * Along the platforms plus the path: on_platform + horizontal + vertical.
+   */
+  movement_s: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "TransferRef-Output".
+ */
+export interface TransferRef {
+  complex_id: string;
+  from_platform_id: string;
+  /**
+   * When the inbound train arrived at the station as the search had it (planned, or realtime when the search used live data): where the walk starts. Null or absent: not recorded (the calibration fit then uses the record's `at`).
+   */
+  inbound_arrival: number | null;
+  inbound_trip_id: string;
+  onward_trip_id: string;
+  /**
+   * GTFS service date YYYYMMDD (Europe/Amsterdam).
+   */
+  service_date: string;
+  to_platform_id: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PasskeyView".
+ */
+export interface PasskeyView {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  createdAt: number;
+  id: string;
+  label: string;
+  lastUsedAt: number | null;
+  /**
+   * The authenticator said the passkey is backed up (synced).
+   */
+  synced: boolean;
+}
+/**
+ * ``GET``/``PUT /api/profiles``: the account's four profiles in the app's order, and the
+ * one new searches start with.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ProfilesView".
+ */
+export interface ProfilesView {
+  active: ProfileId;
+  profiles: MobilityProfile[];
+}
+/**
+ * A mobility profile as the app edits it. Every number has a physically sensible range
+ * (the app's profile editor offers the same); the engine checks the profile again.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "MobilityProfile".
+ */
+export interface MobilityProfile {
+  /**
+   * From the train stopping to standing on the platform, 0–120 s.
+   */
+  alightS: number;
+  /**
+   * Hide aggressive options below this chance of making it, 0–1 (null: show all).
+   */
+  confidenceFloor: number | null;
+  escalator: EscalatorUse;
+  /**
+   * Horizontal pace on the flat, 0.5–8 m/s.
+   */
+  flatPaceMps: number;
+  id: ProfileId;
+  label: string;
+  liftPolicy: 'only-if-no-alternative';
+  /**
+   * Your own margin, 0–120 s.
+   */
+  personalReserveS: number;
+  /**
+   * Plan with the operator's door-close lead (decision M11).
+   */
+  respectDoorCloseLead: boolean;
+  /**
+   * Stairs: vertical metres per second going down, 0.1–2.
+   */
+  stairDownMps: number;
+  /**
+   * Stairs: vertical metres per second going up, 0.1–2.
+   */
+  stairUpMps: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "EscalatorUse".
+ */
+export interface EscalatorUse {
+  /**
+   * Your own speed on top of the belt, 0–3 m/s.
+   */
+  addedSpeedMps: number;
+  mode: 'stand' | 'walk' | 'run';
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SessionView".
+ */
+export interface SessionView {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  createdAt: number;
+  /**
+   * The session this request came with.
+   */
+  current: boolean;
+  /**
+   * The latest end; 30 days without use end it sooner.
+   */
+  expiresAt: number;
+  id: string;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  lastUsedAt: number;
+  recoveryOnly: boolean;
+}
+/**
+ * ``PUT /api/profiles/active``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ActiveProfile".
+ */
+export interface ActiveProfile {
+  active: ProfileId;
+}
+/**
+ * Account metadata for the admin screen: never journeys or outcomes.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AdminAccount".
+ */
+export interface AdminAccount {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  createdAt: number;
+  disabled: boolean;
+  id: string;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  lastSeenAt: number;
+  /**
+   * Number of logged outcomes (their contents stay private).
+   */
+  outcomes: number;
+  passkeys: number;
+  role: 'user' | 'admin';
+  sessions: number;
+  username: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AdminAccountList".
+ */
+export interface AdminAccountList {
+  /**
+   * Newest account first.
+   */
+  accounts: AdminAccount[];
+}
+/**
+ * The JSON body of every error answer. ``code`` says what went wrong (``signed-out``: no
+ * valid session; ``step-up-required``: a passkey check is needed first; ``recovery-only``: a
+ * recovery session may only register a passkey); ``fields`` names the request fields that
+ * failed validation (422), never their values.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "ApiError".
@@ -92,10 +485,80 @@ export interface ApiError {
         | 'outcome-log-full'
         | 'body-too-large'
         | 'failed'
+        | 'cross-origin'
+        | 'unsupported-media-type'
+        | 'signed-out'
+        | 'recovery-only'
+        | 'step-up-required'
+        | 'forbidden'
+        | 'too-many-attempts'
+        | 'not-configured'
+        | 'username-invalid'
+        | 'username-taken'
+        | 'sign-up-closed'
+        | 'sign-up-unavailable'
+        | 'sign-up-limit'
+        | 'invite-invalid'
+        | 'passkey-failed'
+        | 'challenge-expired'
+        | 'account-disabled'
+        | 'recovery-failed'
+        | 'claim-unavailable'
+        | 'last-admin'
+        | 'last-passkey'
+        | 'confirmation-mismatch'
       )
     | null;
   detail: string;
   fields?: string[] | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AuditPage".
+ */
+export interface AuditPage {
+  /**
+   * Newest first.
+   */
+  entries: AuditEntry[];
+  /**
+   * Pass as ?before= for older entries.
+   */
+  nextBefore: number | null;
+}
+/**
+ * ``GET /api/auth/state``; also the answer of sign-in, recovery and step-up.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AuthState".
+ */
+export interface AuthState {
+  /**
+   * The signed-in account; null: signed out.
+   */
+  account: AccountView | null;
+  /**
+   * True while no admin exists and the server has a device-token hash: the first admin account can be claimed.
+   */
+  claimable: boolean;
+  /**
+   * An account not used for this many days is deleted (privacy notice).
+   */
+  inactiveDays: number;
+  /**
+   * True in a recovery session: the only thing it can do is register a passkey.
+   */
+  recoveryOnly: boolean;
+  sessionIdleDays: number;
+  sessionMaxDays: number;
+  /**
+   * The sign-up mode; unavailable until the first admin account exists.
+   */
+  signUp: 'open' | 'invite' | 'closed' | 'unavailable';
+  /**
+   * Admin routes and the sensitive account routes are open until this time; null: they need a passkey check (step-up) first.
+   */
+  stepUpUntil: number | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -149,22 +612,6 @@ export interface Bet {
   freeBet: boolean;
   pMake: number | null;
   savingIfMadeS: number;
-}
-/**
- * ``GET``/``PUT /api/calibration/settings``.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "CalibrationSettings".
- */
-export interface CalibrationSettings {
-  /**
-   * Plan with what was learned from your outcomes (off: the model as it is).
-   */
-  enabled: boolean;
-  /**
-   * Only outcomes logged at or after this time are learned from (null: all). Your history still shows every outcome.
-   */
-  learnFrom: number | null;
 }
 /**
  * The learning loop in short (``GET /api/calibration`` has the details).
@@ -353,6 +800,40 @@ export interface CaseError {
   source_file: string;
 }
 /**
+ * ``POST /api/auth/claim/finish``: the admin's passkey, and the phone's edited profiles.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ClaimFinish".
+ */
+export interface ClaimFinish {
+  activeProfile?: ProfileId | null;
+  credential: {
+    [k: string]: JsonValue | undefined;
+  };
+  label?: string | null;
+  /**
+   * Profiles edited on the phone; profiles not sent start from the defaults.
+   *
+   * @maxItems 4
+   */
+  profiles?:
+    | []
+    | [MobilityProfile]
+    | [MobilityProfile, MobilityProfile]
+    | [MobilityProfile, MobilityProfile, MobilityProfile]
+    | [MobilityProfile, MobilityProfile, MobilityProfile, MobilityProfile];
+}
+/**
+ * ``POST /api/auth/claim/options`` (with the device token as a bearer token).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ClaimStart".
+ */
+export interface ClaimStart {
+  acceptPrivacy: true;
+  username: string;
+}
+/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "ComplexInfo".
  */
@@ -416,6 +897,22 @@ export interface DelayModel {
   source: string;
 }
 /**
+ * ``POST /api/account/delete``: the account's username, typed again as confirmation.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DeleteAccount".
+ */
+export interface DeleteAccount {
+  confirmUsername: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DisabledUpdate".
+ */
+export interface DisabledUpdate {
+  disabled: boolean;
+}
+/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Escalator".
  */
@@ -423,17 +920,6 @@ export interface Escalator {
   direction: 'up' | 'down';
   length_m: number;
   rise_m: number;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "EscalatorUse".
- */
-export interface EscalatorUse {
-  /**
-   * Your own speed on top of the belt, 0–3 m/s.
-   */
-  addedSpeedMps: number;
-  mode: 'stand' | 'walk' | 'run';
 }
 /**
  * What happens if a transfer is missed (computed with the conservative model).
@@ -484,6 +970,13 @@ export interface FeedSource {
 export interface ImportResult {
   added: number;
   skipped: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "InviteCreate".
+ */
+export interface InviteCreate {
+  validHours?: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -678,12 +1171,59 @@ export interface RiskDriver {
     | 'boards-after-whistle';
 }
 /**
+ * An invite or recovery link's token, shown once (the server keeps only its SHA-256).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LinkCreated".
+ */
+export interface LinkCreated {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  expiresAt: number;
+  id: string;
+  kind: 'invite' | 'recovery';
+  token: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LinkList".
+ */
+export interface LinkList {
+  /**
+   * Links not yet expired, newest first.
+   */
+  links: LinkView[];
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LinkView".
+ */
+export interface LinkView {
+  /**
+   * The account a recovery link is for.
+   */
+  accountId: string | null;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  createdAt: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  expiresAt: number;
+  id: string;
+  kind: 'invite' | 'recovery';
+  usedAt: number | null;
+  username: string | null;
+}
+/**
  * What live mode showed when the outcome was logged there.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "LiveContext".
+ * via the `definition` "LiveContext-Input".
  */
-export interface LiveContext {
+export interface LiveContext1 {
   /**
    * How old the live data was when the outcome was logged, in whole seconds: the logging time minus the fetch time of the oldest live train state used (null or absent: no live data, or not recorded).
    */
@@ -765,47 +1305,6 @@ export interface LiveStop {
   station_code: string;
 }
 /**
- * A mobility profile as the app edits it. Every number has a physically sensible range
- * (the app's profile editor offers the same); the engine checks the profile again.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "MobilityProfile".
- */
-export interface MobilityProfile {
-  /**
-   * From the train stopping to standing on the platform, 0–120 s.
-   */
-  alightS: number;
-  /**
-   * Hide aggressive options below this chance of making it, 0–1 (null: show all).
-   */
-  confidenceFloor: number | null;
-  escalator: EscalatorUse;
-  /**
-   * Horizontal pace on the flat, 0.5–8 m/s.
-   */
-  flatPaceMps: number;
-  id: ProfileId;
-  label: string;
-  liftPolicy: 'only-if-no-alternative';
-  /**
-   * Your own margin, 0–120 s.
-   */
-  personalReserveS: number;
-  /**
-   * Plan with the operator's door-close lead (decision M11).
-   */
-  respectDoorCloseLead: boolean;
-  /**
-   * Stairs: vertical metres per second going down, 0.1–2.
-   */
-  stairDownMps: number;
-  /**
-   * Stairs: vertical metres per second going up, 0.1–2.
-   */
-  stairUpMps: number;
-}
-/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "ModeConfig".
  */
@@ -863,19 +1362,6 @@ export interface Observation {
   spare_s: number | null;
 }
 /**
- * Names shown in the history list, taken from the search the transfer came from.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "OutcomeDisplay".
- */
-export interface OutcomeDisplay {
-  fromPlatform: string;
-  inbound: string;
-  onward: string;
-  station: string;
-  toPlatform: string;
-}
-/**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "OutcomeExport".
  */
@@ -889,13 +1375,13 @@ export interface OutcomeExport {
   /**
    * @maxItems 20000
    */
-  records: OutcomeRecord[];
+  records: OutcomeRecord1[];
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "OutcomeRecord".
+ * via the `definition` "OutcomeRecord-Input".
  */
-export interface OutcomeRecord {
+export interface OutcomeRecord1 {
   /**
    * UTC seconds since 1970-01-01. Never a naive local time.
    */
@@ -904,18 +1390,18 @@ export interface OutcomeRecord {
   /**
    * Set when the outcome was logged in live mode.
    */
-  live?: LiveContext | null;
+  live?: LiveContext1 | null;
   outcome: Outcome;
-  predicted: PredictedTransfer;
+  predicted: PredictedTransfer1;
   profile_id: ProfileId;
   spare_s?: number | null;
-  transfer: TransferRef;
+  transfer: TransferRef1;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "PredictedTransfer".
+ * via the `definition` "PredictedTransfer-Input".
  */
-export interface PredictedTransfer {
+export interface PredictedTransfer1 {
   available_s: number;
   /**
    * Seconds per term of the estimate (TransferBreakdown, snake_case).
@@ -930,26 +1416,10 @@ export interface PredictedTransfer {
   personal?: PersonalPrediction | null;
 }
 /**
- * The personal model's estimate with your profile as you had it set (uncalibrated parts).
- *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "PersonalPrediction".
+ * via the `definition` "TransferRef-Input".
  */
-export interface PersonalPrediction {
-  /**
-   * Getting off plus the ticket gates: alight + gates.
-   */
-  fixed_s: number;
-  /**
-   * Along the platforms plus the path: on_platform + horizontal + vertical.
-   */
-  movement_s: number;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "TransferRef".
- */
-export interface TransferRef {
+export interface TransferRef1 {
   complex_id: string;
   from_platform_id: string;
   /**
@@ -963,6 +1433,43 @@ export interface TransferRef {
    */
   service_date: string;
   to_platform_id: string;
+}
+/**
+ * Finishes a passkey ceremony: sign-up, sign-in, step-up or adding a passkey.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PasskeyFinish".
+ */
+export interface PasskeyFinish {
+  /**
+   * The PublicKeyCredential's toJSON() form.
+   */
+  credential: {
+    [k: string]: JsonValue | undefined;
+  };
+  /**
+   * A name for a new passkey ('iPhone'); ignored at sign-in.
+   */
+  label?: string | null;
+}
+/**
+ * The options for ``navigator.credentials.create()`` or ``.get()``. They expire after
+ * five minutes and can be finished once.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PasskeyOptions".
+ */
+export interface PasskeyOptions {
+  publicKey: {
+    [k: string]: JsonValue | undefined;
+  };
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "PasskeyRename".
+ */
+export interface PasskeyRename {
+  label: string;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -985,6 +1492,19 @@ export interface PlatformPair {
    */
   paths: [PathFeatures, ...PathFeatures[]];
   to_platform_id: string;
+}
+/**
+ * ``PUT /api/profiles``: all four profiles, one per id.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ProfilesUpdate".
+ */
+export interface ProfilesUpdate {
+  /**
+   * @minItems 4
+   * @maxItems 4
+   */
+  profiles: [MobilityProfile, MobilityProfile, MobilityProfile, MobilityProfile];
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1075,6 +1595,34 @@ export interface RealtimePlanned {
   reason: 'unavailable' | 'mismatch' | 'stale';
 }
 /**
+ * ``POST /api/auth/recover``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RecoverWithCode".
+ */
+export interface RecoverWithCode {
+  code: string;
+  username: string;
+}
+/**
+ * ``POST /api/auth/recover/link``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RecoverWithLink".
+ */
+export interface RecoverWithLink {
+  token: string;
+}
+/**
+ * ``POST /api/account/recovery-codes``: new codes; every older code stops working.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RecoveryCodes".
+ */
+export interface RecoveryCodes {
+  codes: string[];
+}
+/**
  * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change.
  * Indices are those of a search result, and ``snapshotId`` is that result's: the server
  * refuses (409) when its timetable is no longer the one the indices came from.
@@ -1088,7 +1636,7 @@ export interface ReestimateRequest {
   fromPlatformIdx: number;
   inboundTripIdx: number;
   onwardTripIdx: number;
-  profile: MobilityProfile;
+  profileId: ProfileId1;
   snapshotId: string;
   /**
    * The newly assigned platform code of the onward train ('7a').
@@ -1164,6 +1712,13 @@ export interface ResolvedCaseSet {
   format_version: 1;
 }
 /**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RoleUpdate".
+ */
+export interface RoleUpdate {
+  role: 'user' | 'admin';
+}
+/**
  * Whether a search planned with what was learned from your outcomes.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1219,7 +1774,8 @@ export interface TripInfo {
   trainNumber: string | null;
 }
 /**
- * ``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values.
+ * ``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values. The
+ * server plans with the signed-in account's stored profile ``profileId``.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SearchRequest".
@@ -1228,7 +1784,7 @@ export interface SearchRequest {
   departAfter: number;
   from: string;
   maxTransfers?: number;
-  profile: MobilityProfile;
+  profileId: ProfileId;
   to: string;
   windowS?: number;
 }
@@ -1261,6 +1817,51 @@ export interface SearchView {
    * The timetable snapshot the result's indices belong to; a re-estimate sends it back.
    */
   snapshotId: string;
+}
+/**
+ * The new account's state and its recovery codes, shown once.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SignUpResult".
+ */
+export interface SignUpResult {
+  recoveryCodes: string[];
+  state: AuthState;
+}
+/**
+ * ``GET``/``PUT /api/admin/sign-up``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SignUpSettings".
+ */
+export interface SignUpSettings {
+  maxAccounts: number;
+  mode: 'open' | 'invite' | 'closed';
+  /**
+   * Sign-ups from one client address within an hour.
+   */
+  perAddressPerHour: number;
+  /**
+   * Sign-ups within 24 hours, all addresses together.
+   */
+  perDay: number;
+}
+/**
+ * ``POST /api/auth/signup/options``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "SignUpStart".
+ */
+export interface SignUpStart {
+  /**
+   * The privacy notice was accepted.
+   */
+  acceptPrivacy: true;
+  /**
+   * The invite link's token; needed in the invite sign-up mode.
+   */
+  invite?: string | null;
+  username: string;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1427,9 +2028,9 @@ export interface TimetableStatus {
  * ``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "StoredOutcome".
+ * via the `definition` "StoredOutcome-Input".
  */
-export interface StoredOutcome {
+export interface StoredOutcome1 {
   display: OutcomeDisplay | null;
-  record: OutcomeRecord;
+  record: OutcomeRecord1;
 }

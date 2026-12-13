@@ -1,15 +1,16 @@
-"""The learning loop on the server: the setting, the fit over the outcome log, and its view.
+"""The learning loop on the server: the setting, the fit over an outcome log, and its view. Each
+account has its own setting and its own fit (decision D19).
 
-- **The setting** (``CalibrationSettings``) is stored in the outcome database's ``settings``
-  table under ``calibration``. Without a stored value, learning is on and uses every outcome. A
-  stored value that no longer matches the contract counts as the default (and is logged).
-- **The fit** (``learn``) runs ``sprinter_data.calibration.fit_calibration`` over every stored
-  outcome with the server's clock and a ``SnapshotInterpreter``, which names the platform a live
-  platform code means in the timetable in service. It runs whether learning is on or off, so the
-  view shows what would be used; the engine gets its ``CalibrationState`` only when learning is
-  on, and only when the state passes the engine's own checks (``validate_calibration``) with
-  every number finite and within the caps. A state that does not is refused: the engine plans
-  without calibration, and the view says so.
+- **The setting** (``CalibrationSettings``) is stored in the database's ``settings`` table under
+  the account and ``calibration``. Without a stored value, learning is on and uses every outcome.
+  A stored value that no longer matches the contract counts as the default (and is logged).
+- **The fit** (``learn``) runs ``sprinter_data.calibration.fit_calibration`` over every outcome
+  of the account with the server's clock and a ``SnapshotInterpreter``, which names the platform
+  a live platform code means in the timetable in service. It runs whether learning is on or off,
+  so the view shows what would be used; the engine gets its ``CalibrationState`` only when
+  learning is on, and only when the state passes the engine's own checks
+  (``validate_calibration``) with every number finite and within the caps. A state that does not
+  is refused: the engine plans without calibration, and the view says so.
 - **The view** (``calibration_view``) names stations and platforms from the timetable in service
   and adds your history per station and platform pair (``pair_history``) to the fit.
 
@@ -50,8 +51,8 @@ SETTINGS_KEY = "calibration"
 DEFAULT_SETTINGS = CalibrationSettings(enabled=True, learn_from=None)
 
 
-def read_settings(store: OutcomeStore) -> CalibrationSettings:
-    raw = store.get_setting(SETTINGS_KEY)
+def read_settings(store: OutcomeStore, account_id: str) -> CalibrationSettings:
+    raw = store.get_setting(account_id, SETTINGS_KEY)
     if raw is None:
         return DEFAULT_SETTINGS
     try:
@@ -61,8 +62,8 @@ def read_settings(store: OutcomeStore) -> CalibrationSettings:
         return DEFAULT_SETTINGS
 
 
-def write_settings(store: OutcomeStore, settings: CalibrationSettings) -> None:
-    store.put_setting(SETTINGS_KEY, settings.model_dump_json(by_alias=True))
+def write_settings(store: OutcomeStore, account_id: str, settings: CalibrationSettings) -> None:
+    store.put_setting(account_id, SETTINGS_KEY, settings.model_dump_json(by_alias=True))
 
 
 class SnapshotInterpreter:

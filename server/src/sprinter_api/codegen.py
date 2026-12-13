@@ -11,9 +11,10 @@ is out of date):
   breakdown terms and import size. The app's profile editor and its outcome code use these values.
 - ``data/fixtures/snapshots/sample-search.json``: a recorded ``SearchView``, the answer of
   ``POST /api/search`` for Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026 08:00,
-  Running profile, one-hour window, at most 3 transfers, on the fixture snapshot
-  ``tt2027_20261214`` with ``data/stations`` and the delay model, without realtime data. Built
-  by the same code the route runs, and checked against the ``SearchView`` contract.
+  the default Running profile without calibration, one-hour window, at most 3 transfers, on the
+  fixture snapshot ``tt2027_20261214`` with ``data/stations`` and the delay model, without
+  realtime data. Built by the same code the route runs, and checked against the ``SearchView``
+  contract.
 
 The fixture snapshot is built into ``data/runtime/snapshots`` first when it is missing or out of
 date (as ``make cases`` does). The search runs the numba-compiled engine, so a run takes a few
@@ -47,7 +48,7 @@ from sprinter_data.snapshot.build import ensure_snapshot
 from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
 from sprinter_engine.serialize import to_json
 
-from .engine_host import EngineHost, build_loaded, sources_of
+from .engine_host import EngineHost, base_planner, build_loaded, sources_of
 from .limits import IMPORT_BODY_BYTES
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -150,12 +151,13 @@ def render_sample_search() -> str:
             "from": ids[SAMPLE_FROM],
             "to": ids[SAMPLE_TO],
             "departAfter": SAMPLE_DEPART,
-            "profile": to_json(DEFAULT_PROFILES["running"]),
+            "profileId": "running",
         }
     )
+    profile = MobilityProfile.model_validate(to_json(DEFAULT_PROFILES["running"]))
     with tempfile.TemporaryDirectory() as empty:  # no realtime overlay: planned times
         host = EngineHost(DataPaths(Path(empty)))
-        body = host.search(loaded, request)
+        body = host.search(base_planner(loaded), request, profile)
     view = json.loads(body)
     SearchView.model_validate_json(body)
     return json.dumps(view, indent=2, ensure_ascii=False) + "\n"

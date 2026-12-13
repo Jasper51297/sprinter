@@ -1,5 +1,5 @@
-"""The learning loop on the server: the setting, the fit after outcome changes, the engine it
-builds, /api/calibration, and the calibration parts of /api/status and /api/search."""
+"""The learning loop on the server, per account: the setting, the fit after outcome changes, the
+engine it builds, /api/calibration, and the calibration parts of /api/status and /api/search."""
 
 from __future__ import annotations
 
@@ -18,16 +18,18 @@ from api_helpers import (
     AUTH,
     FIXTURE_GTFS,
     STATIONS,
+    account_id,
     install_delay_model,
     install_snapshot,
     running_app,
+    use_session,
 )
 from sprinter_api import calibration as calibration_module
 from sprinter_api import engine_host
 from sprinter_api import outcomes as outcomes_module
 from sprinter_api.calibration import DEFAULT_SETTINGS, acceptable, read_settings
 from sprinter_api.engine_host import HostOptions, Loaded, default_warmup
-from sprinter_api.outcomes import SCHEMA_VERSION, OutcomeStore, StoreError
+from sprinter_api.outcomes import SCHEMA_VERSION, UNCLAIMED, OutcomeStore, StoreError
 from sprinter_contracts.calibration import CalibrationSettings, CalibrationView
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.outcome import BREAKDOWN_TERMS as BREAKDOWN
@@ -73,7 +75,7 @@ def search(client: Any) -> dict[str, Any]:
         "from": stations["sdm"],
         "to": stations["ut"],
         "departAfter": MONDAY_0800,
-        "profile": RUNNING,
+        "profileId": "running",
     }
     r = client.post("/api/search", json=body, headers=AUTH)
     assert r.status_code == 200, r.text
@@ -198,15 +200,16 @@ def test_an_older_database_gains_the_settings_table(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
     store = OutcomeStore(path)
-    assert store.list_outcomes() == []
-    assert read_settings(store) == DEFAULT_SETTINGS
-    store.put_setting("calibration", '{"enabled": false, "learnFrom": 5}')
-    assert read_settings(store) == CalibrationSettings(enabled=False, learn_from=5)
-    store.put_setting("calibration", '{"enabled": "maybe"}')
-    assert read_settings(store) == DEFAULT_SETTINGS  # a broken stored value counts as the default
+    assert store.list_outcomes("acc") == []
+    assert read_settings(store, "acc") == DEFAULT_SETTINGS
+    store.put_setting("acc", "calibration", '{"enabled": false, "learnFrom": 5}')
+    assert read_settings(store, "acc") == CalibrationSettings(enabled=False, learn_from=5)
+    assert read_settings(store, "other") == DEFAULT_SETTINGS  # per account
+    store.put_setting("acc", "calibration", '{"enabled": "maybe"}')
+    assert read_settings(store, "acc") == DEFAULT_SETTINGS  # a broken value counts as the default
     store.close()
     check = sqlite3.connect(path)
-    assert check.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
+    assert check.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
     check.close()
 
 
@@ -227,7 +230,7 @@ def test_outcomes_feed_back_into_the_engine(data_dir: Path) -> None:
         for i in range(12):
             post(client, outcome(plain, f"o{i}"))
         host.wait_idle(120)
-        assert not host.calibration_behind()
+        assert not host.calibration_behind(account_id(client))
 
         status = StatusView.model_validate_json(client.get("/api/status", headers=AUTH).content)
         assert status.calibration.in_use and status.calibration.outcomes_used == 12
@@ -341,7 +344,7 @@ def test_changes_are_debounced_and_searches_never_wait(data_dir: Path) -> None:
         for i in range(5):  # within the debounce: one fit
             post(client, outcome(plain, f"o{i}"))
         assert warming.wait(60)
-        assert host.calibration_behind()
+        assert host.calibration_behind(account_id(client))
         # While the calibrated engine warms up, the one in service answers.
         assert search(client)["calibration"]["used"] is False
         assert client.get("/api/status", headers=AUTH).json()["calibration"]["updating"] is True
@@ -355,18 +358,20 @@ def test_changes_are_debounced_and_searches_never_wait(data_dir: Path) -> None:
 
 def test_a_fit_that_changes_nothing_keeps_the_engine(data_dir: Path) -> None:
     with app(data_dir) as (client, host):
+        aid = account_id(client)
         plain = search(client)
         post(client, outcome(plain, "a"))
         host.wait_idle(120)
         loaded = host.loaded()
         assert loaded is not None
-        engine = loaded.engine
+        first = host.planner(aid, loaded)
+        assert first.calibration is not None and first.engine is not loaded.engine
         client.put(
             "/api/calibration/settings", json={"enabled": True, "learnFrom": None}, headers=AUTH
         )
         host.wait_idle(120)
-        again = host.loaded()
-        assert again is not None and again.engine is engine and again is not loaded
+        again = host.planner(aid, loaded)
+        assert again.engine is first.engine and again.learned is not first.learned
 
 
 def test_official_times_and_platform_changes_are_read_with_the_model(
@@ -441,7 +446,7 @@ def test_without_live_data_a_miss_weighs_less(tmp_path: Path, fixture_snapshot: 
             for i in range(10):
                 post(client, outcome(plain, f"m{i}", outcome="missed", spare=None, live=live))
             host.wait_idle(120)
-            assert not host.calibration_behind()
+            assert not host.calibration_behind(account_id(client))
             view = calibration(client)
             assert view["outcomesUsed"] == 10
             return float(view["stations"][0]["pairs"][0]["corrections"][0]["correctionS"])
@@ -450,15 +455,31 @@ def test_without_live_data_a_miss_weighs_less(tmp_path: Path, fixture_snapshot: 
     assert with_live > without > 0
 
 
-def test_an_unreadable_outcome_log_leaves_the_engine_uncalibrated(data_dir: Path) -> None:
-    (data_dir / "sprinter.db").mkdir()  # SQLite cannot open a directory
+def test_an_unreadable_outcome_log_leaves_the_engine_uncalibrated(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     with app(data_dir) as (client, _):
+
+        def unreadable(self: OutcomeStore, account: str) -> Any:
+            raise StoreError("outcome database cannot be read (DatabaseError)")
+
+        monkeypatch.setattr(OutcomeStore, "records", unreadable)
         view = search(client)
         assert view["calibration"] == {"used": False, "outcomes": 0}
         status = client.get("/api/status", headers=AUTH).json()["calibration"]
         assert status["learning"] == "unavailable" and not status["inUse"]
         r = client.get("/api/calibration", headers=AUTH)
         assert r.status_code == 503 and r.json()["code"] == "failed"
+
+
+def test_an_unreadable_database_answers_503_and_keeps_the_service_up(data_dir: Path) -> None:
+    (data_dir / "sprinter.db").mkdir()  # SQLite cannot open a directory
+    with app(data_dir, signed_in=False) as (client, host):
+        assert host.state == "ready"
+        use_session(client, "x" * 43)
+        r = client.post("/api/search", json={}, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (503, "failed")
+        assert client.get("/healthz").status_code == 200
 
 
 # ---- robustness -------------------------------------------------------------------------------
@@ -481,7 +502,7 @@ def test_a_refused_calibration_leaves_searches_working(
         plain = search(client)
         post(client, outcome(plain, "a"))
         host.wait_idle(120)
-        assert not host.calibration_behind()
+        assert not host.calibration_behind(account_id(client))
         view = calibration(client)
         assert view["refused"] and not view["inUse"] and view["outcomesUsed"] == 1
         assert search(client)["calibration"] == {"used": False, "outcomes": 0}
@@ -533,11 +554,11 @@ def test_a_failing_fit_is_retried_with_back_off_not_in_a_loop(
             raise RuntimeError("engine build failed")
 
         host._learn = counting  # type: ignore[method-assign]
-        monkeypatch.setattr(engine_host, "with_learned", failing)
+        monkeypatch.setattr(engine_host, "planner_with", failing)
         post(client, outcome(plain, "a"))
         host.wait_idle(120)
         assert len(fits) == 1  # no immediate retry
-        assert not host.calibration_behind()  # handled: it waits for its retry
+        assert not host.calibration_behind(account_id(client))  # handled: it waits for its retry
         assert search(client)["calibration"]["used"] is False  # the engine in service answers
         time.sleep(2.0)
         assert 2 <= len(fits) <= 5  # retries after 0.4 s, then every 0.8 s
@@ -551,18 +572,21 @@ def test_a_failing_fit_is_retried_with_back_off_not_in_a_loop(
 def test_an_unchanged_log_keeps_its_engine_as_time_passes(data_dir: Path) -> None:
     now = [LOGGED]
     with app(data_dir, clock=lambda: now[0]) as (client, host):
+        aid = account_id(client)
         plain = search(client)
         for i in range(5):
             post(client, outcome(plain, f"o{i}"))
         host.wait_idle(120)
-        first = host.loaded()
-        assert first is not None and first.calibration is not None
+        loaded = host.loaded()
+        assert loaded is not None
+        first = host.planner(aid, loaded)
+        assert first.calibration is not None
         now[0] += 3600  # an hour later every weight is a little smaller
         settings = {"enabled": True, "learnFrom": None}
         client.put("/api/calibration/settings", json=settings, headers=AUTH)
         host.wait_idle(120)
-        again = host.loaded()
-        assert again is not None and again is not first
+        again = host.planner(aid, loaded)
+        assert again.learned is not first.learned
         assert again.engine is first.engine
 
 
@@ -676,12 +700,12 @@ def test_migrating_the_database_keeps_a_copy_of_the_old_one(tmp_path: Path) -> N
     path = tmp_path / "sprinter.db"
     _older_database(path, old)
     store = OutcomeStore(path)
-    store.put_setting("x", "1")
+    store.put_setting("acc", "x", "1")
     assert _version(path) == SCHEMA_VERSION
     backup = outcomes_module.backup_path(path, old)
     assert (_version(backup), len(_rows(backup))) == (old, 2)
     # The backup holds the log as it was before the migration, deleted outcomes included.
-    assert store.delete("r0")
+    assert store.delete(UNCLAIMED, "r0")
     store.close()
     assert len(_rows(backup)) == 2
 
@@ -708,25 +732,25 @@ def test_without_a_copy_the_database_is_not_migrated_and_the_store_backs_off(
     folder.chmod(0o555)  # a read-only volume: the database opens, no copy can be written
     try:
         with pytest.raises(StoreError, match="no backup"):
-            store.list_outcomes()
+            store.list_outcomes(UNCLAIMED)
         assert _version(path) == old  # not migrated without a copy
         assert not any(p.name.startswith("sprinter.schema") for p in folder.iterdir())
         # Within the back-off the store answers at once, without copying again.
         now[0] += 30
         with pytest.raises(StoreError, match="next attempt in 30 s"):
-            store.list_outcomes()
+            store.list_outcomes(UNCLAIMED)
         assert attempts == [old]
         now[0] += 31  # 61 s after the failure: tried again, failed again, waits twice as long
         with pytest.raises(StoreError, match="no backup"):
-            store.list_outcomes()
+            store.list_outcomes(UNCLAIMED)
         assert len(attempts) == 2
         now[0] += 119
         with pytest.raises(StoreError, match="next attempt in 1 s"):
-            store.list_outcomes()
+            store.list_outcomes(UNCLAIMED)
     finally:
         folder.chmod(0o755)
     now[0] += 2
-    assert [o.record.id for o in store.list_outcomes()] == []  # rows are not valid records
+    assert [o.record.id for o in store.list_outcomes(UNCLAIMED)] == []  # rows are not valid records
     store.close()
     assert len(attempts) == 3 and _version(path) == SCHEMA_VERSION
 
