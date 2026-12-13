@@ -5,36 +5,92 @@ engine and the built PWA) and **worker** (realtime poller every minute, nightly 
 Amsterdam time, delay-model refit on the 5th of each month at 05:30). Both share the
 `sprinter-data` volume. Threat model: `docs/security.md`.
 
-The app needs the api container: it is a thin client of the API, which plans every search,
-re-estimates walks in live mode and stores the outcome log. When the API cannot be reached, the
-app opens (its shell is cached by the service worker) but cannot search.
+The app needs the api container: it is a thin client of the API, which signs people in, plans
+every search, re-estimates walks in live mode and stores each account's outcome log and
+profiles. When the API cannot be reached, the app opens (its shell is cached by the service
+worker) but cannot search.
 
 ## 1. Prepare `.env`
 
 Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
 
 - `NS_API_KEY`: from <https://apiportal.ns.nl>. Without it, `POST /api/live` answers 503.
-- `SPRINTER_DEVICE_TOKEN_SHA256`: generate a token on a trusted machine and store only its hash:
+- `SPRINTER_DEVICE_TOKEN_SHA256`: the device token claims the first admin account (section
+  "First admin account"); nothing else accepts it. Generate a token on a trusted machine and
+  store only its hash:
   ```sh
-  python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # enter this in the app once
+  python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # enter this in the app's claim
   printf '%s' "<token>" | shasum -a 256                            # put this hex in .env
   ```
-  Without a valid 64-character hex digest, every `/api` route answers 503.
+  Without a valid 64-character hex digest the claim answers 503, and while no admin account
+  exists nobody can sign up. Once the admin account exists the server refuses the token; remove
+  the line then.
 - `OVAPI_USER_AGENT_CONTACT`: how OVapi can reach you (an e-mail address or URL). The worker
   does not start without it.
-- `SPRINTER_PUBLIC_ORIGIN`: e.g. `https://sprinter.example.org` (exactly what the browser shows).
+- `SPRINTER_PUBLIC_ORIGIN`: the exact public URL the browser shows, scheme and host (and port,
+  when it is not the default), without a path: e.g. `https://sprinter.example.org`. Passkeys are
+  bound to it: their RP ID is its host name, and a passkey only signs in on the origin it was
+  registered on. Changing the host later leaves every passkey unusable; accounts then sign in
+  with a recovery code and register a new passkey. The same-origin check compares browsers'
+  `Origin` headers with it.
 - `SPRINTER_PROXY_NETWORK`: the Docker network NPM is attached to (`docker network ls`; default
   `npm_default`).
 - `SPRINTER_PROXY_IPS`: NPM's address or subnet on that network
   (`docker network inspect <network>`), e.g. `172.18.0.0/16`. It becomes uvicorn's
   `FORWARDED_ALLOW_IPS` (default `127.0.0.1`): only this source may set `X-Forwarded-For`, and
-  the API throttles failed logins per client address.
+  the API counts sign-ups, failed sign-ins and recovery attempts and searches per client
+  address.
 - `SPRINTER_SNAPSHOT_DAYS` (optional): service days per nightly timetable, see "Notes".
+- Accounts and limits (optional; the defaults in brackets):
+  - `SPRINTER_INACTIVE_DAYS` (548): accounts not used for this many days are deleted (30–3650).
+    The privacy notice states it.
+  - `SPRINTER_AUDIT_DAYS` (365): how long audit entries are kept (7–3650).
+  - `SPRINTER_SIGN_UP_MODE` (`open`), `SPRINTER_SIGN_UPS_PER_ADDRESS_HOUR` (3),
+    `SPRINTER_SIGN_UPS_PER_DAY` (20), `SPRINTER_MAX_ACCOUNTS` (200): the sign-up mode and caps
+    until an admin sets them in the app (the app's values, stored in the database, win).
+  - `SPRINTER_SEARCHES_PER_ACCOUNT_MINUTE` (30), `SPRINTER_SEARCHES_PER_ADDRESS_MINUTE` (60):
+    searches and re-estimates.
+  - `SPRINTER_LIVE_PER_ACCOUNT_MINUTE` (12): `POST /api/live` per account (the app asks every
+    15 s in live mode). `SPRINTER_LIVE_NS_CALLS_PER_MINUTE` (60): calls to NS behind it, all
+    accounts together; cached answers do not count.
+  - `SPRINTER_IMPORTS_PER_ACCOUNT_HOUR` (3): outcome imports.
+  - `SPRINTER_CALIBRATED_ENGINES` (4, 0–32): engines built with an account's calibration kept in
+    memory, about 58 MiB each on a 5-day snapshot (see "The API's limits and its database").
 - `SPRINTER_IMAGE` (optional): the image to run. Set it to a tag of the image CI publishes to
   GHCR, e.g. `ghcr.io/<owner>/sprinter:sha-1a2b3c4` (see "4. Running the published image").
   Unset, compose runs `sprinter:local`, built from this checkout.
 
 `chmod 600 .env`. It is never copied into the image.
+
+## First admin account
+
+No one can sign up until an admin account exists. The first one is *claimed* in the app with
+the device token (`POST /api/auth/claim/options` and `…/finish`): pick a username and register
+a passkey. The answer holds 8 recovery codes, shown once; keep them somewhere safe. The claim works only
+while no admin account exists; afterwards the server refuses the device token on every route.
+Then remove `SPRINTER_DEVICE_TOKEN_SHA256` from `.env` and restart the api:
+
+```sh
+docker compose up -d api
+```
+
+The claimed account takes over the outcome log and the learning setting the server held before
+accounts existed. From the admin screen the admin chooses the sign-up mode (`open`, `invite`,
+`closed`) and caps, issues invite and recovery links, and manages accounts; admin actions need a
+passkey check within the last 5 minutes.
+
+### Upgrading from the single-user version
+
+1. Deploy the new image (section 2 or 4). On first use, the API migrates `/data/sprinter.db` to
+   schema 3 and first writes a checked copy of the old file, `/data/sprinter.schema2.db` (see
+   "Roll back"). Outcomes and the learning setting stay in the database, belonging to no
+   account yet.
+2. On the phone that holds the device token, claim the admin account in the app. The claim gives
+   the stored outcomes and learning setting to the new admin account, and stores the profiles
+   the phone sends with it (the ones edited there).
+3. Remove `SPRINTER_DEVICE_TOKEN_SHA256` from `.env` and restart the api, as above.
+4. Once the new version runs well, delete `sprinter.schema2.db` (see "Roll back"): it still holds
+   the outcome log as it was before the upgrade.
 
 ## 2. Start
 
@@ -72,7 +128,9 @@ same image definition, `.env` and hardening, but:
   port: `SPRINTER_LOCAL_PORT` in `.env`);
 - **needs no Nginx Proxy Manager network**;
 - **checks the browser's origin against the address you opened**: `SPRINTER_PUBLIC_ORIGIN` is
-  empty, so the API compares the `Origin` header with the `Host` header;
+  empty, so the API compares the `Origin` header with the `Host` header, and gives passkeys the
+  RP ID `localhost` (open `http://localhost:8000`, not `127.0.0.1`: the passkey routes answer
+  503 on any other host without `SPRINTER_PUBLIC_ORIGIN`);
 - **runs as project `sprinter-local`**, with its own image tag (`sprinter:local-test`) and data
   volume. A production stack on the same machine is not touched.
 
@@ -82,7 +140,10 @@ make local-logs    # follow both logs (first start: timetable download + build)
 make local-down    # stop; data is kept (make local-down V=1 deletes the local data volume)
 ```
 
-Enter your device token under **Settings**; the app uses it at once. The worker downloads the
+Claim the first admin account with your device token (section "First admin account"). The
+session cookie is `Secure` and passkeys need a secure context: use a browser that treats
+`http://localhost` as secure for both (Chromium-based browsers and Firefox do). The local data
+volume has its own database, so the local stack has its own accounts. The worker downloads the
 national timetable and the delay archive on first start; until then the app says the server has
 no timetable yet.
 
@@ -157,7 +218,7 @@ the new image. To run one exact build regardless, pin its digest instead of a ta
 `docker compose up -d --no-build`. The `sprinter-data` volume is kept. The outcome log carries a
 schema version: an API older than the log's schema answers 503 on `/api/outcomes` and leaves
 the file alone. Before an API changes the log to a newer schema, it copies it to
-`/data/sprinter.schema<old version>.db` (schema 1: `sprinter.schema1.db`): to a temporary file
+`/data/sprinter.schema<old version>.db` (schema 2: `sprinter.schema2.db`): to a temporary file
 in `/data` first, which it flushes to disk, checks (SQLite's integrity check, the old schema
 version, the same rows and contents in every table, by count and checksum) and then renames. A
 copy that is already there and passes the same checks is kept; an empty, damaged or outdated one
@@ -169,17 +230,18 @@ working log, put that copy in place before starting the older image:
 
 ```sh
 docker compose stop api
-docker compose run --rm --no-deps --entrypoint cp api /data/sprinter.schema1.db /data/sprinter.db
+docker compose run --rm --no-deps --entrypoint cp api /data/sprinter.schema2.db /data/sprinter.db
 docker compose up -d --no-build
 ```
 
 The copy holds the log as it was when the newer API first opened it: outcomes logged since are
 not in it, and the older API refuses their newer fields on import, while outcomes deleted since
-are still in it. Keep an export (`GET /api/outcomes/export`, History's Export JSON) of the newer
+are still in it. Rolling back from accounts (schema 3) to the single-user version (schema 2)
+loses every account and everything logged since; the older API refuses the schema 3 file. Keep an export (`GET /api/outcomes/export`, History's Export JSON) of the newer
 log for when the newer image runs again. Once the new version runs well, delete the copy:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint rm api /data/sprinter.schema1.db
+docker compose run --rm --no-deps --entrypoint rm api /data/sprinter.schema2.db
 ```
 
 **Which image runs.**
@@ -209,22 +271,26 @@ docker compose up -d
 it as CI does.
 
 Data in the `sprinter-data` volume (GTFS download, snapshots, overlay, realtime archive, delay
-history, delay model, the outcome log `sprinter.db`) survives updates. To rotate the device token: new token, new hash in
-`.env`, `docker compose up -d api`.
+history, delay model, the database `sprinter.db` with the accounts and their outcome logs)
+survives updates.
 
 ## The API's limits and its database
 
 | What | Value | Where it is set |
 |---|---|---|
-| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes` and `PATCH /api/outcomes/{id}`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
-| Rate limit | 30 searches and re-estimates per client in any 60 s (429 with `Retry-After`) | `sprinter_api/limits.py` |
+| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes`, `PATCH /api/outcomes/{id}` and the passkey `…/finish` routes; 8 KiB for `PUT /api/profiles`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
+| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts; outcome imports: 3 per account per hour; sign-up options: 10 per address per hour; sign-in and step-up options: 30 per address per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
+| Sign-up | 3 accounts per client address per hour, 20 per day overall, 200 accounts at most (429 `sign-up-limit`); the admin changes them in the app | `SPRINTER_SIGN_UP*`, `SPRINTER_MAX_ACCOUNTS`; then the database |
+| Failed attempts | passkey sign-ins and step-ups, recovery codes (per address and per username), recovery links and the device token: 5 failures within 10 minutes lock the key out for 15 minutes (429) | `FailureThrottle`, `sprinter_api/auth.py` |
+| Sessions | 30 days after the last use, 180 days at most; recovery sessions 15 minutes; a passkey check opens admin and sensitive account routes for 5 minutes | `sprinter_api/accounts/store.py` |
+| Retention | accounts unused for 548 days are deleted (never the last enabled admin), audit entries after 365 days; checked at start and every 6 hours | `SPRINTER_INACTIVE_DAYS`, `SPRINTER_AUDIT_DAYS` |
 | Concurrency | 2 searches or re-estimates at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
 | Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
-| Learning | the outcome log is fitted again 2 s after the latest change to it or to the learning setting; a changed fit puts a new, warmed-up engine on the same timetable in service, like a reload. A failed fit is tried again after 60 s, doubling up to 30 minutes | `HostOptions.calibration_debounce_s`, `calibration_retry_s`, `calibration_retry_max_s` |
+| Learning | an account's outcome log is fitted again 2 s after the latest change to it or to its learning setting, one account at a time; a changed fit gives the account a new, warmed-up engine on the same timetable. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines are kept (least recently used dropped) | `HostOptions.calibration_debounce_s`, `calibration_retry_s`, `calibration_retry_max_s`, `SPRINTER_CALIBRATED_ENGINES` |
 | Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
-| Outcome log | at most 20,000 records (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
+| Outcome log | at most 20,000 records per account (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
 | Memory | `mem_limit: 1g` for the api container | `compose.yaml` |
 
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
@@ -243,14 +309,24 @@ history, delay model, the outcome log `sprinter.db`) survives updates. To rotate
   largest records the contract allows (1,309 bytes, 24.99 MiB at the cap) were not measured
   this way. More service days
   (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again before raising them.
-- **Outcome log.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
-  container user (uid 10001). It also holds the learning setting (table `settings`). Its schema
-  version is in `PRAGMA user_version` (2); an older file gains the missing table on first use,
-  and an API that finds a newer version than it knows answers 503 on `/api/outcomes` instead of
-  changing the file. A migration first writes a checked copy, `sprinter.schema<old version>.db`
-  (see "Roll back" above), which keeps outcomes deleted later until it is deleted.
-  It is backed up with the volume; `GET /api/outcomes/export` returns its records in the
-  app's export format.
+- **Calibrated engines.** An account whose outcomes give a calibration plans with an engine of
+  its own on the same timetable. Measured outside the container on the 5-day snapshot (one at a
+  time, Python's allocation tracing): its transfer and risk models hold about 10 MiB, the engine
+  4 MiB, its timetable index 26 MiB and its realtime timetable 17 MiB, about 58 MiB in all; it is
+  built in about 25 ms, and its first search builds the timetable index in about 220 ms more.
+  The API keeps `SPRINTER_CALIBRATED_ENGINES` (4) of them, so up to about 230 MiB on top of the
+  peak above; the total with four in the container is not measured. A new timetable drops them
+  all, so during a reload the old ones are not kept next to the new engine.
+- **Database.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
+  container user (uid 10001). It holds the accounts (passkeys, sessions, recovery codes, links,
+  the audit log, profiles), each account's outcome log and learning setting, and the sign-up
+  settings. Its schema version is in `PRAGMA user_version` (3). An older file is migrated on
+  first use: schema 1 and 2 files gain the account tables, and their outcomes and learning
+  setting wait, unclaimed, for the first admin account. An API that finds a newer version than it
+  knows answers 503 instead of changing the file. A migration first writes a checked copy,
+  `sprinter.schema<old version>.db` (see "Roll back" above), which keeps outcomes and accounts
+  deleted later until it is deleted. The file is backed up with the volume; each account exports
+  its own data from the app (`GET /api/account/export`, `GET /api/outcomes/export`).
 
 ## Notes
 

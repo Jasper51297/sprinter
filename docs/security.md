@@ -1,144 +1,262 @@
-# Security (threat model, short)
+# Security (threat model)
 
-Sprinter's server is a single-user, self-hosted service that is **reachable from the
-internet** through Nginx Proxy Manager (NPM). It holds one valuable secret (the NS API key), plans
-the journeys it is asked for, and stores one personal dataset: the outcome log. Decisions
-D3/D4/D16 and CLAUDE.md rules 4, 9 and 10 set the frame.
+Sprinter's server is a self-hosted service **reachable from the internet** through Nginx Proxy
+Manager (NPM). Anyone with its URL can create an account (decision D17). It holds one valuable
+secret (the NS API key), plans the journeys it is asked for, and stores personal data per
+account: the outcome log (which trains someone took, where and when), mobility profiles and the
+learning setting. Decisions D3, D16–D20 and CLAUDE.md rules 4, 9 and 10 set the frame.
 
 ## Assets
 
 | Asset | Where | Why it matters |
 |---|---|---|
 | NS API key | server `.env` only | Abuse burns the quota or gets the key revoked (NS terms). |
-| Device-token hash | server `.env` | Gate to every `/api` route. Only the SHA-256 is stored. |
+| Device-token hash | server `.env` | Opens only the claim of the first admin account, while no admin exists (SHA-256 only). |
 | OVapi contact string | server `.env` | Identifies the operator to OVapi; not secret, but personal. |
-| Timetable, overlay, realtime archive, delay model | `/data` volume | Public data; integrity matters (wrong data = wrong bets). |
-| Station maps | image (`/app/stations`) | Public data, reviewed in git. |
-| Outcome log (logged transfers) | `/data/sprinter.db` (SQLite, mode 0600), written through `/api/outcomes`. Before a schema migration, a copy of the older file, `/data/sprinter.schema<version>.db` (mode 0600): the outcome log as it was before the migration, including outcomes deleted since. The app lists and edits it through the API and keeps no copy (outcomes an earlier app version stored on the phone stay there until the app has moved them to the server). | Personal: which trains you took, where and when. |
-| Learning setting | the same database, table `settings` (key `calibration`): learning on or off, and the time from which outcomes count. Written through `PUT /api/calibration/settings`. | Says little by itself; it travels with the outcome log. |
-| What was learned | the API process's memory only: speed factors, corrections per platform pair and time bucket, and the history per station and pair, recomputed from the outcome log. Served by `GET /api/calibration`. | Derived from the outcome log: it shows which stations and platforms you use. |
+| Session tokens | the browser's `__Host-sprinter` cookie (HttpOnly); the SHA-256 in `sessions` | A token is the account until the session ends. |
+| Passkeys | the user's authenticator holds the private key; `passkeys` holds the credential id, public key, signature counter, label and backup flag | The public key alone grants nothing. |
+| Recovery codes | shown once; scrypt hashes in `recovery_codes` | A code and the username give a recovery session. |
+| Invite and recovery links | shown once to the admin; SHA-256 in `links` | A recovery link gives a recovery session for its account. |
+| Accounts | `accounts`: random id, username, WebAuthn user handle, role, created, last day of use, disabled, when the privacy notice was accepted, active profile | Usernames are chosen by people and may identify them. |
+| Outcome logs | `outcomes`, per account; in `/data/sprinter.db` (SQLite, mode 0600) | Personal: which trains someone took, where and when. |
+| Learning settings, profiles | `settings` and `profiles`, per account | Little by themselves; they travel with the account. |
+| What was learned | the API process's memory only, per account: speed factors, corrections per platform pair and time bucket, the history per station and pair, and up to 4 engines built with them | Derived from an outcome log: it shows which stations someone uses. |
+| Audit log | `audit`: time, actor id, action, target id | Who did what to which account; no journeys, usernames or addresses. |
+| Pre-migration copies | `/data/sprinter.schema<version>.db` (mode 0600) | The database as it was before a schema migration, deleted rows included. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
-| Mobility profiles, device token, latest search result | the phone (IndexedDB); profiles are sent with each search and re-estimate, the token with every `/api` request | The token is the only credential; the latest search shows where you travel. |
+| The phone | the session cookie, and the latest search result in IndexedDB | The cookie is the account's credential in that browser. |
+
+## Accounts
+
+**Sign-up** (`/api/auth/signup/…`). A username is 3–24 characters `a–z 0–9 _ -`; capitals are
+accepted and stored in lower case, so names that differ only in case are one name. A reserved
+list (`admin`, `root`, `support`, `sprinter`, `security` and others, and names starting with
+`admin`, `sprinter`, `support` or `official`) is refused. No e-mail address or real name is
+asked. The privacy notice must be accepted; the time is stored. The new account gets one passkey
+and 8 recovery codes, shown once. The sign-up mode (`open`, `invite`, `closed`) and the caps are
+checked when the options are asked for and again when the account is created; in the `invite`
+mode a single-use invite link is spent in the same transaction that creates the account. No
+sign-up is possible while no admin account exists.
+
+**Passkeys** (`sprinter_api/accounts/passkeys.py`, the `webauthn` package by Duo Labs). The RP ID
+is the host name of `SPRINTER_PUBLIC_ORIGIN` and the expected origin is that origin exactly;
+without the setting only `localhost` gets a relying party (for local testing) and the passkey
+routes answer 503 elsewhere. Registration requires a discoverable credential and user
+verification, with attestation `none`; authentication requires user verification and a
+signature counter that grows (or stays 0, as synced passkeys report). Challenges are 32 random
+bytes, kept in the API's memory with what they are for (and the account and session where that
+applies), removed when a finish request names them, and expired after 5 minutes. Sign-in sends
+no credential list: the browser offers the passkeys it holds for the site, so sign-in needs no
+username. An account may have several passkeys; the last one cannot be removed.
+
+**Sessions.** A session token is 32 random bytes (256 bits) in the cookie `__Host-sprinter`:
+`Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`, no `Domain`. The server stores only its
+SHA-256. A session ends 30 days after its last use, 180 days after it began, at sign-out, when
+it is revoked from the account's session list ("sign out the others" or one by one), and when
+the account is disabled or deleted. Each sign-in issues a new token and ends the browser's
+previous session.
+
+**Step-up.** A passkey check in the session (`/api/auth/step-up/…`, or the sign-in, sign-up or
+claim that began it) opens, for 5 minutes, the admin routes and the sensitive account routes:
+adding a passkey, removing one, new recovery codes and deleting the account. The step-up
+accepts only the session's own account's passkeys.
+
+**Recovery.** A recovery code with its username (`/api/auth/recover`) or a recovery link an
+admin issued (`/api/auth/recover/link`, single use, 24 hours) gives a *recovery-only* session of
+15 minutes. The guard lets it reach the auth state, sign-out and the two routes that register a
+passkey, nothing else (403 `recovery-only`). Registering a passkey there ends every session of
+the account and starts a new full session. A code is spent by the request that uses it; the
+other codes stay valid until "new recovery codes" replaces the whole set. A disabled account
+cannot recover (403), and its code is not spent.
+
+**The claim.** While no admin account exists (enabled or disabled), `POST
+/api/auth/claim/options` and `…/finish` accept the device token (`Authorization: Bearer`,
+compared as SHA-256 with `hmac.compare_digest`, throttled per address; 503 when no valid hash is
+configured). The claim creates the admin account with a passkey, gives it the outcome log and
+learning setting from before accounts (rows whose `account_id` is empty) and the profiles the
+phone sends, in one transaction. Once an admin exists, both routes answer 409 without looking at
+the token, and no other route ever accepts it.
+
+**Admin** (`/api/admin/…`). Every route needs the admin role and a step-up within 5 minutes and
+writes an audit entry, views included. Admins list accounts (username, created, last day of use,
+role, disabled, and the number of outcomes, passkeys and sessions), disable and enable them
+(disabling ends their sessions and refuses their sign-in and recovery), delete them, grant and
+revoke the role, issue recovery and invite links (shown once), set the sign-up mode and caps,
+and read the audit log. No admin route returns outcomes, profiles, settings or anything learned.
+An admin cannot disable or delete their own account there, and no change (by an admin, the
+account itself or the inactive cleanup) may leave the server without an enabled admin (409
+`last-admin`).
+
+**Self-service** (`/api/account/…`). Passkeys (add, rename, remove), sessions (list, end one,
+end the others), new recovery codes, export of everything the server holds about the account
+(`AccountExport`: account, passkey metadata without keys, sessions, the number of unused
+recovery codes, profiles, learning setting, outcomes and the audit entries about it), and
+deletion (step-up, and the username typed again).
+
+## What is stored, and for how long
+
+| Data | Kept until |
+|---|---|
+| An account and all its rows (passkeys, sessions, recovery codes, links for it, profiles, settings, outcomes) | the account deletes itself, an admin deletes it, or it has not been used for `SPRINTER_INACTIVE_DAYS` (548 days by default, about 18 months), checked at start and every 6 hours; the last enabled admin is never deleted this way |
+| The day an account was last used | replaced at its first use on a later day (the day only, never the time) |
+| A session | 30 days after its last use, 180 days after it began (15 minutes for a recovery session), or its end above; ended sessions are deleted when found and by the cleanup |
+| Invite and recovery links | their expiry (deleted by the cleanup), or the deletion of the account a recovery link is for |
+| Audit entries | `SPRINTER_AUDIT_DAYS` (365 by default); an entry about a deleted account keeps its random id, which nothing else names |
+| Passkey challenges | 5 minutes, in memory |
+| Failure counts and rate-limit windows | in memory, at most 15 minutes for lockouts and one hour for windows; at most 10,000 keys each |
+| What was learned | in memory, recomputed from the outcome log; dropped for a deleted account |
+| Pre-migration copies | until deleted by hand (`docs/deploy.md`) |
+
+Deleting removes the rows; `secure_delete` overwrites the freed pages of `sprinter.db`. Copies
+outside that file keep what they held: the pre-migration copy, backups of the `sprinter-data`
+volume, and an export someone downloaded.
 
 ## Threats and mitigations
 
-- **Unauthenticated use of the API / NS quota.** Every `/api` request needs
-  `Authorization: Bearer <device token>`; the server hashes it and compares digests with
-  `hmac.compare_digest`. The check runs in the outermost middleware (`sprinter_api/guard.py`),
-  before routing and before a single body byte is read, so an unauthenticated or locked-out
-  request costs neither parsing nor memory. Five failures from one client within 10 minutes lock that client out
-  for 15 minutes (429 with `Retry-After`). Without a valid configured hash the API answers 503
-  to everything (fail closed). `/api/live` is cached for 15 s per train and makes one NS call at
-  a time, so even a valid client cannot hammer NS.
-- **Token brute force.** Tokens generated as documented (`secrets.token_urlsafe(32)`) are
-  256-bit random, so guessing is infeasible; throttling keeps noise and CPU down. The per-client
+- **Unauthenticated use of the API / NS quota.** Every `/api` route outside the short public
+  list (auth state, sign-up, sign-in, the two recovery routes) and the claim needs a session.
+  The guard (`sprinter_api/guard.py`, the outermost middleware) resolves the cookie before
+  routing and before a single body byte is read, so a request without a session costs neither
+  parsing nor memory (401 `signed-out`; an ended session's cookie is cleared in that answer).
+  `/api/live` is limited per account and by a server-wide budget of NS calls per minute, on top
+  of its 15 s cache per train and one NS call at a time.
+- **Sign-up abuse and resource exhaustion.** Sign-ups are capped at 3 per client address per
+  hour, 20 per day overall and 200 accounts (the admin can change all three, and close sign-up
+  or make it invite-only). The day's count and the number of accounts come from the database,
+  so a restart does not reset them. Sign-up options, which create a challenge, are limited to 10
+  per address per hour, and at most 10,000 challenges are kept. Each account's outcome log holds
+  at most 20,000 records; imports are limited to 3 per account per hour. Searches and
+  re-estimates are limited to 30 per account and 60 per address per minute, and at most two run
+  at a time (503 `busy` after 5 s). Each account with calibration may cost an engine of its own;
+  at most 4 are kept (about 58 MiB each on a 5-day snapshot), the least recently used dropped.
+- **Account takeover through recovery codes and links.** A code has about 59 bits; failures are
+  counted per client address and per username, and five within 10 minutes lock either out for
+  15 minutes, during which no code is evaluated. An unknown username costs the same scrypt hash
+  and answers exactly as a wrong code. Codes are stored as scrypt hashes, links as SHA-256 of
+  256-bit tokens, and both are single use (an update that must change exactly one row). A
+  recovery session can only register a passkey, lasts 15 minutes and is never a step-up; the
+  registration ends every other session of the account. Recovery links are issued only by an
+  admin after a step-up, expire after 24 hours, and the admin can revoke them; the app keeps
+  link tokens in the URL fragment, which browsers never send to a server.
+- **Session theft and CSRF.** The cookie is `HttpOnly` (no script reads it), `Secure`, host-only
+  (`__Host-`) and `SameSite=Strict`, so the browser does not send it with requests started by
+  another site. On top of that every `/api` request is refused (403 `cross-origin`) when the
+  browser marks it `Sec-Fetch-Site: cross-site` or its `Origin` is not `SPRINTER_PUBLIC_ORIGIN`,
+  and every `POST`, `PUT`, `PATCH` and `DELETE` must declare `Content-Type: application/json`
+  (415 otherwise), which an HTML form cannot send. There are no CORS headers. A stolen cookie
+  still works until the session ends: the account's session list shows every session and ends
+  them, a disable by an admin ends them all, and adding a passkey, removing one, new recovery
+  codes and deletion need a fresh passkey check, so a cookie alone cannot lock the owner out.
+- **Admin compromise.** Admin routes need the role and a passkey check within 5 minutes; a
+  stolen admin cookie opens nothing admin once 5 minutes have passed since the last passkey
+  check in its session. Every admin action is audited. The
+  admin routes show account metadata and counts only, never outcomes or journeys. The last
+  enabled admin cannot be demoted, disabled or deleted. Admins are made only by another admin
+  (or the claim, once).
+- **Username enumeration.** Sign-in needs no username, so it reveals none. Recovery answers the
+  same for unknown names and wrong codes, at the same cost. Sign-up must say when a name is
+  taken; that answer is limited to 10 sign-up attempts per address per hour (a residual risk,
+  below).
+- **Data isolation.** Every query of outcomes and settings names the account; their keys are
+  (account, id), so two accounts may use the same record id without touching each other, and
+  another account's id answers 404. Profiles, passkeys, sessions and recovery codes are read by
+  account. What was learned is kept per account id, and an account without calibration plans
+  with the uncalibrated engine; one account's outcomes never change another's plans. The tests
+  check each of these (`server/tests/test_api_accounts.py`, `test_api_calibration.py`).
+- **Brute force of tokens.** Session and link tokens are 256-bit random; the device token is
+  generated the same way (`secrets.token_urlsafe(32)`, docs/deploy.md). Failed passkey
+  sign-ins, step-ups, recovery attempts and claims are throttled per address. The per-address
   key is the address uvicorn derives from `X-Forwarded-For`, trusted **only** from
-  `FORWARDED_ALLOW_IPS` (NPM). If that is misconfigured, all clients share NPM's address and a
-  lockout hits everyone: safe, but annoying.
-- **Cross-site use from a browser.** No CORS headers at all. An `/api` request that the browser
-  marks `Sec-Fetch-Site: cross-site`, or whose `Origin` is not `SPRINTER_PUBLIC_ORIGIN` (with
-  that setting empty: not the request's own `Host`), gets 403. The token is a bearer header,
-  not a cookie, so CSRF does not apply.
+  `FORWARDED_ALLOW_IPS` (NPM). If that is misconfigured, all clients share NPM's address: a
+  lockout or a sign-up cap then hits everyone.
 - **XSS / injection in the PWA.** Every response carries a strict CSP (`default-src 'self'`, no
   inline script or style, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`),
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
   a `Permissions-Policy` that turns off geolocation, camera, microphone, payment and USB,
-  COOP/CORP same-origin, and HSTS. The API answers JSON only; inputs are validated by
-  the pydantic contracts (unknown fields rejected; JSON numbers only, within ranges: a profile's
+  COOP/CORP same-origin, and HSTS. The API answers JSON only; inputs are validated by the
+  pydantic contracts (unknown fields rejected; JSON numbers only, within ranges: a profile's
   speeds and times have physically sensible bounds, so extreme values never reach the engine).
   A 422 names the failing fields by their schema names; the path is cut at the first segment
   the schema does not define, so neither submitted values nor caller-chosen keys are echoed.
-- **SQL injection.** The outcome store uses parameterised statements only; record contents
-  are validated by the `OutcomeRecord` contract before they reach it: record ids of 1–64
-  characters `A–Z a–z 0–9 _ -` (so every stored id can be addressed in a URL), station,
-  platform and trip ids of 1–64 characters from a fixed ASCII set, display names of at most 60
-  characters without control characters, finite JSON numbers, known enums and breakdown terms.
-- **The learning routes.** `GET /api/calibration` and `GET`/`PUT /api/calibration/settings`
-  sit behind the same device token, origin check and lockout as every `/api` route. The setting
-  is a `CalibrationSettings` contract (a JSON boolean and an epoch or null, unknown fields
-  refused) within the 4096-byte body limit; it is stored with a parameterised statement. A
-  change starts a fit in the background after a 2 s pause, at most one at a time, so repeated
-  changes cost one fit, not one each; a failed fit is retried after 60 s, doubling up to 30
-  minutes, never in a loop. When the outcome database itself cannot be opened, migrated or backed
-  up, the store answers 503 at once for 60 s (doubling up to 30 minutes); a request may try once
-  early, at most every 10 s. Records cannot drive the fit to numbers that are not finite: every
-  number of seconds in a record lies within one day, impossible outcomes are left out, the fit
-  works in log space, and a state that is not finite or not within its bounds is refused, so
-  the engine plans without it and `GET /api/calibration` shows the model as it is.
-- **Path traversal.** The API's only path parameter is an outcome id, which must match
-  `^[A-Za-z0-9_-]{1,64}$`. The app's files are served by Starlette's `StaticFiles` from
-  `SPRINTER_STATIC_DIR`.
-- **Oversized requests.** Each method and route has a body limit: 64 KiB for
-  `POST /api/search` and `POST /api/reestimate`, 16 KiB for `POST /api/outcomes` and
-  `PATCH /api/outcomes/{id}`, 26 MiB for `POST /api/outcomes/import`, 4096 bytes for every
-  other request. A `Content-Length` above the limit gets 413 before the body is read. The guard
-  also counts the bytes the app actually reads, whatever the headers say (a chunked body
-  included), and the read that passes the limit ends the request with 413.
-- **CPU exhaustion.** Search and re-estimate are rate-limited per client (the address after
-  the trusted proxy): 30 requests in any 60 s, then 429 with `Retry-After`. At most two run at
-  a time; a request that waits more than 5 s for a turn gets 503 (`busy`). A search covers at
-  most a 4-hour window and 5 transfers. The outcome log holds at most 20,000 records, the most
-  an export or import file holds; an export at that cap stays within the import limit (24.99
-  MiB for records of the largest allowed size), so every export can be imported again. Every
-  number of seconds in a record lies within one day either way (`DAY_S`).
-- **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`); the measured
-  peak is 571 MiB (`docs/deploy.md`).
+- **SQL injection.** The database is reached with parameterised statements only; the few
+  statements built from text use fixed column lists or table names from the schema. Record
+  contents are validated by the `OutcomeRecord` contract before they reach the store.
+- **The learning routes.** The setting is a `CalibrationSettings` contract within the
+  4096-byte body limit. A change starts the account's fit in the background after a 2 s pause,
+  one fit at a time for all accounts, so repeated changes cost one fit, not one each; a failed
+  fit, or one that cannot read the log, is retried after 60 s, doubling up to 30 minutes, never
+  in a loop. When the database itself cannot be opened, migrated or backed up, the store answers
+  503 at once for 60 s (doubling up to 30 minutes); a request may try once early, at most every
+  10 s. Records cannot drive the fit to numbers that are not finite: every number of seconds in
+  a record lies within one day, impossible outcomes are left out, the fit works in log space, and
+  a state that is not finite or not within its bounds is refused.
+- **Path traversal.** Path parameters are outcome ids (`^[A-Za-z0-9_-]{1,64}$`) and random ids
+  of passkeys, sessions, accounts and links (`^[A-Za-z0-9_-]{16,64}$`). The app's files are
+  served by Starlette's `StaticFiles` from `SPRINTER_STATIC_DIR`.
+- **Oversized requests.** Each method and route has a body limit (`sprinter_api/limits.py`):
+  64 KiB for search and re-estimate, 16 KiB for an outcome and for the passkey finish routes,
+  8 KiB for the profiles, 26 MiB for an outcome import, 4096 bytes for every other request. A
+  `Content-Length` above the limit gets 413 before the body is read; the guard also counts the
+  bytes actually read, chunked bodies included.
+- **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`). The measured peak
+  with one engine is 571 MiB (`docs/deploy.md`); the 4 calibrated engines the API keeps add up
+  to about 230 MiB on a 5-day snapshot (measured outside the container, one engine at a time;
+  the total with four in the container is not measured).
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
   image), are `SecretStr` in code, and are never logged or sent to the client. Nothing reaches
-  a `VITE_*` variable. `make ns-check` prints HTTP statuses, header names, rate-limit header
-  values and JSON field names only.
+  a `VITE_*` variable. The session token reaches the browser only in the HttpOnly cookie.
 - **Container escape / tampering.** Non-root user (uid 10001), read-only root filesystem,
   all capabilities dropped, `no-new-privileges`, base images pinned by digest, dependencies
   locked (`uv.lock`, `package-lock.json`), npm install scripts disabled in the image build.
   Only the API joins NPM's network; nothing publishes a host port.
 - **Upstream etiquette as a security property.** OVapi: <= 1 request per feed per minute,
   conditional GET, User-Agent with contact, backoff on 429 (`Retry-After`, otherwise from 2 up
-  to 30 minutes). NS: server-side only; on 429 the client waits for `Retry-After` and retries a
-  bounded number of times. Being cut off by an upstream is a denial of service on ourselves.
+  to 30 minutes). NS: server-side only, within the server-wide budget of calls per minute; on
+  429 the client waits for `Retry-After` and retries a bounded number of times.
 
 ## Logging and privacy
 
 - Logs are technical only: method, **route template** (`/api/outcomes/{outcome_id}`, never the
-  id itself), status, duration; upstream path and status. Never request
-  bodies, query strings, tokens or keys. An error no route handles becomes a 500 `ApiError`
-  (`{"detail": "internal error", "code": "failed"}`); the log line names the exception class
-  and the route template only, with no traceback, because exception messages (pydantic's
-  included) can hold stations, trips or record contents. No exception reaches uvicorn, so it
-  logs none either. Errors in the engine or the outcome store are logged the same way.
+  id itself), status, duration; upstream path and status. Never request bodies, query strings,
+  cookies, tokens, keys, recovery codes, credentials or usernames. Account events log a fixed
+  text ("account created") and passkey refusals the class of the failure only. An error no
+  route handles becomes a 500 `ApiError` (`{"detail": "internal error", "code": "failed"}`);
+  the log line names the exception class and the route template only, with no traceback,
+  because exception messages (pydantic's and the WebAuthn library's included) can hold request
+  content.
 - uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore` and
   `uvicorn.access` loggers are capped at WARNING because httpx logs full upstream URLs (NS
   query strings name trains and dates).
+- The audit log holds time, actor id, action and target id. The admin view adds the usernames of
+  accounts that still exist; it never holds journeys, outcomes or addresses.
 - Anything that identifies a journey travels in a POST body (`/api/search`,
   `/api/reestimate`, `/api/live`, `/api/outcomes`), never in a URL, so it does not show up in
-  NPM's access log either. The fit logs counts only (outcomes used of outcomes stored, learning
-  on or off) and the class of an error, never stations, platforms or trips. The only identifier in a URL is an outcome record's random id
-  (`PATCH`/`DELETE /api/outcomes/{id}`).
+  NPM's access log either. The fit logs counts only. The identifiers in URLs are random ids
+  (outcome records, passkeys, sessions, accounts, links) and the audit page's `before` number.
 - The server keeps search requests and results in memory only while answering. Every `/api`
   answer without its own caching rule carries `Cache-Control: no-store`.
-- The realtime overlay, the timetable snapshot, the station maps and the delay model stay on the
-  server: the API plans with them and sends only results, names for the indices a result uses,
-  and the realtime status of each search (live data and its age, or why planned times were used).
-- The app sends nothing without a device token, and asks for `/api/status` before anything
-  else. Nothing refused with a 401, a 403 or a lockout is tried again automatically: coming back
-  online does not ask again, live mode stops polling, and a refused re-estimate is not repeated.
-  The app asks again when a token is saved or you press "Try again", so a wrong token costs one
-  failed attempt per start or retry, not one per route.
 - Container logs rotate (10 MB x 3). The realtime archive holds public transit data only.
 
 ## Residual risks
 
-- A stolen phone (or token) grants API access until the hash in `.env` is replaced, including
-  reading, exporting and deleting the outcome log. Rotate by generating a new token, updating
-  the hash and restarting the API.
-- The outcome log is not encrypted at rest: anyone who can read the `sprinter-data` volume
-  (or a backup of it) can read `sprinter.db`. Deleted records are overwritten
-  (`secure_delete`) in `sprinter.db`, but not in a migration copy
-  (`sprinter.schema<version>.db`): it holds the outcome log as it was before the migration,
-  including outcomes deleted since, until it is deleted by hand. Delete it once the new version
-  runs well (`docs/deploy.md`).
+- A stolen, unlocked phone with a live session reads and exports that account's data until the
+  session ends or is revoked from another device (or by an admin). Adding a passkey, new
+  recovery codes and deletion still need the phone's passkey.
+- Recovery codes written down or stored carelessly are as good as a passkey for one recovery
+  each. Regenerating them invalidates the old set.
+- Sign-up tells whether a username is taken (bounded by the sign-up option limit).
+- Data is not encrypted at rest: anyone who can read the `sprinter-data` volume (or a backup of
+  it) can read `sprinter.db`. Deleted accounts and outcomes stay in pre-migration copies
+  (`sprinter.schema<version>.db`) until those are deleted by hand, and in volume backups for as
+  long as those are kept. Delete the copy once the new version runs well (`docs/deploy.md`).
+- An admin can read account metadata (usernames, activity days, counts), disable, delete and
+  issue recovery links for any account; a recovery link an admin issues can take over that
+  account. The audit log records it, but an admin is trusted.
 - NPM terminates TLS; traffic between NPM and the API on the Docker network is plain HTTP.
-- The NS quota is not published; a bug that loops on `/api/live` is bounded by the 15 s cache
-  per train, and there is no global request budget.
+- Challenges, failure counts and rate-limit windows live in one API process's memory: a restart
+  resets the per-address windows and lockouts (the database caps on sign-up hold).
+- The NS quota is not published; the budget of NS calls per minute is a setting
+  (`SPRINTER_LIVE_NS_CALLS_PER_MINUTE`), not derived from NS's terms.
 - Dependencies, base images, CI tools and the published image are scanned on each push and
   weekly; the residual risks of that pipeline are listed under "Supply chain and CI".
 

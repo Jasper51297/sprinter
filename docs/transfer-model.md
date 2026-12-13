@@ -92,8 +92,8 @@ used: `σ / sqrt(1 + n/5)`. The `sigmaS` of a calibration entry is not used.
 
 ## How calibration is fitted (`server/src/sprinter_data/calibration/`)
 
-The API server fits the calibration state from the outcome log (`docs/engine.md`, "How the API
-hosts the engine"). The fit is a pure function: `fit_calibration(records, now, interpreter,
+The API server fits a calibration state from each account's outcome log (`docs/engine.md`, "How
+the API hosts the engine"). The fit is a pure function: `fit_calibration(records, now, interpreter,
 learn_from=...)` takes the stored `OutcomeRecord`s, the current time, a `TransferInterpreter`
 (which platform of a station a live platform code means in the timetable in service) and the
 setting's "learn only from outcomes logged after", and returns a `CalibrationFit` whose `state`

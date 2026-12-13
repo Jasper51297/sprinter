@@ -461,54 +461,61 @@ returns.
 
 ### How the API hosts the engine (`server/src/sprinter_api/engine_host.py`)
 
-The API process holds one engine, built with the public API above from the current snapshot
-(the directory named by `runtime/snapshots/current.json` in the data directory), the station
-maps (`SPRINTER_STATIONS_DIR`), the delay model (`models/delay-model.json`) and what it learned
-from your outcome log.
+The API process holds one uncalibrated engine in service, built with the public API above from
+the current snapshot (the directory named by `runtime/snapshots/current.json` in the data
+directory), the station maps (`SPRINTER_STATIONS_DIR`) and the delay model
+(`models/delay-model.json`), and, per signed-in account, what it learned from that account's
+outcome log (decision D19).
 
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`)
   and answers a `SearchView`: the id of the snapshot the engine searched, the query as planned,
   the engine's result as `to_json` writes it, a lookup that names every station, platform and
-  trip index the result uses, and whether realtime data was applied. `POST /api/reestimate`
-  answers the personal model's `TransferEstimate` for one transfer to a newly assigned
-  platform code (or `null`); it carries the `snapshotId` of the search its indices come from,
-  and the API answers 409 when the engine in service has another. The profile comes with each
-  request: the contract bounds every number (`MobilityProfile`), `profile_from_json` reads it
-  and `validate_profile` checks it again (a refusal is a 422 with the engine's message). Any
-  other exception from the engine is a contentless 500.
+  trip index the result uses, and whether realtime data and calibration were applied. `POST
+  /api/reestimate` answers the personal model's `TransferEstimate` for one transfer to a newly
+  assigned platform code (or `null`); it carries the `snapshotId` of the search its indices
+  come from, and the API answers 409 when the engine in service has another. A request names a
+  profile id; the API plans with the account's stored profile of that id (`GET`/`PUT
+  /api/profiles`): the contract bounds every number (`MobilityProfile`), `profile_from_json`
+  reads it and `validate_profile` checks it again (a refusal is a 422 with the engine's
+  message). Any other exception from the engine is a contentless 500.
 - **Reloads.** Every 30 s the API compares the snapshot pointer, the manifest's modification
   time and the delay model's modification time and size with those of the engine in service.
   On a change it builds a new engine in a background thread, runs one warm-up search on it and
   then puts it in service; searches meanwhile use the previous engine. Data that fails to load
-  leaves the previous engine in service and is not tried again until it changes.
-- **Calibration** (`sprinter_api/calibration.py`). Every engine the host builds starts with a fit
-  of the outcome log (`docs/transfer-model.md`, "How calibration is fitted"): all stored
-  outcomes, the server's clock, the setting, and the new timetable's platforms (to read a live
-  platform code). When learning is on, the transfer and risk models get the fitted
-  `CalibrationState`; when it is off, or nothing was learned, the engine is built without one,
-  exactly as `make verify` builds it.
+  leaves the previous engine in service and is not tried again until it changes. A new engine
+  drops every account's fit and calibrated engine (they belong to the previous timetable).
+- **Calibration per account** (`sprinter_api/calibration.py`). An account's *planner* is the
+  engine in service plus the account's fit of its outcome log (`docs/transfer-model.md`, "How
+  calibration is fitted"): all its stored outcomes, the server's clock, its setting, and the
+  timetable's platforms (to read a live platform code). The fit runs in the first request of the
+  account that needs it on an engine. When learning is on and a state was fitted, the account
+  plans with an engine whose transfer and risk models get that `CalibrationState`; otherwise
+  with the engine in service, exactly as `make verify` builds it. At most `calibrated_engines`
+  (4, `SPRINTER_CALIBRATED_ENGINES`) calibrated engines are kept, the least recently used
+  dropped and built again on that account's next request (about 25 ms, plus 220 ms for the
+  timetable index on its first search, on a 5-day snapshot).
   - **Refused states.** A state that is not finite, lies outside the bounds or fails
     `validate_calibration` is refused before the engine sees it; a state the engine still
-    refuses while being built is caught too. Either way the engine is built without calibration
-    (a warning is logged), so a load or reload never fails because of the outcome log, and the
-    view and the status say so (`refused`, `inUse`).
-  - **After a change** to the outcomes (add, seconds, delete, an import that added records) or to
-    the setting, the fit runs again once no further change has come for 2 s
-    (`calibration_debounce_s`), in a background thread. When the state the engine plans with
-    differs, the host builds a new engine on the same timetable, runs the warm-up search on it
-    and puts it in service; searches meanwhile use the engine in service. The state is rounded
-    (`docs/transfer-model.md`), so a fit of an unchanged log keeps the engine. One load or fit
-    runs at a time; a change that arrives during one is fitted when it ends.
-  - **Failures.** A fit that fails counts as handled: the engine in service stays, an error is
-    logged, and the fit is tried again after 60 s, doubling up to 30 minutes
-    (`calibration_retry_s`, `calibration_retry_max_s`), until it works or the outcomes or the
-    setting change again. A fit that cannot read the outcome log keeps the engine in service (on
-    a timetable load, the engine is built without calibration) and is tried again the same way;
-    the store also tells the host when the log can be read again (`OutcomeStore.on_recover`),
-    and the host then learns again at once.
-  - The fit is held in memory only; `GET /api/calibration` serves it with the history per
-    station and platform pair, `StatusView.calibration` and `SearchView.calibration` summarise
-    it.
+    refuses while being built is caught too. Either way the account plans without calibration
+    (a warning is logged), and the view and the status say so (`refused`, `inUse`).
+  - **After a change** to an account's outcomes (add, seconds, delete, an import that added
+    records) or to its setting, its fit runs again once no further change has come for 2 s
+    (`calibration_debounce_s`), in one background worker that runs one fit at a time for all
+    accounts. When the state differs, the worker builds the account's new engine on the same
+    timetable and runs the warm-up search on it before it replaces the old one; the account's
+    searches meanwhile use what it had. The state is rounded (`docs/transfer-model.md`), so a
+    fit of an unchanged log keeps the engine.
+  - **Failures.** A fit that fails counts as handled: the account keeps what it plans with, an
+    error is logged, and the fit is tried again after 60 s, doubling up to 30 minutes
+    (`calibration_retry_s`, `calibration_retry_max_s`), until it works or the account's outcomes
+    or setting change again. A fit that cannot read the outcome log is tried again the same way
+    (an account with no fit yet plans without calibration meanwhile); the store also tells the
+    host when the log can be read again (`OutcomeStore.on_recover`), and the waiting fits then
+    run at once.
+  - Fits are held in memory only; `GET /api/calibration` serves the account's fit with its
+    history per station and platform pair, `StatusView.calibration` and
+    `SearchView.calibration` summarise it. One account's outcomes never change another
+    account's plans.
 - **Warm-up.** The warm-up search (Running profile, one hour, at most 3 transfers, from 08:00
   on the first service day, for the first of Schiedam Centrum → Utrecht Centraal, Rotterdam
   Centraal → Amsterdam Centraal and Utrecht Centraal → Amsterdam Centraal the snapshot has;
