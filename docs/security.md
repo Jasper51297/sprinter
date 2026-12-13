@@ -171,8 +171,10 @@ volume, and an export someone downloaded.
   still works). The per-username count fails open: when its table is full of other names, a new
   name is not counted, so made-up names cannot close recovery for everyone, and the per-address
   limit still bounds the attempts. At most 2 scrypt hashes (16 MiB each) run at a time in the
-  process; a code check finding both slots taken answers 503 `busy` at once. An unknown username costs the same scrypt hash and answers exactly as a
-  wrong code. Codes are stored as scrypt hashes, links as SHA-256 of
+  process; a code check finding both slots taken answers 503 `busy` at once. Whatever their
+  result, recovery requests (codes and links) are limited to 10 per address a minute and 40 per
+  IPv6 /48, so busy answers cannot be repeated without bound. An unknown username costs the
+  same scrypt hash and answers exactly as a wrong code. Codes are stored as scrypt hashes, links as SHA-256 of
   256-bit tokens, and both are single use (an update that must change exactly one row). A
   recovery session can only register a passkey, lasts 15 minutes and is never a step-up; the
   registration ends every other session of the account. Recovery links are issued only by an
@@ -203,6 +205,9 @@ volume, and an export someone downloaded.
   account. What was learned is kept per account id, and an account without calibration plans
   with the uncalibrated engine; one account's outcomes never change another's plans. The tests
   check each of these (`server/tests/test_api_accounts.py`, `test_api_calibration.py`).
+- **Log flooding.** Lockouts and full limiter tables are logged as WARNINGs at most once a
+  minute per limiter, with the number of events since the line before, so a spread of addresses
+  cannot write a line per address.
 - **Brute force of tokens.** Session and link tokens are 256-bit random; the device token is
   generated the same way (`secrets.token_urlsafe(32)`, docs/deploy.md). Failed passkey
   sign-ins, step-ups, recovery attempts and claims are throttled per address. The per-address
@@ -210,10 +215,10 @@ volume, and an export someone downloaded.
   `FORWARDED_ALLOW_IPS` (NPM); an IPv6 client counts by its /64 network. A key whose window
   still holds requests is never dropped to make room for others. When their table (25,000 keys)
   is full of open windows, the limits of sign-up and of recovery by address refuse new keys;
-  they also count each /64 under its /48, which may use four times the limit, so one
-  subscriber's /64s cannot fill them. Other limits (10,000 keys) let new keys through
-  uncounted when full. If `FORWARDED_ALLOW_IPS` does not name NPM, all clients share NPM's address and
-  every per-address limit becomes global; the API logs a warning once when `X-Forwarded-For`
+  they, the sign-in options and the recovery request limits also count each /64 under its /48,
+  which may use four times the limit, so one subscriber's /64s cannot fill them. Other limits
+  (10,000 keys) let new keys through uncounted when full. If `FORWARDED_ALLOW_IPS` does not
+  name NPM, all clients share NPM's address and every per-address limit becomes global; the API logs a warning once when `X-Forwarded-For`
   arrives from a peer uvicorn does not trust.
 - **XSS / injection in the PWA.** Every response carries a strict CSP (`default-src 'self'`, no
   inline script or style, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`),

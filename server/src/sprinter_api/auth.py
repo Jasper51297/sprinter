@@ -21,7 +21,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import ipaddress
+import itertools
 import logging
+import math
 import re
 import threading
 import time
@@ -37,6 +39,37 @@ WIDE_FACTOR = 4
 """How many times the per-/64 limit an IPv6 /48 may use (``wide`` limiters)."""
 
 
+class Summarised:
+    """A WARNING for an event that may come in floods (lockouts, a full table): the first one is
+    logged at once, then at most one line per ``every_s`` with the number of events since the
+    line before, so a spread of addresses cannot fill the log. Thread-safe."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        every_s: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+        logger: logging.Logger = log,
+    ) -> None:
+        self._message = message
+        self._every_s = every_s
+        self._clock = clock
+        self._log = logger
+        self._count = 0
+        self._last = -math.inf
+        self._lock = threading.Lock()
+
+    def note(self) -> None:
+        with self._lock:
+            self._count += 1
+            now = self._clock()
+            if now - self._last < self._every_s:
+                return
+            count, self._count, self._last = self._count, 0, now
+        self._log.warning("%s (%d since the previous line)", self._message, count)
+
+
 def wider(key: str) -> str | None:
     """The IPv6 /48 network an IPv6 /64 key lies in; None for any other key."""
     if not key.endswith("/64"):
@@ -45,6 +78,20 @@ def wider(key: str) -> str | None:
         return str(ipaddress.IPv6Network(key).supernet(new_prefix=48))
     except ValueError:
         return None
+
+
+Entry = tuple[float, int]
+"""A counted failure: when, and a serial number that tells it from any other."""
+
+
+@dataclass(frozen=True, slots=True)
+class Reservation:
+    """An attempt ``FailureThrottle.reserve`` counted, to settle or refund exactly that one;
+    ``entry`` is None when the key was not counted (a full table that fails open)."""
+
+    key: str
+    entry: Entry | None
+    wide: Reservation | None = None
 
 
 def expire(times: list[float], cutoff: float, *, inclusive: bool) -> None:
@@ -93,9 +140,12 @@ class FailureThrottle:
         self._name = name
         self._fail_closed = fail_closed
         self._max_keys = max_keys
-        self._failures: OrderedDict[str, list[float]] = OrderedDict()
+        self._failures: OrderedDict[str, list[Entry]] = OrderedDict()
         self._locked_until: dict[str, float] = {}
         self._lock = threading.Lock()
+        self._serial = itertools.count()
+        self._lockouts = Summarised(f"{name}: keys locked out", clock=clock)
+        self._full = Summarised(f"{name}: table full, new keys not counted", clock=clock)
         self._wide = (
             FailureThrottle(
                 max_failures=max_failures * WIDE_FACTOR,
@@ -135,22 +185,28 @@ class FailureThrottle:
         del self._locked_until[key]
         return None
 
-    def _times(self, key: str, now: float) -> list[float] | None:
+    def _times(self, key: str, now: float) -> list[Entry] | None:
         """The key's failures within the window (the caller holds the lock); None when there is
         no room to track a new key."""
         times = self._failures.get(key)
         if times is None:
             if len(self._failures) >= self._max_keys:
                 for k in [
-                    k for k, t in self._failures.items() if not t or now - t[-1] > self._window_s
+                    k for k, t in self._failures.items() if not t or now - t[-1][0] > self._window_s
                 ]:
                     del self._failures[k]
             if len(self._failures) >= self._max_keys:
+                self._full.note()
                 return None
             times = []
             self._failures[key] = times
         self._failures.move_to_end(key)
-        expire(times, now - self._window_s, inclusive=False)  # older than the window
+        cutoff = now - self._window_s
+        old = 0
+        while old < len(times) and times[old][0] < cutoff:  # older than the window
+            old += 1
+        if old:
+            del times[:old]
         return times
 
     def _lock_out(self, key: str, now: float, failures: int) -> int:
@@ -158,7 +214,7 @@ class FailureThrottle:
             self._locked_until = {c: t for c, t in self._locked_until.items() if t > now}
         self._locked_until[key] = now + self._lockout_s
         self._failures.pop(key, None)
-        log.warning("%s: locked out after %d failures", self._name, failures)
+        self._lockouts.note()
         return int(self._lockout_s)
 
     def succeeded(self, key: str) -> None:
@@ -179,25 +235,30 @@ class FailureThrottle:
         times = self._times(key, now)
         if times is None:
             return int(self._lockout_s) if self._fail_closed else None
-        times.append(now)
+        times.append((now, next(self._serial)))
         if len(times) < self._max_failures:
             return None
         return self._lock_out(key, now, len(times))
 
-    def reserve(self, key: str) -> int | None:
-        """Count an attempt as failed before it is evaluated: None to go ahead, else the seconds
-        until ``key`` may try again (locked out, or out of attempts; its /48 likewise)."""
+    def reserve(self, key: str) -> Reservation | int:
+        """Count an attempt as failed before it is evaluated: the reservation to settle or
+        refund, else the seconds until ``key`` may try again (locked out, or out of attempts;
+        its /48 likewise)."""
         wide = self._wide_key(key)
+        wide_held: Reservation | None = None
         if wide is not None:
-            wait = wide[0].reserve(wide[1])
-            if wait is not None:
-                return wait
+            got = wide[0].reserve(wide[1])
+            if isinstance(got, int):
+                return got
+            wide_held = got
         own = self._reserve(key)
-        if own is not None and wide is not None:
-            wide[0].refund(wide[1])
-        return own
+        if isinstance(own, int):
+            if wide is not None and wide_held is not None:
+                wide[0].refund(wide_held)
+            return own
+        return Reservation(key, own, wide_held)
 
-    def _reserve(self, key: str) -> int | None:
+    def _reserve(self, key: str) -> Entry | int | None:
         with self._lock:
             now = self._clock()
             locked = self._locked(key, now)
@@ -208,43 +269,41 @@ class FailureThrottle:
                 return int(self._lockout_s) if self._fail_closed else None
             if len(times) >= self._max_failures:
                 return self._lock_out(key, now, len(times))
-            times.append(now)
-            return None
+            entry = (now, next(self._serial))
+            times.append(entry)
+            return entry
 
-    def settle(self, key: str, ok: bool) -> int | None:
-        """The reserved attempt's result: a success takes it back (and clears the key's
-        failures; its /48 gets back only this attempt); a failure stays counted, and locks the
-        key out when it was the last one allowed (the lockout in seconds)."""
-        wide = self._wide_key(key)
+    def settle(self, held: Reservation, ok: bool) -> int | None:
+        """The reserved attempt's result: a success clears the key's failures (its /48 gets
+        back only this attempt); a failure stays counted, and locks the key out when it was the
+        last one allowed (the lockout in seconds)."""
         widened = None
-        if wide is not None:
+        if self._wide is not None and held.wide is not None:
             if ok:
-                wide[0].refund(wide[1])
+                self._wide.refund(held.wide)
             else:
-                widened = wide[0].settle(wide[1], False)
-        return _longest(self._settle(key, ok), widened)
-
-    def _settle(self, key: str, ok: bool) -> int | None:
+                widened = self._wide.settle(held.wide, False)
         with self._lock:
             now = self._clock()
-            times = self._failures.get(key)
             if ok:
-                self._failures.pop(key, None)
-                return None
+                self._failures.pop(held.key, None)
+                return widened
+            times = self._failures.get(held.key)
             if times is not None and len(times) >= self._max_failures:
-                return self._lock_out(key, now, len(times))
-            return None
+                return _longest(self._lock_out(held.key, now, len(times)), widened)
+            return widened
 
-    def refund(self, key: str) -> None:
-        """Take back one reserved attempt that was never evaluated (the key's other failures
-        stay)."""
-        wide = self._wide_key(key)
-        if wide is not None:
-            wide[0].refund(wide[1])
+    def refund(self, held: Reservation) -> None:
+        """Take back exactly this reserved attempt, which was never evaluated (the key's other
+        failures stay)."""
+        if self._wide is not None and held.wide is not None:
+            self._wide.refund(held.wide)
+        if held.entry is None:
+            return
         with self._lock:
-            times = self._failures.get(key)
-            if times:
-                times.pop()
+            times = self._failures.get(held.key)
+            if times is not None and held.entry in times:
+                times.remove(held.entry)
 
     def attempt(self, key: str, ok: Callable[[], bool]) -> AuthDecision:
         """Evaluate ``ok`` unless ``key`` is locked out, and count the result: 200, 401 or 429.

@@ -45,6 +45,7 @@ docs/deploy.md):
 | sign-ups completed | client address | the admin's cap (3 per hour) |
 | sign-up options | client address | 10 per hour |
 | sign-in and step-up options | client address | 30 per minute |
+| recovery requests (codes and links, whatever their result) | client address | 10 per minute |
 | failed passkey sign-ins, recovery codes and links | address (codes: also account) | 5 in 10 min |
 
 Once 75 % of the server's NS calls of the minute are spent, only accounts that made fewer than
@@ -65,7 +66,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .auth import WIDE_FACTOR, FailureThrottle, expire, wider
+from .auth import WIDE_FACTOR, FailureThrottle, Summarised, expire, wider
 
 DEFAULT_BODY_BYTES = 4096
 ROUTING_BODY_BYTES = 64 * 1024
@@ -124,6 +125,7 @@ class RateLimiter:
         fail_closed: bool = False,
         max_keys: int = MAX_TRACKED_CLIENTS,
         wide: bool = False,
+        name: str = "rate limit",
     ) -> None:
         if limit < 1 or window_s <= 0:
             raise ValueError("a rate limit needs a positive limit and window")
@@ -134,6 +136,10 @@ class RateLimiter:
         self._max_keys = max_keys
         self._hits: OrderedDict[str, list[float]] = OrderedDict()
         self._lock = threading.Lock()
+        self._full = Summarised(
+            f"{name}: table full, new keys {'refused' if fail_closed else 'not counted'}",
+            clock=clock,
+        )
         self._wide = (
             RateLimiter(
                 limit * WIDE_FACTOR,
@@ -141,6 +147,7 @@ class RateLimiter:
                 clock=clock,
                 fail_closed=fail_closed,
                 max_keys=max_keys,
+                name=f"{name}, /48",
             )
             if wide
             else None
@@ -201,6 +208,7 @@ class RateLimiter:
             times = self._hits.get(client)
             if times is None:
                 if not self._make_room(now):
+                    self._full.note()
                     return math.ceil(self._window_s) if self._fail_closed else None
                 times = []
                 self._hits[client] = times
@@ -262,6 +270,7 @@ class LimitSettings:
     import_per_account_hour: int = 3
     sign_up_options_per_address_hour: int = 10
     sign_in_options_per_address_minute: int = 30
+    recover_per_address_minute: int = 10
     ceremonies_per_account_minute: int = 10
     writes_per_account_minute: int = 60
     reads_per_account_minute: int = 120
@@ -284,6 +293,7 @@ class Limits:
     sign_up_address: RateLimiter
     sign_up_options: RateLimiter
     sign_in_options: RateLimiter
+    recover_requests: RateLimiter
     ceremony_account: RateLimiter
     sign_in_failures: FailureThrottle = field(
         default_factory=lambda: FailureThrottle(name="passkey sign-in")
@@ -322,7 +332,13 @@ class Limits:
             read_account=RateLimiter(s.reads_per_account_minute, 60, clock=clock),
             export_account=RateLimiter(s.exports_per_account_hour, 3600, clock=clock),
             sign_up_address=RateLimiter(
-                3, 3600, clock=clock, fail_closed=True, max_keys=FAIL_CLOSED_KEYS, wide=True
+                3,
+                3600,
+                clock=clock,
+                fail_closed=True,
+                max_keys=FAIL_CLOSED_KEYS,
+                wide=True,
+                name="sign-up",
             ),
             sign_up_options=RateLimiter(
                 s.sign_up_options_per_address_hour,
@@ -331,8 +347,12 @@ class Limits:
                 fail_closed=True,
                 max_keys=FAIL_CLOSED_KEYS,
                 wide=True,
+                name="sign-up options",
             ),
-            sign_in_options=RateLimiter(s.sign_in_options_per_address_minute, 60, clock=clock),
+            sign_in_options=RateLimiter(
+                s.sign_in_options_per_address_minute, 60, clock=clock, wide=True
+            ),
+            recover_requests=RateLimiter(s.recover_per_address_minute, 60, clock=clock, wide=True),
             ceremony_account=RateLimiter(s.ceremonies_per_account_minute, 60, clock=clock),
             sign_in_failures=FailureThrottle(clock=clock, name="passkey sign-in"),
             recovery_address=FailureThrottle(

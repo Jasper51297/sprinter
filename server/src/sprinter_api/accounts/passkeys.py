@@ -14,7 +14,9 @@ passkeys. Options time out after ``CHALLENGE_TTL_S``.
 
 **Ceremonies without a session** (sign-up, the claim, sign-in: ``SignedCeremonies``) keep
 nothing on the server while they are pending. Their challenge is itself a token: a format
-byte, the ceremony, its expiry (five minutes, wall clock), 16 random bytes and, for sign-up and
+byte, the ceremony, its expiry (five minutes on the process's monotonic clock, which the key
+never outlives, so a step of the wall clock cannot reopen a spent challenge), 16 random bytes
+and, for sign-up and
 the claim, the username, the new account's user handle and the invite's hash; then an
 HMAC-SHA256 over all that and the relying party's id and origin. The key is 32 random bytes
 made when the process starts, held in memory only, so a restart ends every pending ceremony.
@@ -233,7 +235,7 @@ class SignedCeremonies:
         self,
         *,
         key: bytes | None = None,
-        clock: Callable[[], float] = time.time,
+        clock: Callable[[], float] = time.monotonic,
         max_spent: int = MAX_SPENT,
     ) -> None:
         self._key = key if key is not None else secrets.token_bytes(32)

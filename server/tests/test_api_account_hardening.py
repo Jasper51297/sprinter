@@ -372,6 +372,11 @@ def test_account_event_ids_are_the_accounts_own_and_a_link_is_an_admins_doing(
         assert [e["action"] for e in page["entries"]] == ["account.created"]
         r = browser.get(f"/api/account/events?before={2**60}", headers=AUTH)
         assert r.status_code == 422  # beyond any id
+        # An id that names no event (past that second's events) starts before its second.
+        past = browser.get(
+            f"/api/account/events?before={NOW * EVENT_ID_SCALE + 50}", headers=AUTH
+        ).json()
+        assert past["entries"] == []
 
 
 def test_bulk_actions_skip_an_account_that_changed_meanwhile(tmp_path: Path) -> None:
@@ -587,8 +592,8 @@ def test_sign_in_options_from_many_addresses_keep_nothing_on_the_server(tmp_path
         svc = services(admin)
         device = SoftAuthenticator()
         sign_up(other_client(admin, "198.51.100.7"), device, "victim")
-        for i in range(300):
-            c = other_client(admin, f"2001:db8:{i // 256:x}:{i % 256:x}::1")
+        for i in range(300):  # 300 /48s: no address limit stands in the way
+            c = other_client(admin, f"2001:db8:{i:x}::1")
             for _ in range(4):
                 assert c.post("/api/auth/signin/options", headers=AUTH).status_code == 200
         assert len(svc.ceremonies._spent) == 2  # the two sign-ups' challenges, nothing pending
@@ -656,8 +661,9 @@ def test_made_up_usernames_do_not_close_code_recovery_for_everyone(tmp_path: Pat
         ]
         throttle = services(admin).limits.recovery_account
         for i in range(MAX_TRACKED_CLIENTS):  # failed attempts for made-up names fill its table
-            assert throttle.reserve(f"ghost{i:05d}") is None
-            throttle.settle(f"ghost{i:05d}", False)
+            held = throttle.reserve(f"ghost{i:05d}")
+            assert not isinstance(held, int)
+            throttle.settle(held, False)
         assert _recover(other_client(admin, "198.51.100.1"), "zz000").status_code == 401
         r = _recover(other_client(admin, "10.9.9.9"), "grace", codes[0])
         assert r.status_code == 200, r.text
@@ -693,3 +699,43 @@ def _timed(fn: Any) -> tuple[Any, float]:
     started = time.perf_counter()
     result = fn()
     return result, time.perf_counter() - started
+
+
+# ---- the last hardening: request limits on recovery and sign-in options ----------------------
+
+
+def test_recovery_requests_are_limited_whatever_their_result(tmp_path: Path) -> None:
+    limits = Limits.build(LimitSettings(recover_per_address_minute=4))
+    with with_admin(tmp_path, limits=limits) as (admin, _):
+        sign_up(other_client(admin, "10.0.0.1"), SoftAuthenticator(), "target")
+        attacker = other_client(admin, "203.0.113.70")
+        for _ in range(tokens.HASHING_AT_ONCE):  # busy: each attempt is refunded
+            assert tokens._HASHING.acquire(blocking=False)
+        try:
+            codes = [_recover(attacker, "target").status_code for _ in range(3)]
+            link = attacker.post("/api/auth/recover/link", json={"token": "x" * 43}, headers=AUTH)
+            r = _recover(attacker, "target")
+        finally:
+            for _ in range(tokens.HASHING_AT_ONCE):
+                tokens._HASHING.release()
+        assert codes == [503, 503, 503] and link.status_code == 401
+        assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
+        assert _recover(other_client(admin, "203.0.113.71"), "target").status_code == 401
+
+
+def test_sign_in_options_are_limited_per_slash_48_too(tmp_path: Path) -> None:
+    limits = Limits.build(LimitSettings(sign_in_options_per_address_minute=2))
+    with with_admin(tmp_path, limits=limits) as (admin, _):
+        codes = [
+            other_client(admin, f"2001:db8:5:{i:x}::1")
+            .post("/api/auth/signin/options", headers=AUTH)
+            .status_code
+            for i in range(9)
+        ]
+        assert codes == [200] * 8 + [429]  # four times the /64's limit for the whole /48
+        other = other_client(admin, "2001:db8:6:1::1")
+        assert other.post("/api/auth/signin/options", headers=AUTH).status_code == 200
+
+
+def test_signed_challenges_expire_on_the_monotonic_clock() -> None:
+    assert SignedCeremonies()._clock is time.monotonic
