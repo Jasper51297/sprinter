@@ -36,10 +36,13 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
 - `SPRINTER_PROXY_NETWORK`: the Docker network NPM is attached to (`docker network ls`; default
   `npm_default`).
 - `SPRINTER_PROXY_IPS`: NPM's address or subnet on that network
-  (`docker network inspect <network>`), e.g. `172.18.0.0/16`. It becomes uvicorn's
-  `FORWARDED_ALLOW_IPS` (default `127.0.0.1`): only this source may set `X-Forwarded-For`, and
-  the API counts sign-ups, failed sign-ins and recovery attempts and searches per client
-  address.
+  (`docker network inspect <network>`), e.g. `172.18.0.0/16`. **It must name the proxy**: it
+  becomes uvicorn's `FORWARDED_ALLOW_IPS` (default `127.0.0.1`), and only that source may set
+  `X-Forwarded-For`. The API counts sign-ups, failed sign-ins, recovery attempts and searches
+  per client address (an IPv6 client per /64). With NPM in its own container, as here, the
+  default `127.0.0.1` does not name it: every client then shares NPM's address, and every
+  per-address limit becomes one limit for everybody. The API logs a warning once when
+  `X-Forwarded-For` arrives from a peer uvicorn does not trust.
 - `SPRINTER_SNAPSHOT_DAYS` (optional): service days per nightly timetable, see "Notes".
 - Accounts and limits (optional; the defaults in brackets):
   - `SPRINTER_INACTIVE_DAYS` (548): accounts not used for this many days are deleted (30–3650).
@@ -54,8 +57,14 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
     15 s in live mode). `SPRINTER_LIVE_NS_CALLS_PER_MINUTE` (60): calls to NS behind it, all
     accounts together; cached answers do not count.
   - `SPRINTER_IMPORTS_PER_ACCOUNT_HOUR` (3): outcome imports.
-  - `SPRINTER_CALIBRATED_ENGINES` (4, 0–32): engines built with an account's calibration kept in
-    memory, about 58 MiB each on a 5-day snapshot (see "The API's limits and its database").
+  - `SPRINTER_WRITES_PER_ACCOUNT_MINUTE` (60): changes to outcomes, the learning setting and
+    profiles. `SPRINTER_READS_PER_ACCOUNT_MINUTE` (120): outcome pages, status, the calibration
+    view and the account's events. `SPRINTER_EXPORTS_PER_ACCOUNT_HOUR` (10).
+  - `SPRINTER_MAX_DATABASE_MB` (4096): above this size of `sprinter.db`, outcome writes answer
+    507 `storage-full`.
+  - `SPRINTER_CALIBRATED_ENGINES` (4, 1–32): engines built with an account's calibration kept in
+    memory for the accounts that searched most recently (see "The API's limits and its
+    database").
 - `SPRINTER_IMAGE` (optional): the image to run. Set it to a tag of the image CI publishes to
   GHCR, e.g. `ghcr.io/<owner>/sprinter:sha-1a2b3c4` (see "4. Running the published image").
   Unset, compose runs `sprinter:local`, built from this checkout.
@@ -284,15 +293,17 @@ survives updates.
 | What | Value | Where it is set |
 |---|---|---|
 | Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes`, `PATCH /api/outcomes/{id}` and the passkey `…/finish` routes; 8 KiB for `PUT /api/profiles`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
-| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts; outcome imports: 3 per account per hour; sign-up options: 10 per address per hour; sign-in and step-up options: 30 per address per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
+| Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts; per account: 60 changes per minute, 120 reads per minute, 3 imports and 10 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
+| One at a time | one outcome import and one export on the whole server (503 `busy`); one recovery attempt per client address; 2 scrypt hashes in the process | `sprinter_api/app.py`, `accounts/tokens.py` |
+| Per account | at most 20 sessions (a new one ends the least recently used) and 10 passkeys | `sprinter_contracts/account.py` |
 | Sign-up | 3 accounts per client address per hour, 20 per day overall, 200 accounts at most (429 `sign-up-limit`); the admin changes them in the app | `SPRINTER_SIGN_UP*`, `SPRINTER_MAX_ACCOUNTS`; then the database |
-| Failed attempts | passkey sign-ins and step-ups, recovery codes (per address and per username), recovery links and the device token: 5 failures within 10 minutes lock the key out for 15 minutes (429) | `FailureThrottle`, `sprinter_api/auth.py` |
+| Failed attempts | passkey sign-ins and step-ups, recovery codes and links (per address) and the device token: 5 failures within 10 minutes lock the key out for 15 minutes; recovery codes per username: 30 failures within 24 hours pause it for an hour (429) | `FailureThrottle`, `sprinter_api/auth.py`, `limits.py` |
 | Sessions | 30 days after the last use, 180 days at most; recovery sessions 15 minutes; a passkey check opens admin and sensitive account routes for 5 minutes | `sprinter_api/accounts/store.py` |
 | Retention | accounts unused for 548 days are deleted (never the last enabled admin), audit entries after 365 days; checked at start and every 6 hours | `SPRINTER_INACTIVE_DAYS`, `SPRINTER_AUDIT_DAYS` |
 | Concurrency | 2 searches or re-estimates at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
 | Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
-| Learning | an account's outcome log is fitted again 2 s after the latest change to it or to its learning setting, one account at a time; a changed fit gives the account a new, warmed-up engine on the same timetable. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines are kept (least recently used dropped) | `HostOptions.calibration_debounce_s`, `calibration_retry_s`, `calibration_retry_max_s`, `SPRINTER_CALIBRATED_ENGINES` |
+| Learning | fits run in one background worker, one at a time for the server: an account's log is fitted again 2 s after its latest change, and no sooner than 10 s after its previous fit; a search waits up to 10 s for its account's first fit on an engine. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines (only searches keep them) and 8 full fits are kept | `HostOptions`, `SPRINTER_CALIBRATED_ENGINES` |
 | Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
 | Outcome log | at most 20,000 records per account (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
@@ -302,26 +313,26 @@ survives updates.
   search before it plans (numba compiles the search at that point; about 5 s in the container
   on the development machine). While a new snapshot loads, the previous engine keeps
   answering, so for a few seconds after the nightly build the api holds two.
-- **Memory.** Measured in the container (cgroup `memory.peak`) with a 5-day snapshot, the
-  delay model and a live overlay: 358 MiB with the engine warm and idle; 397 MiB after 40
-  searches at the bounds (4-hour window, 5 transfers) with 40 different profiles (the engine
-  caches 32); 511 MiB after two such searches running together with an import of 20,000
-  records of about 1 KB each (19.04 MiB, records without live context); 552 MiB after exporting
-  and listing them; 571 MiB through an engine reload. The 1 GiB limit leaves room for that
-  peak. An import of 20,000 records of 1,159 bytes each (22.13 MiB, with live context) was measured
-  outside the container only (uvicorn on macOS, no snapshot loaded): importing it, exporting it
-  and listing it raised the process's resident memory by at most about 250 MiB over idle; the
-  largest records the contract allows (1,309 bytes, 24.99 MiB at the cap) were not measured
-  this way. More service days
-  (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again before raising them.
+- **Memory.** Measured in the container (the image run as `compose.yaml` runs it, 1 GiB limit,
+  memory read with `docker stats`, which counts anonymous memory and active page cache) with a
+  5-day snapshot, the delay model and 30 accounts each holding 20,000 outcomes (a 540 MB
+  `sprinter.db`): 339 MiB with the engine warm and idle; 450 MiB while the 30 accounts opened
+  the app and their 30 fits ran; 544 MiB with 30 searches sent at once; 543 MiB through an engine
+  reload while 4 accounts kept searching; 695 MiB with a 20,000-record import, 7 export attempts
+  and 6 searches at once. The kernel kept no OOM event; the cgroup's `memory.peak` reaches the
+  1 GiB limit because reclaimable page cache (the database file) fills what the process leaves
+  free. The image sets `MALLOC_ARENA_MAX=2`: with glibc's default of one malloc arena per busy
+  thread, the same run left 752 MiB of anonymous memory instead of 566 MiB, with a 902 MiB
+  peak. More service days (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again
+  before raising them.
 - **Calibrated engines.** An account whose outcomes give a calibration plans with an engine of
-  its own on the same timetable. Measured outside the container on the 5-day snapshot (one at a
-  time, Python's allocation tracing): its transfer and risk models hold about 10 MiB, the engine
-  4 MiB, its timetable index 26 MiB and its realtime timetable 17 MiB, about 58 MiB in all; it is
-  built in about 25 ms, and its first search builds the timetable index in about 220 ms more.
-  The API keeps `SPRINTER_CALIBRATED_ENGINES` (4) of them, so up to about 230 MiB on top of the
-  peak above; the total with four in the container is not measured. A new timetable drops them
-  all, so during a reload the old ones are not kept next to the new engine.
+  its own on the same timetable, which searches the timetables of the engine in service
+  (shared, built once). Measured outside the container on the 5-day snapshot with Python's
+  allocation tracing: one calibrated engine holds about 15 MiB (its transfer and risk models and
+  their tables); its first search builds no timetable. The API keeps
+  `SPRINTER_CALIBRATED_ENGINES` (4) of them, for the accounts that searched most recently. When
+  a new timetable starts loading they are dropped first, so they are not held next to the new
+  engine.
 - **Database.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
   container user (uid 10001). It holds the accounts (passkeys, sessions, recovery codes, links,
   the audit log, profiles), each account's outcome log and learning setting, and the sign-up

@@ -43,18 +43,29 @@ is the host name of `SPRINTER_PUBLIC_ORIGIN` and the expected origin is that ori
 without the setting only `localhost` gets a relying party (for local testing) and the passkey
 routes answer 503 elsewhere. Registration requires a discoverable credential and user
 verification, with attestation `none`; authentication requires user verification and a
-signature counter that grows (or stays 0, as synced passkeys report). Challenges are 32 random
-bytes, kept in the API's memory with what they are for (and the account and session where that
-applies), removed when a finish request names them, and expired after 5 minutes. Sign-in sends
-no credential list: the browser offers the passkeys it holds for the site, so sign-in needs no
-username. An account may have several passkeys; the last one cannot be removed.
+signature counter that grows (or stays 0, as synced passkeys report); the stored counter only
+moves forward. Challenges are 32 random bytes, kept in the API's memory with what they are for
+(and the account and session where that applies), removed when a finish request names them, and
+expired after 5 minutes. Ceremonies without a session (sign-up, sign-in, the claim) and signed-in
+ones (a new passkey, step-up) have separate stores, keyed by client address and by account; one
+key holds at most 4 pending challenges (a new one drops that key's oldest), and a full store
+(10,000 live challenges) refuses new ones (503 `busy`) instead of dropping another key's.
+Registration and step-up options are limited to 10 per account per minute. A finish request
+whose challenge is unknown or expired answers 400 `challenge-expired` and is not counted as a
+failed credential. Sign-in sends no credential list: the browser offers the passkeys it holds for
+the site, so sign-in needs no username; the assertion must carry the account's user handle. An
+account may have up to 10 passkeys (409 `passkey-limit`); the last one cannot be removed.
 
 **Sessions.** A session token is 32 random bytes (256 bits) in the cookie `__Host-sprinter`:
 `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`, no `Domain`. The server stores only its
 SHA-256. A session ends 30 days after its last use, 180 days after it began, at sign-out, when
-it is revoked from the account's session list ("sign out the others" or one by one), and when
-the account is disabled or deleted. Each sign-in issues a new token and ends the browser's
-previous session.
+it is revoked from the account's session list ("sign out the others" or one by one), when the
+passkey it was opened with is removed, and when the account is disabled or deleted. An account
+holds at most 20 sessions; a new one ends the least recently used. Each sign-in, sign-up,
+recovery and claim issues a new token and ends the browser's previous session. A request that
+names an account in `X-Sprinter-Account` other than its session's is refused (409
+`account-changed`) before anything runs, so a tab that missed a sign-in as someone else files
+nothing under the wrong account.
 
 **Step-up.** A passkey check in the session (`/api/auth/step-up/…`, or the sign-in, sign-up or
 claim that began it) opens, for 5 minutes, the admin routes and the sensitive account routes:
@@ -67,7 +78,7 @@ admin issued (`/api/auth/recover/link`, single use, 24 hours) gives a *recovery-
 passkey, nothing else (403 `recovery-only`). Registering a passkey there ends every session of
 the account and starts a new full session. A code is spent by the request that uses it; the
 other codes stay valid until "new recovery codes" replaces the whole set. A disabled account
-cannot recover (403), and its code is not spent.
+cannot recover (403); neither its code nor its link is spent.
 
 **The claim.** While no admin account exists (enabled or disabled), `POST
 /api/auth/claim/options` and `…/finish` accept the device token (`Authorization: Bearer`,
@@ -91,7 +102,10 @@ account itself or the inactive cleanup) may leave the server without an enabled 
 end the others), new recovery codes, export of everything the server holds about the account
 (`AccountExport`: account, passkey metadata without keys, sessions, the number of unused
 recovery codes, profiles, learning setting, outcomes and the audit entries about it, in which
-other accounts, an admin who acted on it included, appear by random id only), and
+other accounts, an admin who acted on it included, appear by random id only), the account's own
+security events (`GET /api/account/events`: passkeys added, renamed and removed, recovery codes
+and links used, sessions ended, new recovery codes, and what admins did to it; the actor is
+"you", "admin" or "system", never another account), and
 deletion (step-up, and the username typed again).
 
 ## What is stored, and for how long
@@ -120,20 +134,36 @@ volume, and an export someone downloaded.
   routing and before a single body byte is read, so a request without a session costs neither
   parsing nor memory (401 `signed-out`; an ended session's cookie is cleared in that answer).
   `/api/live` is limited per account and by a server-wide budget of NS calls per minute, on top
-  of its 15 s cache per train and one NS call at a time.
+  of its 15 s cache per train (NS's refusals included) and one NS call per train at a time.
 - **Sign-up abuse and resource exhaustion.** Sign-ups are capped at 3 per client address per
   hour, 20 per day overall and 200 accounts (the admin can change all three, and close sign-up
   or make it invite-only). The day's count and the number of accounts come from the database,
-  so a restart does not reset them. Sign-up options, which create a challenge, are limited to 10
-  per address per hour, and at most 10,000 challenges are kept. Each account's outcome log holds
-  at most 20,000 records; imports are limited to 3 per account per hour. Searches and
-  re-estimates are limited to 30 per account and 60 per address per minute, and at most two run
-  at a time (503 `busy` after 5 s). Each account with calibration may cost an engine of its own;
-  at most 4 are kept (about 58 MiB each on a 5-day snapshot), the least recently used dropped.
-- **Account takeover through recovery codes and links.** A code has about 59 bits; failures are
-  counted per client address and per username, and five within 10 minutes lock either out for
-  15 minutes, during which no code is evaluated. An unknown username costs the same scrypt hash
-  and answers exactly as a wrong code. Codes are stored as scrypt hashes, links as SHA-256 of
+  so a restart does not reset them; the admin screen shows when each cap last refused a
+  sign-up, and a bulk action disables or deletes the user accounts created in a time range that
+  have no outcomes. Sign-up options, which create a challenge, are limited to 10 per address per
+  hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
+  `SPRINTER_MAX_DATABASE_MB` (outcome writes beyond answer 507 `storage-full`); deleting an
+  account gives its pages back to the file system (incremental vacuum). Per account: 60 changes
+  to outcomes, the learning setting and profiles per minute, 120 reads (outcome pages, status,
+  the calibration view, events) per minute, 3 imports and 10 exports per hour. One import and
+  one export run at a time on the whole server (503 `busy`); an import is read only once it has
+  that slot and is parsed record by record, an export is streamed page by page, and the
+  outcome list answers pages of at most 500, so neither holds a whole log as objects. The store's
+  lock is held for each page or chunk only. Searches and re-estimates are limited to 30 per
+  account and 60 per address per minute, and at most two run at a time (503 `busy` after 5 s).
+  Fits of the learning loop run in one background worker, one at a time and once per account;
+  status and the calibration view never fit or build an engine. At most 4 calibrated engines are
+  kept (each about 15 MiB on a 5-day snapshot: they share the timetables of the engine in
+  service), and only searches keep them.
+- **Account takeover through recovery codes and links.** A code has about 59 bits. Each attempt
+  is counted as a failure before its code is hashed and taken back when it succeeds, and one
+  client address has one attempt in flight at a time, so concurrent requests cannot all pass the
+  check. Per client address, five failures within 10 minutes lock it out for 15 minutes; per
+  username, 30 failures within 24 hours pause code recovery for an hour (soft enough that a
+  stranger's few tries do not lock the owner out; an admin's recovery link still works). At most
+  2 scrypt hashes (16 MiB each) run at a time in the process; one that cannot start within 2 s
+  answers 503 `busy`. An unknown username costs the same scrypt hash and answers exactly as a
+  wrong code. Codes are stored as scrypt hashes, links as SHA-256 of
   256-bit tokens, and both are single use (an update that must change exactly one row). A
   recovery session can only register a passkey, lasts 15 minutes and is never a step-up; the
   registration ends every other session of the account. Recovery links are issued only by an
@@ -168,8 +198,12 @@ volume, and an export someone downloaded.
   generated the same way (`secrets.token_urlsafe(32)`, docs/deploy.md). Failed passkey
   sign-ins, step-ups, recovery attempts and claims are throttled per address. The per-address
   key is the address uvicorn derives from `X-Forwarded-For`, trusted **only** from
-  `FORWARDED_ALLOW_IPS` (NPM). If that is misconfigured, all clients share NPM's address: a
-  lockout or a sign-up cap then hits everyone.
+  `FORWARDED_ALLOW_IPS` (NPM); an IPv6 client counts by its /64 network. A key whose window
+  still holds requests is never dropped to make room for others; when the table (10,000 keys)
+  is full of open windows, sign-up and recovery refuse new keys, other limits let them through
+  uncounted. If `FORWARDED_ALLOW_IPS` does not name NPM, all clients share NPM's address and
+  every per-address limit becomes global; the API logs a warning once when `X-Forwarded-For`
+  arrives from a peer uvicorn does not trust.
 - **XSS / injection in the PWA.** Every response carries a strict CSP (`default-src 'self'`, no
   inline script or style, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`),
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
@@ -184,8 +218,8 @@ volume, and an export someone downloaded.
   contents are validated by the `OutcomeRecord` contract before they reach the store.
 - **The learning routes.** The setting is a `CalibrationSettings` contract within the
   4096-byte body limit. A change starts the account's fit in the background after a 2 s pause,
-  one fit at a time for all accounts, so repeated changes cost one fit, not one each; a failed
-  fit, or one that cannot read the log, is retried after 60 s, doubling up to 30 minutes, never
+  and no sooner than 10 s after its previous fit, one fit at a time for all accounts, so repeated
+  changes cost one fit, not one each; a failed fit, or one that cannot read the log, is retried after 60 s, doubling up to 30 minutes, never
   in a loop. When the database itself cannot be opened, migrated or backed up, the store answers
   503 at once for 60 s (doubling up to 30 minutes); a request may try once early, at most every
   10 s. Records cannot drive the fit to numbers that are not finite: every number of seconds in
@@ -199,10 +233,10 @@ volume, and an export someone downloaded.
   8 KiB for the profiles, 26 MiB for an outcome import, 4096 bytes for every other request. A
   `Content-Length` above the limit gets 413 before the body is read; the guard also counts the
   bytes actually read, chunked bodies included.
-- **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`). The measured peak
-  with one engine is 571 MiB (`docs/deploy.md`); the 4 calibrated engines the API keeps add up
-  to about 230 MiB on a 5-day snapshot (measured outside the container, one engine at a time;
-  the total with four in the container is not measured).
+- **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`). Measured in the
+  container with 30 accounts of 20,000 outcomes each: at most 695 MiB (`docker stats`) through
+  their fits, 30 searches at once, a reload while searching, and an import with exports and
+  searches; no OOM event (`docs/deploy.md`, "Memory").
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
   image), are `SecretStr` in code, and are never logged or sent to the client. Nothing reaches
   a `VITE_*` variable. The session token reaches the browser only in the HttpOnly cookie.

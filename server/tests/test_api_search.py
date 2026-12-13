@@ -609,13 +609,23 @@ def test_rate_limit_on_search_and_reestimate(tmp_path: Path) -> None:
         assert r.json()["code"] == "rate-limited"
         assert 1 <= int(r.headers["Retry-After"]) <= 60
         assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 429
-        assert client.get("/api/status", headers=AUTH).status_code == 200  # not limited
+        # Status is not a search: it has its own (larger) per-account read limit.
+        assert client.get("/api/status", headers=AUTH).status_code == 200
         # Another account has a limit of its own, but shares the address's (4 per minute; the
         # searches the account limit refused do not count).
         _, other = make_account(client, "other")
         use_session(client, other)
         assert client.post("/api/search", json=body, headers=AUTH).status_code == 200
         r = client.post("/api/search", json=body, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
+
+
+def test_status_has_a_read_limit_of_its_own(tmp_path: Path) -> None:
+    limits = Limits.build(LimitSettings(reads_per_account_minute=2))
+    with running_app(tmp_path, limits=limits) as (client, _):
+        for _ in range(2):
+            assert client.get("/api/status", headers=AUTH).status_code == 200
+        r = client.get("/api/status", headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
 
 

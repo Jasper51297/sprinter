@@ -6,6 +6,10 @@ docs/engine.md describes the engine in full:
 3. The diff: pass-2 journeys leaving inside the window with a tight transfer that no pass-1
    journey beats, and that arrive before their pass-1 reference (decision M12), are the
    aggressive options, each a bet with its fallbacks.
+
+The timetables an engine searches (planned, and with the latest realtime overlay) depend only
+on the snapshot, so engines built from one snapshot may share one ``TimetableSource``; by
+default each engine has its own ``Timetables``.
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ import functools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from sprinter_contracts.realtime import RealtimeOverlay
 
@@ -111,11 +115,44 @@ class _Found:
     journey: Callable[[], Journey]
 
 
+class TimetableSource(Protocol):
+    """Gives the timetable of the source's snapshot: planned (``overlay`` None) or with a
+    realtime overlay. Engines built from that snapshot may share one."""
+
+    def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable: ...
+
+
+class Timetables:
+    """The planned timetable and the latest overlay's, each built on first use."""
+
+    def __init__(self, snapshot: TimetableSnapshot, trip_index: dict[str, int]) -> None:
+        self.snapshot = snapshot
+        self.trip_index = trip_index
+        self._base: Timetable | None = None
+        self._overlays: dict[int, tuple[RealtimeOverlay, Timetable]] = {}
+
+    def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
+        if overlay is None:
+            if self._base is None:
+                self._base = build_timetable(self.snapshot, self.trip_index)
+            return self._base
+        cached = self._overlays.get(id(overlay))
+        if cached is None or cached[0] is not overlay:
+            cached = (overlay, build_timetable(self.snapshot, self.trip_index, overlay))
+            self._overlays = {id(overlay): cached}  # the latest overlay only
+        return cached[1]
+
+
 class SprinterEngine:
     def __init__(
-        self, snapshot: TimetableSnapshot, models: TransferModels, risk: RiskModel
+        self,
+        snapshot: TimetableSnapshot,
+        models: TransferModels,
+        risk: RiskModel,
+        timetables: TimetableSource | None = None,
     ) -> None:
-        """Calibration reaches the engine only through the transfer and risk models."""
+        """Calibration reaches the engine only through the transfer and risk models.
+        ``timetables`` must belong to ``snapshot`` (default: the engine's own)."""
         self.snapshot = snapshot
         self.models = models
         self.risk = risk
@@ -132,8 +169,9 @@ class SprinterEngine:
         self.conservative: ConservativeModel = conservative
         self.rule_horizon_s = official_change_bound_s(snapshot, conservative)
         self.needed = NeededTables(snapshot, personal, conservative)
-        self._base: Timetable | None = None
-        self._overlays: dict[int, tuple[RealtimeOverlay, Timetable]] = {}
+        self.timetables: TimetableSource = (
+            Timetables(snapshot, self.trip_index) if timetables is None else timetables
+        )
 
     # -- public API ---------------------------------------------------------------------------
 
@@ -209,15 +247,7 @@ class SprinterEngine:
     # -- planning -----------------------------------------------------------------------------
 
     def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
-        if overlay is None:
-            if self._base is None:
-                self._base = build_timetable(self.snapshot, self.trip_index)
-            return self._base
-        cached = self._overlays.get(id(overlay))
-        if cached is None or cached[0] is not overlay:
-            cached = (overlay, build_timetable(self.snapshot, self.trip_index, overlay))
-            self._overlays = {id(overlay): cached}  # the latest overlay only
-        return cached[1]
+        return self.timetables.timetable(overlay)
 
     def _complex_of(self, cid: str) -> int:
         idx = self.complex_index.get(cid)
@@ -964,7 +994,11 @@ def _sign(x: float) -> int:
 
 
 def create_engine(
-    snapshot: TimetableSnapshot, transfer_models: TransferModels, risk: RiskModel
+    snapshot: TimetableSnapshot,
+    transfer_models: TransferModels,
+    risk: RiskModel,
+    timetables: TimetableSource | None = None,
 ) -> SprinterEngine:
-    """Calibration is read only by the transfer and risk models."""
-    return SprinterEngine(snapshot, transfer_models, risk)
+    """Calibration is read only by the transfer and risk models. Engines of one snapshot may
+    share ``timetables`` (a ``Timetables`` of that snapshot, or another ``TimetableSource``)."""
+    return SprinterEngine(snapshot, transfer_models, risk, timetables)

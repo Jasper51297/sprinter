@@ -14,6 +14,7 @@ import itertools
 import json
 import os
 import shutil
+import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -31,6 +32,7 @@ from sprinter_api.deps import Services
 from sprinter_api.engine_host import EngineHost, HostOptions, Loaded, default_warmup
 from sprinter_api.guard import COOKIE
 from sprinter_api.limits import Limits, LimitSettings
+from sprinter_api.outcomes import OutcomeStore
 from sprinter_contracts.account import SignUpSettings
 from sprinter_data.settings import Settings
 
@@ -116,6 +118,20 @@ def services(app_or_client: FastAPI | TestClient) -> Services:
     app = app_or_client.app if isinstance(app_or_client, TestClient) else app_or_client
     found: Services = app.state.services  # type: ignore[union-attr]
     return found
+
+
+def bare_account(store: OutcomeStore, account_id: str) -> None:
+    """An ``accounts`` row for store-level tests (writes need the account to exist)."""
+
+    def insert(db: sqlite3.Connection) -> None:
+        db.execute(
+            "INSERT OR IGNORE INTO accounts (id, username, user_handle, role, created, "
+            "last_seen_day, disabled, privacy_accepted, active_profile) "
+            "VALUES (?, ?, ?, 'user', 0, 0, 0, 0, 'running')",
+            (account_id, f"store-{account_id}"[:24], account_id.encode()),
+        )
+
+    store.run(insert)
 
 
 def stand_in_passkey() -> NewPasskey:

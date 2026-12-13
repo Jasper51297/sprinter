@@ -10,7 +10,10 @@ entry. They show account metadata only, never outcomes or journeys.
 - ``POST   /accounts/{id}/recovery-link``: ``LinkCreated``, valid 24 hours, single use.
 - ``POST   /invites`` (``InviteCreate``): ``LinkCreated``, single use.
 - ``GET    /links``: ``LinkList`` (links not yet expired); ``DELETE /links/{id}`` revokes one.
-- ``GET``/``PUT /sign-up``: ``SignUpSettings`` (mode and caps).
+- ``GET``/``PUT /sign-up``: ``SignUpView`` (mode and caps, the number of accounts, and when a
+  cap last refused a sign-up); ``PUT`` takes ``SignUpSettings``.
+- ``POST   /accounts/bulk`` (``BulkAction``): disable or delete the user accounts created in a
+  time range that have no outcomes; ``BulkResult``.
 - ``GET    /audit?before=&limit=``: ``AuditPage``, newest first (``limit`` 1–200, default 50).
 
 An admin cannot disable or delete their own account here (the account screen deletes it), and
@@ -28,6 +31,8 @@ from fastapi import Path as PathParam
 from sprinter_contracts.account import (
     PUBLIC_ID,
     AdminAccountList,
+    BulkAction,
+    BulkResult,
     DisabledUpdate,
     InviteCreate,
     LinkCreated,
@@ -141,13 +146,31 @@ def admin_router() -> APIRouter:
     def sign_up(request: Request, current: Admin) -> Response:
         svc = services(request)
         store_call(svc.accounts.audit, svc.now(), current.account.id, "admin.sign-up-read", None)
-        return json_response(store_call(svc.accounts.sign_up_settings))
+        return json_response(store_call(svc.accounts.sign_up_view, svc.now()))
 
     @router.put("/sign-up")
     def set_sign_up(body: SignUpSettings, request: Request, current: Admin) -> Response:
         svc = services(request)
         store_call(svc.accounts.set_sign_up_settings, body, current.account.id, svc.now())
-        return json_response(store_call(svc.accounts.sign_up_settings))
+        return json_response(store_call(svc.accounts.sign_up_view, svc.now()))
+
+    @router.post("/accounts/bulk")
+    def bulk(body: BulkAction, request: Request, current: Admin) -> Response:
+        svc = services(request)
+        if body.created_to <= body.created_from:
+            raise ApiProblem(422, "invalid-request", "createdTo must be after createdFrom")
+        done = store_call(
+            svc.accounts.bulk,
+            current.account.id,
+            body.action,
+            body.created_from,
+            body.created_to,
+            svc.now(),
+        )
+        if body.action == "delete":
+            for account_id in done:
+                svc.host.forget(account_id)
+        return json_response(BulkResult(accounts=len(done)))
 
     @router.get("/audit")
     def audit(

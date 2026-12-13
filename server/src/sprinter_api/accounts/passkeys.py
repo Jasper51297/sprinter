@@ -17,7 +17,11 @@ the ceremony is for (sign-up, claim, sign-in, a new passkey, step-up), the relyi
 where it applies, the account, the session, the username and the invite. A finish request is
 matched to its challenge through the challenge inside the credential's ``clientDataJSON``; the
 challenge is removed at that moment, so it can be finished once, and it expires after five
-minutes. At most ``MAX_PENDING`` are kept (the oldest dropped).
+minutes. The API keeps two stores: one for ceremonies without a session, keyed by client
+address, and one for signed-in ceremonies, keyed by account. Each key holds at most
+``PER_KEY`` pending challenges (a new one drops that key's oldest), and a store at most
+``MAX_PENDING``: when it is full of live challenges a new one is refused (``CeremoniesFull``),
+never another key's dropped.
 
 **Verification** checks the challenge, origin, RP ID hash, user presence and user verification,
 the attestation (registration) or the signature with the stored public key and the signature
@@ -56,6 +60,7 @@ from webauthn.helpers.structs import (
 
 CHALLENGE_TTL_S = 300
 MAX_PENDING = 10_000
+PER_KEY = 4
 RP_NAME = "Sprinter"
 
 CeremonyKind = Literal["signup", "claim", "signin", "register", "step-up"]
@@ -63,6 +68,10 @@ CeremonyKind = Literal["signup", "claim", "signin", "register", "step-up"]
 
 class PasskeyError(Exception):
     """A credential did not verify (or could not be read)."""
+
+
+class CeremoniesFull(Exception):
+    """The store holds ``MAX_PENDING`` live challenges."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,26 +113,52 @@ class Pending:
 
 
 class Ceremonies:
-    """Pending challenges, single use, ``CHALLENGE_TTL_S`` each. Thread-safe."""
+    """Pending challenges, single use, ``CHALLENGE_TTL_S`` each, at most ``per_key`` per key and
+    ``max_pending`` in all. Thread-safe."""
 
     def __init__(
-        self, *, clock: Callable[[], float] = time.monotonic, max_pending: int = MAX_PENDING
+        self,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        max_pending: int = MAX_PENDING,
+        per_key: int = PER_KEY,
     ) -> None:
         self._clock = clock
         self._max = max_pending
-        self._pending: OrderedDict[bytes, Pending] = OrderedDict()
+        self._per_key = per_key
+        self._pending: OrderedDict[bytes, tuple[str, Pending]] = OrderedDict()
+        self._by_key: dict[str, list[bytes]] = {}
         self._lock = threading.Lock()
 
-    def start(self, kind: CeremonyKind, rp: RelyingParty, **data: Any) -> Pending:
+    def _drop(self, challenge: bytes) -> Pending | None:
+        found = self._pending.pop(challenge, None)
+        if found is None:
+            return None
+        key, pending = found
+        mine = self._by_key.get(key)
+        if mine is not None:
+            mine.remove(challenge)
+            if not mine:
+                del self._by_key[key]
+        return pending
+
+    def start(self, kind: CeremonyKind, rp: RelyingParty, *, key: str, **data: Any) -> Pending:
+        """A new challenge for ``key`` (a client address or an account id)."""
         challenge = secrets.token_bytes(32)
         now = self._clock()
         pending = Pending(kind, challenge, now + CHALLENGE_TTL_S, rp, **data)
         with self._lock:
-            for key in [k for k, p in self._pending.items() if p.expires <= now]:
-                del self._pending[key]
-            self._pending[challenge] = pending
-            while len(self._pending) > self._max:
-                self._pending.popitem(last=False)
+            mine = self._by_key.get(key, [])
+            while len(mine) >= self._per_key:
+                self._drop(mine[0])
+                mine = self._by_key.get(key, [])
+            if len(self._pending) >= self._max:
+                for old in [c for c, (_, p) in self._pending.items() if p.expires <= now]:
+                    self._drop(old)
+            if len(self._pending) >= self._max:
+                raise CeremoniesFull
+            self._pending[challenge] = (key, pending)
+            self._by_key.setdefault(key, []).append(challenge)
         return pending
 
     def take(self, credential: Mapping[str, Any], kind: CeremonyKind) -> Pending | None:
@@ -133,7 +168,7 @@ class Ceremonies:
         if challenge is None:
             return None
         with self._lock:
-            pending = self._pending.pop(challenge, None)
+            pending = self._drop(challenge)
         if pending is None or pending.kind != kind or pending.expires <= self._clock():
             return None
         return pending

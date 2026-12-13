@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from api_helpers import AUTH, NOW, running_app, use_session
+from api_helpers import AUTH, NOW, bare_account, running_app, use_session
 from sprinter_api.limits import IMPORT_BODY_BYTES
 from sprinter_api.outcomes import SCHEMA_VERSION, LogFull, OutcomeStore, StoreError
 from sprinter_contracts.outcome import OutcomeExport, OutcomeRecord, StoredOutcome
@@ -254,6 +254,7 @@ def test_a_live_context_without_its_age_is_kept_with_age_null(tmp_path: Path) ->
 
 def test_records_stored_without_the_live_field_still_read(tmp_path: Path) -> None:
     store = OutcomeStore(tmp_path / "sprinter.db")
+    bare_account(store, "acc")
     store.put("acc", StoredOutcome.model_validate({"record": record("old"), "display": None}))
     store.close()
     with sqlite3.connect(tmp_path / "sprinter.db") as db:
@@ -296,6 +297,8 @@ def test_store_refuses_newer_schema_and_tightens_mode(tmp_path: Path) -> None:
 
 def test_store_limits_and_odd_rows(tmp_path: Path) -> None:
     store = OutcomeStore(tmp_path / "db" / "sprinter.db", max_stored=2)
+    bare_account(store, "acc")
+    bare_account(store, "other")
     item = StoredOutcome.model_validate({"record": record("a"), "display": None})
     store.put("acc", item)
     store.put("acc", item)  # replacing does not count
@@ -314,8 +317,11 @@ def test_store_limits_and_odd_rows(tmp_path: Path) -> None:
 
     # A row that no longer matches the contract is skipped, not served.
     store.close()
+    with pytest.raises(StoreError, match="closed"):
+        store.list_outcomes("acc")  # a closed store never opens the file again
     with sqlite3.connect(tmp_path / "db" / "sprinter.db") as conn:
         conn.execute("UPDATE outcomes SET record = ? WHERE id = ?", ('{"id": "b"}', "b"))
+    store = OutcomeStore(tmp_path / "db" / "sprinter.db", max_stored=2)
     assert [o.record.id for o in store.list_outcomes("acc")] == ["a"]
     assert store.set_spare("acc", "b", 3) is None
     store.close()
@@ -323,7 +329,8 @@ def test_store_limits_and_odd_rows(tmp_path: Path) -> None:
 
 def test_outcome_log_full_answers_409(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "sprinter_api.app.OutcomeStore", lambda path: OutcomeStore(path, max_stored=1)
+        "sprinter_api.app.OutcomeStore",
+        lambda path, **kw: OutcomeStore(path, max_stored=1, **kw),
     )
     with running_app(tmp_path) as (client, _):
         client.post("/api/outcomes", json={"record": record("a"), "display": None}, headers=AUTH)

@@ -109,6 +109,7 @@ def test_the_device_token_is_throttled_and_retired(tmp_path: Path) -> None:
     with TestClient(app, base_url=ORIGIN) as c:
         r = c.post("/api/auth/claim/options", json=CLAIM, headers=AUTH)
         assert (r.status_code, r.headers["WWW-Authenticate"]) == (401, "Bearer")
+        assert r.json()["code"] == "claim-refused"  # not "signed-out": no session is involved
         wrong = {**AUTH, "Authorization": "Bearer no"}
         for _ in range(3):
             assert c.post("/api/auth/claim/options", json=CLAIM, headers=wrong).status_code == 401
@@ -140,6 +141,7 @@ def test_the_claim_fails_closed_without_token_hash(tmp_path: Path) -> None:
             "signUp": "unavailable",
             "claimable": False,
             "inactiveDays": 548,
+            "auditDays": 365,
             "sessionIdleDays": 30,
             "sessionMaxDays": 180,
         }
@@ -338,3 +340,46 @@ def test_journey_normalisation_edge_cases() -> None:
     )
     assert bad_time.stops[0].planned_arrival is None
     assert journey_to_state(None, train_number="1", service_date="20261214", fetched_at=0, uic={})
+
+
+def test_live_calls_ns_once_per_train_and_caches_its_refusals(tmp_path: Path, ns: FakeNs) -> None:
+    import asyncio
+
+    from sprinter_api.live import LiveService
+    from sprinter_data.ns.client import NsApiError, NsClient
+
+    gate = asyncio.Event()
+    calls: list[str] = []
+
+    class SlowNs:
+        def __init__(self) -> None:
+            self.client = NsClient(SecretStr("k"), transport=httpx.MockTransport(ns))
+
+        async def get(self, path: str, params: dict[str, str]) -> object:
+            return await self.client.get(path, params)
+
+        async def journey(self, number: str, **kw: object) -> object:
+            calls.append(number)
+            if number == "1":
+                await gate.wait()  # NS is slow for train 1
+            if number == "404":
+                raise NsApiError("/journey", 404, "x")
+            return await self.client.journey(number, **kw)  # type: ignore[arg-type]
+
+    async def run() -> None:
+        service = LiveService(SlowNs())  # type: ignore[arg-type]
+        slow = asyncio.create_task(service.train("20261214", "1"))
+        await asyncio.sleep(0.05)
+        # Another train is not held up by the slow one.
+        other = await asyncio.wait_for(service.train("20261214", "2820"), 5)
+        assert other.train_number == "2820"
+        gate.set()
+        await slow
+        for _ in range(3):  # NS's refusal is remembered for a while
+            try:
+                await service.train("20261214", "404")
+            except NsApiError:
+                pass
+        assert calls.count("404") == 1
+
+    asyncio.run(run())

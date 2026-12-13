@@ -23,11 +23,14 @@ from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode, models_json
 from pydantic_core import CoreSchema
 
 from .account import (
+    AccountEventsPage,
     AccountExport,
     ActiveProfile,
     AdminAccountList,
     AuditPage,
     AuthState,
+    BulkAction,
+    BulkResult,
     ClaimFinish,
     ClaimStart,
     DeleteAccount,
@@ -49,6 +52,7 @@ from .account import (
     SignUpResult,
     SignUpSettings,
     SignUpStart,
+    SignUpView,
 )
 from .baseline import BaselineRecording
 from .calibration import CalibrationSettings, CalibrationView
@@ -125,7 +129,11 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (LinkCreated, "serialization"),
     (LinkList, "serialization"),
     (SignUpSettings, "validation"),
+    (SignUpView, "serialization"),
+    (BulkAction, "validation"),
+    (BulkResult, "serialization"),
     (AuditPage, "serialization"),
+    (AccountEventsPage, "serialization"),
 )
 
 # Hand-written YAML files get their own standalone schema for editor support.
