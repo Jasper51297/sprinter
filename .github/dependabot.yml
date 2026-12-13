@@ -1,16 +1,62 @@
+# Dependabot version updates, weekly, for every pinned dependency: Python (uv.lock), npm
+# (package-lock.json), the GitHub Actions (commit SHAs), the Dockerfile's base images and the CI
+# tool images (scripts/tools.Dockerfile; tag and digest).
+#
+# - Minor and patch updates come as one grouped pull request per entry; a major update comes on
+#   its own.
+# - cooldown: a release is proposed only once it is 7 days old, so a release that is pulled
+#   within days of publication is never proposed. Dependabot security updates (a repository
+#   setting, docs/deploy.md) are not delayed by it.
+# - The base images stay on Python 3.13 and Node 24: a new Python minor or Node major is a
+#   decision for the code (server/.python-version, the engines in web/package.json), not a bump.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /server
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
     open-pull-requests-limit: 5
     groups:
       dev-tooling:
         dependency-type: development
+      runtime-minor-and-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      base-images:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: /scripts
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      ci-tools:
+        update-types: [minor, patch]

@@ -3,8 +3,10 @@
 name: sprinter
 
 x-hardening: &hardening
+  # SPRINTER_IMAGE (.env) names the image to run, e.g. ghcr.io/<owner>/sprinter:sha-1a2b3c4 from
+  # CI (start it with --no-build). Unset, it is sprinter:local, built from this checkout.
   build: .
-  image: sprinter:local
+  image: ${SPRINTER_IMAGE:-sprinter:local}
   env_file: .env
   read_only: true
   tmpfs:
