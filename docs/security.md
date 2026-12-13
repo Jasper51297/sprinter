@@ -90,7 +90,8 @@ account itself or the inactive cleanup) may leave the server without an enabled 
 **Self-service** (`/api/account/…`). Passkeys (add, rename, remove), sessions (list, end one,
 end the others), new recovery codes, export of everything the server holds about the account
 (`AccountExport`: account, passkey metadata without keys, sessions, the number of unused
-recovery codes, profiles, learning setting, outcomes and the audit entries about it), and
+recovery codes, profiles, learning setting, outcomes and the audit entries about it, in which
+other accounts, an admin who acted on it included, appear by random id only), and
 deletion (step-up, and the username typed again).
 
 ## What is stored, and for how long

@@ -839,6 +839,16 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
         assert len(export.passkeys) == 1 and export.recovery_codes_left == 8
         assert any(s.current for s in export.sessions)
         assert [e.action for e in export.audit] == ["account.created"]
+        # An admin's action on the account shows the admin by id only.
+        admin_id = state(admin)["account"]["id"]
+        svc = services(admin)
+        assert svc.accounts.set_disabled(admin_id, aid, True, svc.now())
+        assert svc.accounts.set_disabled(admin_id, aid, False, svc.now())
+        use_session(browser, svc.accounts.create_session(aid, svc.now()))
+        export = AccountExport.model_validate_json(browser.get("/api/account/export").content)
+        disabled = next(e for e in export.audit if e.action == "account.disabled")
+        assert (disabled.actor_id, disabled.actor, disabled.target) == (admin_id, None, "alice")
+        assert "jasper" not in browser.get("/api/account/export").text
         assert "public_key" not in r.text and "publicKey" not in r.text
         # Deleting needs a step-up and the username typed again.
         svc = services(admin)  # the sign-up's passkey check, 400 s ago

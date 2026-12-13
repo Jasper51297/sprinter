@@ -1097,6 +1097,8 @@ class AccountStore:
         calibration: CalibrationSettings,
         now: int,
     ) -> AccountExport:
+        """Everything about the account; its audit entries name no other account by username
+        (an admin who acted on it appears by random id only)."""
         account = self.account(session.account.id) or session.account
         return AccountExport(
             exported_at=now,
@@ -1109,7 +1111,15 @@ class AccountStore:
             profiles=self.profiles(account.id),
             calibration_settings=calibration,
             outcomes=outcomes,
-            audit=self.audit_of(account.id),
+            audit=[
+                entry.model_copy(
+                    update={
+                        "actor": entry.actor if entry.actor_id == account.id else None,
+                        "target": entry.target if entry.target_id == account.id else None,
+                    }
+                )
+                for entry in self.audit_of(account.id)
+            ],
         )
 
     def row_counts(self, account_id: str) -> dict[str, int]:
