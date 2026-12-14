@@ -17,8 +17,9 @@
  * - Step-up: a request that needs a fresh passkey check asks for one in a dialog that names the
  *   action (a tap starts the browser's passkey dialog, which some browsers allow only right
  *   after a tap). Actions are message keys (`auth.action.*`), written in the active language
- *   when the dialog is drawn (`stepUpActionText`). Requests that need it at the same time share one dialog. Waiting requests are
- *   dropped after `STEP_UP_WAIT_MS`, and when the signed-in screens close.
+ *   when the dialog is drawn (`stepUpActionText`). Requests that need it at the same time share
+ *   one dialog. Waiting requests are dropped after `STEP_UP_WAIT_MS`, and when the signed-in
+ *   screens close.
  */
 import type { AccountView, AuthState, SignUpResult } from '@sprinter/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';

@@ -58,7 +58,11 @@ without a connection it says so.
   opens the step-up dialog and is tried once more after it, except a new passkey, which needs a
   fresh tap (see "Accounts and signing in").
 
-**Failures in plain words.** Every failure becomes a message the screens show as it is:
+**Failures in plain words.** Every failure becomes a message the screens show as it is, in the
+active language (see "Languages"; the table gives the English wording). The app writes its own
+message for each status and error code; only for a code it does not know does it quote the
+server's detail, which is English. A failure's message is written when it is read, so a message
+on screen follows a change of language.
 
 | Answer | Message |
 |---|---|
@@ -94,9 +98,12 @@ itself.
 
 **What the app keeps on the phone** (IndexedDB database `sprinter`, store `kv`,
 `web/app/src/storage/db.ts`): the latest search result with the time it arrived and the id of
-the account it belongs to, so results and live mode survive a restart. It is shown again only to
-that account, and deleted whenever the server says nobody is signed in (at start, after
-signing out, after the session ended by itself, after deleting the account). Profiles and
+the account it belongs to, so results and live mode survive a restart, and the stations of that
+account's latest searches (`recentStations`, at most 8 ids). Both are shown again only to that
+account, and deleted whenever the server says nobody is signed in (at start, after signing out,
+after the session ended by itself, after deleting the account). The phone also keeps the
+language chosen in Settings (`language`) and whether the iPhone install hint was dismissed
+(`installHint`); these belong to the phone, not to an account. Profiles and
 outcomes are on the server, with the account. The single-user app version kept the device
 token, the edited profiles and the active profile there (`deviceToken`, `profiles`,
 `activeProfile`): the app reads them only for the claim of the first admin account, and deletes
@@ -122,6 +129,46 @@ whose trip ids contain spaces), stays on the phone; History offers to download o
 Any other failure stops the move; what was not moved stays, and the app tries again after the
 next status answer. The old cache of timetable files an earlier version kept (Cache Storage
 `sprinter-data-v1`) is deleted at every start.
+
+## Languages
+
+The app is in Dutch and English (`web/app/src/i18n/`). Every text it shows comes from two
+dictionaries, `en.ts` and `nl.ts`, each split into namespaces (`en/search.ts`, `nl/search.ts`,
+…; a key starts with its namespace). A screen asks for a text with `t(key, params)`:
+
+- **Placeholders** in a message (`'Saves {time} if you make it'`) are filled from `params`.
+  Numbers are formatted for the language ("3,2" and "20.000" in Dutch, "3.2" and "20,000" in
+  English; grouping from five digits, so years and seconds stay "2026" and "1234").
+- **Plurals** are a message with a form per plural category (`one`, `other`), chosen for the
+  `count` parameter with `Intl.PluralRules`.
+- **Elements inside a message** (a link, a bold name) go through `<Trans k="…" params={…}>`
+  (`i18n/react.tsx`), which puts them in the placeholders' places.
+- **Dates and times** use `Intl` with the language's locale (`nl-NL`, `en-GB`), always in
+  Amsterdam time: "ma 14 dec" and "Mon 14 Dec", "1 u 05 min" and "1 h 05 min".
+
+The compiler checks the dictionaries: `t` refuses an unknown key and a missing or unknown
+parameter, `nl.ts` must have every key of `en.ts` with the same placeholders and the same plural
+shape, and every message must be one string literal (a message built with `+` would hide its
+placeholders from these checks). Tests check the same at run time and scan the app's source for
+words outside the dictionaries (`i18n/no-raw-text.test.ts`: text in JSX, in attributes people
+read or hear such as `aria-label` and `placeholder`, string literals placed in JSX, and
+sentence-like string literals anywhere). A literal that is not for people can be marked with an
+`i18n-ignore` comment on the line above.
+
+**Which language.** The device's: the first entry of `navigator.languages` that is Dutch (`nl`,
+`nl-*`) or English (`en`, `en-*`) decides; with neither, English. Settings offers "Automatic",
+"Nederlands" and "English"; a choice applies at once, without a reload, and is kept on the phone
+(`language`). The app reads it before it draws its first screen. `<html lang>` follows the active
+language. The app's root re-renders when the language changes, so texts are never kept in state
+or memos: a screen keeps a key, the data or the error itself, and writes the text when it draws.
+
+**What stays as it is:** station names, train numbers, product names (IC, SPR) and operator
+names; usernames and passkey names; what the server writes as English text (the risk drivers'
+details, a transfer's assumptions and diagnoses, and the detail of an error code the app does not
+know). Default profile names are shown in the active language while the account's profile still
+carries the default English label (`profileLabel` in `domain/profiles.ts`); a label the account
+changed is shown as stored. The operator's details in the privacy notice (`operator.ts`) may be
+one text or one per language.
 
 ## Accounts and signing in
 
@@ -325,14 +372,43 @@ latest connection failure.
 
 ### 1. Search
 
-From and to are typed into two station fields. Typing part of a name ("rotterdam c")
-or the station code ("ut") shows up to eight matching stations from the server's station list
-(`GET /api/station-options`); tap one. A button swaps from and to. "Leave now" is the default;
-"Leave at…" lets you pick a date and time, always in Amsterdam time. Under that is the profile
-chip row (Relaxed, Brisk, Running, Sprint). A new account starts on Running (decision M10); the
-chosen profile is stored with the account (`PUT /api/profiles/active`), and a refused change is
-undone with the reason. The Search button sits at the bottom of the screen, within reach of your
-thumb.
+From and to are typed into two station fields; a button between them (⇅, "Swap from and to")
+swaps them. Typing shows up to eight matching stations from the server's station list
+(`GET /api/station-options`); tap one, or move through them with the arrow keys and take one
+with Enter (the field is an ARIA combobox and its list a listbox, so focus stays in the field).
+How many stations match is announced to screen readers. With the field empty, the list shows the
+stations of your latest searches (at most 8, newest first; see "What the app keeps on the
+phone").
+
+Matching (`web/app/src/domain/stations.ts`) compares folded text: accents and apostrophes
+removed, other punctuation a space, lower case, and a leading "'s-" dropped ("'s-Hertogenbosch"
+is found by "hertogenbosch" and "'s-hertogenbosch"). Matches come in tiers, best first:
+
+1. the station code, exactly ("asd", "ut");
+2. the whole name;
+3. the start of the name ("utrecht c" → Utrecht Centraal);
+4. the start of words of the name, in order, then in any order ("centraal utrecht");
+5. the name without spaces starts with the query without spaces ("denhaag");
+6. every word matches the start of a word of the name with at most one typo, or two for words
+   of 8 letters or more ("schiedm" → Schiedam Centrum); only for words of 4 letters or more. A
+   typo is an inserted, missing or changed letter, or two neighbouring letters swapped;
+7. the query (3 letters or more) appears anywhere in the name.
+
+A station option may carry other names it is known by (`aliases`, when the server sends them);
+a match on one counts half a tier below the same match on the name, and the list shows the alias
+in brackets. Within a tier, stations keep the server's order (by name).
+
+**When.** A row of chips: **Now** (the default) searches from the exact current time; **Today**,
+**Tomorrow** and each later day the server's timetable covers pick a day, and show an hour and a
+minute select (the phone's own wheels) with the minutes in 5-minute steps, 00 to 55. The selects
+start at the next 5-minute mark (at 07:52, 07:55; just before midnight, 00:00 on the next day)
+and keep their time when another day is tapped. Everything is Amsterdam time
+(`web/app/src/domain/departure.ts`, `components/TimePicker.tsx`).
+
+Under that is the profile chip row (Relaxed, Brisk, Running, Sprint). A new account starts on
+Running (decision M10); the chosen profile is stored with the account
+(`PUT /api/profiles/active`), and a refused change is undone with the reason. The Search button
+sits at the bottom of the screen, within reach of your thumb.
 
 A search asks `POST /api/search` for departures in the next hour with at most three changes (the
 server's defaults, `SEARCH_LIMITS` in `@sprinter/contracts`), with your active profile's id; the
@@ -340,10 +416,10 @@ server plans with the profile stored under that id.
 
 Under the time choice the screen shows which days the server's timetable covers ("Timetable on
 your server: Mon 14 Dec – Tue 15 Dec.", from `GET /api/status`; the server's
-`SPRINTER_SNAPSHOT_DAYS`, default 5). The date picker is limited to those days, and a departure
-outside them is refused with that range before anything is sent, so a search never quietly finds
-nothing. With "Leave now" that only happens when the server has not built a new timetable for
-days. When the server's routing engine is not ready (no timetable yet, loading, starting, failed),
+`SPRINTER_SNAPSHOT_DAYS`, default 5). A departure outside them (Today or Tomorrow when the
+timetable does not cover it) is refused with that range before anything is sent, so a search
+never quietly finds nothing. With "Now" that only happens when the server has not built a new
+timetable for days. When the server's routing engine is not ready (no timetable yet, loading, starting, failed),
 a note says so. When the server cannot be reached, the error is shown with a "Try again" button.
 
 ### 2. Results
@@ -358,17 +434,32 @@ At the top, one line says whether the server applied its live data to this searc
   not included."**, in the warning colour. The reason in brackets is the server's: "live data
   unavailable", "live data is for another timetable" or "live data too old".
 
-**Refresh** asks the same question again (same stations, departure time and profile); the server
-uses its current live data. Below that come two clearly separate lists:
+**Refreshing by itself.** While the results are visible and an option they show still departs
+ahead, the app asks the same question again every 60 s (same stations, departure time, window
+and profile; the server uses its current live data), within the server's rate limits
+(`web/app/src/live/auto-refresh.ts`). A line says how fresh the answer is ("Updated 12 s ago. It
+updates by itself every minute while this screen is open."). It pauses while the page is hidden
+and asks at once when the page is shown again a minute or more after the last answer. After a
+failure the line says why and the next attempt waits the server's `Retry-After` (a rate limit),
+or 60 s; a refusal (signed out, another account) stops it. Once every option shown has left, it
+stops and says so. **Refresh** asks at once.
+
+Each option counts down to its departure: "departs in 7 min" (whole minutes, rounded down; "1 h
+04 min" from an hour), "departs now" in its last minute, "departed" afterwards.
+
+Below that come two clearly separate lists:
 
 - **Official-style options**: the connections an official planner would show, using NS change
   times. One line each: departure → arrival, duration, number of changes, trains.
 - **Sprinter bets**: the tighter connections an official planner leaves out. The server drops a
   bet that saves no time against an official option (decision M12). Every bet card shows:
   - the time saved if you make it;
-  - the slack in seconds and its band (under 30 s, 30–60 s, 1–2 min, 2 min or more);
+  - the slack in seconds and its band (under 30 s, 30–60 s, 1–2 min, 2 min or more), with a
+    meter of four dots (●●●● for 2 min or more down to ●○○○ under 30 s);
   - the chance of making it, or **"Chance unknown"** when Sprinter cannot estimate it honestly.
-    An unknown chance is never shown as a number;
+    An unknown chance is never shown as a number. An icon repeats the risk band: ✓ low, ! medium,
+    !! high, ? unknown. The words carry the meaning; the icons and their colours repeat it, and
+    screen readers skip them (`components/Indicators.tsx`);
   - what missing it costs compared with the official option, or "Cost unknown";
   - the expected saving (chance-weighted gain minus loss), or "Unknown (chance unknown)";
   - a green **Free bet** badge when missing it costs nothing compared with the official option;
@@ -386,8 +477,17 @@ below it. The official-style options appear in the server's order too, by depart
 
 Tapping an option opens it leg by leg: each train with times and platforms, and each change with
 its platforms, available time and slack. Every change has a "Transfer details" button. Tight
-changes also show the chance and a "Live mode" button, and a bottom button goes live for the
-tight change with the least slack.
+changes also show the chance (with the slack and risk icons) and a "Live mode" button, and a
+bottom button goes live for the tight change with the least slack. The option counts down to its
+departure and refreshes by itself like the results, while its departure is ahead.
+
+**The selected option stays selected.** After any new answer to the same question (by itself or
+with Refresh), a screen showing one option (the option, its transfer detail or live mode) keeps
+showing the same option at its new place in the lists: an option is recognised by its trains
+(trip ids) and the stations where it changes, not by its times, which move with delays, or its
+place, which the server's ranking may change (`web/app/src/domain/identity.ts`). The address is
+replaced, not added to the history. An option that is no longer in the answer is "Not
+available".
 
 ### 3. Transfer detail
 
@@ -399,9 +499,9 @@ One change, in full:
   The same sentence appears on the bet card, in the itinerary and in live mode;
 - **safety warnings**, in an amber box (crowded, narrow platform, level crossing), before the
   numbers. Sprinter only warns; it never slows your pace down for them (decision M5);
-- available time, the time you need, the slack, the pace you would need on the flat (m/s and
-  km/h), the chance (tight changes only), and the official change time (or "Change not allowed
-  by official rules");
+- available time, the time you need, the slack with its band and meter, the pace you would need
+  on the flat (m/s and km/h), the chance with its risk icon (tight changes only), and the official
+  change time (or "Change not allowed by official rules");
 - **where the time goes**: getting off, along the platforms (best-door assumption), walking or
   running, stairs/escalators/lifts, ticket gates (10 s between train and metro, decision M7),
   the operator's door-close lead (counted only when your profile respects the whistle, then
@@ -556,6 +656,10 @@ id. The form appears once the account's profiles have arrived; a save the server
 
 **Settings**:
 
+- **language**: "Automatic (English)" (the device's language, named in brackets), "Nederlands"
+  and "English", each language's name written in that language. A choice applies at once and is
+  kept on this phone (see "Languages"); when the phone cannot store it, the screen says so and
+  the language still changes for this visit;
 - **your account**: who is signed in, and links to the account screen, the admin screen (admins
   only) and the privacy notice;
 - **your Sprinter server**: the routing engine's state, when the timetable and the delay history
@@ -582,6 +686,42 @@ The service worker (vite-plugin-pwa, Workbox, `web/app/vite.config.ts`) precache
 only: pages, code, styles and icons. It has no runtime caching and never answers `/api` paths, so
 every API answer comes from the server (which sends `Cache-Control: no-store`). Without a network
 the app still opens, and its header says "Offline: Sprinter needs a connection to your server."
+
+It is registered from `web/app/src/pwa.ts` in the `prompt` mode: a new version waits. When one
+is ready, a banner under the header says "A new version of Sprinter is ready." with "Reload to
+update" (and Settings offers "Install the new version (reloads)"). The banner is not shown in
+live mode, and the app never reloads by itself, so an update cannot interrupt a run.
+
+**The iPhone install hint.** In Safari on an iPhone or iPad, while the app is not opened from
+the Home Screen (`navigator.standalone` and the `display-mode: standalone` media query), a note
+above the screens says how to add it there: "Add Sprinter to your Home Screen. In Safari, tap the
+Share button, then “Add to Home Screen”. …" It also appears on the sign-in screens, not in live
+mode. "Got it" hides it for good on this phone (`installHint`); other browsers never show it
+(`components/InstallHint.tsx`).
+
+## Accessibility
+
+- **Themes.** A light theme, and a dark one when the phone asks for it (`prefers-color-scheme`);
+  `<meta name="color-scheme">` and the theme colour follow. Every colour is a variable of the
+  theme in `web/app/src/styles.css`, and `styles.test.ts` checks every text/background pair in
+  both themes: main and muted text, links and the accent at least 7:1, warnings, errors and text
+  on coloured badges at least 4.5:1, borders of fields and buttons at least 3:1. Live mode keeps
+  its own verdict colours in both themes, each pair at least 7:1. The test also fails on a colour
+  written anywhere but a theme variable.
+- **Text size.** Sizes are in rem from a root of 112.5 % (18 px at the browser's default), so
+  text follows the reader's text size; on iOS the root is the system's text size (Dynamic Type,
+  `font: -apple-system-body`). Touch targets are at least 48 px.
+- **Screen readers.** Every control has a name in the active language (icon-only buttons such as
+  the swap button an `aria-label`); `<html lang>` names the language; the header, main content
+  and navigation are landmarks, and a "Skip to content" button, first on the page, moves focus to
+  the main content. The station fields are comboboxes (see "Search"). Slack and chance are always
+  words; their icons and colours only repeat them. Live mode's verdict is a word as well as a
+  colour.
+- **Dialogs.** The step-up dialog takes focus when it opens, keeps Tab and Shift+Tab inside
+  itself, cancels with Escape, and gives focus back afterwards to what opened it, or to the main
+  content when that is gone (`components/dialog.ts`).
+- **Checks.** The browser tests scan the main screens with axe-core in both themes and fail on
+  any serious or critical violation (see "Tests").
 
 ## Security and privacy
 
@@ -687,6 +827,20 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   for the next attempt; a failure keeps what was not moved; records the server refuses stay
   until you delete them; another account than their owner is asked first and gets nothing
   unless it says yes; the old data cache is deleted.
+- **Languages, search and comfort** (`i18n/*.test.ts`, `domain/stations.test.ts`,
+  `domain/departure.test.ts`, `domain/recents.test.ts`, `screens/search.test.tsx`,
+  `screens/refresh.test.tsx`, `screens/comfort.test.tsx`, `screens/language.test.tsx` and a
+  Dutch test per group of screens): the device's language and the choice in Settings, kept on
+  the phone and applied at once, `<html lang>`; both dictionaries with the same keys,
+  placeholders and plural shapes, no key defined twice, and no words outside them in the app's
+  source; plurals, numbers, dates and durations per language; failure messages that follow a
+  change of language; station matching (codes, "'s-", accents, aliases, word starts, typos,
+  "utrecht c" first) and the combobox's arrow keys; the picker's 5-minute steps, its start at
+  the next mark (also across midnight), days and DST; "Now" sending the exact time; swap; recent
+  stations per account, removed at sign-out; countdowns, the refresh every 60 s with fake timers,
+  its pause while hidden, the `Retry-After` after a rate limit, its stop after the last departure,
+  and the selected option kept after a refresh; the update banner, the install hint (which
+  browsers, once, dismissed for good), the step-up dialog's focus, and the skip link.
 - **Browser tests** (`make e2e`), against the production build and a stand-in for the server on
   `/api/*` that answers with the same sample and keeps the server's session rules (the HttpOnly
   `__Host-sprinter` cookie, 401 without it, 415 without the JSON content type, 409
@@ -705,7 +859,13 @@ the app still opens, and its header says "Offline: Sprinter needs a connection t
   shown in History; "where you beat the model" in History and the learning switch in Settings
   against a stand-in `/api/calibration`; live mode GO → NO-GO with the fallback → STALE against a
   simulated `/api/live`,
-  with the clock under test control; and an installable web app manifest. The tests also check
+  with the clock under test control; an installable web app manifest; a Dutch phone (`nl-NL`)
+  seeing Dutch, searching in Dutch and switching to English in Settings, and an English phone
+  (`en-US`) switching to Dutch, each kept across a reload; the time picker sending Amsterdam time
+  for a day and a time in 5-minute steps and the exact time for "Now"; the light and dark themes
+  following the phone; and an axe-core scan (`@axe-core/playwright`, WCAG 2.0–2.2 A and AA rules)
+  of the search screen, results, an option, its transfer detail, History, Profiles, Settings and
+  the sign-in screen, in both themes, failing on any serious or critical violation. The tests also check
   that the browser reports no CSP violations, that no request carries an `Authorization`
   header outside the claim, and that every request needing a session names the account while
   the public auth requests name none.

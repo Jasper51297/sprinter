@@ -18,7 +18,9 @@ up to date (`POST /api/search`, `POST /api/reestimate`), reports its data and st
 with them (`/api/calibration`, `docs/transfer-model.md`) and asks NS for live train state
 (`POST /api/live`). The phone app (a PWA) is a thin client of that API: signed in with a
 passkey, it sends each question with your profile's id and shows the answer, so it needs a
-connection to your server. Admins manage sign-up and accounts in the app. The same engine runs
+connection to your server. It speaks Dutch and English (the phone's language unless Settings
+chooses one), follows the phone's light or dark mode and text size, and works with screen
+readers. Admins manage sign-up and accounts in the app. The same engine runs
 the verification harness (`make verify`) and the benchmark (`make bench`).
 
 Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The app:
