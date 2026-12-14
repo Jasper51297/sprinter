@@ -4,7 +4,8 @@
  * neither colour nor shape alone has to be told apart.
  *
  * - Slack: a meter of four dots, full for 2 min or more, one dot under 30 s.
- * - Chance: ✓ for low risk, ! for medium, !! for high, ? when it is unknown.
+ * - Chance, by the server's band of it: ✓ for a high chance (90 % or more), ! for medium (70 %
+ *   or more), !! for low, ? when it is unknown.
  */
 import type { RiskBand, SlackBand } from '../engine/api.ts';
 
@@ -16,9 +17,9 @@ const SLACK: Readonly<Record<SlackBand, { readonly icon: string; readonly tone: 
 };
 
 const RISK: Readonly<Record<RiskBand, { readonly icon: string; readonly tone: string }>> = {
-  low: { icon: '✓', tone: 'ok' },
+  high: { icon: '✓', tone: 'ok' },
   medium: { icon: '!', tone: 'warn' },
-  high: { icon: '!!', tone: 'bad' },
+  low: { icon: '!!', tone: 'bad' },
   unknown: { icon: '?', tone: 'unknown' },
 };
 

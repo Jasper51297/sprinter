@@ -26,7 +26,7 @@ describe('results in Dutch', () => {
     }
     expect(within(cards[0]!).getByText('15 min sneller als je hem haalt')).toBeInTheDocument();
     expect(within(cards[0]!).getByText(/^Gratis gok/)).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('79% kans (gemiddeld risico)')).toBeInTheDocument();
+    expect(within(cards[0]!).getByText('79% kans (redelijk)')).toBeInTheDocument();
     expect(within(cards[0]!).getByText('61 s (1–2 min)')).toBeInTheDocument();
     expect(within(cards[0]!).getByText('Speling')).toBeInTheDocument();
     expect(screen.queryByText(/Sprinter estimate/)).toBeNull();

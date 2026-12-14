@@ -1,11 +1,13 @@
 // The comfort and accessibility pieces of the shell: the update banner, the one-time iPhone
 // install hint, the step-up dialog's focus (kept inside, Escape, returned afterwards), the skip
 // link, and the language of the whole page.
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { UpdateSignal } from '../App.tsx';
+import { RiskIcon } from '../components/Indicators.tsx';
 import { iosSafariNotInstalled } from '../components/InstallHint.tsx';
+import { riskText } from '../domain/present.ts';
 import { setLanguageChoice } from '../i18n/index.ts';
 import { freshStore, renderApp } from '../test/helpers.tsx';
 import { memoryAccounts } from '../test/server.ts';
@@ -172,5 +174,21 @@ describe('what Settings says about the location', () => {
       'Your location is used only on this phone, when you tap “Use my location”, and is never sent.',
     );
     expect(line).not.toHaveTextContent(/no location/i);
+  });
+});
+
+describe('the chance band (high: 90 % or more, medium: 70 % or more, low: under that)', () => {
+  it('shows a high chance as good and a low chance as a warning, in words and icon', () => {
+    const { container: high } = render(<RiskIcon band="high" known />);
+    expect(high.firstChild).toHaveTextContent('✓');
+    expect(high.firstChild).toHaveClass('ok');
+    const { container: low } = render(<RiskIcon band="low" known />);
+    expect(low.firstChild).toHaveTextContent('!!');
+    expect(low.firstChild).toHaveClass('bad');
+    expect(riskText({ pMake: 0.64, band: 'low' })).toBe('64 % chance (low)');
+    setLanguageChoice('nl');
+    expect(riskText({ pMake: 0.64, band: 'low' })).toBe('64% kans (klein)');
+    expect(riskText({ pMake: 0.93, band: 'high' })).toBe('93% kans (groot)');
+    expect(riskText({ pMake: 0.79, band: 'medium' })).toBe('79% kans (redelijk)');
   });
 });

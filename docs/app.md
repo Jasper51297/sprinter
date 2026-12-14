@@ -506,8 +506,9 @@ below):
   - the slack in seconds and its band (under 30 s, 30–60 s, 1–2 min, 2 min or more), with a
     meter of four dots (●●●● for 2 min or more down to ●○○○ under 30 s);
   - the chance of making it, or **"Chance unknown"** when Sprinter cannot estimate it honestly.
-    An unknown chance is never shown as a number. An icon repeats the risk band: ✓ low, ! medium,
-    !! high, ? unknown. The words carry the meaning; the icons and their colours repeat it, and
+    An unknown chance is never shown as a number. The band in brackets is the server's band of
+    the chance: high (90 % or more), medium (70 % or more) or low. An icon repeats it: ✓ high,
+    ! medium, !! low, ? unknown. The words carry the meaning; the icons and their colours repeat it, and
     screen readers skip them (`components/Indicators.tsx`);
   - what missing it costs compared with the official option, or "Cost unknown";
   - the expected saving (chance-weighted gain minus loss), or "Unknown (chance unknown)";
@@ -826,8 +827,9 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   focus that still lands outside back in, close with Escape (also while focus is on the page
   itself), and give focus back afterwards to what opened them, or to the main content when that
   is gone (`components/dialog.ts`).
-- **Checks.** The browser tests scan the main screens with axe-core in both themes and fail on
-  any serious or critical violation (see "Tests").
+- **Checks.** The browser tests scan the main screens with axe-core in both themes, and in Dutch
+  in the dark theme (with a station list open, live mode, account, privacy, settings,
+  favourites and sign-in too), and fail on any serious or critical violation (see "Tests").
 
 ## Security and privacy
 
@@ -964,7 +966,15 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   position in no request, a refused or missing position said, from the keyboard too, and nothing
   offered without a position; a station found by an alias; every risk-driver and assumption code
   written in both languages, an unknown code shown in the server's English, and the whistle
-  sentence kept; the walkthrough once per account (Done and Skip store it, a failed save closes
+  sentence kept, and any code with a missing or renamed parameter or a value the app has no word
+  for shown in the server's English instead of breaking the screen; the time of day from the
+  bucket; a refreshed answer without the option on screen going back to the results with a
+  notice (from the option, its transfer detail and live mode); arrive-by answers empty for a
+  reason (`past`, `unreachable`) and the searched window; days without a timetable not offered,
+  the timetable checked before a favourite's search, a day starting from the next mark of the
+  moment it is tapped, and both nights the clocks change; the dialog making the app behind it
+  inert; the station field keeping its station on focus and its live region in place; the lint
+  rule on the position however it is reached; the walkthrough once per account (Done and Skip store it, a failed save closes
   it anyway), its focus and Escape, in Dutch, its profile step, never in live mode, and Settings
   showing it again.
 - **Browser tests** (`make e2e`), against the production build and a stand-in for the server on
@@ -996,8 +1006,9 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   position) and refused; the walkthrough once (`PUT /api/account/settings`, gone after a
   reload, and an axe scan of the open dialog); and an axe-core scan (`@axe-core/playwright`, WCAG
   2.0–2.2 A and AA rules) of the search screen, results, an option, its transfer detail,
-  Favourites, History, Profiles, Settings and the sign-in screen, in both themes, failing on any
-  serious or critical violation. The tests also check
+  Favourites, History, Profiles, Settings and the sign-in screen, in both themes, and in Dutch in
+  the dark theme, failing on any serious or critical violation; and every main screen at 200 %
+  text in English and Dutch (`e2e/text-size.spec.ts`). The tests also check
   that the browser reports no CSP violations, that no request carries an `Authorization`
   header outside the claim, and that every request needing a session names the account while
   the public auth requests name none.
