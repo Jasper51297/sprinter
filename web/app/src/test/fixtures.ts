@@ -1,10 +1,19 @@
 /**
- * Test fixtures without any UI: fixed clocks, a fresh IndexedDB per test, and the recorded
- * server answer `data/fixtures/snapshots/sample-search.json` (a real `POST /api/search` answer:
- * Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026 08:00, Running profile).
+ * Test fixtures without any UI: fixed clocks, a fresh IndexedDB per test, and two recorded
+ * server answers:
+ *
+ * - `data/fixtures/snapshots/sample-search.json` (`make codegen`): a real `POST /api/search`
+ *   answer, Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026, leaving after 08:00,
+ *   Running profile;
+ * - `sample-arrive-by.json`: the same question arriving by 09:00, recorded with the server's
+ *   engine on the same fixture timetable: two official options (07:38 → 08:59 direct, 08:10 →
+ *   08:57 with one change) and one bet (08:14 → 08:57, leaving 4 min later, 12 min late if
+ *   missed).
  */
 import type { SearchView, StationOption, StatusView } from '@sprinter/contracts';
 import sampleSearch from '../../../../data/fixtures/snapshots/sample-search.json';
+import sampleArriveBy from './sample-arrive-by.json';
+import { stationOptions } from './stations.ts';
 import type { Epoch } from '../engine/api.ts';
 import { amsterdamToEpoch } from '../domain/time.ts';
 import { openStore, type Store } from '../storage/db.ts';
@@ -13,18 +22,18 @@ import { openStore, type Store } from '../storage/db.ts';
 export const T0: Epoch = amsterdamToEpoch(2026, 12, 11, 14, 0);
 
 export const SAMPLE = sampleSearch as SearchView;
+export const SAMPLE_ARRIVE_BY = sampleArriveBy as SearchView;
 
 /** Monday 14 December 2026, 07:55 in Amsterdam: five minutes before the sample's departure. */
-export const SAMPLE_NOW: Epoch = SAMPLE.query.departAfter - 300;
+export const SAMPLE_NOW: Epoch = (SAMPLE.query.departAfter ?? 0) - 300;
+
+/** The sample's arrive-by deadline: Monday 14 December 2026, 09:00 in Amsterdam. */
+export const SAMPLE_DEADLINE: Epoch = SAMPLE_ARRIVE_BY.deadline ?? 0;
 
 /** The sample's stations plus a few more, sorted by name (as `/api/station-options` sorts). */
-export const STATIONS: readonly StationOption[] = [
-  ...Object.values(SAMPLE.lookup.complexes)
-    .filter((c) => c !== undefined)
-    .map((c) => ({ id: c.id, name: c.name, code: c.iffCode })),
-  { id: 'stoparea:asd', name: 'Amsterdam Centraal', code: 'asd' },
-  { id: 'stoparea:rtb', name: 'Rotterdam Blaak', code: 'rtb' },
-].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+export const STATIONS: readonly StationOption[] = stationOptions(
+  Object.values(SAMPLE.lookup.complexes).filter((c) => c !== undefined),
+);
 
 /** `/api/status` for the sample's snapshot: two service days, everything loaded. */
 export const SAMPLE_STATUS: StatusView = {

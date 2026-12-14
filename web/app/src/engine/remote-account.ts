@@ -17,6 +17,8 @@
  *   including every text the screens show (usernames, labels, link tokens).
  */
 import type {
+  AccountSettings,
+  FavouritesView,
   AccountEventsPage,
   AccountExport,
   AdminAccount,
@@ -116,6 +118,21 @@ const isSession = (v: unknown): boolean =>
   typeof v['recoveryOnly'] === 'boolean';
 
 const isProfile = (v: unknown): boolean => isObject(v) && isStr(v['id']) && isStr(v['label']);
+
+const isFavourite = (v: unknown): boolean =>
+  isObject(v) &&
+  isStr(v['fromId']) &&
+  isStr(v['toId']) &&
+  (v['label'] === null || isStr(v['label'])) &&
+  typeof v['available'] === 'boolean';
+
+export const checkFavouritesView = check<FavouritesView>(
+  (v) => isObject(v) && Array.isArray(v['favourites']) && v['favourites'].every(isFavourite),
+);
+
+export const checkAccountSettings = check<AccountSettings>(
+  (v) => isObject(v) && typeof v['onboarded'] === 'boolean',
+);
 
 export const checkProfilesView = check<ProfilesView>(
   (v) =>
@@ -347,6 +364,16 @@ export function createRemoteAccount(http: Http, passkeys: Passkeys): AccountApi 
 
     setActiveProfile: async (id) =>
       checkProfilesView(await http.call('PUT', '/api/profiles/active', { json: { active: id } })),
+
+    favourites: async () => checkFavouritesView(await http.call('GET', '/api/favourites')),
+
+    saveFavourites: async (favourites) =>
+      checkFavouritesView(await http.call('PUT', '/api/favourites', { json: { favourites } })),
+
+    settings: async () => checkAccountSettings(await http.call('GET', '/api/account/settings')),
+
+    saveSettings: async (settings) =>
+      checkAccountSettings(await http.call('PUT', '/api/account/settings', { json: settings })),
   };
 }
 

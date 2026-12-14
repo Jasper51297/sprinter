@@ -55,6 +55,10 @@ export function checkStatus(v: unknown): StatusView {
   return v as unknown as StatusView;
 }
 
+const isNumOrNull = (v: unknown): boolean =>
+  v === null || (typeof v === 'number' && Number.isFinite(v));
+
+/** The station list. Coordinates are only ever used on the phone (the nearest station). */
 export function checkStations(v: unknown): StationOption[] {
   if (
     !Array.isArray(v) ||
@@ -63,7 +67,12 @@ export function checkStations(v: unknown): StationOption[] {
         isObject(s) &&
         typeof s['id'] === 'string' &&
         typeof s['name'] === 'string' &&
-        (s['code'] === null || typeof s['code'] === 'string'),
+        (s['code'] === null || typeof s['code'] === 'string') &&
+        Array.isArray(s['aliases']) &&
+        s['aliases'].every((a) => typeof a === 'string') &&
+        isNumOrNull(s['lat']) &&
+        isNumOrNull(s['lon']) &&
+        typeof s['nearestExcluded'] === 'boolean',
     )
   ) {
     throw badResponse();
@@ -78,7 +87,11 @@ export function checkSearchView(v: unknown): SearchView {
     !isObject(v['query']) ||
     typeof v['query']['from'] !== 'string' ||
     typeof v['query']['to'] !== 'string' ||
-    typeof v['query']['departAfter'] !== 'number' ||
+    !isNumOrNull(v['query']['departAfter']) ||
+    !isNumOrNull(v['query']['arriveBy']) ||
+    (v['query']['departAfter'] === null) === (v['query']['arriveBy'] === null) ||
+    (v['timeMode'] !== 'depart-after' && v['timeMode'] !== 'arrive-by') ||
+    !isNumOrNull(v['deadline']) ||
     !isObject(v['query']['profile']) ||
     !isObject(v['result']) ||
     !Array.isArray(v['result']['baseline']) ||

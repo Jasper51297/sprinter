@@ -8,7 +8,9 @@ import { account } from './en/account.ts';
 import { admin } from './en/admin.ts';
 import { auth } from './en/auth.ts';
 import { common } from './en/common.ts';
+import { explain } from './en/explain.ts';
 import { history } from './en/history.ts';
+import { intro } from './en/intro.ts';
 import { live } from './en/live.ts';
 import { privacy } from './en/privacy.ts';
 import { profiles } from './en/profiles.ts';
@@ -29,6 +31,8 @@ export const EN_NAMESPACES = {
   history,
   profiles,
   settings,
+  explain,
+  intro,
 } as const;
 
 export const en = {
@@ -43,6 +47,8 @@ export const en = {
   ...history,
   ...profiles,
   ...settings,
+  ...explain,
+  ...intro,
 } as const;
 
 export type Dictionary = typeof en;

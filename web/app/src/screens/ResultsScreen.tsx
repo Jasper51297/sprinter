@@ -52,7 +52,7 @@ export function ResultsScreen() {
       </h2>
       <p className="sub">
         {t('results.fromTime', {
-          time: formatDateTime(query.departAfter),
+          time: formatDateTime(query.departAfter ?? query.arriveBy ?? 0),
           profile: profileLabel(query.profile),
         })}
       </p>

@@ -6,12 +6,16 @@
  */
 import {
   OUTCOME_LIMITS,
+  FAVOURITE_LIMITS,
   type AccountEvent,
+  type AccountSettings,
   type AdminAccount,
   type AuditEntry,
   type AuthState,
   type CalibrationSettings,
   type CalibrationView,
+  type Favourite,
+  type FavouriteView,
   type LinkCreated,
   type LinkView,
   type MobilityProfile,
@@ -33,7 +37,14 @@ import {
 import type { AccountApi, AdminApi, AppEngine, ClaimProfiles, OutcomeLog } from '../engine/api.ts';
 import { ApiFailure, signedOutText } from '../engine/http.ts';
 import { DEFAULT_PROFILES, PROFILE_ORDER, type ProfileSet } from '../domain/profiles.ts';
-import { SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS, TOKEN } from './fixtures.ts';
+import {
+  SAMPLE,
+  SAMPLE_ARRIVE_BY,
+  SAMPLE_NOW,
+  SAMPLE_STATUS,
+  STATIONS,
+  TOKEN,
+} from './fixtures.ts';
 
 export interface FixtureEngine extends AppEngine {
   readonly searches: SearchRequest[];
@@ -51,22 +62,27 @@ export interface FixtureOptions {
   readonly reestimate?: (request: ReestimateRequest) => Promise<TransferEstimate | null>;
 }
 
-/** The sample's answer to `request`: its results, with the query that was asked and the
- * stored profile `request.profileId` names (the defaults unless `profiles` says otherwise). */
+/** The sample's answer to `request` (the arrive-by sample for an `arriveBy` request): its
+ * results, with the query that was asked and the stored profile `request.profileId` names (the
+ * defaults unless `profiles` says otherwise). */
 export function sampleFor(
   request: SearchRequest,
-  base: SearchView = SAMPLE,
+  base?: SearchView,
   profiles: ProfileSet = DEFAULT_PROFILES,
 ): SearchView {
+  const arriveBy = request.arriveBy ?? null;
+  const view = base ?? (arriveBy === null ? SAMPLE : SAMPLE_ARRIVE_BY);
   return {
-    ...base,
+    ...view,
+    deadline: arriveBy,
     query: {
-      ...base.query,
+      ...view.query,
       from: request.from,
       to: request.to,
-      departAfter: request.departAfter,
-      windowS: request.windowS ?? base.query.windowS,
-      maxTransfers: request.maxTransfers ?? base.query.maxTransfers,
+      departAfter: arriveBy === null ? (request.departAfter ?? null) : null,
+      arriveBy,
+      windowS: request.windowS ?? view.query.windowS,
+      maxTransfers: request.maxTransfers ?? view.query.maxTransfers,
       profile: profiles[request.profileId],
     },
   };
@@ -350,6 +366,43 @@ function fakeId(prefix: string, n: number): string {
   return `${prefix}${String(n).padStart(4, '0')}abcdefghijklmnop`;
 }
 
+/** A favourite as the server lists it: available while both stations are in the timetable. */
+function favouriteView(f: Favourite): FavouriteView {
+  const known = (id: string): boolean => STATIONS.some((s) => s.id === id);
+  return {
+    fromId: f.fromId,
+    toId: f.toId,
+    label: f.label ?? null,
+    available: known(f.fromId) && known(f.toId),
+  };
+}
+
+/** Why the server would refuse this list of favourites (its rules); null when it accepts it. */
+export function favouritesRefusal(list: readonly Favourite[]): string | null {
+  if (list.length > FAVOURITE_LIMITS.maxItems) {
+    return 'too many favourites';
+  }
+  const pairs = new Set<string>();
+  for (const f of list) {
+    const pair = `${f.fromId}>${f.toId}`;
+    if (f.fromId === f.toId || pairs.has(pair)) {
+      return 'each from-to pair once, from and to different';
+    }
+    pairs.add(pair);
+    const label = f.label ?? null;
+    if (
+      label !== null &&
+      (label.length === 0 ||
+        label.length > FAVOURITE_LIMITS.labelMaxLength ||
+        label.trim() !== label ||
+        /[\p{Cc}\p{Cf}]/u.test(label))
+    ) {
+      return 'invalid label';
+    }
+  }
+  return null;
+}
+
 export interface AccountsOptions {
   /** Signed in at start (default true). */
   readonly signedIn?: boolean;
@@ -361,6 +414,10 @@ export interface AccountsOptions {
   /** The account's stored profiles (default: the engine's defaults). */
   readonly profiles?: Partial<ProfileSet>;
   readonly active?: MobilityProfile['id'];
+  /** The account's favourites (default none). */
+  readonly favourites?: readonly Favourite[];
+  /** Whether the first-run walkthrough was seen (default true). */
+  readonly onboarded?: boolean;
 }
 
 /** Accounts in memory with the server's rules, as `AccountApi` and `AdminApi`. */
@@ -376,6 +433,10 @@ export interface AccountsFake {
   sessions: SessionView[];
   profiles: ProfilesView;
   readonly profileWrites: (readonly MobilityProfile[])[];
+  favourites: FavouriteView[];
+  readonly favouriteWrites: (readonly Favourite[])[];
+  settings: AccountSettings;
+  readonly settingsWrites: AccountSettings[];
   accounts: AdminAccount[];
   links: LinkView[];
   signUpSettings: SignUpSettings;
@@ -456,6 +517,10 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
       active: options.active ?? 'running',
     },
     profileWrites: [],
+    favourites: (options.favourites ?? []).map(favouriteView),
+    favouriteWrites: [],
+    settings: { onboarded: options.onboarded ?? true },
+    settingsWrites: [],
     accounts: [
       {
         ...me,
@@ -747,6 +812,8 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
         sessions: fake.sessions,
         recoveryCodesLeft: 8,
         profiles: fake.profiles,
+        favourites: fake.favourites.map(({ fromId, toId, label }) => ({ fromId, toId, label })),
+        settings: fake.settings,
         calibrationSettings: { enabled: true, learnFrom: null },
         outcomes: [],
         audit: [],
@@ -786,6 +853,30 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
       full('setActiveProfile');
       fake.profiles = { ...fake.profiles, active: id };
       return fake.profiles;
+    },
+    async favourites() {
+      full('favourites');
+      return { favourites: fake.favourites };
+    },
+    async saveFavourites(list) {
+      full('saveFavourites');
+      const refused = favouritesRefusal(list);
+      if (refused !== null) {
+        throw new ApiFailure('invalid', refused, 422, null);
+      }
+      fake.favouriteWrites.push(list);
+      fake.favourites = list.map(favouriteView);
+      return { favourites: fake.favourites };
+    },
+    async settings() {
+      full('settings');
+      return fake.settings;
+    },
+    async saveSettings(settings) {
+      full('saveSettings');
+      fake.settingsWrites.push(settings);
+      fake.settings = { ...settings };
+      return fake.settings;
     },
   };
 

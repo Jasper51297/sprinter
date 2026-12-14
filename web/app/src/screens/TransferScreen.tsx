@@ -248,7 +248,7 @@ export function TransferScreen(props: {
         <h3 id="as-title">{t('results.assumptionsTitle')}</h3>
         <ul>
           {n.assumptions.map((a, i) => (
-            <li key={i}>{a}</li>
+            <li key={i}>{a.text}</li>
           ))}
         </ul>
         <p className="sub">{t('results.profile', { profile: profileLabel(query.profile) })}</p>

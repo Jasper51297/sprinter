@@ -9,7 +9,9 @@ import { account } from './nl/account.ts';
 import { admin } from './nl/admin.ts';
 import { auth } from './nl/auth.ts';
 import { common } from './nl/common.ts';
+import { explain } from './nl/explain.ts';
 import { history } from './nl/history.ts';
+import { intro } from './nl/intro.ts';
 import { live } from './nl/live.ts';
 import { privacy } from './nl/privacy.ts';
 import { profiles } from './nl/profiles.ts';
@@ -30,6 +32,8 @@ export const NL_NAMESPACES = {
   history,
   profiles,
   settings,
+  explain,
+  intro,
 } as const;
 
 export const nl = {
@@ -44,6 +48,8 @@ export const nl = {
   ...history,
   ...profiles,
   ...settings,
+  ...explain,
+  ...intro,
 } as const satisfies Translation<Dictionary>;
 
 /** The keys whose Dutch message has other placeholders than the English one. */
