@@ -5,12 +5,8 @@ import { amsterdamToEpoch } from './time.ts';
 const FIVE = ['20261214', '20261215', '20261216', '20261217', '20261218'];
 
 describe('timetable coverage', () => {
-  it('labels the first and last day and bounds the date picker', () => {
-    expect(timetableCoverage(FIVE)).toEqual({
-      label: 'Mon 14 Dec – Fri 18 Dec',
-      min: '2026-12-14T00:00',
-      max: '2026-12-18T23:59',
-    });
+  it('labels the first and last day', () => {
+    expect(timetableCoverage(FIVE)).toEqual({ label: 'Mon 14 Dec – Fri 18 Dec' });
   });
 
   it('sorts the dates and handles a single day', () => {

@@ -9,13 +9,6 @@ import { amsterdamDate, formatServiceDate } from './time.ts';
 export interface Coverage {
   /** 'Mon 14 Dec – Fri 18 Dec' ('ma 14 dec – vr 18 dec'), in the active language. */
   readonly label: string;
-  /** Bounds for `<input type="datetime-local">` (Amsterdam time). */
-  readonly min: string;
-  readonly max: string;
-}
-
-function inputDate(serviceDate: string): string {
-  return `${serviceDate.slice(0, 4)}-${serviceDate.slice(4, 6)}-${serviceDate.slice(6, 8)}`;
 }
 
 /** The covered range, or null when the server reports no service dates (it has no timetable). */
@@ -30,7 +23,7 @@ export function timetableCoverage(serviceDates: readonly string[]): Coverage | n
     first === last
       ? formatServiceDate(first)
       : `${formatServiceDate(first)} – ${formatServiceDate(last)}`;
-  return { label, min: `${inputDate(first)}T00:00`, max: `${inputDate(last)}T23:59` };
+  return { label };
 }
 
 /** True when a departure falls on a covered day (Amsterdam calendar), or no dates are known. */

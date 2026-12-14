@@ -14,6 +14,7 @@ import {
 } from '../domain/present.ts';
 import { formatClock, formatDuration, formatSignedMinutes } from '../domain/time.ts';
 import { t } from '../i18n/index.ts';
+import { RiskIcon, SlackIcon } from './Indicators.tsx';
 import { href } from '../routes.ts';
 
 /** 'direct', '1 change', '2 changes'. */
@@ -63,6 +64,7 @@ export function BetCard(props: {
           <div>
             <dt>{t('results.slack')}</dt>
             <dd>
+              <SlackIcon band={it.worstSlackBand} />
               {t('results.slackWithBand', {
                 slack:
                   decisive === null ? '—' : t('time.seconds', { n: Math.round(decisive.slackS) }),
@@ -73,6 +75,9 @@ export function BetCard(props: {
           <div>
             <dt>{t('results.chance')}</dt>
             <dd className={decisive?.risk.pMake == null ? 'unknown' : undefined}>
+              {decisive !== null && (
+                <RiskIcon band={decisive.risk.band} known={decisive.risk.pMake !== null} />
+              )}
               {decisive === null ? '—' : riskText(decisive.risk)}
             </dd>
           </div>

@@ -12,6 +12,7 @@ import {
   whistleWarning,
 } from '../domain/present.ts';
 import { formatClock, formatDuration } from '../domain/time.ts';
+import { RiskIcon, SlackIcon, slackBandOf } from '../components/Indicators.tsx';
 import { t } from '../i18n/index.ts';
 import { href, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
@@ -99,7 +100,13 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
                   slack: Math.round(leg.slackS),
                 })}
               </span>
-              {leg.tight && <span>{riskText(leg.risk)}</span>}
+              {leg.tight && (
+                <span>
+                  <SlackIcon band={slackBandOf(leg.slackS)} />
+                  <RiskIcon band={leg.risk.band} known={leg.risk.pMake !== null} />
+                  {riskText(leg.risk)}
+                </span>
+              )}
               {boardsAfterWhistle(leg) && (
                 <span className="whistle-warning">{whistleWarning()}</span>
               )}

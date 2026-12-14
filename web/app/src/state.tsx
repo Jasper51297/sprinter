@@ -11,7 +11,8 @@
  * - Profiles live on the server, with the account. Until they arrive the app shows the defaults;
  *   a search sends only the profile id, and the server plans with its stored profile.
  * - The latest search is kept on the phone (`lastSearch`) with the id of its account, and shown
- *   again only to that account. Before saving it the app asks the server who is signed in: when
+ *   again only to that account; so are the stations of the latest searches (`recentStations`,
+ *   `domain/recents.ts`). Signing out removes both. Before saving it the app asks the server who is signed in: when
  *   another tab changed the account meanwhile, nothing is saved and the app switches to it.
  * - After the first status in a session, outcomes an earlier app version kept on the phone are
  *   uploaded once, to the account this phone's claim created (`legacyOwner`). Any other account
@@ -54,6 +55,7 @@ import { t } from './i18n/index.ts';
 import { useLocale } from './i18n/react.tsx';
 import { checkSearchView } from './engine/remote-engine.ts';
 import { legacyCount, uploadLegacyOutcomes, type LegacyState } from './domain/legacy-outcomes.ts';
+import { loadRecents, saveRecents, withSearch } from './domain/recents.ts';
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILES,
@@ -119,6 +121,8 @@ export interface AppValue {
   readonly legacy: LegacyState;
   /** Changes whenever outcomes were added to the server outside the History screen. */
   readonly outcomesVersion: number;
+  /** Ids of the stations of this account's latest searches, newest first (on this phone). */
+  readonly recentStations: readonly string[];
   runSearch(from: string, to: string, departAfter: Epoch): Promise<void>;
   /** Ask the current search's question again (same stations, time and profile). */
   refreshSearch(): Promise<void>;
@@ -158,6 +162,7 @@ export function useApp(): AppValue {
 interface Local {
   readonly search: SearchView | null;
   readonly searchAt: Epoch | null;
+  readonly recents: readonly string[];
 }
 
 /** How the latest search is kept on the phone (`lastSearch`). */
@@ -281,11 +286,11 @@ export function useAppState(deps: AppDeps): LoadState {
 
   useEffect(() => {
     let cancelled = false;
-    store.get('lastSearch').then(
-      (last) => {
+    Promise.all([store.get('lastSearch'), loadRecents(store, userId)]).then(
+      ([last, recents]) => {
         if (!cancelled) {
           const saved = savedSearch(last, userId);
-          setLocal({ search: saved?.view ?? null, searchAt: saved?.receivedAt ?? null });
+          setLocal({ search: saved?.view ?? null, searchAt: saved?.receivedAt ?? null, recents });
         }
       },
       () => {
@@ -424,19 +429,21 @@ export function useAppState(deps: AppDeps): LoadState {
         accountChanged();
         return;
       }
-      setLocal({ search: view, searchAt: receivedAt });
+      const recents = withSearch(local?.recents ?? [], request.from, request.to);
+      setLocal({ search: view, searchAt: receivedAt, recents });
       if (userId !== null && who !== null) {
         await store.set('lastSearch', {
           view,
           receivedAt,
           accountId: userId,
         } satisfies SavedSearch);
+        await saveRecents(store, userId, recents).catch(() => undefined);
       }
       if (view.snapshotId !== snapshotId) {
         void refreshServer(); // a new timetable: new dates, ages and station list
       }
     },
-    [engine, account, store, now, userId, snapshotId, refreshServer, accountChanged],
+    [engine, account, store, now, userId, snapshotId, refreshServer, accountChanged, local],
   );
 
   const runSearch = useCallback(
@@ -499,11 +506,11 @@ export function useAppState(deps: AppDeps): LoadState {
   );
 
   const forgetSearch = useCallback(async () => {
-    setLocal({ search: null, searchAt: null });
+    setLocal({ search: null, searchAt: null, recents: [] });
     try {
-      await store.remove('lastSearch');
+      await Promise.all([store.remove('lastSearch'), store.remove('recentStations')]);
     } catch {
-      // The search stays on the phone, but is shown to this account only.
+      // They stay on the phone, but are shown to this account only.
     }
   }, [store]);
 
@@ -571,6 +578,7 @@ export function useAppState(deps: AppDeps): LoadState {
       baseline,
       legacy,
       outcomesVersion,
+      recentStations: local.recents,
       runSearch,
       refreshSearch,
       refreshServer,

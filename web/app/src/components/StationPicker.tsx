@@ -1,66 +1,44 @@
 /**
- * Station field with a filtered list of matching stations (`/api/station-options`: the
- * complexes of the server's timetable).
- * Type part of a name or the station code ("ut", "rotterdam c").
+ * Station field with a list of matching stations (`/api/station-options`: the complexes of the
+ * server's timetable). Type part of a name, the station code ("ut", "asd"), another name the
+ * station is known by, with a typo or two (`domain/stations.ts`). With the field empty, the list
+ * shows the stations of your latest searches. The number of matches is announced to screen
+ * readers.
  */
 import { useId, useMemo, useState } from 'react';
 import type { StationOption } from '@sprinter/contracts';
+import { findStations, type StationMatch } from '../domain/stations.ts';
 import { t } from '../i18n/index.ts';
 
-const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-
-/** Best matches first: exact code, name prefix, word prefix, then anywhere in the name. */
-export function matchStations(
-  stations: readonly StationOption[],
-  query: string,
-  limit = 8,
-): StationOption[] {
-  const q = fold(query);
-  if (q === '') {
-    return [];
-  }
-  const scored: { s: StationOption; score: number }[] = [];
-  for (const s of stations) {
-    const name = fold(s.name);
-    const code = s.code === null ? '' : fold(s.code);
-    const score =
-      code === q
-        ? 0
-        : name.startsWith(q)
-          ? 1
-          : name.split(/[\s-]+/).some((w) => w.startsWith(q))
-            ? 2
-            : name.includes(q)
-              ? 3
-              : -1;
-    if (score >= 0) {
-      scored.push({ s, score });
-    }
-  }
-  return scored
-    .sort((a, b) => a.score - b.score)
-    .slice(0, limit)
-    .map((x) => x.s);
-}
+export { matchStations } from '../domain/stations.ts';
 
 export function StationPicker(props: {
   readonly label: string;
   readonly stations: readonly StationOption[];
   readonly value: StationOption | null;
   readonly onChange: (station: StationOption) => void;
+  /** The stations of the latest searches, newest first; shown while the field is empty. */
+  readonly recent?: readonly StationOption[];
 }) {
   const id = useId();
   const listId = `${id}-list`;
   const [draft, setDraft] = useState<string | null>(null);
   const editing = draft !== null;
+  const recent = props.recent ?? [];
+  const showRecent = draft === '' && recent.length > 0;
   const matches = useMemo(
-    () => (draft === null ? [] : matchStations(props.stations, draft)),
+    (): StationMatch<StationOption>[] =>
+      draft === null ? [] : findStations(props.stations, draft),
     [props.stations, draft],
   );
+  const shown: StationMatch<StationOption>[] = showRecent
+    ? recent.map((station) => ({ station, alias: null }))
+    : matches;
   const choose = (s: StationOption): void => {
     props.onChange(s);
     setDraft(null);
   };
+  const open = editing && shown.length > 0;
   return (
     <div className="station-picker">
       <label htmlFor={id}>{props.label}</label>
@@ -69,30 +47,46 @@ export function StationPicker(props: {
         type="search"
         inputMode="search"
         autoComplete="off"
+        autoCapitalize="none"
         spellCheck={false}
+        enterKeyHint="go"
         placeholder={t('search.station.placeholder')}
         value={editing ? draft : (props.value?.name ?? '')}
         aria-controls={listId}
-        aria-expanded={editing && matches.length > 0}
+        aria-expanded={open}
         onFocus={() => setDraft('')}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => setDraft(null)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             setDraft(null);
-          } else if (e.key === 'Enter' && matches[0] !== undefined) {
+          } else if (e.key === 'Enter' && shown[0] !== undefined && draft !== '') {
             e.preventDefault();
-            choose(matches[0]);
+            choose(shown[0].station);
           }
         }}
       />
-      {editing && matches.length > 0 && (
+      {editing && draft !== '' && (
+        <p className="visually-hidden" role="status">
+          {t('search.station.count', { count: matches.length })}
+        </p>
+      )}
+      {open && (
         <ul
           id={listId}
           className="station-list"
-          aria-label={t('search.station.matches', { field: props.label })}
+          aria-label={
+            showRecent
+              ? t('search.station.recent')
+              : t('search.station.matches', { field: props.label })
+          }
         >
-          {matches.map((s) => (
+          {showRecent && (
+            <li className="list-heading" aria-hidden="true">
+              {t('search.station.recent')}
+            </li>
+          )}
+          {shown.map(({ station: s, alias }) => (
             <li key={s.id}>
               <button
                 type="button"
@@ -101,6 +95,7 @@ export function StationPicker(props: {
                 onClick={() => choose(s)}
               >
                 {s.name}
+                {alias !== null && <span className="alias"> ({alias})</span>}
                 {s.code !== null && <span className="code"> {s.code.toUpperCase()}</span>}
               </button>
             </li>

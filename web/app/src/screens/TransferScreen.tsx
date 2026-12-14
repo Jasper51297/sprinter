@@ -12,6 +12,7 @@ import {
   kmh,
   platformLabel,
   riskText,
+  slackBandText,
   safetyFlagText,
   segmentText,
   stationName,
@@ -24,6 +25,7 @@ import {
   formatSignedSeconds,
 } from '../domain/time.ts';
 import { profileLabel } from '../domain/profiles.ts';
+import { RiskIcon, SlackIcon, slackBandOf } from '../components/Indicators.tsx';
 import { formatFixed, t } from '../i18n/index.ts';
 import { href, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
@@ -101,7 +103,13 @@ export function TransferScreen(props: {
         </div>
         <div>
           <dt>{t('results.slack')}</dt>
-          <dd>{formatSignedSeconds(tr.slackS)}</dd>
+          <dd>
+            <SlackIcon band={slackBandOf(tr.slackS)} />
+            {t('results.slackWithBand', {
+              slack: formatSignedSeconds(tr.slackS),
+              band: slackBandText(slackBandOf(tr.slackS)),
+            })}
+          </dd>
         </div>
         <div>
           <dt>{t('results.requiredPace')}</dt>
@@ -117,7 +125,10 @@ export function TransferScreen(props: {
         {tr.tight && (
           <div>
             <dt>{t('results.chance')}</dt>
-            <dd>{riskText(tr.risk)}</dd>
+            <dd>
+              <RiskIcon band={tr.risk.band} known={tr.risk.pMake !== null} />
+              {riskText(tr.risk)}
+            </dd>
           </div>
         )}
         <div>

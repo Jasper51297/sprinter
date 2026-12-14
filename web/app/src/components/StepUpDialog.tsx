@@ -2,12 +2,14 @@
  * The step-up dialog: a request needs a fresh passkey check (admin actions, adding or removing
  * a passkey, new recovery codes, deleting the account). It names the waiting action or actions.
  * The tap on "Confirm with passkey" starts the browser's passkey dialog; afterwards the waiting
- * requests go on. "Cancel" ends them with a message instead.
+ * requests go on. "Cancel" (or Escape) ends them with a message instead. Focus stays inside the
+ * dialog while it is open and returns where it was afterwards (`dialog.ts`).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { stepUpActionText } from '../auth.tsx';
 import { failureText } from '../engine/http.ts';
 import { t } from '../i18n/index.ts';
+import { useDialogFocus } from './dialog.ts';
 
 export function StepUpDialog(props: {
   /** The waiting actions: message keys (`auth.action.*`), or texts. */
@@ -18,9 +20,11 @@ export function StepUpDialog(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    button.current?.focus();
-  }, []);
+  const dialog = useRef<HTMLDivElement>(null);
+  const onKeyDown = useDialogFocus(dialog, {
+    initial: button,
+    onEscape: busy ? undefined : props.onCancel,
+  });
   const confirm = async (): Promise<void> => {
     setBusy(true);
     setError(null);
@@ -34,8 +38,10 @@ export function StepUpDialog(props: {
   return (
     <div className="dialog-backdrop">
       <div
+        ref={dialog}
         className="dialog"
         role="dialog"
+        onKeyDown={onKeyDown}
         aria-modal="true"
         aria-labelledby="step-up-title"
         aria-describedby="step-up-text"

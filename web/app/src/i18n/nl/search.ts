@@ -13,7 +13,6 @@ export const search = {
     'Je Sprinter-server kon de dienstregeling niet laden. Kijk op de server wat er mis is.',
   'search.chooseBoth': 'Kies beide stations.',
   'search.sameStation': 'Van en naar zijn hetzelfde station.',
-  'search.invalidTime': 'Kies een geldige datum en tijd.',
   'search.outsideNow':
     'De dienstregeling op je server loopt alleen over {range}. De worker maakt elke nacht een nieuwe: kijk op de server wat er mis is.',
   'search.outsideChosen':
@@ -23,12 +22,14 @@ export const search = {
   'search.to': 'Naar',
   'search.swap': 'Van en naar omwisselen',
   'search.when': 'Wanneer',
-  'search.leaveNow': 'Nu vertrekken',
-  'search.leaveAt': 'Vertrek om…',
-  'search.departure': 'Vertrek (Nederlandse tijd)',
+  'search.now': 'Nu',
+  'search.hour': 'Uur',
+  'search.minute': 'Minuut',
   'search.coverage': 'Dienstregeling op je server: {range}.',
   'search.go': 'Zoeken',
   'search.searching': 'Zoeken…',
   'search.station.placeholder': 'Stationsnaam of -code',
   'search.station.matches': 'Stations die passen bij {field}',
+  'search.station.recent': 'Recente stations',
+  'search.station.count': { one: '{count} station gevonden', other: '{count} stations gevonden' },
 } as const satisfies Translation<typeof en>;

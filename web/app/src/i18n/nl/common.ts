@@ -53,6 +53,10 @@ export const common = {
   'header.connecting': 'Verbinden met je Sprinter-server…',
   'header.notConnected': 'Nog niet verbonden.',
   'header.liveUnknown': 'Live: onbekend',
+  'install.title': 'Zet Sprinter op je beginscherm',
+  'install.text':
+    'Tik in Safari op de deelknop en kies ‘Zet op beginscherm’. Sprinter opent dan schermvullend, als een app. Daar moet je misschien nog een keer inloggen.',
+  'install.dismiss': 'Begrepen',
   'common.tryAgain': 'Opnieuw proberen',
   'common.trying': 'Bezig…',
   'common.cancel': 'Annuleren',

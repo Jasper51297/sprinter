@@ -69,21 +69,6 @@ export function amsterdamToEpoch(
   return naive - amsterdamOffsetS(first);
 }
 
-/** Parse the value of an `<input type="datetime-local">` ("2026-12-11T14:30") as Amsterdam time. */
-export function parseLocalDateTime(value: string): Epoch | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
-  if (m === null) {
-    return null;
-  }
-  return amsterdamToEpoch(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]));
-}
-
-/** The value for an `<input type="datetime-local">` showing this epoch in Amsterdam time. */
-export function toLocalDateTimeValue(epoch: Epoch): string {
-  const p = amsterdamParts(epoch);
-  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
-}
-
 /** 'YYYYMMDD' of the Amsterdam calendar date. */
 export function amsterdamDate(epoch: Epoch): string {
   const p = amsterdamParts(epoch);

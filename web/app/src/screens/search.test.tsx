@@ -1,0 +1,144 @@
+// The search screen: "Now" searches from the exact time; a day and a time in 5-minute steps,
+// starting at the next mark; swapping from and to; recent stations kept per account on the phone
+// and removed at sign-out; smart station matching in the field.
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { amsterdamToEpoch } from '../domain/time.ts';
+import { setLanguageChoice } from '../i18n/index.ts';
+import { ACCOUNT_ID, freshStore, renderApp, SAMPLE_NOW, searchSample } from '../test/helpers.tsx';
+import { fixtureEngine } from '../test/server.ts';
+
+async function pickStations(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByLabelText('From'));
+  await user.keyboard('schied');
+  await user.click(await screen.findByRole('button', { name: /Schiedam Centrum/ }));
+  await user.click(screen.getByLabelText('To'));
+  await user.keyboard('ut');
+  await user.click(await screen.findByRole('button', { name: /Utrecht Centraal/ }));
+}
+
+describe('when to leave', () => {
+  it('"Now" is the default and searches from the exact current time', async () => {
+    const user = userEvent.setup();
+    const engine = fixtureEngine();
+    const now = SAMPLE_NOW + 77; // 07:56:17, not a 5-minute mark
+    await renderApp({ engine, now: () => now });
+    expect(await screen.findByRole('radio', { name: 'Now' })).toBeChecked();
+    expect(screen.queryByLabelText('Hour')).toBeNull();
+    await pickStations(user);
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('heading', { name: 'Sprinter bets' });
+    expect(engine.searches[0]?.departAfter).toBe(now);
+  });
+
+  it('a day shows hour and minute in 5-minute steps, from the next mark', async () => {
+    const user = userEvent.setup();
+    const engine = fixtureEngine();
+    await renderApp({ engine, now: () => amsterdamToEpoch(2026, 12, 14, 7, 52) });
+    await user.click(await screen.findByRole('radio', { name: /Today/ }));
+    const hour = screen.getByLabelText('Hour');
+    const minute = screen.getByLabelText('Minute');
+    expect(hour).toHaveValue('7');
+    expect(minute).toHaveValue('55');
+    expect(
+      within(minute)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55']);
+    expect(within(hour).getAllByRole('option')).toHaveLength(24);
+    await user.selectOptions(hour, '9');
+    await user.selectOptions(minute, '35');
+    await pickStations(user);
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('heading', { name: 'Sprinter bets' });
+    expect(engine.searches[0]?.departAfter).toBe(amsterdamToEpoch(2026, 12, 14, 9, 35));
+  });
+
+  it('keeps the chosen time when another day is picked', async () => {
+    const user = userEvent.setup();
+    const engine = fixtureEngine();
+    await renderApp({ engine });
+    await user.click(await screen.findByRole('radio', { name: /Today/ }));
+    await user.selectOptions(screen.getByLabelText('Hour'), '18');
+    await user.selectOptions(screen.getByLabelText('Minute'), '05');
+    await user.click(screen.getByRole('radio', { name: /Tomorrow/ }));
+    expect(screen.getByLabelText('Hour')).toHaveValue('18');
+    await pickStations(user);
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByRole('heading', { name: 'Sprinter bets' });
+    expect(engine.searches[0]?.departAfter).toBe(amsterdamToEpoch(2026, 12, 15, 18, 5));
+    // Back to "Now": the selects go, the exact time is used.
+    await user.click(screen.getByRole('link', { name: 'Search' }));
+    await user.click(await screen.findByRole('radio', { name: 'Now' }));
+    expect(screen.queryByLabelText('Hour')).toBeNull();
+  });
+
+  it('is in Dutch with a Dutch phone', async () => {
+    setLanguageChoice('nl');
+    await renderApp();
+    const group = await screen.findByRole('group', { name: 'Wanneer' });
+    expect(within(group).getByRole('radio', { name: 'Nu' })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: 'Vandaag, ma 14 dec' })).toBeInTheDocument();
+    expect(within(group).getByRole('radio', { name: 'Morgen, di 15 dec' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoeken' })).toBeInTheDocument();
+  });
+});
+
+describe('stations', () => {
+  it('swaps from and to', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await pickStations(user);
+    await user.click(screen.getByRole('button', { name: 'Swap from and to' }));
+    expect(screen.getByLabelText('From')).toHaveValue('Utrecht Centraal');
+    expect(screen.getByLabelText('To')).toHaveValue('Schiedam Centrum');
+  });
+
+  it('finds a station with a typo and says how many match', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(await screen.findByLabelText('From'));
+    await user.keyboard('schiedm');
+    expect(await screen.findByRole('button', { name: /Schiedam Centrum/ })).toBeInTheDocument();
+    expect(screen.getByText(/^\d+ stations? found$/)).toHaveAttribute('role', 'status');
+  });
+
+  it('shows recent stations in an empty field, kept on the phone for this account', async () => {
+    const user = userEvent.setup();
+    const store = await freshStore();
+    await renderApp({ store });
+    await searchSample(user);
+    expect(await store.get('recentStations')).toEqual({
+      accountId: ACCOUNT_ID,
+      ids: ['stoparea:17964', 'stoparea:17843'],
+    });
+    await user.click(screen.getByRole('link', { name: 'Search' }));
+    await user.clear(await screen.findByLabelText('From'));
+    const recent = await screen.findByRole('list', { name: 'Recent stations' });
+    expect(
+      within(recent)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Schiedam Centrum SDM', 'Utrecht Centraal UT']);
+  });
+
+  it('shows no recent stations of another account', async () => {
+    const user = userEvent.setup();
+    const store = await freshStore();
+    await store.set('recentStations', { accountId: 'someone-else', ids: ['stoparea:17964'] });
+    await renderApp({ store });
+    await user.click(await screen.findByLabelText('From'));
+    expect(screen.queryByRole('list', { name: 'Recent stations' })).toBeNull();
+  });
+
+  it('forgets the recent stations at sign-out', async () => {
+    const user = userEvent.setup();
+    const store = await freshStore();
+    await store.set('recentStations', { accountId: ACCOUNT_ID, ids: ['stoparea:17964'] });
+    await renderApp({ store, hash: '#/account' });
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByText('Signed out.')).toBeInTheDocument();
+    await waitFor(async () => expect(await store.get('recentStations')).toBeUndefined());
+  });
+});

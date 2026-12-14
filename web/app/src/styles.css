@@ -1,24 +1,35 @@
 /*
- * Sprinter styles. Dark, high contrast, big touch targets (≥ 48 px), primary controls low on
- * the screen for one-handed use. No inline styles anywhere (strict CSP: style-src 'self').
+ * Sprinter styles. High contrast, big touch targets (≥ 48 px), primary controls low on the
+ * screen for one-handed use. No inline styles anywhere (strict CSP: style-src 'self').
  *
- * The live-view colour pairs below are checked by a unit test for contrast ≥ 7:1.
+ * Two themes follow the phone's setting (prefers-color-scheme): light, and dark. Every colour is
+ * a variable of the theme; a unit test checks the contrast of each text/background pair in both
+ * themes (WCAG AA at least, most pairs 7:1) and that no colour is written anywhere else. Live
+ * mode keeps its own colour pairs in both themes (contrast ≥ 7:1).
+ *
+ * Text sizes are in rem, so they follow the browser's text size; on iOS the root size is the
+ * system's Dynamic Type size (-apple-system-body).
  */
 :root {
-  color-scheme: dark;
-  --bg: #000000;
-  --fg: #ffffff;
-  --muted: #cfcfcf;
-  --surface: #121212;
-  --surface-2: #1e1e1e;
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #444444;
+  --surface: #f1f1f1;
+  --surface-2: #e2e2e2;
   --border: #6b6b6b;
-  --accent: #ffd400;
-  --accent-fg: #000000;
+  --input-bg: #ffffff;
+  --accent: #003b8e;
+  --accent-fg: #ffffff;
   --ok: #00c853;
-  --warn: #ffb300;
-  --error: #ff8a80;
+  --on-ok: #000000;
+  --warn: #7a4100;
+  --warn-bg: #ffb300;
+  --on-warn: #000000;
+  --error: #a40000;
+  --backdrop: #000000cc;
   --touch: 48px;
-  --nav-h: 56px;
+  --nav-h: 3.25rem;
 
   --live-go-bg: #00c853;
   --live-go-fg: #000000;
@@ -30,8 +41,42 @@
   --live-stale-fg: #000000;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --fg: #ffffff;
+    --muted: #cfcfcf;
+    --surface: #121212;
+    --surface-2: #1e1e1e;
+    --border: #6b6b6b;
+    --input-bg: #0a0a0a;
+    --accent: #ffd400;
+    --accent-fg: #000000;
+    --ok: #00c853;
+    --on-ok: #000000;
+    --warn: #ffb300;
+    --warn-bg: #ffb300;
+    --on-warn: #000000;
+    --error: #ff8a80;
+    --backdrop: #000000cc;
+  }
+}
+
 * {
   box-sizing: border-box;
+}
+
+html {
+  /* 18 px at the browser's default text size, larger or smaller with the reader's setting. */
+  font-size: 112.5%;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* iOS: the system text size (Dynamic Type), which the reader sets in Settings. */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
 }
 
 html,
@@ -45,9 +90,7 @@ body {
     'Segoe UI',
     Roboto,
     sans-serif;
-  font-size: 18px;
   line-height: 1.4;
-  -webkit-text-size-adjust: 100%;
 }
 
 a {
@@ -111,8 +154,8 @@ h4 {
 }
 
 .data-age.problem {
-  color: var(--accent-fg);
-  background: var(--warn);
+  color: var(--on-warn);
+  background: var(--warn-bg);
   padding: 0.25rem 0.5rem;
   border-radius: 6px;
 }
@@ -231,7 +274,7 @@ select {
   padding: 0.5rem 0.75rem;
   border: 2px solid var(--border);
   border-radius: 8px;
-  background: #0a0a0a;
+  background: var(--input-bg);
   color: var(--fg);
 }
 
@@ -356,8 +399,64 @@ legend {
   font-size: 0.85rem;
 }
 
+/* From, swap, to: the swap button sits at the right between the two fields. */
+.stations {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.5rem;
+  align-items: end;
+}
+
+.stations .station-picker {
+  grid-column: 1;
+}
+
 .swap {
-  align-self: flex-end;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 1.4rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.station-list .list-heading {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--surface-2);
+}
+
+.station-list .alias {
+  color: var(--muted);
+}
+
+/* The days to leave on: one row that scrolls sideways when it does not fit. */
+.day-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 0.25rem 0.1rem;
+  scrollbar-width: none;
+}
+
+.day-chips .chip span {
+  white-space: nowrap;
+}
+
+.time-selects {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.time-selects label {
+  flex: 0 1 7rem;
+}
+
+.time-colon {
+  font-size: 1.4rem;
+  font-weight: 700;
+  padding-bottom: 0.6rem;
 }
 
 .chips {
@@ -456,7 +555,7 @@ legend {
 .free-bet {
   display: inline-block;
   background: var(--ok);
-  color: #000000;
+  color: var(--on-ok);
   font-weight: 800;
   padding: 0.2rem 0.5rem;
   border-radius: 6px;
@@ -548,8 +647,8 @@ legend {
 }
 
 .safety {
-  background: var(--warn);
-  color: #000000;
+  background: var(--warn-bg);
+  color: var(--on-warn);
   border-radius: 10px;
   padding: 0.5rem 1rem;
   margin: 0.75rem 0;
@@ -900,7 +999,7 @@ legend {
   align-items: flex-end;
   justify-content: center;
   padding: 1rem;
-  background: rgb(0 0 0 / 80%);
+  background: var(--backdrop);
 }
 
 .dialog {
@@ -910,6 +1009,82 @@ legend {
   border: 2px solid var(--accent);
   border-radius: 12px;
   background: var(--surface);
+}
+
+/* A new version of the app is ready (service worker); never shown in live mode. */
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 1rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.update-banner p {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+/* The one-time iPhone hint: add Sprinter to the Home Screen. */
+.install-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.5rem auto 0;
+  max-width: 38rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.install-hint p {
+  margin: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -10rem;
+  z-index: 20;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: 8px;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* The skip link moves focus to the main content, which is not a control itself. */
+main:focus {
+  outline: none;
+}
+
+/* Icons next to the words for slack and chance: the words carry the meaning, the icon and its
+   colour repeat it. */
+.indicator {
+  display: inline-block;
+  margin-right: 0.3rem;
+  font-weight: 800;
+}
+
+.indicator.ok {
+  color: var(--fg);
+}
+
+.indicator.warn,
+.indicator.unknown {
+  color: var(--warn);
+}
+
+.indicator.bad {
+  color: var(--error);
 }
 
 /* The signed-in account, always in the header. */

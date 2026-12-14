@@ -54,6 +54,10 @@ export const common = {
   'header.connecting': 'Connecting to your Sprinter server…',
   'header.notConnected': 'Not connected yet.',
   'header.liveUnknown': 'Live: unknown',
+  'install.title': 'Add Sprinter to your Home Screen',
+  'install.text':
+    'In Safari, tap the Share button, then “Add to Home Screen”. Sprinter then opens full screen, like an app. You may need to sign in once more there.',
+  'install.dismiss': 'Got it',
   'common.tryAgain': 'Try again',
   'common.trying': 'Trying…',
   'common.cancel': 'Cancel',

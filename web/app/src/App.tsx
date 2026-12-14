@@ -17,7 +17,7 @@
  * - `AccountHolder` names the signed-in account to the HTTP layer, which sends it with every
  *   request (`X-Sprinter-Account`); it is set before any screen of that account asks anything.
  * - Whenever the server says nobody is signed in (at start, after sign-out, after the session
- *   ended by itself), the latest search is deleted from the phone.
+ *   ended by itself), the latest search and the recent stations are deleted from the phone.
  * - Once the server says it has an admin account, what the single-user app left on the phone
  *   (its device token and edited profiles) is deleted.
  * - An invite or recovery link read from the address (`link.ts`) goes to the sign-up or
@@ -39,6 +39,7 @@ import { AttributionFooter } from './components/AttributionFooter.tsx';
 import { BottomNav } from './components/BottomNav.tsx';
 import { DataAge } from './components/DataAge.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { browserOffersInstall, InstallHint } from './components/InstallHint.tsx';
 import { RecoveryCodes } from './components/RecoveryCodes.tsx';
 import { StepUpDialog } from './components/StepUpDialog.tsx';
 import type { AccountApi, AdminApi, AppEngine, Epoch, OutcomeLog } from './engine/api.ts';
@@ -114,6 +115,8 @@ export interface AppProps {
   readonly accountHolder?: AccountHolder;
   /** How long a request waits for a passkey check (tests shorten it). */
   readonly stepUpWaitMs?: number;
+  /** True where the iPhone "Add to Home Screen" hint applies (Safari on iOS, not installed). */
+  readonly offerInstall?: () => boolean;
 }
 
 const NO_HOLDER: AccountHolder = accountHolder();
@@ -190,11 +193,13 @@ function Shell(props: AppProps) {
     holder.set(accountId);
   }, [holder, accountId]);
 
-  // Nobody signed in, by whatever path: the latest search leaves the phone.
+  // Nobody signed in, by whatever path: the latest search and the recent stations leave the
+  // phone.
   const signedOut = status.kind === 'signed-out';
   useEffect(() => {
     if (signedOut) {
       store.remove('lastSearch').catch(() => undefined);
+      store.remove('recentStations').catch(() => undefined);
     }
   }, [signedOut, store]);
 
@@ -231,18 +236,25 @@ function Shell(props: AppProps) {
       </div>
     );
   }
+  const hint =
+    route.name === 'live' ? null : (
+      <InstallHint store={store} offer={props.offerInstall ?? browserOffersInstall} />
+    );
   if (status.kind === 'signed-out') {
     return (
-      <SignedOutScreens
-        route={route}
-        auth={auth}
-        state={status.state}
-        account={props.account}
-        store={props.store}
-        link={link}
-        links={links}
-        passkeysSupported={props.passkeysSupported !== false}
-      />
+      <>
+        {hint}
+        <SignedOutScreens
+          route={route}
+          auth={auth}
+          state={status.state}
+          account={props.account}
+          store={props.store}
+          link={link}
+          links={links}
+          passkeysSupported={props.passkeysSupported !== false}
+        />
+      </>
     );
   }
   if (status.kind === 'recovery') {
@@ -260,15 +272,18 @@ function Shell(props: AppProps) {
   }
   const user = status.kind === 'signed-in' ? status.account : null;
   return (
-    <SignedInApp
-      {...props}
+    <>
+      {hint}
+      <SignedInApp
+        {...props}
 
-      key={user?.id ?? 'unreachable'}
-      route={route}
-      auth={auth}
-      user={user}
-      authState={status.kind === 'signed-in' ? status.state : null}
-    />
+        key={user?.id ?? 'unreachable'}
+        route={route}
+        auth={auth}
+        user={user}
+        authState={status.kind === 'signed-in' ? status.state : null}
+      />
+    </>
   );
 }
 
@@ -330,6 +345,15 @@ function SignedInApp(
     <AppProvider value={app}>
       <div className={live ? 'shell shell-live' : 'shell'}>
         {!live && (
+          <button
+            type="button"
+            className="skip-link"
+            onClick={() => document.getElementById('main')?.focus()}
+          >
+            {t('app.skipToContent')}
+          </button>
+        )}
+        {!live && (
           <header className="app-header">
             <h1>{t('app.name')}</h1>
             {props.user !== null && (
@@ -351,7 +375,7 @@ function SignedInApp(
             </button>
           </div>
         )}
-        <main id="main" className={live ? 'main main-live' : 'main'}>
+        <main id="main" tabIndex={-1} className={live ? 'main main-live' : 'main'}>
           <Screen route={route} updateReady={updateReady} onUpdate={updates.apply} />
           {!live && <AttributionFooter />}
         </main>

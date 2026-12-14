@@ -3,7 +3,12 @@
 import { render, screen, type RenderResult } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { SearchView } from '@sprinter/contracts';
-import { accountHolder as newAccountHolder, App, type AccountHolder } from '../App.tsx';
+import {
+  accountHolder as newAccountHolder,
+  App,
+  type AccountHolder,
+  type UpdateSignal,
+} from '../App.tsx';
 import type { AuthChannel } from '../auth.tsx';
 import { captureLinks, type LinkCapture } from '../link.ts';
 import type { AppEngine, Epoch, OutcomeLog } from '../engine/api.ts';
@@ -79,6 +84,9 @@ export async function renderApp<
     passkeysSupported?: boolean;
     channel?: AuthChannel;
     stepUpWaitMs?: number;
+    updates?: UpdateSignal;
+    /** Whether the iPhone install hint applies (default: no). */
+    offerInstall?: boolean;
   } = {},
 ): Promise<Rendered<E, O>> {
   const store = options.store ?? (await freshStore());
@@ -104,6 +112,8 @@ export async function renderApp<
       accountHolder={accountHolder}
       {...(options.channel === undefined ? {} : { channel: options.channel })}
       {...(options.stepUpWaitMs === undefined ? {} : { stepUpWaitMs: options.stepUpWaitMs })}
+      {...(options.updates === undefined ? {} : { updates: options.updates })}
+      offerInstall={() => options.offerInstall === true}
     />,
   );
   return { ...result, engine, outcomes, accounts, store, links, accountHolder };

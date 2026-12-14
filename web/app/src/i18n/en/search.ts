@@ -10,7 +10,6 @@ export const search = {
   'search.engine.failed': 'Your Sprinter server could not load its timetable. Check the server.',
   'search.chooseBoth': 'Choose both stations.',
   'search.sameStation': 'From and to are the same station.',
-  'search.invalidTime': 'Enter a valid date and time.',
   'search.outsideNow':
     'The timetable on your server covers {range} only. Its worker builds a new one every night: check the server.',
   'search.outsideChosen':
@@ -20,12 +19,14 @@ export const search = {
   'search.to': 'To',
   'search.swap': 'Swap from and to',
   'search.when': 'When',
-  'search.leaveNow': 'Leave now',
-  'search.leaveAt': 'Leave at…',
-  'search.departure': 'Departure (Amsterdam time)',
+  'search.now': 'Now',
+  'search.hour': 'Hour',
+  'search.minute': 'Minute',
   'search.coverage': 'Timetable on your server: {range}.',
   'search.go': 'Search',
   'search.searching': 'Searching…',
   'search.station.placeholder': 'Station name or code',
   'search.station.matches': 'Stations matching for {field}',
+  'search.station.recent': 'Recent stations',
+  'search.station.count': { one: '{count} station found', other: '{count} stations found' },
 } as const;
