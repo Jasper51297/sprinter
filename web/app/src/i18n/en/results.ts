@@ -42,6 +42,8 @@ export const results = {
   'results.freeBetArriveBy': 'Free bet: if you miss it, you still arrive in time',
   'results.expectedLater': '{time} later on average, lateness counted',
   'results.expectedWorse': '{time} worse on average, lateness counted',
+  'results.selectionGone':
+    'The option you were looking at is no longer in the results after the latest update.',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).

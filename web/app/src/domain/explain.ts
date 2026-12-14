@@ -5,8 +5,10 @@
  * (`i18n/<language>/explain.ts`).
  *
  * Every code the contracts list has a text: the maps below are typed over all codes, so a new
- * code without one does not compile. A code the app does not know at run time (a newer server)
- * shows the server's English sentence (`detail`, `text`).
+ * code without one does not compile. At run time the server's English sentence (`detail`,
+ * `text`) is shown instead whenever the app cannot write the code's own: a code it does not
+ * know (a newer server), a parameter missing or of another type, or a value it has no word for
+ * (a new delay level, path source or mode). Nothing the server sends can break the screen.
  */
 import type {
   Assumption,
@@ -17,9 +19,21 @@ import type {
   RiskDriver,
   RiskDriverCode,
 } from '@sprinter/contracts';
+import { ASSUMPTION_PARAMS, RISK_DRIVER_PARAMS } from '@sprinter/contracts';
 import { localeTag, t, type Key } from '../i18n/index.ts';
 import { outcomesText } from './calibration.ts';
 import { formatClock, formatDuration, formatSignedSeconds } from './time.ts';
+
+/** Thrown when a value has no word in the app; the caller shows the server's sentence. */
+class Unwritable extends Error {}
+
+/** The message key for `value` in `map`; throws `Unwritable` for a value the map lacks. */
+function word<M extends Readonly<Record<string, Key>>>(map: M, value: unknown): M[keyof M] {
+  if (typeof value === 'string' && Object.prototype.hasOwnProperty.call(map, value)) {
+    return map[value as keyof M];
+  }
+  throw new Unwritable();
+}
 
 const LEVEL = {
   series_station_bucket: 'explain.level.seriesStationBucket',
@@ -46,20 +60,20 @@ const MODE = {
 } as const satisfies Record<Mode, Key>;
 
 /** 'train', 'metro' (in a sentence): the mode's name in lower case. */
-const mode = (m: Mode): string => t(MODE[m]).toLocaleLowerCase(localeTag());
+const mode = (m: Mode): string => t(word(MODE, m)).toLocaleLowerCase(localeTag());
 
 type DriverParams<C extends RiskDriverCode> = Extract<RiskDriver, { code: C }>['params'];
 type AssumptionParams<C extends AssumptionCode> = Extract<Assumption, { code: C }>['params'];
 
 const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string } = {
   'inbound-delay.history': (p) =>
-    t('explain.driver.inboundDelayHistory', { level: t(LEVEL[p.level]), count: p.samples }),
+    t('explain.driver.inboundDelayHistory', { level: t(word(LEVEL, p.level)), count: p.samples }),
   'inbound-delay.realtime': (p) =>
     t('explain.driver.inboundDelayRealtime', { delay: formatDuration(p.delayS) }),
   'model-uncertainty': (p) =>
     t('explain.driver.modelUncertainty', {
       sigma: seconds(p.sigmaS),
-      geometry: t(GEOMETRY[p.geometry]),
+      geometry: t(word(GEOMETRY, p.geometry)),
     }),
   'heuristic-geometry.no-outcomes': () => t('explain.driver.heuristicNoOutcomes'),
   'heuristic-geometry.few-outcomes': () => t('explain.driver.heuristicFewOutcomes'),
@@ -135,20 +149,50 @@ const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => 
 const known = <M extends object>(map: M, code: unknown): code is keyof M =>
   typeof code === 'string' && Object.prototype.hasOwnProperty.call(map, code);
 
-/** A risk driver in the active language; the server's English `detail` for an unknown code. */
+/** Parameters that may be null (the server says so in its catalogue). */
+const NULLABLE: ReadonlySet<string> = new Set(['bucket', 'trainNumber']);
+
+/** Every parameter the code names is there, a finite number or text (null where allowed). */
+function complete(params: unknown, names: readonly string[]): boolean {
+  if (typeof params !== 'object' || params === null) {
+    return false;
+  }
+  const values = params as Readonly<Record<string, unknown>>;
+  return names.every((name) => {
+    const v = values[name];
+    return (
+      Object.prototype.hasOwnProperty.call(values, name) &&
+      ((typeof v === 'number' && Number.isFinite(v)) ||
+        typeof v === 'string' ||
+        (v === null && NULLABLE.has(name)))
+    );
+  });
+}
+
+/** The text `write` gives, or `fallback` when it fails or leaves a value it could not write. */
+function safely(write: () => string, fallback: string): string {
+  try {
+    const text = write();
+    return /NaN|undefined|Infinity|\{\w+\}/.test(text) ? fallback : text;
+  } catch {
+    return fallback;
+  }
+}
+
+/** A risk driver in the active language; the server's English `detail` when the app cannot. */
 export function riskDriverText(d: RiskDriver): string {
-  if (!known(DRIVER, d.code)) {
+  if (!known(DRIVER, d.code) || !complete(d.params, RISK_DRIVER_PARAMS[d.code])) {
     return d.detail;
   }
   const write = DRIVER[d.code] as (p: RiskDriver['params']) => string;
-  return write(d.params);
+  return safely(() => write(d.params), d.detail);
 }
 
-/** An assumption in the active language; the server's English `text` for an unknown code. */
+/** An assumption in the active language; the server's English `text` when the app cannot. */
 export function assumptionText(a: Assumption): string {
-  if (!known(ASSUMPTION, a.code)) {
+  if (!known(ASSUMPTION, a.code) || !complete(a.params, ASSUMPTION_PARAMS[a.code])) {
     return a.text;
   }
   const write = ASSUMPTION[a.code] as (p: Assumption['params']) => string;
-  return write(a.params);
+  return safely(() => write(a.params), a.text);
 }

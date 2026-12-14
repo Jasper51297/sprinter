@@ -125,6 +125,8 @@ export interface AppValue {
   readonly legacy: LegacyState;
   /** Changes whenever outcomes were added to the server outside the History screen. */
   readonly outcomesVersion: number;
+  /** The option on screen was not in the latest answer: the app went back to the results. */
+  readonly selectionGone: boolean;
   /** Ids of the stations of this account's latest searches, newest first (on this phone). */
   readonly recentStations: readonly string[];
   /** The account's favourite journeys, in their order; null until they arrived. */
@@ -276,6 +278,7 @@ export function useAppState(deps: AppDeps): LoadState {
   const [legacy, setLegacy] = useState<LegacyState>({ kind: 'pending' });
   const [outcomesVersion, setOutcomesVersion] = useState(0);
   const [favourites, setFavourites] = useState<readonly FavouriteView[] | null>(null);
+  const [selectionGone, setSelectionGone] = useState(false);
   const [favouritesFailure, setFavouritesFailure] = useState<unknown>(null);
   /** Counts refreshes, so an older answer never overwrites a newer one. */
   const generation = useRef(0);
@@ -462,9 +465,7 @@ export function useAppState(deps: AppDeps): LoadState {
       const recents = withSearch(local?.recents ?? [], request.from, request.to);
       const previous = local?.search ?? null;
       setLocal({ search: view, searchAt: receivedAt, recents });
-      if (previous !== null) {
-        keepSelectedOption(previous, view);
-      }
+      setSelectionGone(previous !== null && keepSelectedOption(previous, view) === 'gone');
       if (userId !== null && who !== null) {
         await store.set('lastSearch', {
           view,
@@ -624,6 +625,7 @@ export function useAppState(deps: AppDeps): LoadState {
       baseline,
       legacy,
       outcomesVersion,
+      selectionGone,
       recentStations: local.recents,
       favourites,
       favouritesError: favouritesFailure === null ? null : failureText(favouritesFailure),
@@ -646,21 +648,28 @@ export function useAppState(deps: AppDeps): LoadState {
 
 /**
  * A screen showing one option (itinerary, transfer detail, live mode) keeps showing the same
- * option after a new answer, at its new place in the lists (`domain/identity.ts`).
+ * option after a new answer, at its new place in the lists (`domain/identity.ts`). When the new
+ * answer no longer has it, the app goes back to the results (which say so): it never shows
+ * another option in its place.
  */
-function keepSelectedOption(previous: SearchView, next: SearchView): void {
+function keepSelectedOption(previous: SearchView, next: SearchView): 'kept' | 'gone' | 'none' {
   const route = parseRoute(window.location.hash);
   if (route.name !== 'itinerary' && route.name !== 'transfer' && route.name !== 'live') {
-    return;
+    return 'none';
   }
   const it = optionAt(previous, route.group, route.index);
   if (it === null) {
-    return;
+    return 'none';
   }
   const found = findOption(next, optionKey(it, previous.lookup), route.group);
-  if (found !== null && (found.group !== route.group || found.index !== route.index)) {
+  if (found === null) {
+    replaceRoute({ name: 'results' });
+    return 'gone';
+  }
+  if (found.group !== route.group || found.index !== route.index) {
     replaceRoute({ ...route, group: found.group, index: found.index });
   }
+  return 'kept';
 }
 
 /** The itinerary a route points at, from the current search (in the server's order). */

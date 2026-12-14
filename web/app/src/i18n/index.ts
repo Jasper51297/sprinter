@@ -196,7 +196,10 @@ function pluralForm(message: Plural, count: number): string {
 
 /** The template of a message in the active language, its plural form chosen for `count`. */
 function template(key: Key, params: Readonly<Record<string, unknown>>): string {
-  const message: Message = DICTIONARIES[active][key];
+  const message = DICTIONARIES[active][key] as Message | undefined;
+  if (message === undefined) {
+    return key; // a key no dictionary has (never by type; tolerated at run time)
+  }
   if (typeof message === 'string') {
     return message;
   }

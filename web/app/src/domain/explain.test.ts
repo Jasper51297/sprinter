@@ -9,7 +9,7 @@ import {
   type RiskDriver,
 } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
-import { setLanguageChoice, type Locale } from '../i18n/index.ts';
+import { setLanguageChoice, t, type Key, type Locale } from '../i18n/index.ts';
 import { renderApp, SAMPLE, saveSearch, freshStore } from '../test/helpers.tsx';
 import { assumptionText, riskDriverText } from './explain.ts';
 import { driverText, whistleWarning } from './present.ts';
@@ -144,5 +144,46 @@ describe('the transfer detail', () => {
     expect(
       within(assumptions).getByText(/gaat ervan uit dat je bij de beste deur staat/),
     ).toBeVisible();
+  });
+});
+
+describe('an explanation the app does not fully understand', () => {
+  // A known code with a renamed parameter, a new value, or missing parameters (a newer or older
+  // server): the server's English sentence, never a crash or a half-filled text.
+  it.each([
+    [
+      'a renamed parameter',
+      { code: 'inbound-delay.history', params: { lvl: 'station', samples: 3 } },
+    ],
+    ['a new level', { code: 'inbound-delay.history', params: { level: 'line_hour', samples: 3 } }],
+    ['a missing number', { code: 'model-uncertainty', params: { geometry: 'osm' } }],
+    ['a new path source', { code: 'model-uncertainty', params: { sigmaS: 10, geometry: 'lidar' } }],
+    ['a number that is text', { code: 'realtime-stale', params: { ageS: 'old' } }],
+    ['no parameters at all', { code: 'platform-change-likely', params: null }],
+  ])('a risk driver with %s', (_, driver) => {
+    const d = { kind: 'x', detail: 'the server sentence', ...driver } as unknown as RiskDriver;
+    expect(riskDriverText(d)).toBe('the server sentence');
+    setLanguageChoice('nl');
+    expect(riskDriverText(d)).toBe('the server sentence');
+  });
+
+  it.each([
+    [
+      'a new mode',
+      { code: 'official.default-for-mode', params: { seconds: 180, mode: 'hovercraft' } },
+    ],
+    ['a renamed parameter', { code: 'gates', params: { secs: 10 } }],
+    [
+      'a time that is not a number',
+      { code: 'calibration-wait', params: { waitS: 30, until: null } },
+    ],
+  ])('an assumption with %s', (_, assumption) => {
+    const a = { text: 'the server sentence', ...assumption } as unknown as Assumption;
+    expect(assumptionText(a)).toBe('the server sentence');
+  });
+
+  it('a message key the dictionaries do not have is shown as the key, never a crash', () => {
+    const anyKey = t as (key: Key) => string;
+    expect(anyKey('explain.nothing.here' as Key)).toBe('explain.nothing.here');
   });
 });

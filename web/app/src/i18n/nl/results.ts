@@ -40,6 +40,8 @@ export const results = {
   'results.freeBetArriveBy': 'Gratis gok: als je hem mist, ben je toch op tijd',
   'results.expectedLater': 'Gemiddeld {time} later weg, te laat komen meegerekend',
   'results.expectedWorse': 'Gemiddeld {time} slechter, te laat komen meegerekend',
+  'results.selectionGone':
+    'De optie die je bekeek staat na de laatste update niet meer in de resultaten.',
   'results.noBets': 'Geen krappere overstappen voor dit profiel.',
 
   'results.direct': 'direct',

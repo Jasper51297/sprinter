@@ -71,6 +71,11 @@ export function ResultsScreen() {
       >
         {realtimeResultText(realtime)}
       </p>
+      {app.selectionGone && (
+        <p className="note" role="status">
+          {t('results.selectionGone')}
+        </p>
+      )}
       <RefreshStatus auto={auto} answeredAt={app.searchAt} now={now} />
 
       <section className="baseline-section" aria-labelledby="baseline-title">

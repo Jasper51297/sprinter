@@ -158,6 +158,50 @@ describe('results that refresh themselves', () => {
     expect(screen.getAllByRole('article')[0]).toHaveTextContent('departed');
   });
 
+  it.each(['#/bet/0', '#/bet/0/transfer/1', '#/bet/0/live/1'])(
+    'never shows another option when the selected one is gone after a refresh (%s)',
+    async (hash) => {
+      const [a, b] = SAMPLE.result.aggressive;
+      if (a === undefined || b === undefined) {
+        throw new Error('the sample has two bets');
+      }
+      // The refreshed answer no longer has bet 0 (a delay made it impossible, say).
+      const dropped: SearchView = {
+        ...SAMPLE,
+        result: { ...SAMPLE.result, aggressive: SAMPLE.result.aggressive.slice(1) },
+      };
+      const engine = fixtureEngine({ view: () => dropped });
+      // Answers wait at a gate, so the screen can change while one is on its way.
+      let gate = Promise.resolve();
+      const search = engine.search.bind(engine);
+      engine.search = async (request) => {
+        await gate;
+        return search(request);
+      };
+      await openResults(engine, '#/bet/0');
+      let release: () => void = () => undefined;
+      gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      act(() => screen.getByRole('button', { name: 'Refresh' }).click());
+      await settle();
+      act(() => {
+        window.location.hash = hash;
+      });
+      await settle();
+      release();
+      await settle();
+      const titleB = `${formatClock(b.departure)} → ${formatClock(b.arrival)}`;
+      expect(screen.queryByRole('heading', { name: titleB })).toBeNull();
+      expect(window.location.hash).toBe('#/results');
+      expect(
+        screen.getByText(
+          'The option you were looking at is no longer in the results after the latest update.',
+        ),
+      ).toBeVisible();
+    },
+  );
+
   it('keeps the selected option on screen when the refresh lists it elsewhere', async () => {
     const [a, b] = SAMPLE.result.aggressive;
     expect(a).toBeDefined();
