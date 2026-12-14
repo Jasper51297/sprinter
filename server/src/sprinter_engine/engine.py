@@ -362,7 +362,7 @@ class SprinterEngine:
                 tt.a,
                 arrays,
                 n_complexes,
-                replace(spec, last_origin_departure=math.inf),
+                replace(spec, last_origin_departure=math.inf, single_run=True),
                 [Seed(seed_platform, window_end + 1, -1, False)],
             )
             _add(stats, after)

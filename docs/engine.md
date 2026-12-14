@@ -165,8 +165,13 @@ arriving later on another. Not always:
   NS forbids X → Z (type 3), arriving on X is worth less. So a label whose train has such a
   favourable rule is never dropped for another train's label, and a label whose train has an
   unfavourable rule never drops another train's label. The same holds for the trains being
-  ridden in a pattern. When boarding, the search also tries later trains of the pattern that
-  have a favourable rule further along, as long as they can still beat the destination's best.
+  ridden in a pattern. When boarding after a change, the search also tries later trains of the
+  pattern that have a favourable rule further along, as long as they can still beat the
+  destination's best, and it passes over a train whose rule could hurt it further along. At the
+  origin, inside the window, a later train has a run of its own (see "One run per departure"
+  below); trains of one pattern that leave the origin at the same moment share a run, and that
+  run boards each of them. The single run after the window boards at the origin as after a
+  change.
 
   This protection is needed only briefly. An arrival at least the largest official change time
   earlier (the largest of the ModeConfig change times, the NS station times and the type 2
@@ -201,10 +206,14 @@ between runs (this is called rRAPTOR). A journey that leaves later and arrives n
 earlier one pointless, so the earlier runs only add what is genuinely new.
 
 These runs board trains at the origin only inside the window. One more, separate run from just
-after the window finds the best journeys leaving later. They are used as references for "time
-saved" (they are real journeys) but are never shown, and they never hide a journey leaving
-inside the window: SPR 1 leaving at 08:50 and arriving 10:00 is shown even though IC 2, leaving
-at 09:10 (outside an 08:00–09:00 window), arrives at the same time.
+after the window finds the best journeys leaving later. It is a single run that stands for every
+later departure, so at the origin it boards as after a change: besides the first train of each
+pattern it can catch, also later trains that an official rule further along can make better.
+In pass 1 its journeys give, for each number of trains, the earliest official arrival leaving
+after the window; they are used as references for "time saved" (they are real journeys).
+Journeys leaving after the window are never shown, and they never hide a journey leaving inside
+the window: SPR 1 leaving at 08:50 and arriving 10:00 is shown even though IC 2, leaving at 09:10
+(outside an 08:00–09:00 window), arrives at the same time.
 
 **Destination pruning.** Once something has reached the destination at 08:42, any label that
 arrives somewhere at 08:42 or later, with no fewer trains and no better band, cannot lead
