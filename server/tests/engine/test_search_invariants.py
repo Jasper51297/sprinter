@@ -227,6 +227,37 @@ def test_a_train_whose_change_is_forbidden_does_not_hide_a_later_one() -> None:
     assert [trains(b) for b in r.baseline] == [["1", "3", "4"]]
 
 
+@pytest.mark.parametrize(
+    ("type_", "from_trip", "min_s", "onward", "expected"),
+    [
+        # A designated connection from IC 2 makes the 44 s change official; IC 1 needs 180 s.
+        (0, "IC 2", None, "08:10:44", ["2", "3"]),
+        (0, "IC 1", None, "08:10:44", ["1", "3"]),
+        # IC 1 may not change, or needs 400 s; IC 2 makes it in 200 s with the 180 s default.
+        (3, "IC 1", None, "08:13:20", ["2", "3"]),
+        (2, "IC 1", 400, "08:13:20", ["2", "3"]),
+    ],
+)
+def test_tries_every_train_of_a_line_that_leaves_the_origin_at_the_same_moment(
+    type_: Any, from_trip: str, min_s: int | None, onward: str, expected: list[str]
+) -> None:
+    """IC 1 and IC 2 run at the same times on the same platforms, so they share the range run
+    of their departure; a rule naming either one decides which train the journey takes."""
+    net = (
+        network()
+        .station("o", "O", ["1"])
+        .station("x", "X", ["1"])
+        .station("d", "D", ["1"])
+        .trip("IC 1", [("o", "1", "08:00"), ("x", "1", "08:10")])
+        .trip("IC 2", [("o", "1", "08:00"), ("x", "1", "08:10")])
+        .trip("IC 3", [("x", "1", onward), ("d", "1", "08:20")])
+        .rule("x", "1", "1", type_, min_s=min_s, from_trip=from_trip)
+        .build()
+    )
+    query = q(net, "o", "d", "07:55", window_s=600, profile=RELAXED, max_transfers=1)
+    assert [trains(b) for b in engine_for(net).search(query).baseline] == [expected]
+
+
 # -- realtime skipped stops and boarding restrictions keep FIFO --------------------
 
 
@@ -371,6 +402,52 @@ def test_keeps_a_journey_inside_the_window_although_a_later_one_arrives_as_early
     assert [(trains(it), it.departure, it.arrival) for it in r.baseline] == [
         (["1"], net.time("08:50"), net.time("10:00"))
     ]
+
+
+# -- the run after the window finds the official reference for time saved ---------
+
+
+@pytest.mark.parametrize(
+    ("ic2", "ic3", "spr9", "rule", "expected"),
+    [
+        # IC 2 → IC 3 is a designated connection: leaving after the window, the official
+        # reference arrives with the bet SPR 9 → IC 3 at 08:30, so the bet is not shown.
+        (("08:06:30", "08:16:30"), "08:17", "08:15", (0, "IC 2", "IC 3"), []),
+        # IC 1 → IC 3 is forbidden; IC 2 makes it with the 180 s default (08:30 again).
+        (("08:07", "08:17"), "08:20:30", "08:18:30", (3, "IC 1", "IC 3"), []),
+        # IC 2 → IC 4 is a designated connection: the reference arrives 08:40, so the bet
+        # SPR 9 → IC 3 saves 10 minutes and SPR 9 → IC 4 saves nothing.
+        (("08:06:30", "08:16:30"), "08:17", "08:15", (0, "IC 2", "IC 4"), [(["9", "3"], 600)]),
+    ],
+)
+def test_the_reference_after_the_window_takes_a_later_train_a_rule_makes_better(
+    ic2: tuple[str, str],
+    ic3: str,
+    spr9: str,
+    rule: tuple[Any, str, str],
+    expected: list[tuple[list[str], int]],
+) -> None:
+    """IC 1 and IC 2 (one line) leave O after the 07:55–08:05 window, 30 or 60 s apart. Only a
+    rule makes IC 2 the better train; the run after the window must find it."""
+    type_, from_trip, to_trip = rule
+    net = (
+        network()
+        .station("o", "O", ["1", "2"])
+        .station("x", "X", ["1", "2"])
+        .station("d", "D", ["1"])
+        .trip("SPR 9", [("o", "2", "08:00"), ("x", "2", spr9)])
+        .trip("IC 1", [("o", "1", "08:06"), ("x", "1", "08:16")])
+        .trip("IC 2", [("o", "1", ic2[0]), ("x", "1", ic2[1])])
+        .trip("IC 3", [("x", "1", ic3), ("d", "1", "08:30")])
+        .trip("IC 4", [("x", "1", "08:16:50"), ("d", "1", "08:40")])
+        .trip("IC 5", [("x", "1", "08:35"), ("d", "1", "08:50")])
+        .walk("x", "2", "1", horizontal_m=10, geometry="osm")
+        .rule("x", "1", "1", type_, from_trip=from_trip, to_trip=to_trip)
+        .build()
+    )
+    r = engine_for(net).search(q(net, "o", "d", "07:55", window_s=600, max_transfers=1))
+    assert [trains(it) for it in r.baseline] == [["9", "5"]]
+    assert [(trains(it), it.saving_s) for it in r.aggressive] == expected
 
 
 # -- realtime is "known" only when it covers the arrival and is fresh --------------
