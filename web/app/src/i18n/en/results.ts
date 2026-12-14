@@ -17,6 +17,15 @@ export const results = {
   'results.betsTitle': 'Sprinter bets',
   'results.betsIntro':
     'Tighter connections an official planner leaves out, best expected saving first. Options whose chance is unknown are listed last.',
+  'results.departsIn': 'departs in {time}',
+  'results.departsNow': 'departs now',
+  'results.departed': 'departed',
+  'results.updatedAgo': 'Updated {age} ago.',
+  'results.updating': 'Updating…',
+  'results.autoOn': 'It updates by itself every minute while this screen is open.',
+  'results.autoOff': 'It no longer updates by itself: every option shown has left.',
+  'results.autoPaused': 'Not updated: {reason} It tries again by itself.',
+  'results.refreshFailed': 'Not updated: {reason}',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).

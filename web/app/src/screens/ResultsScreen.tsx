@@ -1,12 +1,14 @@
 /**
  * Screen 2: official-style options and Sprinter bets, clearly separated.
  * Bets are ranked by expected saving; unknown-risk bets come last (decision M3).
- * The top says whether the server applied live delays to this search, and "Refresh" asks the
- * same question again, with the server's current live data.
+ * The top says whether the server applied live delays to this search. Each option counts down to
+ * its departure. While the screen is visible and an option still departs ahead, the same
+ * question is asked again every minute with the server's current live data
+ * (`live/auto-refresh.ts`); "Refresh" asks at once.
  */
-import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
-import { failureText } from '../engine/http.ts';
+import { RefreshStatus } from '../components/RefreshStatus.tsx';
+import { useAutoRefresh, useTicker } from '../live/auto-refresh.ts';
 import { profileLabel } from '../domain/profiles.ts';
 import { estimateLabel } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
@@ -17,8 +19,15 @@ import { useApp } from '../state.tsx';
 
 export function ResultsScreen() {
   const app = useApp();
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshError, setRefreshError] = useState<string | null>(null);
+  useTicker(5000);
+  const now = app.now();
+  const ahead = [...app.ranked, ...app.baseline].some((it) => it.departure > now);
+  const auto = useAutoRefresh({
+    refresh: app.refreshSearch,
+    now: app.now,
+    answeredAt: app.searchAt,
+    ahead,
+  });
   const view = app.search;
   if (view === null) {
     return (
@@ -36,17 +45,6 @@ export function ResultsScreen() {
     app.server.stations.find((s) => s.id === id)?.name ??
     Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
     id;
-  const refresh = async (): Promise<void> => {
-    setRefreshing(true);
-    setRefreshError(null);
-    try {
-      await app.refreshSearch();
-    } catch (err) {
-      setRefreshError(failureText(err));
-    } finally {
-      setRefreshing(false);
-    }
-  };
   return (
     <section className="screen results-screen" aria-labelledby="results-title">
       <h2 id="results-title">
@@ -65,19 +63,7 @@ export function ResultsScreen() {
       >
         {realtimeResultText(realtime)}
       </p>
-      <button
-        type="button"
-        className="button subtle"
-        disabled={refreshing}
-        onClick={() => void refresh()}
-      >
-        {refreshing ? t('results.refreshing') : t('results.refresh')}
-      </button>
-      {refreshError !== null && (
-        <p className="error" role="alert">
-          {refreshError}
-        </p>
-      )}
+      <RefreshStatus auto={auto} answeredAt={app.searchAt} now={now} />
 
       <section className="baseline-section" aria-labelledby="baseline-title">
         <h3 id="baseline-title">{t('results.baselineTitle')}</h3>
@@ -88,7 +74,7 @@ export function ResultsScreen() {
           <ol className="baseline-list">
             {app.baseline.map((it, i) => (
               <li key={`${it.departure}-${i}`}>
-                <BaselineRow it={it} index={i} lookup={lookup} />
+                <BaselineRow it={it} index={i} lookup={lookup} now={now} />
               </li>
             ))}
           </ol>
@@ -105,7 +91,7 @@ export function ResultsScreen() {
           <ol className="bet-list">
             {app.ranked.map((it, i) => (
               <li key={`${it.departure}-${i}`}>
-                <BetCard it={it} index={i} lookup={lookup} />
+                <BetCard it={it} index={i} lookup={lookup} now={now} />
               </li>
             ))}
           </ol>

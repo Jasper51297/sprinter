@@ -1,6 +1,12 @@
-/** One option, leg by leg: rides and changes, with links to transfer detail and live mode. */
+/**
+ * One option, leg by leg: rides and changes, with links to transfer detail and live mode. It
+ * counts down to the departure and refreshes by itself like the results; after a refresh the
+ * same option stays on screen.
+ */
 import type { Itinerary, SearchLookup } from '@sprinter/contracts';
-import { expectedText, missText } from '../components/Options.tsx';
+import { departsText, expectedText, missText } from '../components/Options.tsx';
+import { RefreshStatus } from '../components/RefreshStatus.tsx';
+import { useAutoRefresh, useTicker } from '../live/auto-refresh.ts';
 import {
   boardsAfterWhistle,
   decisiveTransfer,
@@ -36,7 +42,16 @@ export function NotFound() {
 
 export function ItineraryScreen(props: { readonly group: Group; readonly index: number }) {
   const app = useApp();
+  useTicker(5000);
+  const now = app.now();
   const it: Itinerary | null = pickItinerary(app, props.group, props.index);
+  // Refreshes by itself while this option departs ahead; it stays selected afterwards.
+  const auto = useAutoRefresh({
+    refresh: app.refreshSearch,
+    now: app.now,
+    answeredAt: app.searchAt,
+    ahead: it !== null && it.departure > now,
+  });
   if (it === null || app.search === null) {
     return <NotFound />;
   }
@@ -52,6 +67,8 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
         {formatDuration(it.arrival - it.departure)} ·{' '}
         {it.kind === 'aggressive' ? t('results.kindBet') : t('results.kindBaseline')}
       </p>
+      <p className="countdown">{departsText(it.departure, now)}</p>
+      <RefreshStatus auto={auto} answeredAt={app.searchAt} now={now} />
       {it.kind === 'aggressive' && (
         <>
           <p className="estimate-label">{estimateLabel()}</p>

@@ -603,6 +603,33 @@ legend {
   margin: 0.25rem 0;
 }
 
+.countdown {
+  margin: 0.15rem 0;
+  font-weight: 700;
+}
+
+.baseline-row .countdown {
+  font-weight: 400;
+}
+
+.refresh-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.refresh-status .sub {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.refresh-status .error {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 /* ---------- Itinerary & transfer ---------- */
 
 .leg {

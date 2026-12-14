@@ -15,6 +15,15 @@ export const results = {
   'results.betsTitle': 'Sprinter-gokken',
   'results.betsIntro':
     'Krappere overstappen die een officiële planner weglaat, met de grootste verwachte winst bovenaan. Opties waarvan de kans onbekend is, staan onderaan.',
+  'results.departsIn': 'vertrekt over {time}',
+  'results.departsNow': 'vertrekt nu',
+  'results.departed': 'vertrokken',
+  'results.updatedAgo': '{age} geleden bijgewerkt.',
+  'results.updating': 'Bijwerken…',
+  'results.autoOn': 'Werkt zichzelf elke minuut bij zolang dit scherm open is.',
+  'results.autoOff': 'Werkt zichzelf niet meer bij: alle getoonde opties zijn vertrokken.',
+  'results.autoPaused': 'Niet bijgewerkt: {reason} Sprinter probeert het zelf opnieuw.',
+  'results.refreshFailed': 'Niet bijgewerkt: {reason}',
   'results.noBets': 'Geen krappere overstappen voor dit profiel.',
 
   'results.direct': 'direct',

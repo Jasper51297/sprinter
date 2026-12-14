@@ -83,6 +83,12 @@ export function navigate(route: Route): void {
   window.location.hash = href(route);
 }
 
+/** Show `route` instead of the current one, without a new history entry. */
+export function replaceRoute(route: Route): void {
+  window.history.replaceState(window.history.state, '', href(route));
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
 /** The full address of an invite or recovery link, for the admin to send. Throws for a token
  * without the server's shape. */
 export function linkUrl(kind: 'invite' | 'recovery', token: string): string {

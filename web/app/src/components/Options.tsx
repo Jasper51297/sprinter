@@ -1,5 +1,6 @@
 /** Result cards: a bet (aggressive option) and a baseline row. */
 import type { Itinerary, SearchLookup } from '@sprinter/contracts';
+import type { Epoch } from '../engine/api.ts';
 import {
   boardsAfterWhistle,
   decisiveTransfer,
@@ -16,6 +17,21 @@ import { formatClock, formatDuration, formatSignedMinutes } from '../domain/time
 import { t } from '../i18n/index.ts';
 import { RiskIcon, SlackIcon } from './Indicators.tsx';
 import { href } from '../routes.ts';
+
+/** 'departs in 7 min', 'departs now' (under a minute), 'departed'; minutes rounded down. */
+export function departsText(departure: Epoch, now: Epoch): string {
+  const left = departure - now;
+  if (left < 0) {
+    return t('results.departed');
+  }
+  if (left < 60) {
+    return t('results.departsNow');
+  }
+  const minutes = Math.floor(left / 60);
+  return t('results.departsIn', {
+    time: minutes < 60 ? t('time.minutes', { n: minutes }) : formatDuration(minutes * 60),
+  });
+}
 
 /** 'direct', '1 change', '2 changes'. */
 export function changesText(n: number): string {
@@ -44,6 +60,7 @@ export function BetCard(props: {
   readonly it: Itinerary;
   readonly index: number;
   readonly lookup: SearchLookup;
+  readonly now: Epoch;
 }) {
   const { it, index } = props;
   const decisive = decisiveTransfer(it);
@@ -56,6 +73,7 @@ export function BetCard(props: {
           {formatClock(it.departure)} → {formatClock(it.arrival)}
           <span className="sub"> · {changesText(it.transfers)}</span>
         </h4>
+        <p className="countdown">{departsText(it.departure, props.now)}</p>
         <p className="saving">
           {t('results.savesIfMade', { time: formatDuration(it.savingS ?? 0) })}
         </p>
@@ -108,6 +126,7 @@ export function BaselineRow(props: {
   readonly it: Itinerary;
   readonly index: number;
   readonly lookup: SearchLookup;
+  readonly now: Epoch;
 }) {
   const { it, index, lookup } = props;
   const trains = it.legs
@@ -118,6 +137,7 @@ export function BaselineRow(props: {
     <a className="baseline-row" href={href({ name: 'itinerary', group: 'base', index })}>
       <span className="times">
         {formatClock(it.departure)} → {formatClock(it.arrival)}
+        <span className="countdown"> · {departsText(it.departure, props.now)}</span>
       </span>
       <span className="sub">
         {formatDuration(it.arrival - it.departure)} · {changesText(it.transfers)} · {trains}

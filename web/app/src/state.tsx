@@ -65,7 +65,8 @@ import {
   type ProfileSet,
 } from './domain/profiles.ts';
 import type { Store } from './storage/db.ts';
-import { navigate, type Group } from './routes.ts';
+import { findOption, optionAt, optionKey } from './domain/identity.ts';
+import { navigate, parseRoute, replaceRoute, type Group } from './routes.ts';
 
 const NO_OPTIONS: readonly Itinerary[] = [];
 
@@ -430,7 +431,11 @@ export function useAppState(deps: AppDeps): LoadState {
         return;
       }
       const recents = withSearch(local?.recents ?? [], request.from, request.to);
+      const previous = local?.search ?? null;
       setLocal({ search: view, searchAt: receivedAt, recents });
+      if (previous !== null) {
+        keepSelectedOption(previous, view);
+      }
       if (userId !== null && who !== null) {
         await store.set('lastSearch', {
           view,
@@ -593,6 +598,25 @@ export function useAppState(deps: AppDeps): LoadState {
       accountChanged,
     },
   };
+}
+
+/**
+ * A screen showing one option (itinerary, transfer detail, live mode) keeps showing the same
+ * option after a new answer, at its new place in the lists (`domain/identity.ts`).
+ */
+function keepSelectedOption(previous: SearchView, next: SearchView): void {
+  const route = parseRoute(window.location.hash);
+  if (route.name !== 'itinerary' && route.name !== 'transfer' && route.name !== 'live') {
+    return;
+  }
+  const it = optionAt(previous, route.group, route.index);
+  if (it === null) {
+    return;
+  }
+  const found = findOption(next, optionKey(it, previous.lookup), route.group);
+  if (found !== null && (found.group !== route.group || found.index !== route.index)) {
+    replaceRoute({ ...route, group: found.group, index: found.index });
+  }
 }
 
 /** The itinerary a route points at, from the current search (in the server's order). */
