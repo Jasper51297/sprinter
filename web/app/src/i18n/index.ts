@@ -170,6 +170,21 @@ export function formatNumber(n: number, maximumFractionDigits = 2): string {
   return format.format(n);
 }
 
+/** A number with exactly `digits` decimals in the active language: '3,0' and '3.0'. */
+export function formatFixed(n: number, digits: number): string {
+  const id = `${active}|fixed${digits}`;
+  let format = numberFormats.get(id);
+  if (format === undefined) {
+    format = new Intl.NumberFormat(TAGS[active], {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      useGrouping: 'min2',
+    });
+    numberFormats.set(id, format);
+  }
+  return format.format(n);
+}
+
 function pluralForm(message: Plural, count: number): string {
   let rules = pluralRules.get(active);
   if (rules === undefined) {
