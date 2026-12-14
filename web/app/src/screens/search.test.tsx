@@ -219,3 +219,35 @@ describe('days and times the timetable or the clock does not have', () => {
     expect(two).toBeDisabled();
   });
 });
+
+describe('the station field with a screen reader', () => {
+  it('keeps the chosen station in the field on focus; typing replaces it', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const from = await screen.findByRole('combobox', { name: 'From' });
+    await user.click(from);
+    await user.keyboard('schied');
+    await user.click(await screen.findByRole('option', { name: /Schiedam Centrum/ }));
+    await user.tab();
+    await user.tab({ shift: true });
+    expect(from).toHaveFocus();
+    // Focus does not empty the field: the station is read out.
+    expect(from).toHaveValue('Schiedam Centrum');
+    await user.keyboard('ut');
+    expect(from).toHaveValue('ut');
+    expect(await screen.findByRole('option', { name: /Utrecht Centraal/ })).toBeInTheDocument();
+  });
+
+  it('has its live region in place before the first count, so that count is read out', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const from = await screen.findByRole('combobox', { name: 'From' });
+    const region = document.getElementById(`${from.id}-count`);
+    expect(region).not.toBeNull();
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toHaveTextContent('');
+    await user.click(from);
+    await user.keyboard('ut');
+    expect(region).toHaveTextContent(/stations? found/);
+  });
+});

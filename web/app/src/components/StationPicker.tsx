@@ -12,7 +12,7 @@
  * With `onLocate`, the empty field's list starts with "Use my location": the screen works out the
  * nearest station on the phone (`domain/location.ts`) and says what it found under the field.
  */
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type { StationOption } from '@sprinter/contracts';
 import { findStations, type StationMatch } from '../domain/stations.ts';
 import { t } from '../i18n/index.ts';
@@ -35,16 +35,22 @@ export function StationPicker(props: {
   const listId = `${id}-list`;
   const optionId = (i: number): string => `${id}-option-${i}`;
   const [draft, setDraft] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const chosenName = props.value?.name ?? '';
   /** The option the arrow keys point at; -1: none (Enter takes the first). */
   const [active, setActive] = useState(-1);
   const editing = draft !== null;
   const recent = props.recent ?? [];
-  const showRecent = draft === '' && recent.length > 0;
-  const showLocate = draft === '' && props.onLocate !== undefined;
+  /** Nothing typed: the field shows the chosen station, or was emptied. */
+  const untouched = draft === chosenName || draft === '';
+  const showRecent = untouched && recent.length > 0;
+  const showLocate = untouched && props.onLocate !== undefined;
   const matches = useMemo(
     (): StationMatch<StationOption>[] =>
-      draft === null ? [] : findStations(props.stations, draft),
-    [props.stations, draft],
+      draft === null || draft === chosenName || draft === ''
+        ? []
+        : findStations(props.stations, draft),
+    [props.stations, draft, chosenName],
   );
   const stationsShown: StationMatch<StationOption>[] = showRecent
     ? recent.map((station) => ({ station, alias: null }))
@@ -88,11 +94,18 @@ export function StationPicker(props: {
         aria-controls={listId}
         aria-expanded={open}
         aria-activedescendant={current >= 0 ? optionId(current) : undefined}
-        onFocus={() => edit('')}
+        ref={input}
+        // Focus keeps the chosen station in the field (it is read out), selected, so typing
+        // replaces it.
+        onFocus={(e) => {
+          edit(chosenName);
+          e.currentTarget.select();
+        }}
         // A tap on the field that already has focus (after a choice) opens the list again.
         onClick={() => {
           if (draft === null) {
-            edit('');
+            edit(chosenName);
+            input.current?.select();
           }
         }}
         onChange={(e) => edit(e.target.value)}
@@ -106,7 +119,7 @@ export function StationPicker(props: {
           } else if (e.key === 'ArrowUp' && open) {
             e.preventDefault();
             setActive(current <= 0 ? shown.length - 1 : current - 1);
-          } else if (e.key === 'Enter' && open && (current >= 0 || draft !== '')) {
+          } else if (e.key === 'Enter' && open && (current >= 0 || !untouched)) {
             e.preventDefault();
             const pick = shown[current >= 0 ? current : 0];
             if (pick !== undefined) {
@@ -115,11 +128,10 @@ export function StationPicker(props: {
           }
         }}
       />
-      {editing && draft !== '' && (
-        <p className="visually-hidden" role="status">
-          {t('search.station.count', { count: matches.length })}
-        </p>
-      )}
+      {/* Always in place, so its first text is announced. */}
+      <p className="visually-hidden" role="status" id={`${id}-count`}>
+        {editing && !untouched ? t('search.station.count', { count: matches.length }) : ''}
+      </p>
 
       {open && showRecent && (
         <p className="list-heading" aria-hidden="true">
