@@ -18,6 +18,7 @@ import type {
 import type { RiskBand, Seconds, SlackBand } from '../engine/api.ts';
 import { formatFixed, t, type Key } from '../i18n/index.ts';
 import { learnedNote } from './calibration.ts';
+import { riskDriverText } from './explain.ts';
 
 /** Shown on every aggressive option (CLAUDE.md rule 8). */
 export function estimateLabel(): string {
@@ -30,11 +31,11 @@ export function whistleWarning(): string {
 }
 
 /**
- * A risk driver in plain words (the whistle warning always in the same wording). The server
- * still writes the other drivers in English (`detail`); they are shown as they are.
+ * A risk driver in plain words, in the active language (`explain.ts`). Boarding after the
+ * whistle always reads as the whistle warning, the same sentence everywhere (CLAUDE.md rule 7).
  */
 export function driverText(d: RiskDriver): string {
-  return d.kind === 'boards-after-whistle' ? whistleWarning() : d.detail;
+  return d.kind === 'boards-after-whistle' ? whistleWarning() : riskDriverText(d);
 }
 
 /** True when this transfer only works by boarding after the whistle. */

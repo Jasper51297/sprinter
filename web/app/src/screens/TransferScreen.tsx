@@ -26,6 +26,7 @@ import {
 } from '../domain/time.ts';
 import { profileLabel } from '../domain/profiles.ts';
 import { RiskIcon, SlackIcon, slackBandOf } from '../components/Indicators.tsx';
+import { assumptionText } from '../domain/explain.ts';
 import { formatFixed, t } from '../i18n/index.ts';
 import { href, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
@@ -248,7 +249,7 @@ export function TransferScreen(props: {
         <h3 id="as-title">{t('results.assumptionsTitle')}</h3>
         <ul>
           {n.assumptions.map((a, i) => (
-            <li key={i}>{a.text}</li>
+            <li key={i}>{assumptionText(a)}</li>
           ))}
         </ul>
         <p className="sub">{t('results.profile', { profile: profileLabel(query.profile) })}</p>

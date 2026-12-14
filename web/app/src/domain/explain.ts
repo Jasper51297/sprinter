@@ -1,0 +1,154 @@
+/**
+ * What a chance depends on (risk drivers) and what a transfer estimate assumes, in the active
+ * language. The server sends each as a code with parameters, next to an English sentence
+ * (decision D27); this module writes the sentence from the code and parameters
+ * (`i18n/<language>/explain.ts`).
+ *
+ * Every code the contracts list has a text: the maps below are typed over all codes, so a new
+ * code without one does not compile. A code the app does not know at run time (a newer server)
+ * shows the server's English sentence (`detail`, `text`).
+ */
+import type {
+  Assumption,
+  AssumptionCode,
+  DelayLevel,
+  GeometrySource,
+  Mode,
+  RiskDriver,
+  RiskDriverCode,
+} from '@sprinter/contracts';
+import { localeTag, t, type Key } from '../i18n/index.ts';
+import { outcomesText } from './calibration.ts';
+import { formatClock, formatDuration, formatSignedSeconds } from './time.ts';
+
+const LEVEL = {
+  series_station_bucket: 'explain.level.seriesStationBucket',
+  station_bucket: 'explain.level.stationBucket',
+  station: 'explain.level.station',
+  global: 'explain.level.global',
+} as const satisfies Record<DelayLevel, Key>;
+
+const GEOMETRY = {
+  osm: 'explain.geometry.osm',
+  'osm+manual': 'explain.geometry.osmManual',
+  heuristic: 'explain.geometry.heuristic',
+} as const satisfies Record<GeometrySource, Key>;
+
+/** '45 s': seconds, whole. Transfer times stay in seconds, where a minute would hide the gap. */
+const seconds = (s: number): string => t('time.seconds', { n: Math.round(s) });
+
+const MODE = {
+  rail: 'results.mode.rail',
+  metro: 'results.mode.metro',
+  tram: 'results.mode.tram',
+  bus: 'results.mode.bus',
+  ferry: 'results.mode.ferry',
+} as const satisfies Record<Mode, Key>;
+
+/** 'train', 'metro' (in a sentence): the mode's name in lower case. */
+const mode = (m: Mode): string => t(MODE[m]).toLocaleLowerCase(localeTag());
+
+type DriverParams<C extends RiskDriverCode> = Extract<RiskDriver, { code: C }>['params'];
+type AssumptionParams<C extends AssumptionCode> = Extract<Assumption, { code: C }>['params'];
+
+const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string } = {
+  'inbound-delay.history': (p) =>
+    t('explain.driver.inboundDelayHistory', { level: t(LEVEL[p.level]), count: p.samples }),
+  'inbound-delay.realtime': (p) =>
+    t('explain.driver.inboundDelayRealtime', { delay: formatDuration(p.delayS) }),
+  'model-uncertainty': (p) =>
+    t('explain.driver.modelUncertainty', {
+      sigma: seconds(p.sigmaS),
+      geometry: t(GEOMETRY[p.geometry]),
+    }),
+  'heuristic-geometry.no-outcomes': () => t('explain.driver.heuristicNoOutcomes'),
+  'heuristic-geometry.few-outcomes': () => t('explain.driver.heuristicFewOutcomes'),
+  'no-delay-history.no-model': () => t('explain.driver.noDelayModel'),
+  'no-delay-history.metro': () => t('explain.driver.noDelayMetro'),
+  'no-delay-history.no-entry': () => t('explain.driver.noDelayEntry'),
+  'platform-not-confirmed': () => t('explain.driver.platformNotConfirmed'),
+  'platform-change-likely': (p) =>
+    t('explain.driver.platformChangeLikely', { percent: Math.round(p.percent) }),
+  'lift-required': () => t('explain.driver.liftRequired'),
+  'official-change-not-allowed': () => t('explain.driver.officialChangeNotAllowed'),
+  'onward-may-wait': () => t('explain.driver.onwardMayWait'),
+  'realtime-stale': (p) => t('explain.driver.realtimeStale', { age: seconds(p.ageS) }),
+  'official-only.designated': (p) =>
+    t('explain.driver.officialOnlyDesignated', {
+      needed: seconds(p.personalS),
+      available: seconds(p.availableS),
+    }),
+  'official-only.designated-no-path': () => t('explain.driver.officialOnlyDesignatedNoPath'),
+  'official-only.change-time': (p) =>
+    t('explain.driver.officialOnlyChangeTime', {
+      official: seconds(p.officialS),
+      needed: seconds(p.personalS),
+      available: seconds(p.availableS),
+    }),
+  'official-only.change-time-no-path': (p) =>
+    t('explain.driver.officialOnlyChangeTimeNoPath', { official: seconds(p.officialS) }),
+  'boards-after-whistle': (p) =>
+    t('explain.driver.boardsAfterWhistle', { into: seconds(p.intoS), lead: seconds(p.leadS) }),
+};
+
+const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => string } = {
+  'best-door': () => t('explain.assumption.bestDoor'),
+  'heuristic-geometry': () => t('explain.assumption.heuristicGeometry'),
+  lift: () => t('explain.assumption.lift'),
+  gates: (p) => t('explain.assumption.gates', { seconds: seconds(p.seconds) }),
+  'learned.speed': (p) =>
+    t('explain.assumption.learnedSpeed', {
+      factor: p.speedFactor,
+      outcomes: outcomesText(p.speedOutcomes),
+    }),
+  'learned.speed-and-pair': (p) =>
+    t('explain.assumption.learnedSpeedAndPair', {
+      factor: p.speedFactor,
+      outcomes: outcomesText(p.speedOutcomes),
+      correction: formatSignedSeconds(p.pairCorrectionS),
+      pairOutcomes: outcomesText(p.pairOutcomes),
+    }),
+  'calibration-wait': (p) =>
+    t('explain.assumption.calibrationWait', { wait: seconds(p.waitS), time: formatClock(p.until) }),
+  'official.designated': () => t('explain.assumption.officialDesignated'),
+  'official.timed': () => t('explain.assumption.officialTimed'),
+  'official.minimum': (p) =>
+    t('explain.assumption.officialMinimum', { seconds: seconds(p.seconds) }),
+  'official.station-time': (p) =>
+    t('explain.assumption.officialStationTime', {
+      seconds: seconds(p.seconds),
+      station: p.stationName,
+    }),
+  'official.default-for-mode': (p) =>
+    t('explain.assumption.officialDefaultForMode', {
+      seconds: seconds(p.seconds),
+      mode: mode(p.mode),
+    }),
+  'official.default-between-modes': (p) =>
+    t('explain.assumption.officialDefaultBetweenModes', {
+      seconds: seconds(p.seconds),
+      fromMode: mode(p.fromMode),
+      toMode: mode(p.toMode),
+    }),
+};
+
+const known = <M extends object>(map: M, code: unknown): code is keyof M =>
+  typeof code === 'string' && Object.prototype.hasOwnProperty.call(map, code);
+
+/** A risk driver in the active language; the server's English `detail` for an unknown code. */
+export function riskDriverText(d: RiskDriver): string {
+  if (!known(DRIVER, d.code)) {
+    return d.detail;
+  }
+  const write = DRIVER[d.code] as (p: RiskDriver['params']) => string;
+  return write(d.params);
+}
+
+/** An assumption in the active language; the server's English `text` for an unknown code. */
+export function assumptionText(a: Assumption): string {
+  if (!known(ASSUMPTION, a.code)) {
+    return a.text;
+  }
+  const write = ASSUMPTION[a.code] as (p: Assumption['params']) => string;
+  return write(a.params);
+}
