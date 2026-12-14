@@ -4,18 +4,21 @@
  */
 import type { DatasetStatus } from '@sprinter/contracts';
 import type { Epoch } from '../engine/api.ts';
-import { OFFLINE_TEXT } from '../engine/http.ts';
+import { offlineText } from '../engine/http.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge } from '../domain/time.ts';
+import { t } from '../i18n/index.ts';
 import { useOnline } from '../online.ts';
 import type { AppValue } from '../state.tsx';
 
 /** Age on the server's clock when it answered, plus the time since (`elapsedS`). */
 function describe(name: string, d: DatasetStatus, elapsedS: number): string {
   if (d.source === 'missing') {
-    return `${name}: none`;
+    return t('header.datasetNone', { name });
   }
-  return d.ageS === null ? `${name}: age unknown` : `${name}: ${formatAge(d.ageS + elapsedS)}`;
+  return d.ageS === null
+    ? t('header.datasetAgeUnknown', { name })
+    : t('header.dataset', { name, age: formatAge(d.ageS + elapsedS) });
 }
 
 export function DataAge(props: { readonly app: AppValue; readonly now: Epoch }) {
@@ -28,7 +31,7 @@ export function DataAge(props: { readonly app: AppValue; readonly now: Epoch }) 
     </p>
   );
   if (!online) {
-    return problem(OFFLINE_TEXT);
+    return problem(offlineText());
   }
   if (error !== null) {
     return problem(error);
@@ -36,19 +39,19 @@ export function DataAge(props: { readonly app: AppValue; readonly now: Epoch }) 
   if (status === null || statusAt === null) {
     return (
       <p className="data-age" role="status">
-        {loading ? 'Connecting to your Sprinter server…' : 'Not connected yet.'}
+        {loading ? t('header.connecting') : t('header.notConnected')}
       </p>
     );
   }
   const elapsed = Math.max(0, now - statusAt);
-  const maps = status.stations.source === 'missing' ? 'none' : 'loaded';
+  const maps = status.stations.source === 'missing' ? t('header.mapsNone') : t('header.mapsLoaded');
   return (
     <p className="data-age">
-      {describe('Timetable', status.timetable, elapsed)} ·{' '}
-      {describe('Delays', status.delays, elapsed)} · Station maps: {maps} ·{' '}
+      {describe(t('header.timetable'), status.timetable, elapsed)} ·{' '}
+      {describe(t('header.delays'), status.delays, elapsed)} · {t('header.maps', { state: maps })} ·{' '}
       <span data-testid="live-status">
         {app.live === null
-          ? 'Live: unknown'
+          ? t('header.liveUnknown')
           : realtimeHeaderText(app.live.realtime, now - app.live.at)}
       </span>
     </p>

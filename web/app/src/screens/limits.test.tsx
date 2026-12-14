@@ -205,10 +205,12 @@ describe('the admin view of sign-up', () => {
       },
     ];
     await renderApp({ accounts, hash: '#/admin' });
-    const section = await screen.findByRole('region', { name: 'Accounts without outcomes' });
+    const section = await screen.findByRole('region', { name: 'Accounts never used' });
     await user.click(within(section).getByRole('button', { name: 'Disable 2 account(s)…' }));
     const ask = within(section).getByRole('group', { name: 'Disable 2 account(s)?' });
-    expect(ask).toHaveTextContent('Disable 2 user account(s) without outcomes');
+    expect(ask).toHaveTextContent(
+      'Disable at most 2 user account(s) never used (no outcomes, favourites or introduction)',
+    );
     expect(accounts.bulks).toEqual([]);
     await user.click(within(ask).getByRole('button', { name: 'Disable 2 account(s)' }));
     expect(await within(section).findByText('Disabled 2 account(s).')).toBeVisible();

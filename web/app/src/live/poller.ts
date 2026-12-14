@@ -16,6 +16,7 @@
 import type { LiveRequest, LiveResponse } from '@sprinter/contracts';
 import { LIVE_POLL_INTERVAL_MS, parseLiveResponse } from '../domain/live.ts';
 import { ACCOUNT_HEADER } from '../engine/http.ts';
+import { t, type Key } from '../i18n/index.ts';
 
 export const LIVE_ENDPOINT = '/api/live';
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -37,17 +38,20 @@ export interface LivePollState {
   readonly error: LivePollError | null;
 }
 
-export const POLL_ERROR_TEXT: Readonly<Record<LivePollError, string>> = {
-  'signed-out': 'You are signed out: sign in again to get live data.',
-  'account-changed': 'Another tab changed the account this browser is signed in with.',
-  refused: 'The server refused live data for this session.',
-  'rate-limited':
-    'Live data is busy for your account (it shares the NS calls with others); showing the last ' +
-    'known data and asking again in a moment.',
-  offline: 'No connection to your Sprinter server.',
-  server: 'The server had a problem; retrying.',
-  'bad-response': 'The server sent something unexpected; retrying.',
-};
+const POLL_ERROR_KEY = {
+  'signed-out': 'live.poll.signedOut',
+  'account-changed': 'live.poll.accountChanged',
+  refused: 'live.poll.refused',
+  'rate-limited': 'live.poll.rateLimited',
+  offline: 'live.poll.offline',
+  server: 'live.poll.server',
+  'bad-response': 'live.poll.badResponse',
+} as const satisfies Record<LivePollError, Key>;
+
+/** What a polling failure means, in the active language. */
+export function pollErrorText(error: LivePollError): string {
+  return t(POLL_ERROR_KEY[error]);
+}
 
 export interface LivePollerOptions {
   readonly request: LiveRequest;

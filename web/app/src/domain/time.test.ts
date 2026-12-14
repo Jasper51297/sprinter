@@ -9,8 +9,6 @@ import {
   formatDuration,
   formatSignedMinutes,
   formatSignedSeconds,
-  parseLocalDateTime,
-  toLocalDateTimeValue,
 } from './time.ts';
 
 describe('Amsterdam time', () => {
@@ -26,13 +24,6 @@ describe('Amsterdam time', () => {
     expect(amsterdamToEpoch(2026, 3, 29, 3, 30)).toBe(Date.UTC(2026, 2, 29, 1, 30) / 1000);
     // 25 October 2026: 03:00 → 02:00. 12:00 local is 11:00 UTC.
     expect(amsterdamToEpoch(2026, 10, 25, 12, 0)).toBe(Date.UTC(2026, 9, 25, 11, 0) / 1000);
-  });
-
-  it('round-trips the datetime-local input value', () => {
-    const e = amsterdamToEpoch(2026, 12, 11, 23, 59);
-    expect(toLocalDateTimeValue(e)).toBe('2026-12-11T23:59');
-    expect(parseLocalDateTime('2026-12-11T23:59')).toBe(e);
-    expect(parseLocalDateTime('nonsense')).toBeNull();
   });
 
   it('gives the Amsterdam calendar date, not the UTC one', () => {

@@ -9,7 +9,8 @@
 import type { CalibrationView } from '@sprinter/contracts';
 import { useEffect, useState } from 'react';
 import type { OutcomeLog } from './engine/api.ts';
-import { ApiFailure, CALIBRATION_PENDING_TEXT, failureText } from './engine/http.ts';
+import { ApiFailure, calibrationPendingText, failureText } from './engine/http.ts';
+import { t } from './i18n/index.ts';
 
 export const FIRST_WAIT_MS = 2_000;
 export const MAX_WAIT_MS = 30_000;
@@ -30,9 +31,19 @@ export function pendingWaitMs(failure: ApiFailure, attempt: number): number {
   return Math.min(MAX_WAIT_MS, Math.max(hinted, FIRST_WAIT_MS * 2 ** attempt));
 }
 
+/** Why the view could not be loaded: a failure, or the server still working it out after
+ * `MAX_TRIES` answers. Kept as it is and written in words when drawn. */
+type Problem = { readonly kind: 'failed'; readonly error: unknown } | { readonly kind: 'gave-up' };
+
+function problemText(problem: Problem): string {
+  return problem.kind === 'gave-up'
+    ? t('history.pending.lookAgain', { pending: calibrationPendingText() })
+    : failureText(problem.error);
+}
+
 export function useCalibrationView(outcomes: OutcomeLog, key: unknown): CalibrationState {
   const [view, setView] = useState<CalibrationView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
@@ -43,7 +54,7 @@ export function useCalibrationView(outcomes: OutcomeLog, key: unknown): Calibrat
         (v) => {
           if (!cancelled) {
             setView(v);
-            setError(null);
+            setProblem(null);
             setPending(false);
           }
         },
@@ -58,11 +69,11 @@ export function useCalibrationView(outcomes: OutcomeLog, key: unknown): Calibrat
               return;
             }
             setPending(false);
-            setError(`${CALIBRATION_PENDING_TEXT} Look again in a minute.`);
+            setProblem({ kind: 'gave-up' });
             return;
           }
           setPending(false);
-          setError(failureText(err));
+          setProblem({ kind: 'failed', error: err });
         },
       );
     };
@@ -73,5 +84,7 @@ export function useCalibrationView(outcomes: OutcomeLog, key: unknown): Calibrat
     };
   }, [outcomes, key]);
 
+  // Written now, in the language active while drawing.
+  const error = problem === null ? null : problemText(problem);
   return { view, error, pending, setView };
 }

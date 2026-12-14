@@ -9,21 +9,23 @@
 import { OUTCOME_LIMITS, type CalibrationView, type StoredOutcome } from '@sprinter/contracts';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { downloadJson } from '../download.ts';
-import { CALIBRATION_PENDING_TEXT, failureText } from '../engine/http.ts';
+import { calibrationPendingText, failureText } from '../engine/http.ts';
 import { useCalibrationView } from '../calibration-view.ts';
 import {
   correctionText,
   leftOutText,
   outcomesText,
-  REFUSED_TEXT,
   platformNameText,
+  refusedText,
   tallyText,
   verdictOf,
   versusText,
 } from '../domain/calibration.ts';
 import { discardLegacyOutcomes, keptExport } from '../domain/legacy-outcomes.ts';
-import { OUTCOME_LABEL } from '../domain/outcome.ts';
+import { outcomeLabel } from '../domain/outcome.ts';
+import { isProfileId, profileLabel } from '../domain/profiles.ts';
 import { amsterdamDate, formatDateTime } from '../domain/time.ts';
+import { t } from '../i18n/index.ts';
 import { useApp } from '../state.tsx';
 
 const MIB = 1024 * 1024;
@@ -33,13 +35,10 @@ const MIB = 1024 * 1024;
 function LegacyOffer(props: { readonly count: number }) {
   const app = useApp();
   const [busy, setBusy] = useState(false);
-  const name = app.user?.username ?? 'this account';
+  const name = app.user?.username ?? t('history.legacy.thisAccount');
   return (
-    <div className="note legacy-offer" role="group" aria-label="Outcomes on this phone">
-      <p>
-        This phone holds {props.count} outcome(s) logged by an earlier version of Sprinter, before
-        accounts. They may be someone else&apos;s. Nothing is sent unless you choose to.
-      </p>
+    <div className="note legacy-offer" role="group" aria-label={t('history.legacy.group')}>
+      <p>{t('history.legacy.offer', { count: props.count })}</p>
       <button
         type="button"
         className="button subtle"
@@ -49,7 +48,7 @@ function LegacyOffer(props: { readonly count: number }) {
           void app.addLegacyOutcomes().finally(() => setBusy(false));
         }}
       >
-        Add them to {name}
+        {t('history.legacy.add', { name })}
       </button>
     </div>
   );
@@ -67,8 +66,7 @@ function LegacyNotice() {
   const movedNote = (moved: number) =>
     moved > 0 && (
       <p className="note" role="status">
-        Moved {moved} outcome(s) logged on this phone by an earlier version of Sprinter to your
-        server.
+        {t('history.legacy.moved', { count: moved })}
       </p>
     );
   if (legacy.kind === 'failed') {
@@ -76,9 +74,9 @@ function LegacyNotice() {
       <>
         {movedNote(legacy.moved)}
         <p className="note" role="status">
-          Outcomes logged on this phone by an earlier version of Sprinter are not
-          {legacy.moved > 0 ? ' all' : ''} uploaded yet: {legacy.message} Sprinter tries again when
-          it next reaches your server.
+          {t(legacy.moved > 0 ? 'history.legacy.notAllUploaded' : 'history.legacy.notUploaded', {
+            problem: failureText(legacy.error),
+          })}
         </p>
       </>
     );
@@ -89,11 +87,7 @@ function LegacyNotice() {
       {movedNote(moved)}
       {kept.length > 0 && (
         <div className="note legacy-kept" role="status">
-          <p>
-            {kept.length} outcome(s) logged on this phone by an earlier version of Sprinter cannot
-            be uploaded: your server does not accept their format (outcomes logged on demo data, for
-            example). They stay on this phone until you delete them.
-          </p>
+          <p>{t('history.legacy.kept', { count: kept.length })}</p>
           <button
             type="button"
             className="button subtle"
@@ -104,7 +98,7 @@ function LegacyNotice() {
               )
             }
           >
-            Download them
+            {t('history.legacy.download')}
           </button>
           <button
             type="button"
@@ -115,7 +109,7 @@ function LegacyNotice() {
               )
             }
           >
-            Delete them from this phone
+            {t('history.legacy.delete')}
           </button>
         </div>
       )}
@@ -125,15 +119,15 @@ function LegacyNotice() {
 
 function learningText(view: CalibrationView): string {
   if (view.refused) {
-    return REFUSED_TEXT;
+    return refusedText();
   }
   if (!view.settings.enabled) {
-    return 'Learning is off (Settings): searches use the model as it is.';
+    return t('history.learning.off');
   }
   if (!view.inUse) {
-    return 'Nothing learned yet: searches use the model as it is.';
+    return t('history.learning.nothing');
   }
-  return `Searches use what your server learned from ${outcomesText(view.effectiveOutcomes)}.`;
+  return t('history.learning.inUse', { outcomes: outcomesText(view.effectiveOutcomes) });
 }
 
 /** "Where you beat the model": every station with outcomes, and its platform pairs. */
@@ -146,21 +140,22 @@ function BeatTheModel(props: {
   const { view, error } = props;
   return (
     <section className="beat-model" aria-labelledby="beat-title">
-      <h3 id="beat-title">Where you beat the model</h3>
+      <h3 id="beat-title">{t('history.beat.title')}</h3>
       {error !== null ? (
         <p className="note" role="status">
-          The summary could not be loaded: {error}
+          {t('history.beat.error', { error })}
         </p>
       ) : view === null ? (
         <p role="status">
-          {props.pending ? `${CALIBRATION_PENDING_TEXT} This updates by itself.` : 'Loading…'}
+          {props.pending
+            ? t('history.pending.updates', { pending: calibrationPendingText() })
+            : t('history.loading')}
         </p>
       ) : (
         <>
           <p className="sub">
-            Your time on your feet (getting off to the doors) against the model&apos;s, from the
-            outcomes where you noted seconds. {learningText(view)}
-            {view.updating && ' Your server is learning from your latest changes.'}
+            {t('history.beat.intro')} {learningText(view)}
+            {view.updating && ` ${t('history.beat.updating')}`}
           </p>
           {view.leftOut.length > 0 && (
             <ul className="sub">
@@ -170,7 +165,7 @@ function BeatTheModel(props: {
             </ul>
           )}
           {view.stations.length === 0 ? (
-            <p>No outcomes yet.</p>
+            <p>{t('history.beat.none')}</p>
           ) : (
             <ul className="beat-list">
               {view.stations.map((s) => (
@@ -188,10 +183,12 @@ function BeatTheModel(props: {
                         <span>{versusText(pair.medianVsModelS, pair.timed)}</span>
                         <span className="sub">{tallyText(pair)}</span>
                         <span className="sub">
-                          Learned correction:{' '}
-                          {pair.corrections.length === 0
-                            ? 'none yet'
-                            : pair.corrections.map(correctionText).join('; ')}
+                          {t('history.beat.correction', {
+                            value:
+                              pair.corrections.length === 0
+                                ? t('history.beat.noneYet')
+                                : pair.corrections.map(correctionText).join('; '),
+                          })}
                         </span>
                       </li>
                     ))}
@@ -253,7 +250,7 @@ export function HistoryScreen() {
       setMore(page.more);
       setMessage(null);
     } catch (err) {
-      setMessage(`Older outcomes not loaded: ${failureText(err)}`);
+      setMessage(t('history.list.olderFailed', { error: failureText(err) }));
     } finally {
       setLoadingMore(false);
     }
@@ -261,15 +258,18 @@ export function HistoryScreen() {
 
   const stationName = (complexId: string): string =>
     app.server.stations.find((s) => s.id === complexId)?.name ?? complexId;
+  /** The profile an outcome was logged with, by its name when it is one of the four. */
+  const profileText = (id: string): string =>
+    isProfileId(id) ? profileLabel(app.profiles[id]) : id;
 
   const exportJson = async (): Promise<void> => {
     setBusy(true);
     try {
       const file = await outcomes.exportAll();
       downloadJson(file, `sprinter-outcomes-${amsterdamDate(app.now())}.json`);
-      setMessage(`Exported ${file.records.length} record(s).`);
+      setMessage(t('history.exported', { count: file.records.length }));
     } catch (err) {
-      setMessage(`Not exported: ${failureText(err)}`);
+      setMessage(t('history.notExported', { error: failureText(err) }));
     } finally {
       setBusy(false);
     }
@@ -283,25 +283,26 @@ export function HistoryScreen() {
       return;
     }
     if (file.size > OUTCOME_LIMITS.importMaxBytes) {
-      setMessage(
-        `Not imported: the file is larger than ${OUTCOME_LIMITS.importMaxBytes / MIB} MiB, the most your server accepts.`,
-      );
+      setMessage(t('history.importTooLarge', { mib: OUTCOME_LIMITS.importMaxBytes / MIB }));
       return;
     }
     const text = await file.text();
     try {
       JSON.parse(text);
     } catch {
-      setMessage('Not imported: the file is not JSON.');
+      setMessage(t('history.importNotJson'));
       return;
     }
     setBusy(true);
     try {
       const { added, skipped } = await outcomes.importFile(text);
-      setMessage(`Imported ${added} record(s); ${skipped} were already on your server.`);
+      const imported = t('history.imported', { count: added });
+      setMessage(
+        skipped === 0 ? imported : `${imported} ${t('history.importSkipped', { count: skipped })}`,
+      );
       setVersion((v) => v + 1);
     } catch (err) {
-      setMessage(`Not imported: ${failureText(err)}`);
+      setMessage(t('history.notImported', { error: failureText(err) }));
     } finally {
       setBusy(false);
     }
@@ -309,8 +310,8 @@ export function HistoryScreen() {
 
   return (
     <section className="screen history-screen" aria-labelledby="history-title">
-      <h2 id="history-title">History</h2>
-      <p className="sub">Your logged transfers, stored on your Sprinter server.</p>
+      <h2 id="history-title">{t('history.title')}</h2>
+      <p className="sub">{t('history.intro')}</p>
       <LegacyNotice />
       {listError === null && (
         <BeatTheModel
@@ -320,27 +321,27 @@ export function HistoryScreen() {
           stationName={stationName}
         />
       )}
-      <h3>Your outcomes</h3>
+      <h3>{t('history.list.title')}</h3>
       {listError !== null ? (
         <div className="server-problem">
           <p className="error" role="alert">
             {listError}
           </p>
           <button type="button" className="button subtle" onClick={() => setVersion((v) => v + 1)}>
-            Try again
+            {t('common.tryAgain')}
           </button>
         </div>
       ) : items === null ? (
-        <p>Loading…</p>
+        <p>{t('history.loading')}</p>
       ) : items.length === 0 ? (
-        <p>Nothing logged yet. Use “Log outcome” after a transfer.</p>
+        <p>{t('history.list.empty')}</p>
       ) : (
-        <ol className="history-list" aria-label="Your outcomes">
+        <ol className="history-list" aria-label={t('history.list.title')}>
           {items.map(({ record: r, display: d }) => (
             <li key={r.id}>
               <strong>
-                {OUTCOME_LABEL[r.outcome]}
-                {r.spare_s != null && ` (${r.spare_s} s)`}
+                {outcomeLabel(r.outcome)}
+                {r.spare_s != null && ` ${t('history.list.spare', { s: r.spare_s })}`}
               </strong>
               <span>
                 {d?.station ?? stationName(r.transfer.complex_id)}:{' '}
@@ -349,8 +350,11 @@ export function HistoryScreen() {
               </span>
               <span className="sub">
                 {formatDateTime(r.at)} · {d === null ? r.transfer.inbound_trip_id : d.inbound} →{' '}
-                {d === null ? r.transfer.onward_trip_id : d.onward} · predicted slack{' '}
-                {Math.round(r.predicted.available_s - r.predicted.needed_s)} s · {r.profile_id}
+                {d === null ? r.transfer.onward_trip_id : d.onward} ·{' '}
+                {t('history.list.slack', {
+                  s: Math.round(r.predicted.available_s - r.predicted.needed_s),
+                })}{' '}
+                · {profileText(r.profile_id)}
               </span>
             </li>
           ))}
@@ -358,14 +362,14 @@ export function HistoryScreen() {
       )}
       {items !== null && more && (
         <div className="older">
-          <p className="sub">Showing your newest {items.length} outcomes.</p>
+          <p className="sub">{t('history.list.newest', { count: items.length })}</p>
           <button
             type="button"
             className="button subtle"
             disabled={loadingMore}
             onClick={() => void showOlder()}
           >
-            {loadingMore ? 'Loading…' : 'Show older outcomes'}
+            {loadingMore ? t('history.loading') : t('history.list.older')}
           </button>
         </div>
       )}
@@ -376,10 +380,10 @@ export function HistoryScreen() {
       )}
       <div className="bottom-actions">
         <button type="button" className="button" disabled={busy} onClick={() => void exportJson()}>
-          Export JSON
+          {t('history.export')}
         </button>
         <label className="button file-button">
-          Import JSON
+          {t('history.import')}
           <input
             type="file"
             accept=".json,application/json"

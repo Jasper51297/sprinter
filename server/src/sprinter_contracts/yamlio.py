@@ -3,7 +3,8 @@
 PyYAML implements YAML 1.1, where an unquoted ``14:31`` is a base-60 integer (871) and ``no``
 is ``False``. Hand-written cases are full of clock times, so this loader only recognises plain
 decimal integers and floats, ``true``/``false``, ``null`` and ISO dates. Everything else stays a
-string, so ``depart_after: 14:31`` means what you meant.
+string, so ``depart_after: 14:31`` means what you meant. A key written twice in one mapping is
+an error, not a silent overwrite.
 """
 
 from __future__ import annotations
@@ -16,7 +17,26 @@ import yaml
 
 
 class CaseLoader(yaml.SafeLoader):
-    """SafeLoader with YAML 1.2-ish core scalars (no sexagesimal numbers, no yes/no booleans)."""
+    """SafeLoader with YAML 1.2-ish core scalars (no sexagesimal numbers, no yes/no booleans),
+    that refuses a mapping with the same key twice (``yaml.constructor.ConstructorError``)."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen: set[Any] = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                duplicate = key in seen
+            except TypeError:  # an unhashable key: the base constructor refuses it
+                continue
+            if duplicate:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"found the key {key!r} twice",
+                    key_node.start_mark,
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep)
 
 
 # Drop every implicit resolver, then add back only the unsurprising ones.

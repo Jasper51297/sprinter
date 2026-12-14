@@ -323,3 +323,27 @@ baseline pass and for every fallback.
 The NS change time already includes boarding, so no separate door lead is added. The returned
 `TransferEstimate` puts the whole value in `breakdown.reserve`, with the assumption "official
 NS-style change time" (or the rule that applied).
+
+## Assumption codes (decision D27)
+
+Each assumption of an estimate is an object: a stable `code`, its `params` and the English
+`text` (`sprinter_contracts/texts.py` lists them with their types).
+
+| Code | Parameters | Sentence |
+|---|---|---|
+| `best-door` | none | assumes you are at the best door … |
+| `heuristic-geometry` | none | estimated geometry: no station map for this platform pair |
+| `lift` | none | uses a lift: no path with stairs or escalators exists |
+| `gates` | `seconds` | includes 10 s to check out and in at the ticket gates (train ↔ metro) |
+| `learned.speed` | `speedFactor` (2 decimals), `speedOutcomes` | includes a correction learned from your logged outcomes: speed ×… |
+| `learned.speed-and-pair` | as above, `pairCorrectionS` (signed), `pairOutcomes`, `bucket` (the time bucket of the pair's correction) | … ; this platform pair at this time of day ±N s … |
+| `calibration-wait` | `waitS`, `until` (epoch) | includes N s waiting until HH:MM … |
+| `official.designated` | none | official NS-designated connection … (change rule type 0) |
+| `official.timed` | none | official timed connection: the onward train may wait (type 1) |
+| `official.minimum` | `seconds` | official minimum change time: N s (type 2) |
+| `official.station-time` | `seconds`, `complexId`, `stationName` | official NS-style change time: N s (NS standard change time at …) |
+| `official.default-for-mode` | `seconds`, `mode` | … (default for rail without an official station time) |
+| `official.default-between-modes` | `seconds`, `fromMode`, `toMode` | … (change between rail and metro) |
+
+Outcome counts are rounded as the sentence shows them: one decimal below 10, whole numbers from
+there.

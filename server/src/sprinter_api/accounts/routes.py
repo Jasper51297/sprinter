@@ -40,9 +40,16 @@ Account (``/api/account``; a session):
   "admin" or "system", never another account.
 - ``POST /delete`` (step-up, ``DeleteAccount`` naming the username): hard delete (204); 409
   ``last-admin`` for the last enabled admin.
+- ``GET``/``PUT /settings``: ``AccountSettings`` (whether the first-run walkthrough was seen);
+  ``GET`` counts as a read, ``PUT`` replaces them and counts as a write.
 
 Profiles (``/api/profiles``; a full session): ``GET``, ``PUT`` (``ProfilesUpdate``) and ``PUT
 /active`` (``ActiveProfile``), each answering ``ProfilesView``.
+
+Favourites (``/api/favourites``; a full session; decision D25): ``GET`` and ``PUT``
+(``FavouritesUpdate``, the whole ordered list), each answering ``FavouritesView``, which marks a
+favourite whose station the timetable in service does not have as unavailable. ``GET`` counts as
+a read, ``PUT`` as a write.
 
 Every route answers in the threadpool. Passkey and recovery failures are logged by class
 only; usernames, codes, tokens and credentials are never logged.
@@ -64,11 +71,16 @@ from sprinter_contracts.account import (
     PUBLIC_ID,
     RESERVED_PREFIXES,
     RESERVED_USERNAMES,
+    AccountSettings,
     ActiveProfile,
     AuthState,
     ClaimFinish,
     ClaimStart,
     DeleteAccount,
+    Favourite,
+    FavouritesUpdate,
+    FavouritesView,
+    FavouriteView,
     PasskeyFinish,
     PasskeyOptions,
     PasskeyRename,
@@ -766,6 +778,23 @@ def account_router() -> APIRouter:
             store_call(svc.accounts.account_events, current.account.id, before, limit)
         )
 
+    @router.get("/settings")
+    def settings(request: Request, current: Annotated[Session, Depends(full_session)]) -> Response:
+        svc = services(request)
+        _limited(svc.limits.read_account.hit(current.account.id))
+        return json_response(store_call(svc.accounts.settings, current.account.id))
+
+    @router.put("/settings")
+    def put_settings(
+        body: AccountSettings,
+        request: Request,
+        current: Annotated[Session, Depends(full_session)],
+    ) -> Response:
+        svc = services(request)
+        _limited(svc.limits.write_account.hit(current.account.id))
+        store_call(svc.accounts.put_settings, current.account.id, body)
+        return json_response(body)
+
     @router.post("/delete", status_code=204)
     def delete(
         body: DeleteAccount, request: Request, current: Annotated[Session, Depends(stepped_up)]
@@ -779,6 +808,49 @@ def account_router() -> APIRouter:
         response = Response(status_code=204)
         clear_session_cookie(response)
         return response
+
+    return router
+
+
+def favourites_view(svc: Services, items: list[Favourite]) -> FavouritesView:
+    """The favourites, each marked available when the timetable in service has both stations."""
+    loaded = svc.host.loaded()
+    known = {} if loaded is None else loaded.engine.complex_index
+    return FavouritesView(
+        favourites=[
+            FavouriteView(
+                from_id=f.from_id,
+                to_id=f.to_id,
+                label=f.label,
+                available=f.from_id in known and f.to_id in known,
+            )
+            for f in items
+        ]
+    )
+
+
+def favourites_router() -> APIRouter:
+    router = APIRouter(prefix="/api/favourites")
+
+    @router.get("")
+    def favourites(
+        request: Request, current: Annotated[Session, Depends(full_session)]
+    ) -> Response:
+        svc = services(request)
+        _limited(svc.limits.read_account.hit(current.account.id))
+        items = store_call(svc.accounts.favourites, current.account.id)
+        return json_response(favourites_view(svc, items))
+
+    @router.put("")
+    def put_favourites(
+        body: FavouritesUpdate,
+        request: Request,
+        current: Annotated[Session, Depends(full_session)],
+    ) -> Response:
+        svc = services(request)
+        _limited(svc.limits.write_account.hit(current.account.id))
+        store_call(svc.accounts.put_favourites, current.account.id, body.favourites)
+        return json_response(favourites_view(svc, body.favourites))
 
     return router
 

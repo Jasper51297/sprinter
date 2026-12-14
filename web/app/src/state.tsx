@@ -2,8 +2,9 @@
  * App-wide state of the signed-in screens: the server connection, the account and its profiles,
  * and the current search. Screens read it with `useApp()`.
  *
- * - The app fetches `/api/status`, then the station options and the account's profiles
- *   (`/api/profiles`). When the server could not be reached at start, its first answer makes
+ * - The app fetches `/api/status`, then the station options, the account's profiles
+ *   (`/api/profiles`) and its favourites (`/api/favourites`; a failure there leaves the rest
+ *   working). When the server could not be reached at start, its first answer makes
  *   the app ask who is signed in. It fetches them again when you press "Try again", when a search answers
  *   from a different timetable snapshot, and when the phone comes back online after a failure,
  *   except after the server refused the request (signed out, locked out, another origin): those
@@ -11,7 +12,8 @@
  * - Profiles live on the server, with the account. Until they arrive the app shows the defaults;
  *   a search sends only the profile id, and the server plans with its stored profile.
  * - The latest search is kept on the phone (`lastSearch`) with the id of its account, and shown
- *   again only to that account. Before saving it the app asks the server who is signed in: when
+ *   again only to that account; so are the stations of the latest searches (`recentStations`,
+ *   `domain/recents.ts`). Signing out removes both. Before saving it the app asks the server who is signed in: when
  *   another tab changed the account meanwhile, nothing is saved and the app switches to it.
  * - After the first status in a session, outcomes an earlier app version kept on the phone are
  *   uploaded once, to the account this phone's claim created (`legacyOwner`). Any other account
@@ -22,6 +24,8 @@ import {
   SEARCH_LIMITS,
   type AccountView,
   type AuthState,
+  type Favourite,
+  type FavouriteView,
   type Itinerary,
   type MobilityProfile,
   type ProfileId,
@@ -49,8 +53,12 @@ import type {
   RealtimeStatus,
 } from './engine/api.ts';
 import { ApiFailure, failureText, type FailureKind } from './engine/http.ts';
+import type { Notice } from './auth.tsx';
+import { t } from './i18n/index.ts';
+import { useLocale } from './i18n/react.tsx';
 import { checkSearchView } from './engine/remote-engine.ts';
 import { legacyCount, uploadLegacyOutcomes, type LegacyState } from './domain/legacy-outcomes.ts';
+import { loadRecents, saveRecents, withSearch } from './domain/recents.ts';
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILES,
@@ -60,7 +68,8 @@ import {
   type ProfileSet,
 } from './domain/profiles.ts';
 import type { Store } from './storage/db.ts';
-import { navigate, type Group } from './routes.ts';
+import { findOption, optionAt, optionKey } from './domain/identity.ts';
+import { navigate, parseRoute, replaceRoute, type Group } from './routes.ts';
 
 const NO_OPTIONS: readonly Itinerary[] = [];
 
@@ -72,7 +81,7 @@ export interface ServerState {
   readonly statusAt: Epoch | null;
   /** The station picker's list, from `/api/station-options`. */
   readonly stations: readonly StationOption[];
-  /** Why the latest attempt failed; null when it worked. */
+  /** Why the latest attempt failed, in the active language; null when it worked. */
   readonly error: string | null;
   /** What kind of failure `error` is; null when there is none. */
   readonly errorKind: FailureKind | null;
@@ -116,7 +125,18 @@ export interface AppValue {
   readonly legacy: LegacyState;
   /** Changes whenever outcomes were added to the server outside the History screen. */
   readonly outcomesVersion: number;
-  runSearch(from: string, to: string, departAfter: Epoch): Promise<void>;
+  /** The option on screen was not in the latest answer: the app went back to the results. */
+  readonly selectionGone: boolean;
+  /** Ids of the stations of this account's latest searches, newest first (on this phone). */
+  readonly recentStations: readonly string[];
+  /** The account's favourite journeys, in their order; null until they arrived. */
+  readonly favourites: readonly FavouriteView[] | null;
+  /** Why the favourites could not be loaded, in the active language; null when they could. */
+  readonly favouritesError: string | null;
+  /** Stores this list as the account's favourites (the whole list). Throws `ApiFailure`. */
+  saveFavourites(list: readonly Favourite[]): Promise<void>;
+  /** Search from `from` to `to`, leaving after or arriving by a time. */
+  runSearch(from: string, to: string, time: SearchTime): Promise<void>;
   /** Ask the current search's question again (same stations, time and profile). */
   refreshSearch(): Promise<void>;
   /** Fetch the server's status, station options and profiles again. */
@@ -140,6 +160,9 @@ export interface AppValue {
   accountChanged(): void;
 }
 
+/** When a search is for: leaving after a time, or arriving by one (decision D24). */
+export type SearchTime = { readonly departAfter: Epoch } | { readonly arriveBy: Epoch };
+
 const AppContext = createContext<AppValue | null>(null);
 
 export const AppProvider = AppContext.Provider;
@@ -155,6 +178,7 @@ export function useApp(): AppValue {
 interface Local {
   readonly search: SearchView | null;
   readonly searchAt: Epoch | null;
+  readonly recents: readonly string[];
 }
 
 /** How the latest search is kept on the phone (`lastSearch`). */
@@ -180,11 +204,16 @@ function savedSearch(v: unknown, accountId: string | null): SavedSearch | null {
   }
 }
 
-const NO_SERVER: ServerState = {
+/** The server state as held: the failure itself, written as text when drawn. */
+interface HeldServer extends Omit<ServerState, 'error'> {
+  readonly failure: unknown;
+}
+
+const NO_SERVER: HeldServer = {
   status: null,
   statusAt: null,
   stations: [],
-  error: null,
+  failure: null,
   errorKind: null,
   loading: false,
 };
@@ -226,7 +255,7 @@ export interface AppDeps {
   readonly now: () => Epoch;
   readonly user: AccountView | null;
   readonly authState: AuthState | null;
-  readonly signedOut: (notice?: string) => void;
+  readonly signedOut: (notice?: Notice) => void;
   /** The server answered after it could not be reached at start: ask who is signed in. */
   readonly reconnected: () => void;
   /** A request found the session belongs to another account: ask who is signed in. */
@@ -237,33 +266,55 @@ export function useAppState(deps: AppDeps): LoadState {
   const { engine, outcomes, account, admin, store, now, user, authState } = deps;
   const { signedOut, reconnected, accountChanged } = deps;
   const userId = user?.id ?? null;
+  const locale = useLocale();
   const [local, setLocal] = useState<Local | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [server, setServer] = useState<ServerState>(NO_SERVER);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const [held, setServer] = useState<HeldServer>(NO_SERVER);
   const [profiles, setProfiles] = useState<ProfileSet>(DEFAULT_PROFILES);
   const [activeProfileId, setActiveProfileId] = useState<ProfileId>(DEFAULT_PROFILE_ID);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
-  const [profilesError, setProfilesError] = useState<string | null>(null);
+  /** Why the latest profile change did not reach the server (the error itself). */
+  const [profilesFailure, setProfilesFailure] = useState<unknown>(null);
   const [legacy, setLegacy] = useState<LegacyState>({ kind: 'pending' });
   const [outcomesVersion, setOutcomesVersion] = useState(0);
+  const [favourites, setFavourites] = useState<readonly FavouriteView[] | null>(null);
+  const [selectionGone, setSelectionGone] = useState(false);
+  const [favouritesFailure, setFavouritesFailure] = useState<unknown>(null);
   /** Counts refreshes, so an older answer never overwrites a newer one. */
   const generation = useRef(0);
   const uploading = useRef(false);
   /** The status answer the latest upload attempt followed. */
   const attempted = useRef<StatusView | null>(null);
+  // Written in the active language whenever it is drawn.
+  const server = useMemo(
+    (): ServerState => ({
+      status: held.status,
+      statusAt: held.statusAt,
+      stations: held.stations,
+      error: held.failure === null ? null : failureText(held.failure),
+      errorKind: held.errorKind,
+      loading: held.loading,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the text follows the language
+    [held, locale],
+  );
+  const profilesError =
+    profilesFailure === null
+      ? null
+      : t('app.profileNotChanged', { reason: failureText(profilesFailure) });
 
   useEffect(() => {
     let cancelled = false;
-    store.get('lastSearch').then(
-      (last) => {
+    Promise.all([store.get('lastSearch'), loadRecents(store, userId)]).then(
+      ([last, recents]) => {
         if (!cancelled) {
           const saved = savedSearch(last, userId);
-          setLocal({ search: saved?.view ?? null, searchAt: saved?.receivedAt ?? null });
+          setLocal({ search: saved?.view ?? null, searchAt: saved?.receivedAt ?? null, recents });
         }
       },
       () => {
         if (!cancelled) {
-          setError('Sprinter could not open its storage on this phone.');
+          setStorageFailed(true);
         }
       },
     );
@@ -277,8 +328,39 @@ export function useAppState(deps: AppDeps): LoadState {
     setProfiles(set.profiles);
     setActiveProfileId(set.active);
     setProfilesLoaded(true);
-    setProfilesError(null);
+    setProfilesFailure(null);
   }, []);
+
+  /** Counts favourites loads, so an older answer never overwrites a newer one. */
+  const favouritesLoad = useRef(0);
+  // Favourites on their own: a failure here leaves the rest of the app working.
+  const loadFavourites = useCallback(() => {
+    const mine = ++favouritesLoad.current;
+    account.favourites().then(
+      (view) => {
+        if (mine === favouritesLoad.current) {
+          setFavourites(view.favourites);
+          setFavouritesFailure(null);
+        }
+      },
+      (e: unknown) => {
+        if (mine === favouritesLoad.current) {
+          setFavouritesFailure(e);
+        }
+      },
+    );
+  }, [account]);
+
+  // A read limit (429) on the favourites: ask again once the server's Retry-After has passed.
+  useEffect(() => {
+    const failure = favouritesFailure;
+    if (!(failure instanceof ApiFailure) || failure.kind !== 'rate-limited') {
+      return undefined;
+    }
+    const waitS = Math.min(120, Math.max(1, failure.retryAfterS ?? 30));
+    const timer = setTimeout(loadFavourites, waitS * 1000);
+    return () => clearTimeout(timer);
+  }, [favouritesFailure, loadFavourites]);
 
   const refreshServer = useCallback(async () => {
     const mine = ++generation.current;
@@ -289,7 +371,7 @@ export function useAppState(deps: AppDeps): LoadState {
       status = await engine.status();
     } catch (e) {
       if (current()) {
-        setServer((s) => ({ ...s, loading: false, error: failureText(e), errorKind: kindOf(e) }));
+        setServer((s) => ({ ...s, loading: false, failure: e, errorKind: kindOf(e) }));
       }
       return;
     }
@@ -301,18 +383,19 @@ export function useAppState(deps: AppDeps): LoadState {
       reconnected();
     }
     setServer((s) => ({ ...s, status, statusAt }));
+    loadFavourites();
     try {
       const [stations, view] = await Promise.all([engine.stations(), account.profiles()]);
       if (current()) {
         applyProfiles(view);
-        setServer({ status, statusAt, stations, error: null, errorKind: null, loading: false });
+        setServer({ status, statusAt, stations, failure: null, errorKind: null, loading: false });
       }
     } catch (e) {
       if (current()) {
-        setServer((s) => ({ ...s, loading: false, error: failureText(e), errorKind: kindOf(e) }));
+        setServer((s) => ({ ...s, loading: false, failure: e, errorKind: kindOf(e) }));
       }
     }
-  }, [engine, account, now, applyProfiles, userId, reconnected]);
+  }, [engine, account, now, applyProfiles, userId, reconnected, loadFavourites]);
 
   // Ask the server once the phone's storage answered, and again for another account.
   const loaded = local !== null;
@@ -397,28 +480,33 @@ export function useAppState(deps: AppDeps): LoadState {
         accountChanged();
         return;
       }
-      setLocal({ search: view, searchAt: receivedAt });
+      const recents = withSearch(local?.recents ?? [], request.from, request.to);
+      const previous = local?.search ?? null;
+      setLocal({ search: view, searchAt: receivedAt, recents });
+      setSelectionGone(previous !== null && keepSelectedOption(previous, view) === 'gone');
       if (userId !== null && who !== null) {
         await store.set('lastSearch', {
           view,
           receivedAt,
           accountId: userId,
         } satisfies SavedSearch);
+        await saveRecents(store, userId, recents).catch(() => undefined);
       }
       if (view.snapshotId !== snapshotId) {
         void refreshServer(); // a new timetable: new dates, ages and station list
       }
     },
-    [engine, account, store, now, userId, snapshotId, refreshServer, accountChanged],
+    [engine, account, store, now, userId, snapshotId, refreshServer, accountChanged, local],
   );
 
   const runSearch = useCallback(
-    async (from: string, to: string, departAfter: Epoch) => {
+    async (from: string, to: string, time: SearchTime) => {
       await searchWith({
         from,
         to,
-        departAfter,
-        windowS: SEARCH_LIMITS.defaultWindowS,
+        ...('arriveBy' in time
+          ? { arriveBy: time.arriveBy, windowS: SEARCH_LIMITS.defaultArriveByWindowS }
+          : { departAfter: time.departAfter, windowS: SEARCH_LIMITS.defaultWindowS }),
         maxTransfers: SEARCH_LIMITS.defaultMaxTransfers,
         profileId: activeProfileId,
       });
@@ -432,7 +520,9 @@ export function useAppState(deps: AppDeps): LoadState {
       await searchWith({
         from: query.from,
         to: query.to,
-        departAfter: query.departAfter,
+        ...(query.arriveBy !== null
+          ? { arriveBy: query.arriveBy }
+          : { departAfter: query.departAfter }),
         windowS: query.windowS,
         maxTransfers: query.maxTransfers,
         profileId: query.profile.id,
@@ -448,7 +538,7 @@ export function useAppState(deps: AppDeps): LoadState {
         applyProfiles(await account.setActiveProfile(id));
       } catch (e) {
         setActiveProfileId(previous);
-        setProfilesError(`Profile not changed: ${failureText(e)}`);
+        setProfilesFailure(e);
       }
     },
     [account, activeProfileId, applyProfiles],
@@ -471,12 +561,21 @@ export function useAppState(deps: AppDeps): LoadState {
     [profiles, saveAll],
   );
 
+  const saveFavourites = useCallback(
+    async (list: readonly Favourite[]) => {
+      const view = await account.saveFavourites(list);
+      setFavourites(view.favourites);
+      setFavouritesFailure(null);
+    },
+    [account],
+  );
+
   const forgetSearch = useCallback(async () => {
-    setLocal({ search: null, searchAt: null });
+    setLocal({ search: null, searchAt: null, recents: [] });
     try {
-      await store.remove('lastSearch');
+      await Promise.all([store.remove('lastSearch'), store.remove('recentStations')]);
     } catch {
-      // The search stays on the phone, but is shown to this account only.
+      // They stay on the phone, but are shown to this account only.
     }
   }, [store]);
 
@@ -490,13 +589,13 @@ export function useAppState(deps: AppDeps): LoadState {
     }
     await forgetSearch();
     navigate({ name: 'search' });
-    signedOut('Signed out.');
+    signedOut(() => t('app.signedOutDone'));
   }, [account, forgetSearch, signedOut]);
 
   const accountDeleted = useCallback(async () => {
     await forgetSearch();
     navigate({ name: 'search' });
-    signedOut('Your account and all its data were deleted.');
+    signedOut(() => t('app.accountDeleted'));
   }, [forgetSearch, signedOut]);
 
   const liveSignedOut = useCallback(() => signedOut(), [signedOut]);
@@ -515,8 +614,8 @@ export function useAppState(deps: AppDeps): LoadState {
       : { realtime: status.realtime, at: statusAt };
   }, [server, search, searchAt]);
 
-  if (error !== null) {
-    return { kind: 'error', message: error };
+  if (storageFailed) {
+    return { kind: 'error', message: t('app.storageFailed') };
   }
   if (local === null) {
     return { kind: 'loading' };
@@ -544,6 +643,11 @@ export function useAppState(deps: AppDeps): LoadState {
       baseline,
       legacy,
       outcomesVersion,
+      selectionGone,
+      recentStations: local.recents,
+      favourites,
+      favouritesError: favouritesFailure === null ? null : failureText(favouritesFailure),
+      saveFavourites,
       runSearch,
       refreshSearch,
       refreshServer,
@@ -558,6 +662,32 @@ export function useAppState(deps: AppDeps): LoadState {
       accountChanged,
     },
   };
+}
+
+/**
+ * A screen showing one option (itinerary, transfer detail, live mode) keeps showing the same
+ * option after a new answer, at its new place in the lists (`domain/identity.ts`). When the new
+ * answer no longer has it, the app goes back to the results (which say so): it never shows
+ * another option in its place.
+ */
+function keepSelectedOption(previous: SearchView, next: SearchView): 'kept' | 'gone' | 'none' {
+  const route = parseRoute(window.location.hash);
+  if (route.name !== 'itinerary' && route.name !== 'transfer' && route.name !== 'live') {
+    return 'none';
+  }
+  const it = optionAt(previous, route.group, route.index);
+  if (it === null) {
+    return 'none';
+  }
+  const found = findOption(next, optionKey(it, previous.lookup), route.group);
+  if (found === null) {
+    replaceRoute({ name: 'results' });
+    return 'gone';
+  }
+  if (found.group !== route.group || found.index !== route.index) {
+    replaceRoute({ ...route, group: found.group, index: found.index });
+  }
+  return 'kept';
 }
 
 /** The itinerary a route points at, from the current search (in the server's order). */

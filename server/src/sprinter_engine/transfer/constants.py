@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from ..types import Assumption
+
 ESCALATOR_BELT_MPS = 0.5
 """Belt speed of a typical Dutch escalator, m/s."""
 ESCALATOR_ENTRY_S = 3
@@ -40,9 +42,19 @@ HEURISTIC_SAME_PLATFORM = HeuristicRule(min_m=10, factor=1, down_m=0, up_m=0)
 HEURISTIC_RAIL_RAIL = HeuristicRule(min_m=150, factor=1.5, down_m=6, up_m=6)
 HEURISTIC_OTHER = HeuristicRule(min_m=200, factor=1.5, down_m=8, up_m=8)
 
-BEST_DOOR_ASSUMPTION = (
-    "assumes you are at the best door (the train's position along the platform is unknown)"
+_NONE: MappingProxyType[str, int] = MappingProxyType({})
+
+BEST_DOOR_ASSUMPTION = Assumption(
+    "best-door",
+    _NONE,
+    "assumes you are at the best door (the train's position along the platform is unknown)",
 )
-HEURISTIC_ASSUMPTION = "estimated geometry: no station map for this platform pair"
-LIFT_ASSUMPTION = "uses a lift: no path with stairs or escalators exists"
-GATES_ASSUMPTION = f"includes {GATE_S} s to check out and in at the ticket gates (train ↔ metro)"
+HEURISTIC_ASSUMPTION = Assumption(
+    "heuristic-geometry", _NONE, "estimated geometry: no station map for this platform pair"
+)
+LIFT_ASSUMPTION = Assumption("lift", _NONE, "uses a lift: no path with stairs or escalators exists")
+GATES_ASSUMPTION = Assumption(
+    "gates",
+    MappingProxyType({"seconds": GATE_S}),
+    f"includes {GATE_S} s to check out and in at the ticket gates (train ↔ metro)",
+)

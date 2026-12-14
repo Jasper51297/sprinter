@@ -214,7 +214,7 @@ def test_an_older_database_gains_the_settings_table(tmp_path: Path) -> None:
     assert read_settings(store, "acc") == DEFAULT_SETTINGS  # a broken value counts as the default
     store.close()
     check = sqlite3.connect(path)
-    assert check.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
+    assert check.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
     check.close()
 
 
@@ -263,10 +263,13 @@ def test_outcomes_feed_back_into_the_engine(data_dir: Path) -> None:
         after = tight_leg(learned)
         assert after["needed"]["seconds"] < before["needed"]["seconds"]
         assert after["needed"]["learned"]["pairOutcomes"] == 12
-        assert any(
-            a.startswith("includes a correction learned from your logged outcomes: speed ×")
-            for a in after["needed"]["assumptions"]
+        learned_line = next(
+            a for a in after["needed"]["assumptions"] if a["code"].startswith("learned.")
         )
+        assert learned_line["text"].startswith(
+            "includes a correction learned from your logged outcomes: speed ×"
+        )
+        assert learned_line["params"]["pairOutcomes"] == 12
         # The fixed terms are untouched (decision M14).
         for term in ("alight", "gates", "doorLead", "reserve"):
             assert after["needed"]["breakdown"][term] == before["needed"]["breakdown"][term]

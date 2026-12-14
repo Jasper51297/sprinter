@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "``config/station-aliases.yaml``.",
+  "properties": {
+    "aliases": {
+      "description": "Other names per NS station code (lower case).",
+      "patternProperties": {
+        "^[a-z0-9]{1,12}$": {
+          "items": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "format_version": {
+      "const": 1,
+      "default": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "aliases"
+  ],
+  "title": "StationAliases",
+  "type": "object"
+}

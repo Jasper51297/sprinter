@@ -8,7 +8,7 @@ import {
   passkeyErrorText,
   requestOptions,
   toBase64url,
-  UNSUPPORTED_TEXT,
+  unsupportedText,
 } from './passkey.ts';
 
 const bytes = (...values: number[]): Uint8Array<ArrayBuffer> => new Uint8Array(values);
@@ -174,7 +174,7 @@ describe('passkey failures in plain words', () => {
     expect(passkeys.supported()).toBe(false);
     await expect(passkeys.create(CREATION)).rejects.toMatchObject({
       kind: 'passkey',
-      message: UNSUPPORTED_TEXT,
+      message: unsupportedText(),
     });
   });
 

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SAMPLE, SAMPLE_STATUS, STATIONS } from '../test/fixtures.ts';
+import { SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS } from '../test/fixtures.ts';
 import type { AppEngine } from './api.ts';
 import { ApiFailure, createHttp, failureText } from './http.ts';
 import { createRemoteEngine } from './remote-engine.ts';
@@ -60,7 +60,7 @@ const REESTIMATE = {
   toPlatformCode: '12',
   inboundTripIdx: 3699,
   onwardTripIdx: 12870,
-  at: SAMPLE.query.departAfter,
+  at: SAMPLE_NOW + 300,
   profileId: 'running',
   snapshotId: SAMPLE.snapshotId,
 } as const;

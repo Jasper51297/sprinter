@@ -16,7 +16,14 @@ import { useState, type FormEvent } from 'react';
 import type { Epoch } from '../engine/api.ts';
 import { ApiFailure, failureText } from '../engine/http.ts';
 import type { LiveObservation } from '../domain/live.ts';
-import { buildOutcomeRecord, OUTCOME_LABEL, OUTCOMES, parseSpare } from '../domain/outcome.ts';
+import {
+  buildOutcomeRecord,
+  outcomeLabel,
+  OUTCOMES,
+  parseSpare,
+  SPARE_LIMIT_S,
+} from '../domain/outcome.ts';
+import { t } from '../i18n/index.ts';
 import { useApp } from '../state.tsx';
 
 export function OutcomeLogger(props: {
@@ -57,18 +64,18 @@ export function OutcomeLogger(props: {
         inboundArrival: props.inboundArrival,
       });
       if (built === null) {
-        setMessage('This transfer could not be logged.');
+        setMessage(t('history.log.cannot'));
         return;
       }
       try {
         setSaved(await app.outcomes.add(built));
       } catch (err) {
-        setMessage(`Not logged: ${failureText(err)}`);
+        setMessage(t('history.log.notLogged', { error: failureText(err) }));
         return;
       }
       setSpare('');
       setPhase('saved');
-      setMessage(`Logged: ${OUTCOME_LABEL[outcome]}.`);
+      setMessage(t('history.log.logged', { outcome: outcomeLabel(outcome) }));
     });
 
   const saveSpare = (e: FormEvent): Promise<void> => {
@@ -79,7 +86,7 @@ export function OutcomeLogger(props: {
       }
       const parsed = parseSpare(spare);
       if (!parsed.ok) {
-        setMessage('Enter whole seconds, up to 600.');
+        setMessage(t('history.log.wholeSeconds', { max: SPARE_LIMIT_S }));
         return;
       }
       const abs = parsed.value === null ? null : Math.abs(parsed.value);
@@ -87,10 +94,14 @@ export function OutcomeLogger(props: {
       try {
         setSaved(await app.outcomes.setSpare(saved.record.id, value));
       } catch (err) {
-        setMessage(`Seconds not saved: ${failureText(err)}`);
+        setMessage(t('history.log.secondsNotSaved', { error: failureText(err) }));
         return;
       }
-      setMessage(value === null ? 'Seconds cleared.' : `Saved: ${value} s.`);
+      setMessage(
+        value === null
+          ? t('history.log.secondsCleared')
+          : t('history.log.secondsSaved', { s: value }),
+      );
     });
   };
 
@@ -101,7 +112,7 @@ export function OutcomeLogger(props: {
           await app.outcomes.remove(saved.record.id);
         } catch (err) {
           if (!(err instanceof ApiFailure && err.kind === 'not-found')) {
-            setMessage(`Not removed: ${failureText(err)}`);
+            setMessage(t('history.log.notRemoved', { error: failureText(err) }));
             return;
           }
           // Already gone from the server: the outcome is removed either way.
@@ -109,18 +120,18 @@ export function OutcomeLogger(props: {
       }
       setSaved(null);
       setPhase('idle');
-      setMessage('Outcome removed.');
+      setMessage(t('history.log.removed'));
     });
 
   return (
     <div className="outcome-logger">
       {phase === 'idle' && (
         <button type="button" className="button" onClick={() => setPhase('choose')}>
-          Log outcome
+          {t('history.log.button')}
         </button>
       )}
       {phase === 'choose' && (
-        <div role="group" aria-label="How did the transfer go?" className="outcome-choices">
+        <div role="group" aria-label={t('history.log.group')} className="outcome-choices">
           {OUTCOMES.map((o) => (
             <button
               key={o}
@@ -129,20 +140,18 @@ export function OutcomeLogger(props: {
               disabled={busy}
               onClick={() => void log(o)}
             >
-              {OUTCOME_LABEL[o]}
+              {outcomeLabel(o)}
             </button>
           ))}
           <button type="button" className="button subtle" onClick={() => setPhase('idle')}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       )}
       {phase === 'saved' && saved !== null && (
         <form className="spare-form" onSubmit={(e) => void saveSpare(e)}>
           <label>
-            {saved.record.outcome === 'missed'
-              ? 'Missed by how many seconds? (optional)'
-              : 'Seconds to spare? (optional)'}
+            {saved.record.outcome === 'missed' ? t('history.log.missedBy') : t('history.log.spare')}
             <input
               type="text"
               inputMode="numeric"
@@ -153,7 +162,7 @@ export function OutcomeLogger(props: {
             />
           </label>
           <button type="submit" className="button" disabled={busy}>
-            Save seconds
+            {t('history.log.saveSeconds')}
           </button>
           <button
             type="button"
@@ -161,7 +170,7 @@ export function OutcomeLogger(props: {
             disabled={busy}
             onClick={() => void undo()}
           >
-            Undo
+            {t('history.log.undo')}
           </button>
         </form>
       )}

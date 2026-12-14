@@ -12,6 +12,8 @@
 - **Self-service**: ``PasskeyView``, ``SessionView``, ``RecoveryCodes``, ``AccountExport``,
   ``DeleteAccount``.
 - **Profiles**: ``ProfilesView``, ``ProfilesUpdate``, ``ActiveProfile``.
+- **Favourites** (decision D25): ``FavouritesView``, ``FavouritesUpdate``.
+- **Settings**: ``AccountSettings`` (the first-run walkthrough seen).
 - **Admin**: ``AdminAccount``, ``SignUpSettings``, ``LinkCreated``, ``LinkView``, ``AuditPage``.
 
 Usernames are 3–24 characters ``a–z 0–9 _ -``. A request may send capitals; the server stores
@@ -25,14 +27,21 @@ fragment (``#…``), which browsers never send to a server.
 
 from __future__ import annotations
 
-from typing import Annotated, Final, Literal
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import Field, JsonValue, StrictBool, StringConstraints, field_validator
+from pydantic import (
+    Field,
+    JsonValue,
+    StrictBool,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from .calibration import CalibrationSettings
-from .common import Epoch, ProfileId
+from .common import ApiContract, Epoch, PlainText, ProfileId
 from .outcome import StoredOutcome
-from .search import ApiContract, MobilityProfile
+from .search import MobilityProfile
 
 USERNAME_INPUT: Final = r"^[A-Za-z0-9_-]{3,24}$"
 USERNAME: Final = r"^[a-z0-9_-]{3,24}$"
@@ -50,6 +59,9 @@ RESERVED_USERNAMES: Final = (
     "system", "undefined", "unknown", "webmaster",
 )  # fmt: skip
 RESERVED_PREFIXES: Final = ("admin", "sprinter", "support", "official")
+MAX_FAVOURITES: Final = 20
+FAVOURITE_LABEL_MAX: Final = 40
+FAVOURITE_STATION_ID: Final = r"^[A-Za-z0-9:._-]{1,100}$"
 
 UsernameInput = Annotated[str, StringConstraints(pattern=USERNAME_INPUT)]
 Username = Annotated[str, StringConstraints(pattern=USERNAME)]
@@ -280,6 +292,69 @@ class ActiveProfile(ApiContract):
 
 
 # ---------------------------------------------------------------------------------------------
+# Favourites and settings
+# ---------------------------------------------------------------------------------------------
+
+FavouriteStationId = Annotated[str, StringConstraints(pattern=FAVOURITE_STATION_ID)]
+FavouriteLabel = Annotated[
+    PlainText, StringConstraints(min_length=1, max_length=FAVOURITE_LABEL_MAX)
+]
+
+
+class Favourite(ApiContract):
+    """A favourite journey (decision D25): from one station to another, with an optional name
+    of the account's own (at most 40 characters, no control or format characters, no leading or
+    trailing spaces)."""
+
+    from_id: FavouriteStationId = Field(description="Station complex id of the origin.")
+    to_id: FavouriteStationId = Field(description="Station complex id of the destination.")
+    label: FavouriteLabel | None = None
+
+    @model_validator(mode="after")
+    def _two_stations(self) -> Self:
+        if self.from_id == self.to_id:
+            raise ValueError("a favourite goes from one station to another")
+        return self
+
+
+class FavouritesUpdate(ApiContract):
+    """``PUT /api/favourites``: the whole list, in the order to show it (at most 20, each
+    from–to pair once). It replaces the stored list."""
+
+    favourites: Annotated[list[Favourite], Field(max_length=MAX_FAVOURITES)]
+
+    @field_validator("favourites")
+    @classmethod
+    def _once_each(cls, value: list[Favourite]) -> list[Favourite]:
+        pairs = [(f.from_id, f.to_id) for f in value]
+        if len(set(pairs)) != len(pairs):
+            raise ValueError("each from-to pair once")
+        return value
+
+
+class FavouriteView(Favourite):
+    available: bool = Field(
+        description="False when the timetable in service has no station with one of the ids "
+        "(the favourite is kept: a later timetable may have it again), or no timetable is "
+        "loaded."
+    )
+
+
+class FavouritesView(ApiContract):
+    """``GET``/``PUT /api/favourites``: the account's favourites in their order."""
+
+    favourites: list[FavouriteView]
+
+
+class AccountSettings(ApiContract):
+    """``GET``/``PUT /api/account/settings``: the account's settings of the app."""
+
+    onboarded: StrictBool = Field(
+        description="True once the account has seen the first-run walkthrough."
+    )
+
+
+# ---------------------------------------------------------------------------------------------
 # Admin
 # ---------------------------------------------------------------------------------------------
 
@@ -369,7 +444,8 @@ class SignUpView(ApiContract):
 
 class BulkAction(ApiContract):
     """``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in
-    ``[createdFrom, createdTo)`` that have no outcomes (admins are never touched)."""
+    ``[createdFrom, createdTo)`` that are unused: no outcomes, no favourites, and the first-run
+    walkthrough not finished (admins are never touched)."""
 
     action: Literal["disable", "delete"]
     created_from: Epoch
@@ -430,6 +506,8 @@ class AccountExport(ApiContract):
     sessions: list[SessionView]
     recovery_codes_left: int
     profiles: ProfilesView
+    favourites: list[Favourite]
+    settings: AccountSettings
     calibration_settings: CalibrationSettings
     outcomes: list[StoredOutcome]
     audit: list[AuditEntry] = Field(description="Audit entries whose actor or target it is.")

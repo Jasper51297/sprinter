@@ -8,10 +8,11 @@
  * WebAuthn defines (challenge, user id, credential ids; and in the answer the raw id, client
  * data, attestation object, authenticator data, signature and user handle) are converted here.
  *
- * Every failure is an `ApiFailure` of kind `passkey` with a message for people. Nothing about
- * the credential is logged.
+ * Every failure is an `ApiFailure` of kind `passkey` with a message for people, in the active
+ * language. Nothing about the credential is logged.
  */
 import type { JsonValue, PasskeyOptions } from '@sprinter/contracts';
+import { t } from '../i18n/index.ts';
 import { ApiFailure } from './http.ts';
 
 /** A WebAuthn JSON object: options from the server, or a credential for it. */
@@ -27,10 +28,10 @@ export interface Passkeys {
   get(publicKey: WebAuthnJson): Promise<WebAuthnJson>;
 }
 
-export const UNSUPPORTED_TEXT =
-  'This browser does not support passkeys. Open Sprinter in an up-to-date browser.';
+/** Said where the browser has no passkeys at all. */
+export const unsupportedText = (): string => t('auth.unsupported');
 
-function passkeyFailure(message: string): ApiFailure {
+function passkeyFailure(message: () => string): ApiFailure {
   return new ApiFailure('passkey', message);
 }
 
@@ -40,23 +41,15 @@ export function passkeyErrorText(error: unknown, creating: boolean): string {
   switch (name) {
     case 'NotAllowedError':
     case 'AbortError':
-      return 'The passkey request was cancelled or timed out.';
+      return t('auth.passkey.cancelled');
     case 'InvalidStateError':
-      return creating
-        ? 'This device already holds a passkey for this account.'
-        : 'This passkey cannot be used here.';
+      return creating ? t('auth.passkey.alreadyHeld') : t('auth.passkey.notUsableHere');
     case 'SecurityError':
-      return (
-        'Passkeys do not work at this address. Open Sprinter at the address its server is set ' +
-        'up for.'
-      );
+      return t('auth.passkey.wrongAddress');
     case 'NotSupportedError':
-      return (
-        'This device cannot make the kind of passkey Sprinter needs (one that signs in ' +
-        'without a username and is protected by your screen lock).'
-      );
+      return t('auth.passkey.notSupported');
     default:
-      return creating ? 'The passkey could not be made.' : 'The passkey could not be used.';
+      return creating ? t('auth.passkey.notMade') : t('auth.passkey.notUsed');
   }
 }
 
@@ -201,25 +194,22 @@ export function browserPasskeys(): Passkeys {
     call: (publicKey: never) => Promise<Credential | null>,
   ): Promise<WebAuthnJson> {
     if (!supported()) {
-      throw passkeyFailure(UNSUPPORTED_TEXT);
+      throw passkeyFailure(unsupportedText);
     }
     let publicKey: PublicKeyCredentialCreationOptions | PublicKeyCredentialRequestOptions;
     try {
       publicKey = creating ? creationOptions(json) : requestOptions(json);
     } catch {
-      throw new ApiFailure(
-        'bad-response',
-        'Your Sprinter server sent passkey options the app cannot read.',
-      );
+      throw new ApiFailure('bad-response', () => t('auth.passkey.badOptions'));
     }
     let credential: Credential | null;
     try {
       credential = await call(publicKey as never);
     } catch (error) {
-      throw passkeyFailure(passkeyErrorText(error, creating));
+      throw passkeyFailure(() => passkeyErrorText(error, creating));
     }
     if (credential === null || !(credential instanceof PublicKeyCredential)) {
-      throw passkeyFailure(passkeyErrorText(null, creating));
+      throw passkeyFailure(() => passkeyErrorText(null, creating));
     }
     return credentialJson(credential);
   }

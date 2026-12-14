@@ -1,0 +1,219 @@
+// What a chance depends on and what an estimate assumes, written from the server's codes in both
+// languages: every code has a text with no placeholder left, an unknown code shows the server's
+// English sentence, and the recorded sample's transfer detail reads in Dutch.
+import { screen, within } from '@testing-library/react';
+import {
+  ASSUMPTION_PARAMS,
+  RISK_DRIVER_PARAMS,
+  type Assumption,
+  type RiskDriver,
+} from '@sprinter/contracts';
+import { describe, expect, it } from 'vitest';
+import { setLanguageChoice, t, type Key, type Locale } from '../i18n/index.ts';
+import { renderApp, SAMPLE, saveSearch, freshStore } from '../test/helpers.tsx';
+import { assumptionText, riskDriverText } from './explain.ts';
+import { driverText, whistleWarning } from './present.ts';
+
+/** A value of the right kind for each parameter name the codes use. */
+const SAMPLE_PARAMS: Readonly<Record<string, unknown>> = {
+  level: 'series_station_bucket',
+  samples: 2364,
+  bucket: 'weekday-peak',
+  delayS: 240,
+  sigmaS: 10,
+  geometry: 'osm+manual',
+  percent: 18,
+  ageS: 75,
+  personalS: 64,
+  availableS: 58.5,
+  officialS: 180,
+  intoS: 6,
+  leadS: 20,
+  seconds: 10,
+  speedFactor: 0.93,
+  speedOutcomes: 6.8,
+  pairCorrectionS: -6,
+  pairOutcomes: 4,
+  waitS: 45,
+  until: Date.UTC(2026, 11, 14, 7, 12) / 1000,
+  complexId: 'stoparea:17894',
+  stationName: 'Rotterdam Centraal',
+  mode: 'metro',
+  fromMode: 'rail',
+  toMode: 'metro',
+};
+
+const params = (names: readonly string[]): Record<string, unknown> =>
+  Object.fromEntries(names.map((n) => [n, SAMPLE_PARAMS[n]]));
+
+const driver = (code: string): RiskDriver =>
+  ({
+    kind: code.split('.')[0],
+    code,
+    detail: 'the server sentence',
+    params: params(RISK_DRIVER_PARAMS[code as keyof typeof RISK_DRIVER_PARAMS]),
+  }) as unknown as RiskDriver;
+
+const assumption = (code: string): Assumption =>
+  ({
+    code,
+    text: 'the server sentence',
+    params: params(ASSUMPTION_PARAMS[code as keyof typeof ASSUMPTION_PARAMS]),
+  }) as unknown as Assumption;
+
+describe.each(['en', 'nl'] as const)('in %s', (locale: Locale) => {
+  it.each(Object.keys(RISK_DRIVER_PARAMS))('risk driver %s has its own text', (code) => {
+    setLanguageChoice(locale);
+    for (const name of RISK_DRIVER_PARAMS[code as keyof typeof RISK_DRIVER_PARAMS]) {
+      expect(SAMPLE_PARAMS[name], name).toBeDefined();
+    }
+    const text = riskDriverText(driver(code));
+    expect(text).not.toBe('the server sentence');
+    expect(text).not.toMatch(/[{}]|undefined|NaN/);
+  });
+
+  it.each(Object.keys(ASSUMPTION_PARAMS))('assumption %s has its own text', (code) => {
+    setLanguageChoice(locale);
+    for (const name of ASSUMPTION_PARAMS[code as keyof typeof ASSUMPTION_PARAMS]) {
+      expect(SAMPLE_PARAMS[name], name).toBeDefined();
+    }
+    const text = assumptionText(assumption(code));
+    expect(text).not.toBe('the server sentence');
+    expect(text).not.toMatch(/[{}]|undefined|NaN/);
+  });
+});
+
+describe('writing explanations', () => {
+  it('fills in the parameters in each language', () => {
+    expect(riskDriverText(driver('inbound-delay.history'))).toBe(
+      'inbound arrival delay (history: this train series at this station on weekdays at peak hours, 2364 arrivals)',
+    );
+    expect(riskDriverText(driver('official-only.change-time'))).toBe(
+      "meets NS's change time (180 s), but your profile needs 64 s for the 59 s available",
+    );
+    expect(assumptionText(assumption('learned.speed-and-pair'))).toBe(
+      'includes a correction learned from your logged outcomes: speed ×0.93 (from 6.8 outcomes); this platform pair on weekdays at peak hours −6 s (from 4 outcomes)',
+    );
+    expect(assumptionText(assumption('official.default-between-modes'))).toBe(
+      'official NS-style change time: 10 s (a change between train and metro)',
+    );
+    setLanguageChoice('nl');
+    expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(
+      'je trein heeft 4 min vertraging (live-gegevens)',
+    );
+    expect(assumptionText(assumption('learned.speed'))).toBe(
+      'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×0,93 (uit 6,8 uitkomsten)',
+    );
+    expect(assumptionText(assumption('calibration-wait'))).toBe(
+      'inclusief 45 s wachten tot 08:12: vanaf dan loop je hier volgens je vastgelegde uitkomsten sneller (meegeteld in de correctie)',
+    );
+  });
+
+  it('names the time of day from the bucket, and says "at this time of day" without one', () => {
+    const history = (bucket: unknown, level = 'station_bucket') =>
+      riskDriverText({
+        ...driver('inbound-delay.history'),
+        params: { level, samples: 12001, bucket },
+      } as unknown as RiskDriver);
+    expect(history('weekday-peak')).toBe(
+      'inbound arrival delay (history: this station on weekdays at peak hours, 12,001 arrivals)',
+    );
+    expect(history('weekend')).toContain('this station at weekends');
+    expect(history(null)).toContain('this station at this time of day');
+    expect(history('holiday')).toContain('this station at this time of day');
+    expect(history(null, 'station')).toContain('(history: this station, 12,001 arrivals)');
+    setLanguageChoice('nl');
+    expect(history('weekday-peak')).toContain('dit station op werkdagen in de spits');
+    expect(history('weekday-offpeak')).toContain('dit station op werkdagen buiten de spits');
+    expect(history(null)).toContain('dit station op dit moment van de dag');
+  });
+
+  it("shows the server's English sentence for a code the app does not know", () => {
+    setLanguageChoice('nl');
+    const newer = { ...driver('lift-required'), code: 'lift-broken', detail: 'the lift is out' };
+    expect(riskDriverText(newer as unknown as RiskDriver)).toBe('the lift is out');
+    const other = { code: 'new-assumption', params: {}, text: 'a new assumption' };
+    expect(assumptionText(other as unknown as Assumption)).toBe('a new assumption');
+  });
+
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])(
+    "a code named like a built-in property (%s) shows the server's sentence",
+    (code) => {
+      const d = { ...driver('lift-required'), code, detail: 'server sentence' };
+      expect(riskDriverText(d as unknown as RiskDriver)).toBe('server sentence');
+      const a = { code, params: {}, text: 'server text' };
+      expect(assumptionText(a as unknown as Assumption)).toBe('server text');
+    },
+  );
+
+  it('keeps the whistle warning for boarding after the whistle', () => {
+    setLanguageChoice('nl');
+    expect(driverText(driver('boards-after-whistle'))).toBe(whistleWarning());
+  });
+});
+
+describe('the transfer detail', () => {
+  it("shows the sample's chance drivers and assumptions in Dutch", async () => {
+    setLanguageChoice('nl');
+    const store = await freshStore();
+    await saveSearch(store);
+    const bet = SAMPLE.result.aggressive[0];
+    const leg = bet?.legs.findIndex((l) => l.kind === 'transfer' && l.tight) ?? -1;
+    expect(leg).toBeGreaterThan(0);
+    await renderApp({ store, hash: `#/bet/0/transfer/${leg}` });
+    const drivers = await screen.findByRole('region', { name: 'Waar de kans van afhangt' });
+    const items = within(drivers)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(items).toEqual([
+      'aankomstvertraging van je trein (historie: deze treinserie op dit station op werkdagen buiten de spits, 2364 aankomsten)',
+      'overstaptijd ± 10 s (stationskaart van OpenStreetMap)',
+      'sporen nog niet bevestigd door live-gegevens',
+    ]);
+    const assumptions = screen.getByRole('region', { name: 'Aannames' });
+    expect(
+      within(assumptions).getByText(/gaat ervan uit dat je bij de beste deur staat/),
+    ).toBeVisible();
+  });
+});
+
+describe('an explanation the app does not fully understand', () => {
+  // A known code with a renamed parameter, a new value, or missing parameters (a newer or older
+  // server): the server's English sentence, never a crash or a half-filled text.
+  it.each([
+    [
+      'a renamed parameter',
+      { code: 'inbound-delay.history', params: { lvl: 'station', samples: 3 } },
+    ],
+    ['a new level', { code: 'inbound-delay.history', params: { level: 'line_hour', samples: 3 } }],
+    ['a missing number', { code: 'model-uncertainty', params: { geometry: 'osm' } }],
+    ['a new path source', { code: 'model-uncertainty', params: { sigmaS: 10, geometry: 'lidar' } }],
+    ['a number that is text', { code: 'realtime-stale', params: { ageS: 'old' } }],
+    ['no parameters at all', { code: 'platform-change-likely', params: null }],
+  ])('a risk driver with %s', (_, driver) => {
+    const d = { kind: 'x', detail: 'the server sentence', ...driver } as unknown as RiskDriver;
+    expect(riskDriverText(d)).toBe('the server sentence');
+    setLanguageChoice('nl');
+    expect(riskDriverText(d)).toBe('the server sentence');
+  });
+
+  it.each([
+    [
+      'a new mode',
+      { code: 'official.default-for-mode', params: { seconds: 180, mode: 'hovercraft' } },
+    ],
+    ['a renamed parameter', { code: 'gates', params: { secs: 10 } }],
+    [
+      'a time that is not a number',
+      { code: 'calibration-wait', params: { waitS: 30, until: null } },
+    ],
+  ])('an assumption with %s', (_, assumption) => {
+    const a = { text: 'the server sentence', ...assumption } as unknown as Assumption;
+    expect(assumptionText(a)).toBe('the server sentence');
+  });
+
+  it('a message key the dictionaries do not have is shown as the key, never a crash', () => {
+    const anyKey = t as (key: Key) => string;
+    expect(anyKey('explain.nothing.here' as Key)).toBe('explain.nothing.here');
+  });
+});

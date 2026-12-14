@@ -18,7 +18,8 @@
  *
  * The old store itself stays, empty: the database's version never changes (storage/db.ts).
  */
-import { failureText, ApiFailure } from '../engine/http.ts';
+import { ApiFailure } from '../engine/http.ts';
+import { t } from '../i18n/index.ts';
 import type { Epoch, OutcomeLog } from '../engine/api.ts';
 import type { LegacyEntry, Store } from '../storage/db.ts';
 import { acceptedRecord, legacyDisplay } from './outcome.ts';
@@ -37,8 +38,9 @@ export type LegacyState =
       /** Records left on the phone because the server refuses them. */
       readonly kept: readonly LegacyEntry[];
     }
-  /** The move stopped; `moved` records reached the server before it did. */
-  | { readonly kind: 'failed'; readonly moved: number; readonly message: string };
+  /** The move stopped; `moved` records reached the server before it did. `error` says why
+   * (`failureText`, in the active language when it is shown). */
+  | { readonly kind: 'failed'; readonly moved: number; readonly error: unknown };
 
 function field(stored: unknown, name: 'record' | 'display'): unknown {
   return typeof stored === 'object' && stored !== null && name in stored
@@ -58,7 +60,7 @@ export async function uploadLegacyOutcomes(deps: {
     return {
       kind: 'failed',
       moved: 0,
-      message: 'Sprinter could not read the outcomes on this phone.',
+      error: new ApiFailure('server', () => t('history.legacy.readFailed')),
     };
   }
   let moved = 0;
@@ -76,7 +78,7 @@ export async function uploadLegacyOutcomes(deps: {
         kept.push(entry);
         continue;
       }
-      return { kind: 'failed', moved, message: failureText(error) };
+      return { kind: 'failed', moved, error };
     }
     try {
       await store.deleteLegacyOutcomes([entry.key]); // the server holds it now

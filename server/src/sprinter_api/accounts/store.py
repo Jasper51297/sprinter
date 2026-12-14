@@ -6,8 +6,8 @@ backs up the file, and this module reaches the connection through ``OutcomeStore
 
 - ``accounts``: random id, username (lower case, unique), the WebAuthn user handle (32 random
   bytes), role (``user`` or ``admin``), created, ``last_seen_day`` (the UTC day number of the
-  latest use: only the day is kept), disabled, when the privacy notice was accepted, and the
-  active profile.
+  latest use: only the day is kept), disabled, when the privacy notice was accepted, the active
+  profile, and ``onboarded`` (the first-run walkthrough was seen; ``AccountSettings``).
 - ``passkeys``: random id, credential id, account, COSE public key, signature counter, label,
   whether the authenticator called it backed up, created, last used.
 - ``sessions``: the SHA-256 of the session token, a random id, account, created, last used,
@@ -20,6 +20,9 @@ backs up the file, and this module reaches the connection through ``OutcomeStore
   ``accounts`` while the account exists), journeys or addresses.
 - ``profiles``: an account's edited ``MobilityProfile`` per profile id, as JSON. A profile not
   stored is the engine's default (``sprinter_engine.profiles``).
+- ``favourites``: an account's favourite journeys (decision D25), one row per account: the
+  ordered list of ``Favourite`` as JSON. Station ids are kept as given, also when the timetable
+  in service has no such station.
 - ``server_settings``: ``sign_up``, the ``SignUpSettings`` the admin set (without it, the
   defaults from the server settings).
 
@@ -35,10 +38,11 @@ used_at IS NULL`` that must change exactly one row, so two requests cannot both 
 account itself or by the inactive cleanup) is refused (``last-admin``) when it would leave no
 enabled admin.
 
-**Deletion** removes the account's rows from every table (outcomes, settings, profiles, passkeys,
-sessions, recovery codes, links for it); links it created keep no creator. Audit entries keep the
-account's random id, which nothing else names any more. ``secure_delete`` overwrites the freed
-pages in ``sprinter.db``; a pre-migration copy (``sprinter.schema<version>.db``) is not changed.
+**Deletion** removes the account's rows from every table (outcomes, settings, profiles,
+favourites, passkeys, sessions, recovery codes, links for it); links it created keep no
+creator. Audit entries keep the account's random id, which nothing else names any more.
+``secure_delete`` overwrites the freed pages in ``sprinter.db``; a pre-migration copy
+(``sprinter.schema<version>.db``) is not changed.
 """
 
 from __future__ import annotations
@@ -52,7 +56,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, Literal, cast
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from sprinter_contracts.account import (
     MAX_PASSKEYS,
@@ -60,11 +64,13 @@ from sprinter_contracts.account import (
     AccountEvent,
     AccountEventsPage,
     AccountExport,
+    AccountSettings,
     AccountView,
     AdminAccount,
     AuditAction,
     AuditEntry,
     AuditPage,
+    Favourite,
     LinkView,
     PasskeyView,
     ProfilesView,
@@ -121,6 +127,7 @@ DELETE_CHUNK = 1000
 SIGN_UP_KEY = "sign_up"
 DEFAULT_ACTIVE: ProfileId = ProfileId.RUNNING
 _DUMMY_SALT = b"\x00" * 16
+_FAVOURITES: TypeAdapter[list[Favourite]] = TypeAdapter(list[Favourite])
 
 
 def day_of(now: int) -> int:
@@ -371,6 +378,7 @@ def _delete_rows(db: sqlite3.Connection, account_id: str) -> None:
     for statement in (
         "DELETE FROM settings WHERE account_id = ?",
         "DELETE FROM profiles WHERE account_id = ?",
+        "DELETE FROM favourites WHERE account_id = ?",
         "DELETE FROM recovery_codes WHERE account_id = ?",
         "DELETE FROM sessions WHERE account_id = ?",
         "DELETE FROM passkeys WHERE account_id = ?",
@@ -400,11 +408,18 @@ def _delete_settings_of(db: sqlite3.Connection, *, account_id: str) -> None:
     db.execute("DELETE FROM settings WHERE account_id = ?", (account_id,))
 
 
+_UNUSED = (
+    "a.role = 'user' AND a.outcome_count = 0 AND a.onboarded = 0 "
+    "AND NOT EXISTS (SELECT 1 FROM favourites f WHERE f.account_id = a.id)"
+)
+"""A user account (not an admin) without outcomes or favourites that never finished the
+first-run walkthrough: what the admin's bulk action may disable or delete."""
+
+
 def _unused_user(db: sqlite3.Connection, account_id: str) -> bool:
-    """A user account (not an admin) without outcomes."""
     return (
         db.execute(
-            "SELECT 1 FROM accounts WHERE id = ? AND role = 'user' AND outcome_count = 0",
+            f"SELECT 1 FROM accounts a WHERE a.id = ? AND {_UNUSED}",  # noqa: S608 - fixed text
             (account_id,),
         ).fetchone()
         is not None
@@ -1229,6 +1244,62 @@ class AccountStore:
         )
         return self.profiles(account_id)
 
+    # -- favourites and settings ---------------------------------------------------------------
+
+    def favourites(self, account_id: str) -> list[Favourite]:
+        """The account's favourites in their order (none stored, or stored in a shape the
+        contract no longer accepts: an empty list)."""
+        row = self._db.run(
+            lambda db: db.execute(
+                "SELECT items FROM favourites WHERE account_id = ?", (account_id,)
+            ).fetchone()
+        )
+        if row is None:
+            return []
+        try:
+            return _FAVOURITES.validate_json(str(row[0]))
+        except ValidationError:
+            log.warning("stored favourites do not match the contract: none shown")
+            return []
+
+    def put_favourites(self, account_id: str, items: Sequence[Favourite]) -> None:
+        """Replaces the account's favourites; none deletes the row (``AccountGone`` when the
+        account does not exist)."""
+        encoded = _FAVOURITES.dump_json(list(items), by_alias=True).decode()
+
+        def write(db: sqlite3.Connection) -> None:
+            _require_account(db, account_id)
+            if not items:
+                db.execute("DELETE FROM favourites WHERE account_id = ?", (account_id,))
+                return
+            db.execute(
+                "INSERT INTO favourites (account_id, items) VALUES (?, ?) "
+                "ON CONFLICT (account_id) DO UPDATE SET items = excluded.items",
+                (account_id, encoded),
+            )
+
+        self._db.transaction(write)
+
+    def settings(self, account_id: str) -> AccountSettings:
+        row = self._db.run(
+            lambda db: db.execute(
+                "SELECT onboarded FROM accounts WHERE id = ?", (account_id,)
+            ).fetchone()
+        )
+        if row is None:
+            raise AccountGone
+        return AccountSettings(onboarded=bool(row[0]))
+
+    def put_settings(self, account_id: str, settings: AccountSettings) -> None:
+        def write(db: sqlite3.Connection) -> None:
+            _require_account(db, account_id)
+            db.execute(
+                "UPDATE accounts SET onboarded = ? WHERE id = ?",
+                (1 if settings.onboarded else 0, account_id),
+            )
+
+        self._db.transaction(write)
+
     # -- admin ----------------------------------------------------------------------------------
 
     def admin_accounts(self) -> list[AdminAccount]:
@@ -1264,7 +1335,7 @@ class AccountStore:
         self, actor: str, target_id: str, disabled: bool, now: int, *, unused_only: bool = False
     ) -> bool:
         """Disable (ending every session) or enable an account; False when there is none, or
-        with ``unused_only`` when it is not a user account without outcomes (checked in the same
+        with ``unused_only`` when it is not an unused user account (``_UNUSED``; checked in the same
         transaction)."""
 
         def write(db: sqlite3.Connection) -> bool:
@@ -1309,7 +1380,7 @@ class AccountStore:
         unused_only: bool = False,
     ) -> bool:
         """Hard delete of the account and every row it owns; False when there is none, or with
-        ``unused_only`` when it is not a user account without outcomes. The checks (the last
+        ``unused_only`` when it is not an unused user account (``_UNUSED``). The checks (the last
         enabled admin stays: 409 ``last-admin``), the account row with every row but its
         outcomes, and the audit entry go in one transaction, so a refused deletion changes
         nothing and nothing can be written for the account afterwards. Its outcomes then go
@@ -1355,17 +1426,18 @@ class AccountStore:
         created_to: int,
         now: int,
     ) -> list[str]:
-        """Disable or delete the user accounts created in ``[created_from, created_to)`` that
-        have no outcomes; never an admin. Each account is checked again in the transaction that
-        disables or deletes it, so one that logged its first outcome or became an admin
-        meanwhile is skipped. Each is audited; the ids are returned."""
+        """Disable or delete the unused user accounts (``_UNUSED``: no outcomes, no favourites,
+        the walkthrough not finished) created in ``[created_from, created_to)``; never an admin.
+        Each account is checked again in the transaction that disables or deletes it, so one
+        that logged its first outcome, saved a favourite or became an admin meanwhile is
+        skipped. Each is audited; the ids are returned."""
 
         def pick(db: sqlite3.Connection) -> list[str]:
             return [
                 str(r[0])
                 for r in db.execute(
-                    "SELECT id FROM accounts WHERE role = 'user' AND outcome_count = 0 "
-                    "AND created >= ? AND created < ? AND id != ? ORDER BY created, id",
+                    f"SELECT a.id FROM accounts a WHERE {_UNUSED} "  # noqa: S608 - fixed text
+                    "AND a.created >= ? AND a.created < ? AND a.id != ? ORDER BY a.created, a.id",
                     (created_from, created_to, actor),
                 ).fetchall()
             ]
@@ -1455,6 +1527,8 @@ class AccountStore:
             sessions=self.sessions(account.id, session.token_hash),
             recovery_codes_left=self.recovery_codes_left(account.id),
             profiles=self.profiles(account.id),
+            favourites=self.favourites(account.id),
+            settings=self.settings(account.id),
             calibration_settings=calibration,
             outcomes=outcomes,
             audit=[
@@ -1479,6 +1553,7 @@ class AccountStore:
                 "recovery_codes": "SELECT COUNT(*) FROM recovery_codes WHERE account_id = ?",
                 "links": "SELECT COUNT(*) FROM links WHERE account_id = ? OR created_by = ?",
                 "profiles": "SELECT COUNT(*) FROM profiles WHERE account_id = ?",
+                "favourites": "SELECT COUNT(*) FROM favourites WHERE account_id = ?",
                 "outcomes": "SELECT COUNT(*) FROM outcomes WHERE account_id = ?",
                 "settings": "SELECT COUNT(*) FROM settings WHERE account_id = ?",
                 "fits": "SELECT COUNT(*) FROM fits WHERE account_id = ?",

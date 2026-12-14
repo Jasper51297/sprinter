@@ -81,6 +81,25 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    Baseline (pass 1) transfers, including those of a `fallbackFrom` itinerary, are always
    judged with your profile *as if it respected the whistle*, so their risk does not change with
    the switch.
+7. **Codes** (decision D27). Each driver has a `code` and `params` next to its English `detail`
+   (`sprinter_contracts/texts.py` lists them with their types; numbers are the rounded ones the
+   sentence shows):
+
+   | Code | Parameters |
+   |---|---|
+   | `inbound-delay.history` | `level` (the histogram's level, e.g. `station_bucket`), `samples`, `bucket` (its time bucket, e.g. `weekday-peak`; null for the `station` and `global` levels) |
+   | `inbound-delay.realtime` | `delayS` |
+   | `model-uncertainty` | `sigmaS`, `geometry` |
+   | `heuristic-geometry.no-outcomes`, `heuristic-geometry.few-outcomes` | none |
+   | `no-delay-history.no-model`, `no-delay-history.metro`, `no-delay-history.no-entry` | none |
+   | `platform-not-confirmed`, `lift-required`, `official-change-not-allowed`, `onward-may-wait` | none |
+   | `platform-change-likely` | `percent` |
+   | `realtime-stale` | `ageS` |
+   | `official-only.designated` | `personalS`, `availableS` |
+   | `official-only.change-time` | `officialS`, `personalS`, `availableS` |
+   | `official-only.designated-no-path` | none |
+   | `official-only.change-time-no-path` | `officialS` |
+   | `boards-after-whistle` | `intoS` (seconds into the lead), `leadS` (the door-close lead) |
 
 ## The bet
 
@@ -97,4 +116,23 @@ expectedSavingS         = baselineArrival − E[arrival]            (null if any
 freeBet                 = every F_i exists and F_i ≤ baselineArrival
 ```
 
-An itinerary without a `baselineArrival` has no bet (`null`).
+An itinerary without a `baselineArrival` has no bet (`null`). In a depart-after query
+`lateIfMissedS` is always null.
+
+**Arrive by** (decision D24). The reference is the latest official option: the latest pass-1
+departure `baselineDeparture` arriving by the `deadline`, with its arrival `baselineArrival`. For
+an aggressive itinerary leaving at `departure` (later than `baselineDeparture`):
+
+```
+pMake                   = Π p_i                                   (null if any p_i is null)
+savingIfMadeS           = departure − baselineDeparture
+lateIfMissedS           = max_i F_i − deadline                    (null if any F_i is missing)
+costIfMissedVsBaselineS = max_i F_i − baselineArrival             (null if any F_i is missing)
+E[lateness]             = Σ_i (Π_{j<i} p_j)(1 − p_i) max(0, F_i − deadline)
+expectedSavingS         = savingIfMadeS − E[lateness]             (null if any p_i or F_i is missing)
+freeBet                 = every F_i exists and F_i ≤ deadline
+```
+
+The itinerary itself arrives by the deadline, so making every transfer costs no lateness.
+Without an official option arriving in time, `savingIfMadeS`, `costIfMissedVsBaselineS` and
+`expectedSavingS` are null and the other fields are as above.

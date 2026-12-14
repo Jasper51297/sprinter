@@ -21,6 +21,8 @@ import { RecoveryCodes } from '../components/RecoveryCodes.tsx';
 import { downloadJson } from '../download.ts';
 import { ApiFailure, failureText } from '../engine/http.ts';
 import { amsterdamDate, formatDateTime, formatDay } from '../domain/time.ts';
+import { t, type Key } from '../i18n/index.ts';
+import { Trans } from '../i18n/react.tsx';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
@@ -28,7 +30,7 @@ const LABEL = /^[^\p{Cc}]{1,60}$/u;
 
 /** A passkey name as shown: without invisible formatting characters. */
 export function shownLabel(label: string): string {
-  return label.replace(/\p{Cf}/gu, '') || 'Passkey';
+  return label.replace(/\p{Cf}/gu, '') || t('account.passkeys.unnamed');
 }
 
 function Passkeys() {
@@ -69,7 +71,7 @@ function Passkeys() {
       setMessage(
         e instanceof ApiFailure && e.kind === 'tap-again'
           ? e.message
-          : `Not done: ${failureText(e)}`,
+          : t('account.notDone', { reason: failureText(e) }),
       );
     } finally {
       setBusy(false);
@@ -80,13 +82,13 @@ function Passkeys() {
     e.preventDefault();
     const label = newLabel.trim();
     if (label !== '' && !LABEL.test(label)) {
-      setMessage('A passkey name has at most 60 characters.');
+      setMessage(t('account.passkeys.nameTooLong'));
       return;
     }
     void act(async () => {
       const added = await account.addPasskey(label || null);
       setNewLabel('');
-      return `Passkey "${shownLabel(added.label)}" added.`;
+      return t('account.passkeys.added', { name: shownLabel(added.label) });
     });
   };
 
@@ -94,13 +96,13 @@ function Passkeys() {
     e.preventDefault();
     const label = renameText.trim();
     if (!LABEL.test(label)) {
-      setMessage('A passkey name has 1–60 characters.');
+      setMessage(t('account.passkeys.nameLength'));
       return;
     }
     void act(async () => {
       await account.renamePasskey(id, label);
       setRenaming(null);
-      return `Renamed to "${label}".`;
+      return t('account.passkeys.renamed', { name: label });
     });
   };
 
@@ -112,23 +114,28 @@ function Passkeys() {
     );
   }
   if (list === null) {
-    return <p role="status">Loading…</p>;
+    return <p role="status">{t('account.loading')}</p>;
   }
   return (
     <>
-      <ul className="item-list" aria-label="Your passkeys">
+      <ul className="item-list" aria-label={t('account.passkeys.list')}>
         {list.map((p) => (
           <li key={p.id} className="item">
             <strong>{shownLabel(p.label)}</strong>
             <span className="sub">
-              Added {formatDay(p.createdAt)} · last used{' '}
-              {p.lastUsedAt === null ? 'never' : formatDateTime(p.lastUsedAt)} ·{' '}
-              {p.synced ? 'synced to your other devices' : 'on one device only'}
+              {t('account.passkeys.details', {
+                added: formatDay(p.createdAt),
+                lastUsed:
+                  p.lastUsedAt === null
+                    ? t('account.passkeys.never')
+                    : formatDateTime(p.lastUsedAt),
+                where: p.synced ? t('account.passkeys.synced') : t('account.passkeys.oneDevice'),
+              })}
             </span>
             {renaming === p.id ? (
               <form className="inline-form" onSubmit={(e) => rename(e, p.id)} noValidate>
                 <label className="field">
-                  <span>New name for {shownLabel(p.label)}</span>
+                  <span>{t('account.passkeys.newName', { name: shownLabel(p.label) })}</span>
                   <input
                     maxLength={60}
                     value={renameText}
@@ -137,15 +144,19 @@ function Passkeys() {
                 </label>
                 <div className="actions">
                   <button type="submit" className="button primary" disabled={busy}>
-                    Save name
+                    {t('account.passkeys.saveName')}
                   </button>
                   <button type="button" className="button subtle" onClick={() => setRenaming(null)}>
-                    Cancel
+                    {t('account.cancel')}
                   </button>
                 </div>
               </form>
             ) : removing === p.id ? (
-              <div className="actions" role="group" aria-label={`Remove ${shownLabel(p.label)}?`}>
+              <div
+                className="actions"
+                role="group"
+                aria-label={t('account.passkeys.removeQuestion', { name: shownLabel(p.label) })}
+              >
                 <button
                   type="button"
                   className="button primary"
@@ -154,14 +165,14 @@ function Passkeys() {
                     void act(async () => {
                       await account.removePasskey(p.id);
                       setRemoving(null);
-                      return `Passkey "${shownLabel(p.label)}" removed.`;
+                      return t('account.passkeys.removed', { name: shownLabel(p.label) });
                     })
                   }
                 >
-                  Remove {shownLabel(p.label)}
+                  {t('account.passkeys.removeNamed', { name: shownLabel(p.label) })}
                 </button>
                 <button type="button" className="button subtle" onClick={() => setRemoving(null)}>
-                  Keep it
+                  {t('account.passkeys.keep')}
                 </button>
               </div>
             ) : (
@@ -169,22 +180,22 @@ function Passkeys() {
                 <button
                   type="button"
                   className="button subtle"
-                  aria-label={`Rename ${shownLabel(p.label)}`}
+                  aria-label={t('account.passkeys.renameNamed', { name: shownLabel(p.label) })}
                   onClick={() => {
                     setRenaming(p.id);
                     setRenameText(shownLabel(p.label));
                   }}
                 >
-                  Rename
+                  {t('account.passkeys.rename')}
                 </button>
                 {list.length > 1 && (
                   <button
                     type="button"
                     className="button subtle"
-                    aria-label={`Remove ${shownLabel(p.label)}`}
+                    aria-label={t('account.passkeys.removeNamed', { name: shownLabel(p.label) })}
                     onClick={() => setRemoving(p.id)}
                   >
-                    Remove
+                    {t('account.passkeys.remove')}
                   </button>
                 )}
               </div>
@@ -192,26 +203,22 @@ function Passkeys() {
           </li>
         ))}
       </ul>
-      {list.length === 1 && (
-        <p className="sub">This is your only passkey: add another before you can remove it.</p>
-      )}
+      {list.length === 1 && <p className="sub">{t('account.passkeys.onlyOne')}</p>}
       {list.length >= ACCOUNT_LIMITS.maxPasskeys ? (
-        <p className="sub">
-          An account holds at most {ACCOUNT_LIMITS.maxPasskeys} passkeys: remove one to add another.
-        </p>
+        <p className="sub">{t('account.passkeys.limit', { max: ACCOUNT_LIMITS.maxPasskeys })}</p>
       ) : (
         <form className="inline-form" onSubmit={add} noValidate>
           <label className="field">
-            <span>Name of the new passkey (optional)</span>
+            <span>{t('account.passkeys.newLabel')}</span>
             <input
               maxLength={60}
               value={newLabel}
-              placeholder="For example: laptop"
+              placeholder={t('account.passkeys.example')}
               onChange={(e) => setNewLabel(e.target.value)}
             />
           </label>
           <button type="submit" className="button subtle" disabled={busy}>
-            Add a passkey
+            {t('account.passkeys.add')}
           </button>
         </form>
       )}
@@ -254,7 +261,7 @@ function Sessions() {
       setMessage(await work());
       await load();
     } catch (e) {
-      setMessage(`Not done: ${failureText(e)}`);
+      setMessage(t('account.notDone', { reason: failureText(e) }));
     } finally {
       setBusy(false);
     }
@@ -268,19 +275,23 @@ function Sessions() {
     );
   }
   if (list === null) {
-    return <p role="status">Loading…</p>;
+    return <p role="status">{t('account.loading')}</p>;
   }
   const others = list.filter((s) => !s.current);
   return (
     <>
-      <ul className="item-list" aria-label="Where you are signed in">
+      <ul className="item-list" aria-label={t('account.sessions.title')}>
         {list.map((s) => (
           <li key={s.id} className="item">
-            <strong>{s.current ? 'This browser' : 'Another browser or device'}</strong>
+            <strong>
+              {s.current ? t('account.sessions.thisBrowser') : t('account.sessions.other')}
+            </strong>
             <span className="sub">
-              Signed in {formatDateTime(s.createdAt)} · last used {formatDateTime(s.lastUsedAt)} ·
-              ends by {formatDay(s.expiresAt)}
-              {s.recoveryOnly ? ' · recovery only' : ''}
+              {t(s.recoveryOnly ? 'account.sessions.detailsRecovery' : 'account.sessions.details', {
+                created: formatDateTime(s.createdAt),
+                lastUsed: formatDateTime(s.lastUsedAt),
+                ends: formatDay(s.expiresAt),
+              })}
             </span>
             {!s.current && (
               <div className="actions">
@@ -291,11 +302,11 @@ function Sessions() {
                   onClick={() =>
                     void act(async () => {
                       await account.endSession(s.id);
-                      return 'That session is signed out.';
+                      return t('account.sessions.endedOne');
                     })
                   }
                 >
-                  Sign out there
+                  {t('account.sessions.signOutThere')}
                 </button>
               </div>
             )}
@@ -310,17 +321,14 @@ function Sessions() {
           onClick={() =>
             void act(async () => {
               await account.signOutOthers();
-              return 'Every other session is signed out.';
+              return t('account.sessions.endedOthers');
             })
           }
         >
-          Sign out everywhere else
+          {t('account.sessions.signOutOthers')}
         </button>
       )}
-      <p className="sub">
-        An account has at most {ACCOUNT_LIMITS.maxSessions} sessions: signing in once more ends the
-        oldest.
-      </p>
+      <p className="sub">{t('account.sessions.cap', { max: ACCOUNT_LIMITS.maxSessions })}</p>
       {message !== null && (
         <p className="note" role="status">
           {message}
@@ -343,7 +351,7 @@ function NewCodes() {
       setCodes(await app.account.newRecoveryCodes());
       setConfirming(false);
     } catch (e) {
-      setMessage(`Not done: ${failureText(e)}`);
+      setMessage(t('account.notDone', { reason: failureText(e) }));
     } finally {
       setBusy(false);
     }
@@ -353,27 +361,24 @@ function NewCodes() {
   }
   return (
     <>
-      <p className="sub">
-        A recovery code and your username let you add a passkey when you have lost yours. New codes
-        replace all earlier ones.
-      </p>
+      <p className="sub">{t('account.codes.about')}</p>
       {confirming ? (
-        <div className="actions" role="group" aria-label="Make new recovery codes?">
+        <div className="actions" role="group" aria-label={t('account.codes.ask')}>
           <button
             type="button"
             className="button primary"
             disabled={busy}
             onClick={() => void make()}
           >
-            Make new codes (the old ones stop working)
+            {t('account.codes.confirm')}
           </button>
           <button type="button" className="button subtle" onClick={() => setConfirming(false)}>
-            Cancel
+            {t('account.cancel')}
           </button>
         </div>
       ) : (
         <button type="button" className="button subtle" onClick={() => setConfirming(true)}>
-          New recovery codes
+          {t('account.codes.new')}
         </button>
       )}
       {message !== null && (
@@ -385,38 +390,44 @@ function NewCodes() {
   );
 }
 
-const EVENT_TEXT: Readonly<Partial<Record<AccountEvent['action'], string>>> = {
-  'account.created': 'Account created',
-  'account.claimed': 'Admin account claimed',
-  'account.disabled': 'Account disabled',
-  'account.enabled': 'Account enabled',
-  'role.granted': 'Made an admin',
-  'role.revoked': 'No longer an admin',
-  'passkey.added': 'Passkey added',
-  'passkey.renamed': 'Passkey renamed',
-  'passkey.removed': 'Passkey removed',
-  'recovery.code-used': 'Recovery code used',
-  'recovery.link-used': 'Recovery link (created by an admin) used to add a passkey',
-  'recovery.codes-replaced': 'New recovery codes made',
-  'link.recovery-created': 'Recovery link created for this account',
-  'link.revoked': 'Recovery link revoked',
-  'session.ended': 'Session signed out',
-  'sessions.ended': 'Sessions signed out',
-};
+const EVENT_TEXT = {
+  'account.created': 'account.event.accountCreated',
+  'account.claimed': 'account.event.accountClaimed',
+  'account.disabled': 'account.event.accountDisabled',
+  'account.enabled': 'account.event.accountEnabled',
+  'role.granted': 'account.event.roleGranted',
+  'role.revoked': 'account.event.roleRevoked',
+  'passkey.added': 'account.event.passkeyAdded',
+  'passkey.renamed': 'account.event.passkeyRenamed',
+  'passkey.removed': 'account.event.passkeyRemoved',
+  'recovery.code-used': 'account.event.recoveryCodeUsed',
+  'recovery.link-used': 'account.event.recoveryLinkUsed',
+  'recovery.codes-replaced': 'account.event.recoveryCodesReplaced',
+  'link.recovery-created': 'account.event.recoveryLinkCreated',
+  'link.revoked': 'account.event.linkRevoked',
+  'session.ended': 'account.event.sessionEnded',
+  'sessions.ended': 'account.event.sessionsEnded',
+} as const satisfies Partial<Record<AccountEvent['action'], Key>>;
 
-const ACTOR_TEXT: Readonly<Record<AccountEvent['actor'], string>> = {
-  you: 'by you',
-  admin: 'by an admin',
-  system: 'by the server',
-};
+type EventKey = (typeof EVENT_TEXT)[keyof typeof EVENT_TEXT];
+
+const ACTOR_TEXT = {
+  you: 'account.actor.you',
+  admin: 'account.actor.admin',
+  system: 'account.actor.system',
+} as const satisfies Record<AccountEvent['actor'], Key>;
 
 /** Actions whose wording already says who acted: the server names the admin who created a
  * recovery link as the actor of its use. */
 const SAYS_WHO: ReadonlySet<AccountEvent['action']> = new Set(['recovery.link-used']);
 
 function eventText(e: AccountEvent): string {
-  const text = EVENT_TEXT[e.action] ?? e.action;
-  return SAYS_WHO.has(e.action) ? text : `${text} ${ACTOR_TEXT[e.actor]}`;
+  // An action this app version does not know is shown by its code.
+  const key = (EVENT_TEXT as Partial<Record<string, EventKey>>)[e.action];
+  const text = key === undefined ? e.action : t(key);
+  return SAYS_WHO.has(e.action)
+    ? text
+    : t('account.event.withActor', { event: text, actor: t(ACTOR_TEXT[e.actor]) });
 }
 
 /** What happened to the account's security, newest first, and who did it. */
@@ -454,21 +465,18 @@ function SecurityEvents() {
 
   return (
     <>
-      <p className="sub">
-        Check these after a recovery: an admin can create a recovery link for any account, and each
-        use of one is listed here.
-      </p>
+      <p className="sub">{t('account.events.about')}</p>
       {error !== null && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {events === null ? (
-        error === null && <p role="status">Loading…</p>
+        error === null && <p role="status">{t('account.loading')}</p>
       ) : events.length === 0 ? (
-        <p className="sub">No security events yet.</p>
+        <p className="sub">{t('account.events.none')}</p>
       ) : (
-        <ul className="item-list" aria-label="Security events">
+        <ul className="item-list" aria-label={t('account.events.list')}>
           {events.map((e) => (
             <li key={e.id} className="item">
               <span>{eventText(e)}</span>
@@ -479,7 +487,7 @@ function SecurityEvents() {
       )}
       {next !== null && (
         <button type="button" className="button subtle" disabled={busy} onClick={() => older(next)}>
-          Older events
+          {t('account.events.older')}
         </button>
       )}
     </>
@@ -495,11 +503,9 @@ function YourData() {
     try {
       const data = await app.account.exportAll();
       downloadJson(data, `sprinter-account-${amsterdamDate(app.now())}.json`);
-      setMessage(
-        `Exported: your account, profiles, settings and ${data.outcomes.length} outcome(s).`,
-      );
+      setMessage(t('account.data.exported', { count: data.outcomes.length }));
     } catch (e) {
-      setMessage(`Not exported: ${failureText(e)}`);
+      setMessage(t('account.data.notExported', { reason: failureText(e) }));
     } finally {
       setBusy(false);
     }
@@ -507,9 +513,10 @@ function YourData() {
   return (
     <>
       <p className="sub">
-        One JSON file with everything the server holds about you: account, passkeys (without keys),
-        sessions, profiles, learning setting, outcomes and the audit entries about your account. See
-        the <a href={href({ name: 'privacy' })}>privacy notice</a>.
+        <Trans
+          k="account.data.about"
+          params={{ privacy: <a href={href({ name: 'privacy' })}>{t('account.data.privacy')}</a> }}
+        />
       </p>
       <button
         type="button"
@@ -517,7 +524,7 @@ function YourData() {
         disabled={busy}
         onClick={() => void exportAll()}
       >
-        Export all my data
+        {t('account.data.export')}
       </button>
       {message !== null && (
         <p className="note" role="status">
@@ -536,7 +543,7 @@ function DeleteAccount(props: { readonly username: string }) {
   const remove = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (typed.trim().toLowerCase() !== props.username) {
-      setMessage('Type your username exactly as it is to confirm.');
+      setMessage(t('account.delete.mismatch'));
       return;
     }
     setBusy(true);
@@ -545,18 +552,15 @@ function DeleteAccount(props: { readonly username: string }) {
       await app.account.deleteAccount(typed.trim());
       await app.accountDeleted();
     } catch (err) {
-      setMessage(`Not deleted: ${failureText(err)}`);
+      setMessage(t('account.delete.notDeleted', { reason: failureText(err) }));
       setBusy(false);
     }
   };
   return (
     <form onSubmit={(e) => void remove(e)} noValidate>
-      <p className="sub">
-        Deletes your account and all its data from the server at once: passkeys, sessions, profiles,
-        settings and every outcome. This cannot be undone. Export first if you want a copy.
-      </p>
+      <p className="sub">{t('account.delete.about')}</p>
       <label className="field">
-        <span>Type your username ({props.username}) to confirm</span>
+        <span>{t('account.delete.typeUsername', { username: props.username })}</span>
         <input
           autoComplete="off"
           autoCapitalize="none"
@@ -566,7 +570,7 @@ function DeleteAccount(props: { readonly username: string }) {
         />
       </label>
       <button type="submit" className="button danger" disabled={busy}>
-        Delete my account
+        {t('account.delete.button')}
       </button>
       {message !== null && (
         <p className="error" role="alert">
@@ -584,27 +588,36 @@ export function AccountScreen() {
   if (user === null) {
     return (
       <section className="screen" aria-labelledby="account-title">
-        <h2 id="account-title">Account</h2>
-        <p role="alert">{app.server.error ?? 'Your Sprinter server cannot be reached.'}</p>
+        <h2 id="account-title">{t('account.title')}</h2>
+        <p role="alert">{app.server.error ?? t('account.unreachable')}</p>
       </section>
     );
   }
   return (
     <section className="screen account-screen" aria-labelledby="account-title">
-      <h2 id="account-title">Account</h2>
+      <h2 id="account-title">{t('account.title')}</h2>
       <p>
-        Signed in as <strong>{user.username}</strong>
-        {user.role === 'admin' ? ' (admin)' : ''}. Account created on {formatDay(user.createdAt)}.
+        <Trans
+          k={user.role === 'admin' ? 'account.signedInAsAdmin' : 'account.signedInAs'}
+          params={{
+            username: <strong>{user.username}</strong>,
+            created: formatDay(user.createdAt),
+          }}
+        />
       </p>
       <button
         type="button"
         className="button subtle"
         onClick={() => {
           setSignOutError(null);
-          app.signOut().catch((e: unknown) => setSignOutError(`Not signed out: ${failureText(e)}`));
+          app
+            .signOut()
+            .catch((e: unknown) =>
+              setSignOutError(t('account.notSignedOut', { reason: failureText(e) })),
+            );
         }}
       >
-        Sign out
+        {t('account.signOut')}
       </button>
       {signOutError !== null && (
         <p className="error" role="alert">
@@ -613,32 +626,32 @@ export function AccountScreen() {
       )}
 
       <section aria-labelledby="passkeys-title">
-        <h3 id="passkeys-title">Passkeys</h3>
+        <h3 id="passkeys-title">{t('account.passkeys.title')}</h3>
         <Passkeys />
       </section>
 
       <section aria-labelledby="sessions-title">
-        <h3 id="sessions-title">Where you are signed in</h3>
+        <h3 id="sessions-title">{t('account.sessions.title')}</h3>
         <Sessions />
       </section>
 
       <section aria-labelledby="codes-section-title">
-        <h3 id="codes-section-title">Recovery codes</h3>
+        <h3 id="codes-section-title">{t('account.codes.title')}</h3>
         <NewCodes />
       </section>
 
       <section aria-labelledby="events-title">
-        <h3 id="events-title">Recent security events</h3>
+        <h3 id="events-title">{t('account.events.title')}</h3>
         <SecurityEvents />
       </section>
 
       <section aria-labelledby="data-section-title">
-        <h3 id="data-section-title">Your data</h3>
+        <h3 id="data-section-title">{t('account.data.title')}</h3>
         <YourData />
       </section>
 
       <section aria-labelledby="delete-title">
-        <h3 id="delete-title">Delete account</h3>
+        <h3 id="delete-title">{t('account.delete.title')}</h3>
         <DeleteAccount username={user.username} />
       </section>
     </section>

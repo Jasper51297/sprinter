@@ -14,6 +14,7 @@ Conventions:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -201,6 +202,23 @@ class TransferBreakdown:
     calibration: float
 
 
+TextParam = int | float | str | None
+"""A parameter of a coded text: a number, an epoch, an id, a train number or a name."""
+TextParams = Mapping[str, TextParam]
+"""A coded text's parameters by name (read-only for the engine's shared constants)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Assumption:
+    """An assumption of a transfer estimate (decision D27): a stable ``code`` with its
+    ``params``, and the English sentence (``text``). ``sprinter_contracts.texts`` lists every
+    code with its parameters."""
+
+    code: str
+    params: TextParams = field(hash=False)
+    text: str
+
+
 @dataclass(frozen=True, slots=True)
 class LearnedCorrection:
     """What calibration put into a personal estimate (its seconds are ``breakdown.calibration``)."""
@@ -222,7 +240,7 @@ class TransferEstimate:
     breakdown: TransferBreakdown
     path: PathFeatures
     geometry: str
-    assumptions: tuple[str, ...]
+    assumptions: tuple[Assumption, ...]
     safety_flags: tuple[str, ...]
     learned: LearnedCorrection | None = None
     """Set on personal estimates that calibration changed (None otherwise)."""
@@ -237,8 +255,14 @@ RiskBand = Literal["high", "medium", "low", "unknown"]
 
 @dataclass(frozen=True, slots=True)
 class RiskDriver:
+    """Why a risk is what it is (decision D27): its ``kind``, the English sentence
+    (``detail``), and a stable ``code`` (the kind, or the kind and a variant) with its
+    ``params``. ``sprinter_contracts.texts`` lists every code with its parameters."""
+
     kind: str
     detail: str
+    code: str
+    params: TextParams = field(hash=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -304,13 +328,26 @@ class CalibrationState:
 
 @dataclass(frozen=True, slots=True)
 class Query:
+    """A journey question: leave at or after ``depart_after``, or arrive by ``arrive_by``
+    (exactly one of the two is set; ``ValueError`` otherwise)."""
+
     from_: str
     """Complex id of the origin (``from`` in JSON)."""
     to: str
-    depart_after: Epoch
+    depart_after: Epoch | None
+    """Leave at or after this time; None in an arrive-by query."""
     window_s: int
+    """How many seconds of departures to consider: from ``depart_after`` on, or (arrive by)
+    those ending at the latest departure that could still arrive by ``arrive_by`` (decision
+    D24, docs/engine.md)."""
     profile: MobilityProfile
     max_transfers: int
+    arrive_by: Epoch | None = None
+    """Arrive at or before this time (the deadline); None in a depart-after query."""
+
+    def __post_init__(self) -> None:
+        if (self.depart_after is None) == (self.arrive_by is None):
+            raise ValueError("a query has either depart_after or arrive_by, not both or neither")
 
 
 @dataclass(frozen=True, slots=True)
@@ -377,11 +414,19 @@ Leg = RideLeg | TransferLeg
 
 @dataclass(frozen=True, slots=True)
 class Bet:
+    """docs/risk-model.md, "The bet". Depart after: the saving is the earlier arrival. Arrive by
+    (decision D24): the saving is the later departure, and ``late_if_missed_s`` says how late
+    the latest fallback arrives."""
+
     p_make: float | None
-    saving_if_made_s: float
+    saving_if_made_s: float | None
+    """None only in an arrive-by plan without an official journey arriving in time."""
     cost_if_missed_vs_baseline_s: float | None
     expected_saving_s: float | None
     free_bet: bool
+    late_if_missed_s: float | None = None
+    """Arrive by: the latest fallback arrival minus the deadline (≤ 0: still in time); None when
+    a fallback is missing, and always in a depart-after query."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,6 +438,8 @@ class Itinerary:
     transfers: int
     worst_slack_band: SlackBand
     saving_s: float | None
+    """Aggressive options: the time gained against the official reference (depart after: the
+    earlier arrival; arrive by: the later departure); None without a reference."""
     bet: Bet | None
     label: Literal["baseline", "sprinter-estimate"]
 
@@ -406,10 +453,30 @@ class SearchDiagnostics:
 
 
 @dataclass(frozen=True, slots=True)
+class DepartureWindow:
+    """The departures from the origin a search considered (both ends included)."""
+
+    start: Epoch
+    end: Epoch
+
+
+@dataclass(frozen=True, slots=True)
 class SearchResult:
     baseline: tuple[Itinerary, ...]
     aggressive: tuple[Itinerary, ...]
     diagnostics: SearchDiagnostics
+    window: DepartureWindow | None = None
+    """Depart after: ``depart_after`` to ``depart_after + window_s``. Arrive by: ``window_s``
+    seconds ending at the deadline minus the shortest travel time the timetable allows, and
+    starting no earlier than the caller's ``now``. None when no departure can arrive in time
+    (the window would end before ``now``, or no rides connect the stations) and for one
+    station to itself."""
+    arrive_by_empty: Literal["past", "unreachable"] | None = None
+    """Arrive by, when nothing is found: ``past``, nothing leaving at ``now`` or later arrives
+    by the deadline (no train you can still take arrives by then): the window would end before
+    ``now`` (``window`` None), or ``now`` cut the window's start and what is left of it holds no
+    journey in time; ``unreachable``, no sequence of rides in the timetable connects the two
+    stations. None otherwise, also when a window that ``now`` did not cut holds no journey."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -427,8 +494,9 @@ class TransferDiagnosis:
     matches or beats the best journey through the transfer and is not shown, which need not use
     the transfer itself), ``p_make`` and ``floor`` (below-confidence-floor: the bet's chance of
     making all its transfers and the profile's confidence floor), ``trip_id``
-    (trip-not-in-snapshot), ``detail`` (outside-window, no-path), ``needed_transfers``
-    (max-transfers), ``available_s`` and ``needed`` (infeasible)."""
+    (trip-not-in-snapshot), ``detail`` with its ``code`` and ``params`` (outside-window,
+    no-path; decision D27), ``needed_transfers`` (max-transfers), ``available_s`` and ``needed``
+    (infeasible)."""
 
     kind: Literal[
         "found",
@@ -451,3 +519,6 @@ class TransferDiagnosis:
     needed: TransferEstimate | None = None
     p_make: float | None = None
     floor: float | None = None
+    code: str | None = None
+    """The stable code of ``detail`` (``sprinter_contracts.texts``)."""
+    params: TextParams | None = field(default=None, hash=False)

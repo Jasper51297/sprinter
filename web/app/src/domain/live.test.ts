@@ -7,7 +7,7 @@ import {
   parseLiveResponse,
   type LiveTarget,
 } from './live.ts';
-import { WHISTLE_WARNING } from './present.ts';
+import { whistleWarning } from './present.ts';
 
 const ARR = 1_800_000_000;
 const DEP = ARR + 120;
@@ -138,7 +138,7 @@ describe('assessLive', () => {
     });
     expect(tight.verdict).toBe('TIGHT');
     expect(tight.afterWhistle).toBe(true);
-    expect(tight.reasons).toContain(WHISTLE_WARNING);
+    expect(tight.reasons).toContain(whistleWarning());
     // After the whistle but before departure: still possible, with the warning.
     const afterWhistle = DEP - 10;
     const late = assessLive({

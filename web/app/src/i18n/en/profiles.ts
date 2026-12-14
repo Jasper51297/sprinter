@@ -1,0 +1,56 @@
+/** English texts: profiles. Keys start with 'profiles.'. */
+export const profiles = {
+  // The default profiles' names (a label the server stores that differs is shown as it is).
+  'profiles.name.relaxed': 'Relaxed',
+  'profiles.name.brisk': 'Brisk',
+  'profiles.name.running': 'Running',
+  'profiles.name.sprint': 'Sprint',
+  'profiles.chips.legend': 'Profile',
+
+  // The editable values (domain/profiles.ts).
+  'profiles.field.flatPace': 'Pace on the flat',
+  'profiles.field.flatPaceHelp': 'Walking about 1.3, running 3.2, sprinting 4.5.',
+  'profiles.field.stairUp': 'Stairs up (vertical)',
+  'profiles.field.stairUpHelp': 'Metres of height per second climbing stairs.',
+  'profiles.field.stairDown': 'Stairs down (vertical)',
+  'profiles.field.stairDownHelp': 'Metres of height per second going down stairs.',
+  'profiles.field.alight': 'Getting off',
+  'profiles.field.alightHelp': 'From the train stopping to you standing on the platform.',
+  'profiles.field.reserve': 'Your reserve',
+  'profiles.field.reserveHelp': 'Your own margin, on top of the operator door-close lead.',
+  'profiles.field.withUnit': '{label} ({unit})',
+  'profiles.error.range': '{field} must be between {min} and {max} {unit}.',
+  'profiles.error.escalator': 'Escalator speed must be between {min} and {max} m/s.',
+  'profiles.error.floor': 'Confidence floor must be between {min} and {max} %, or off.',
+
+  // The Profiles screen.
+  'profiles.title': 'Profiles',
+  'profiles.intro':
+    'Starting values; Sprinter learns from your logged outcomes. Your profiles are stored on your Sprinter server with your account, so they follow you to another phone. Searches use {profile}.',
+  'profiles.loading': 'Loading your profiles…',
+  'profiles.loadFailed': 'Your profiles could not be loaded: these are the defaults.',
+  'profiles.editLegend': 'Profile to edit',
+  'profiles.use': 'Use {profile} for searches',
+  'profiles.escalators': 'Escalators',
+  'profiles.escalator.stand': 'Stand',
+  'profiles.escalator.walk': 'Walk up/down',
+  'profiles.escalator.run': 'Run up/down',
+  'profiles.escalatorSpeed': 'Your speed on top of the escalator (m/s)',
+  'profiles.floorOn': 'Hide bets with a known chance below a floor',
+  'profiles.floor': 'Confidence floor (%)',
+  'profiles.whistle': 'Respect the NS whistle (no boarding in the last {s} s before departure)',
+  'profiles.whistleHelp':
+    'Off: Sprinter may suggest a change that only works by boarding after the whistle, always with a warning. Official options and fallbacks always respect it.',
+  'profiles.doorsClose': 'Doors close: {list}.',
+  'profiles.doorLead': '{mode} {s} s',
+  'profiles.mode.rail': 'Train',
+  'profiles.mode.metro': 'Metro',
+  'profiles.mode.tram': 'Tram',
+  'profiles.mode.bus': 'Bus',
+  'profiles.mode.ferry': 'Ferry',
+  'profiles.saved': '{profile} saved on your Sprinter server.',
+  'profiles.notSaved': 'Not saved: {error}',
+  'profiles.notReset': 'Not reset: {error}',
+  'profiles.save': 'Save {profile}',
+  'profiles.reset': 'Reset to defaults',
+} as const;

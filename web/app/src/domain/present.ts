@@ -1,6 +1,8 @@
 /**
- * Plain-language labels for engine values. Kept in one place so every screen says the same
- * thing, and so tests can pin the honesty rules (e.g. unknown risk is never shown as a number).
+ * Plain-language labels for engine values, in the active language (`i18n`, keys `results.*`).
+ * Kept in one place so every screen says the same thing, and so tests can pin the honesty rules
+ * (e.g. unknown risk is never shown as a number). Each label is written when it is asked for, so
+ * it follows a change of language.
  */
 import type {
   Itinerary,
@@ -14,68 +16,120 @@ import type {
   TransferLeg,
 } from '@sprinter/contracts';
 import type { RiskBand, Seconds, SlackBand } from '../engine/api.ts';
+import { formatFixed, t, type Key } from '../i18n/index.ts';
 import { learnedNote } from './calibration.ts';
+import { riskDriverText } from './explain.ts';
 
 /** Shown on every aggressive option (CLAUDE.md rule 8). */
-export const ESTIMATE_LABEL = 'Sprinter estimate — not NS information';
+export function estimateLabel(): string {
+  return t('results.estimateLabel');
+}
 
 /** Decision M11: shown wherever a plan only works by boarding after the whistle. */
-export const WHISTLE_WARNING =
-  "You'd board after the whistle: NS doesn't allow this and the doors may already be closing.";
+export function whistleWarning(): string {
+  return t('results.whistleWarning');
+}
 
-/** A risk driver in plain words (the whistle warning always in the same wording). */
+/**
+ * A risk driver in plain words, in the active language (`explain.ts`). Boarding after the
+ * whistle always reads as the whistle warning, the same sentence everywhere (CLAUDE.md rule 7).
+ */
 export function driverText(d: RiskDriver): string {
-  return d.kind === 'boards-after-whistle' ? WHISTLE_WARNING : d.detail;
+  return d.kind === 'boards-after-whistle' ? whistleWarning() : riskDriverText(d);
 }
 
 /** True when this transfer only works by boarding after the whistle. */
-export function boardsAfterWhistle(t: TransferLeg): boolean {
-  return t.risk.drivers.some((d) => d.kind === 'boards-after-whistle');
+export function boardsAfterWhistle(leg: TransferLeg): boolean {
+  return leg.risk.drivers.some((d) => d.kind === 'boards-after-whistle');
 }
 
-export const SLACK_BAND_LABEL: Readonly<Record<SlackBand, string>> = {
-  0: '2 min or more',
-  1: '1–2 min',
-  2: '30–60 s',
-  3: 'under 30 s',
-};
+const SLACK_BAND_KEY = {
+  0: 'results.slackBand.0',
+  1: 'results.slackBand.1',
+  2: 'results.slackBand.2',
+  3: 'results.slackBand.3',
+} as const satisfies Record<SlackBand, Key>;
 
-export const RISK_BAND_LABEL: Readonly<Record<RiskBand, string>> = {
-  high: 'high',
-  medium: 'medium',
-  low: 'low',
-  unknown: 'unknown',
-};
+/** '2 min or more', '1–2 min', '30–60 s', 'under 30 s'. */
+export function slackBandText(band: SlackBand): string {
+  return t(SLACK_BAND_KEY[band]);
+}
 
-/** '86 % chance' or 'Chance unknown'. Never a number when pMake is null. */
+const RISK_BAND_KEY = {
+  high: 'results.riskBand.high',
+  medium: 'results.riskBand.medium',
+  low: 'results.riskBand.low',
+  unknown: 'results.riskBand.unknown',
+} as const satisfies Record<RiskBand, Key>;
+
+/** '86 % chance (low)' or 'Chance unknown'. Never a number when pMake is null. */
 export function riskText(risk: Pick<Risk, 'pMake' | 'band'>): string {
   if (risk.pMake === null || risk.band === 'unknown') {
-    return 'Chance unknown';
+    return t('results.chanceUnknown');
   }
-  return `${Math.round(risk.pMake * 100)} % chance (${RISK_BAND_LABEL[risk.band]})`;
+  return t('results.chancePercent', {
+    percent: Math.round(risk.pMake * 100),
+    band: t(RISK_BAND_KEY[risk.band]),
+  });
 }
 
-export const SAFETY_FLAG_LABEL: Readonly<Record<SafetyFlag, string>> = {
-  crowded: 'Often crowded',
-  narrow_platform: 'Narrow platform',
-  level_crossing: 'Pedestrian level crossing',
-};
+const SAFETY_FLAG_KEY = {
+  crowded: 'results.flag.crowded',
+  narrow_platform: 'results.flag.narrowPlatform',
+  level_crossing: 'results.flag.levelCrossing',
+} as const satisfies Record<SafetyFlag, Key>;
 
-export const SEGMENT_LABEL: Readonly<Record<string, string>> = {
-  platform: 'Platform',
-  walk: 'Walk',
-  stairs: 'Stairs',
-  escalator: 'Escalator',
-  lift: 'Lift',
-  crossing: 'Crossing',
-};
+/** 'Often crowded', 'Narrow platform', 'Pedestrian level crossing'. */
+export function safetyFlagText(flag: SafetyFlag): string {
+  return t(SAFETY_FLAG_KEY[flag]);
+}
 
+const SEGMENT_KEY = {
+  platform: 'results.segment.platform',
+  walk: 'results.segment.walk',
+  stairs: 'results.segment.stairs',
+  escalator: 'results.segment.escalator',
+  lift: 'results.segment.lift',
+  crossing: 'results.segment.crossing',
+} as const satisfies Record<string, Key>;
+
+/** A path segment's kind in words; a kind the app does not know is shown as it is. */
+export function segmentText(kind: string): string {
+  return Object.prototype.hasOwnProperty.call(SEGMENT_KEY, kind)
+    ? t(SEGMENT_KEY[kind as keyof typeof SEGMENT_KEY])
+    : kind;
+}
+
+const MODE_KEY = {
+  rail: 'results.mode.rail',
+  metro: 'results.mode.metro',
+  tram: 'results.mode.tram',
+  bus: 'results.mode.bus',
+  ferry: 'results.mode.ferry',
+} as const satisfies Record<Mode, Key>;
+
+/** 'Train', 'Metro', 'Tram', 'Bus', 'Ferry'. */
+export function modeText(mode: Mode): string {
+  return t(MODE_KEY[mode]);
+}
+
+/** The modes in words, each written in the active language when it is read. */
 export const MODE_LABEL: Readonly<Record<Mode, string>> = {
-  rail: 'Train',
-  metro: 'Metro',
-  tram: 'Tram',
-  bus: 'Bus',
-  ferry: 'Ferry',
+  get rail() {
+    return modeText('rail');
+  },
+  get metro() {
+    return modeText('metro');
+  },
+  get tram() {
+    return modeText('tram');
+  },
+  get bus() {
+    return modeText('bus');
+  },
+  get ferry() {
+    return modeText('ferry');
+  },
 };
 
 /**
@@ -88,24 +142,21 @@ export function breakdownRows(
   learned?: LearnedCorrection | null,
 ): readonly { key: keyof TransferBreakdown; label: string; seconds: Seconds; note?: string }[] {
   return [
-    { key: 'alight', label: 'Getting off the train', seconds: b.alight },
-    { key: 'onPlatform', label: 'Along the platforms (best door)', seconds: b.onPlatform },
-    { key: 'horizontal', label: 'Walking/running', seconds: b.horizontal },
-    { key: 'vertical', label: 'Stairs, escalators, lifts', seconds: b.vertical },
-    { key: 'gates', label: 'Ticket gates (train ↔ metro)', seconds: b.gates },
+    { key: 'alight', label: t('results.row.alight'), seconds: b.alight },
+    { key: 'onPlatform', label: t('results.row.onPlatform'), seconds: b.onPlatform },
+    { key: 'horizontal', label: t('results.row.horizontal'), seconds: b.horizontal },
+    { key: 'vertical', label: t('results.row.vertical'), seconds: b.vertical },
+    { key: 'gates', label: t('results.row.gates'), seconds: b.gates },
     {
       key: 'doorLead',
-      label: 'Doors close before departure',
+      label: t('results.row.doorLead'),
       seconds: b.doorLead,
-      note:
-        b.doorLead === 0
-          ? 'not counted: this profile does not respect the whistle'
-          : 'operator rule, never reduced',
+      note: b.doorLead === 0 ? t('results.row.doorLeadOff') : t('results.row.doorLeadOn'),
     },
-    { key: 'reserve', label: 'Your reserve', seconds: b.reserve },
+    { key: 'reserve', label: t('results.row.reserve'), seconds: b.reserve },
     {
       key: 'calibration',
-      label: 'Learned correction',
+      label: t('results.row.calibration'),
       seconds: b.calibration,
       note: learnedNote(learned),
     },
@@ -118,52 +169,52 @@ export function transferLegs(it: Itinerary): TransferLeg[] {
 
 /** The tight transfer with the least slack (the one that decides the bet). */
 export function decisiveTransfer(it: Itinerary): TransferLeg | null {
-  const tight = transferLegs(it).filter((t) => t.tight);
+  const tight = transferLegs(it).filter((leg) => leg.tight);
   return tight.reduce<TransferLeg | null>(
-    (worst, t) => (worst === null || t.slackS < worst.slackS ? t : worst),
+    (worst, leg) => (worst === null || leg.slackS < worst.slackS ? leg : worst),
     null,
   );
 }
 
 export function stationName(lookup: SearchLookup, complexIdx: number): string {
-  return lookup.complexes[complexIdx]?.name ?? 'Unknown station';
+  return lookup.complexes[complexIdx]?.name ?? t('results.unknownStation');
 }
 
 /** 'platform 5a', 'metro', or 'platform ?' when unknown. */
 export function platformLabel(lookup: SearchLookup, platformIdx: number | null): string {
   if (platformIdx === null) {
-    return 'platform ?';
+    return t('results.platformUnknown');
   }
   const p = lookup.platforms[platformIdx];
   if (p === undefined) {
-    return 'platform ?';
+    return t('results.platformUnknown');
   }
   if (p.code === null) {
-    return p.mode === 'metro' ? 'metro platform' : 'platform ?';
+    return p.mode === 'metro' ? t('results.metroPlatform') : t('results.platformUnknown');
   }
-  return `platform ${p.code}`;
+  return t('results.platform', { code: p.code });
 }
 
 /** 'IC 2811' style label for a trip. */
 export function tripLabel(lookup: SearchLookup, tripIdx: number): string {
-  const t = lookup.trips[tripIdx];
-  if (t === undefined) {
-    return 'Unknown train';
+  const trip = lookup.trips[tripIdx];
+  if (trip === undefined) {
+    return t('results.unknownTrain');
   }
-  const product = t.product ?? MODE_LABEL[t.mode];
-  return t.trainNumber === null ? product : `${product} ${t.trainNumber}`;
+  const product = trip.product ?? modeText(trip.mode);
+  return trip.trainNumber === null ? product : `${product} ${trip.trainNumber}`;
 }
 
 /** Union of the safety flags on an itinerary's transfers. */
 export function itinerarySafetyFlags(it: Itinerary): SafetyFlag[] {
   const flags = new Set<SafetyFlag>();
-  for (const t of transferLegs(it)) {
-    t.needed.safetyFlags.forEach((f) => flags.add(f));
+  for (const leg of transferLegs(it)) {
+    leg.needed.safetyFlags.forEach((f) => flags.add(f));
   }
   return [...flags];
 }
 
-/** m/s → km/h with one decimal. */
+/** m/s → km/h with one decimal ('11.5 km/h', '11,5 km/u'). */
 export function kmh(mps: number): string {
-  return `${(mps * 3.6).toFixed(1)} km/h`;
+  return t('results.kmh', { n: formatFixed(mps * 3.6, 1) });
 }

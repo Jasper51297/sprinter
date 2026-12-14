@@ -98,8 +98,8 @@ passkey check within the last 5 minutes.
 ### Upgrading from the single-user version
 
 1. Deploy the new image (section 2 or 4). On first use, the API migrates `/data/sprinter.db` to
-   schema 3 and first writes a checked copy of the old file, `/data/sprinter.schema2.db` (see
-   "Roll back"). Outcomes and the learning setting stay in the database, belonging to no
+   the current schema (4) and first writes a checked copy of the old file,
+   `/data/sprinter.schema2.db` (see "Roll back"). Outcomes and the learning setting stay in the database, belonging to no
    account yet.
 2. On the phone that holds the device token, claim the admin account in the app. The claim gives
    the stored outcomes and learning setting to the new admin account, and stores the profiles
@@ -239,30 +239,59 @@ the new image. To run one exact build regardless, pin its digest instead of a ta
 `docker compose up -d --no-build`. The `sprinter-data` volume is kept. The outcome log carries a
 schema version: an API older than the log's schema answers 503 on `/api/outcomes` and leaves
 the file alone. Before an API changes the log to a newer schema, it copies it to
-`/data/sprinter.schema<old version>.db` (schema 2: `sprinter.schema2.db`): to a temporary file
+`/data/sprinter.schema<N>.db`, where `<N>` is the old schema version (`sprinter.schema2.db` from
+the single-user version, `sprinter.schema3.db` from accounts before favourites): to a temporary file
 in `/data` first, which it flushes to disk, checks (SQLite's integrity check, the old schema
 version, the same rows and contents in every table, by count and checksum) and then renames. A
 copy that is already there and passes the same checks is kept; an empty, damaged or outdated one
 is written again. When no valid copy can be written (a full or read-only volume), the log is not
 changed: `/api/outcomes` answers 503, the API tries again after 60 s (doubling up to 30 minutes)
 and on a request at most every 10 s, rather than on every request, and searches go on without
-calibration until the log can be read again. To roll back across a schema change with a
-working log, put that copy in place before starting the older image:
+calibration until the log can be read again.
+
+*From schema 4 to schema 3* (favourites and the onboarding setting to accounts without them),
+roll back in place and keep the database as it is. The schema 3 API reads a schema 4 file whose
+version says 3: it leaves the favourites table and the accounts' `onboarded` column alone (an
+account it deletes takes its favourites with it), and the next schema 4 API migrates the file
+again. With the api stopped, set the version, then start the older image:
 
 ```sh
 docker compose stop api
-docker compose run --rm --no-deps --entrypoint cp api /data/sprinter.schema2.db /data/sprinter.db
+docker compose run --rm --no-deps --entrypoint python api -c \
+  "import sqlite3; c = sqlite3.connect('/data/sprinter.db'); c.execute('PRAGMA user_version = 3'); c.commit()"
+# SPRINTER_IMAGE=<the schema 3 image> in .env
 docker compose up -d --no-build
 ```
 
-The copy holds the log as it was when the newer API first opened it: outcomes logged since are
-not in it, and the older API refuses their newer fields on import, while outcomes deleted since
-are still in it. Rolling back from accounts (schema 3) to the single-user version (schema 2)
-loses every account and everything logged since; the older API refuses the schema 3 file. Keep an export (`GET /api/outcomes/export`, History's Export JSON) of the newer
-log for when the newer image runs again. Once the new version runs well, delete the copy:
+*Across other schema changes* (schema 3 to the single-user schema 2), put the copy in place
+before starting the older image (`<N>`: the older version):
 
 ```sh
-docker compose run --rm --no-deps --entrypoint rm api /data/sprinter.schema2.db
+docker compose stop api
+docker compose run --rm --no-deps --entrypoint cp api /data/sprinter.schema<N>.db /data/sprinter.db
+docker compose up -d --no-build
+```
+
+The copy holds the database as it was when the newer API first opened it, and putting it back
+undoes everything since. Outcomes logged since are not in it (the older API refuses their newer
+fields on import), and outcomes deleted since are still in it. Sessions that ended work again,
+removed passkeys and used recovery codes return, accounts disabled or demoted since are
+restored, and deleted accounts come back. So after putting a copy back, end every session (each
+person signs in again) and delete again the accounts that were deleted:
+
+```sh
+docker compose run --rm --no-deps --entrypoint python api -c \
+  "import sqlite3; c = sqlite3.connect('/data/sprinter.db'); c.execute('DELETE FROM sessions'); c.commit()"
+```
+
+Rolling back from accounts (schema 3) to the single-user version (schema 2) loses every account
+and everything logged since; the older API refuses the schema 3 file. Keep an export (`GET
+/api/outcomes/export`, History's Export JSON) of the newer log for when the newer image runs
+again. Once the new version runs well, delete the copy: it holds session hashes, passkeys,
+recovery codes and deleted accounts.
+
+```sh
+docker compose run --rm --no-deps --entrypoint rm api /data/sprinter.schema<N>.db
 ```
 
 **Which image runs.**
@@ -299,7 +328,7 @@ survives updates.
 
 | What | Value | Where it is set |
 |---|---|---|
-| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes`, `PATCH /api/outcomes/{id}` and the passkey `…/finish` routes; 8 KiB for `PUT /api/profiles`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
+| Request body | 64 KiB for `POST /api/search` and `POST /api/reestimate`; 16 KiB for `POST /api/outcomes`, `PATCH /api/outcomes/{id}` and the passkey `…/finish` routes; 8 KiB for `PUT /api/profiles`; 16 KiB for `PUT /api/favourites`; 26 MiB for `POST /api/outcomes/import`; 4096 bytes for any other request. 413 beyond, by declared `Content-Length` or by the bytes read | `sprinter_api/limits.py` |
 | Rate limits | searches and re-estimates: 30 per account and 60 per client address in any 60 s; `POST /api/live`: 12 per account per minute, and 60 calls to NS per minute for all accounts, at most 10 of them for one account (and only 3 once 45 are spent); per account: 60 changes per minute, 120 reads per minute, 3 imports and 3 exports per hour; sign-up options: 10 per address per hour; sign-in options: 30 per address per minute (120 per IPv6 /48); recovery requests (codes and links): 10 per address per minute (40 per /48), whatever their result; registration and step-up options: 10 per account per minute (429 with `Retry-After`) | `SPRINTER_*` settings (section 1), `sprinter_api/limits.py` |
 | One at a time | one outcome import and one export on the whole server (503 `busy`); one recovery attempt per client address; 2 scrypt hashes in the process | `sprinter_api/app.py`, `accounts/tokens.py` |
 | Per account | at most 20 sessions (a new one ends the least recently used) and 10 passkeys | `sprinter_contracts/account.py` |
@@ -342,10 +371,12 @@ survives updates.
   engine.
 - **Database.** `/data/sprinter.db` is a SQLite file, created with mode 0600 and owned by the
   container user (uid 10001). It holds the accounts (passkeys, sessions, recovery codes, links,
-  the audit log, profiles), each account's outcome log and learning setting, and the sign-up
-  settings. Its schema version is in `PRAGMA user_version` (3). An older file is migrated on
-  first use: schema 1 and 2 files gain the account tables, and their outcomes and learning
-  setting wait, unclaimed, for the first admin account. An API that finds a newer version than it
+  the audit log, profiles, favourites, app settings), each account's outcome log and learning
+  setting, and the sign-up settings. Its schema version is in `PRAGMA user_version` (4). An
+  older file is migrated on first use: schema 1 and 2 files gain the account tables, and their
+  outcomes and learning setting wait, unclaimed, for the first admin account; schema 3 files
+  gain the favourites table and the accounts' `onboarded` setting (their copy is
+  `sprinter.schema3.db`). An API that finds a newer version than it
   knows answers 503 instead of changing the file. A migration first writes a checked copy,
   `sprinter.schema<old version>.db` (see "Roll back" above), which keeps outcomes and accounts
   deleted later until it is deleted. The file is backed up with the volume; each account exports
@@ -368,3 +399,7 @@ survives updates.
   in git) are copied into the image at `/app/stations`, and `SPRINTER_STATIONS_DIR` points
   there. After changing them, rebuild the image. To serve station maps from the volume, set
   `SPRINTER_STATIONS_DIR` to a directory under `/data`.
+- The stations' other names for the station picker (`config/station-aliases.yaml`: nicknames,
+  short forms, former names by NS station code) are part of the image at `/app/config`. The API
+  reads the file whenever it loads a timetable; after changing it, rebuild the image. A file
+  that cannot be read gives no other names and a warning in the API's log.

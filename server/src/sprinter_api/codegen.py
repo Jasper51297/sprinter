@@ -7,16 +7,24 @@ is out of date):
   (``sprinter_engine.profiles``), typed with the generated ``MobilityProfile`` contract.
 - ``web/contracts/src/generated/limits.ts``: what the API accepts, read from the contracts and
   ``sprinter_api.limits``: the range of every number in a ``MobilityProfile``, the search
-  defaults, the outcome log's id and platform-code patterns, name length, record cap, breakdown
-  terms, import size and list page, and the account rules: the username pattern, the reserved
-  usernames and prefixes, the number of recovery codes and the passkey and session caps. The
-  app's profile editor, its outcome code and its sign-up form use these values.
+  defaults (the window after ``departAfter`` and before ``arriveBy``), the outcome log's id and
+  platform-code patterns, name length, record cap, breakdown terms, import size and list page,
+  the account rules (the username pattern, the reserved usernames and prefixes, the number of
+  recovery codes and the passkey and session caps) and the favourites' limits (how many, the
+  label length, the station id pattern). The app's profile editor, its outcome code, its
+  sign-up form and its favourites use these values.
+- ``web/contracts/src/generated/texts.ts``: every code of a risk driver, an assumption and a
+  transfer diagnosis with the names of its parameters (``sprinter_contracts.texts``, decision
+  D27), and a union type of each family's codes, so the app's translations can be checked for
+  completeness.
 - ``data/fixtures/snapshots/sample-search.json``: a recorded ``SearchView``, the answer of
   ``POST /api/search`` for Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026 08:00,
   the default Running profile without calibration, one-hour window, at most 3 transfers, on the
   fixture snapshot ``tt2027_20261214`` with ``data/stations`` and the delay model, without
   realtime data. Built by the same code the route runs, and checked against the ``SearchView``
   contract.
+- ``data/fixtures/snapshots/sample-arrive-by.json``: the same, arriving by 09:00 that day
+  (the default three-hour window), with the server's clock at 05:00.
 
 The fixture snapshot is built into ``data/runtime/snapshots`` first when it is missing or out of
 date (as ``make cases`` does). The search runs the numba-compiled engine, so a run takes a few
@@ -34,9 +42,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from sprinter_contracts import account, outcome
+from sprinter_contracts import account, outcome, texts
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.search import (
+    DEFAULT_ARRIVE_BY_WINDOW_S,
     DEFAULT_MAX_TRANSFERS,
     DEFAULT_WINDOW_S,
     MAX_TRANSFERS,
@@ -57,10 +66,14 @@ from .limits import IMPORT_BODY_BYTES
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROFILES_TS = REPO_ROOT / "web" / "contracts" / "src" / "generated" / "profiles.ts"
 LIMITS_TS = REPO_ROOT / "web" / "contracts" / "src" / "generated" / "limits.ts"
+TEXTS_TS = REPO_ROOT / "web" / "contracts" / "src" / "generated" / "texts.ts"
 SAMPLE_SEARCH = REPO_ROOT / "data" / "fixtures" / "snapshots" / "sample-search.json"
+SAMPLE_ARRIVE_BY = REPO_ROOT / "data" / "fixtures" / "snapshots" / "sample-arrive-by.json"
 FIXTURE = "tt2027_20261214"
 SAMPLE_FROM, SAMPLE_TO = "sdm", "ut"  # NS station codes
 SAMPLE_DEPART = 1797231600  # 2026-12-14 08:00 Europe/Amsterdam
+SAMPLE_ARRIVE = SAMPLE_DEPART + 3600  # 2026-12-14 09:00 Europe/Amsterdam
+SAMPLE_CLOCK = SAMPLE_DEPART - 3 * 3600  # the server's clock: 05:00, before every departure
 
 
 def render_profiles() -> str:
@@ -101,6 +114,7 @@ def render_limits() -> str:
     profile["labelMaxLength"] = props["label"]["maxLength"]
     search = {
         "defaultWindowS": DEFAULT_WINDOW_S,
+        "defaultArriveByWindowS": DEFAULT_ARRIVE_BY_WINDOW_S,
         "maxWindowS": MAX_WINDOW_S,
         "defaultMaxTransfers": DEFAULT_MAX_TRANSFERS,
         "maxTransfers": MAX_TRANSFERS,
@@ -125,6 +139,11 @@ def render_limits() -> str:
         "maxPasskeys": account.MAX_PASSKEYS,
         "maxSessions": account.MAX_SESSIONS,
     }
+    favourites = {
+        "maxItems": account.MAX_FAVOURITES,
+        "labelMaxLength": account.FAVOURITE_LABEL_MAX,
+        "stationIdPattern": account.FAVOURITE_STATION_ID,
+    }
 
     def block(value: dict[str, Any]) -> str:
         return json.dumps(value, indent=2, ensure_ascii=False) + " as const;\n"
@@ -135,7 +154,8 @@ def render_limits() -> str:
         "/** The range the API accepts for each number of a mobility profile (inclusive), and the\n"
         " * longest label. A profile outside them gets 422. */\n"
         "export const PROFILE_LIMITS = " + block(profile) + "\n"
-        "/** The search window and number of transfers: the API's defaults and maxima. */\n"
+        "/** The search window (after departAfter, or before arriveBy) and the number of\n"
+        " * transfers: the API's defaults and maxima. */\n"
         "export const SEARCH_LIMITS = " + block(search) + "\n"
         "/** What the outcome log accepts: record ids, station/platform/trip ids, platform codes,\n"
         " * display names, the record cap (409 beyond), seconds to spare, breakdown terms, the\n"
@@ -143,11 +163,43 @@ def render_limits() -> str:
         "export const OUTCOME_LIMITS = " + block(outcomes) + "\n"
         "/** Account rules: usernames (a reserved one is refused as 'not available'), recovery\n"
         " * codes per set, and the passkeys and sessions an account may hold. */\n"
-        "export const ACCOUNT_LIMITS = " + block(accounts)
+        "export const ACCOUNT_LIMITS = " + block(accounts) + "\n"
+        "/** Favourites (decision D25): how many an account keeps, the longest label, and the\n"
+        " * station ids accepted. */\n"
+        "export const FAVOURITE_LIMITS = " + block(favourites)
     )
 
 
-def render_sample_search() -> str:
+def render_texts() -> str:
+    def block(codes: dict[str, dict[str, Any]]) -> str:
+        names = {code: list(params) for code, params in codes.items()}
+        return json.dumps(names, indent=2, ensure_ascii=False) + " as const;\n"
+
+    return (
+        "// GENERATED by `make codegen` from server/src/sprinter_contracts/texts.py. Do not edit.\n"
+        "\n"
+        "/** Every code of a risk driver (`Risk.drivers[].code`), with the names of its\n"
+        " * parameters (decision D27). The contract types give each parameter's type. */\n"
+        "export const RISK_DRIVER_PARAMS = " + block(texts.RISK_DRIVER_CODES) + "\n"
+        "/** Every code of an assumption (`TransferEstimate.assumptions[].code`). */\n"
+        "export const ASSUMPTION_PARAMS = " + block(texts.ASSUMPTION_CODES) + "\n"
+        "/** Every code of a transfer diagnosis's detail (`make verify`; no API has one). */\n"
+        "export const DIAGNOSIS_PARAMS = " + block(texts.DIAGNOSIS_CODES) + "\n"
+        "export type RiskDriverCode = keyof typeof RISK_DRIVER_PARAMS;\n"
+        "export type AssumptionCode = keyof typeof ASSUMPTION_PARAMS;\n"
+        "export type DiagnosisCode = keyof typeof DIAGNOSIS_PARAMS;\n"
+        "/** The parameter names of one code. */\n"
+        "export type RiskDriverParamName<C extends RiskDriverCode> =\n"
+        "  (typeof RISK_DRIVER_PARAMS)[C][number];\n"
+        "export type AssumptionParamName<C extends AssumptionCode> =\n"
+        "  (typeof ASSUMPTION_PARAMS)[C][number];\n"
+        "export type DiagnosisParamName<C extends DiagnosisCode> =\n"
+        "  (typeof DIAGNOSIS_PARAMS)[C][number];\n"
+    )
+
+
+def render_samples() -> tuple[str, str]:
+    """The depart-after and the arrive-by sample, each a ``SearchView`` as JSON."""
     snapshots = REPO_ROOT / "data" / "runtime" / "snapshots"
     snapshot_dir = snapshots / FIXTURE
     ensure_snapshot(
@@ -159,30 +211,35 @@ def render_sample_search() -> str:
     sources = sources_of(snapshot_dir, delay_model)
     if sources is None:
         raise SystemExit(f"no snapshot in {snapshot_dir}")
-    loaded = build_loaded(sources, REPO_ROOT / "data" / "stations", delay_model)
-    ids = {c.iff_code.lower(): c.id for c in loaded.snapshot.complexes if c.iff_code}
-    request = SearchRequest.model_validate(
-        {
-            "from": ids[SAMPLE_FROM],
-            "to": ids[SAMPLE_TO],
-            "departAfter": SAMPLE_DEPART,
-            "profileId": "running",
-        }
+    loaded = build_loaded(
+        sources,
+        REPO_ROOT / "data" / "stations",
+        delay_model,
+        REPO_ROOT / "config" / "station-aliases.yaml",
     )
+    ids = {c.iff_code.lower(): c.id for c in loaded.snapshot.complexes if c.iff_code}
     profile = MobilityProfile.model_validate(to_json(DEFAULT_PROFILES["running"]))
+    bodies = []
     with tempfile.TemporaryDirectory() as empty:  # no realtime overlay: planned times
-        host = EngineHost(DataPaths(Path(empty)))
-        body = host.search(base_planner(loaded), request, profile)
-    view = json.loads(body)
-    SearchView.model_validate_json(body)
-    return json.dumps(view, indent=2, ensure_ascii=False) + "\n"
+        host = EngineHost(DataPaths(Path(empty)), clock=lambda: SAMPLE_CLOCK)
+        for when in ({"departAfter": SAMPLE_DEPART}, {"arriveBy": SAMPLE_ARRIVE}):
+            request = SearchRequest.model_validate(
+                {"from": ids[SAMPLE_FROM], "to": ids[SAMPLE_TO], "profileId": "running", **when}
+            )
+            body = host.search(base_planner(loaded), request, profile)
+            SearchView.model_validate_json(body)
+            bodies.append(json.dumps(json.loads(body), indent=2, ensure_ascii=False) + "\n")
+    return bodies[0], bodies[1]
 
 
 def render_outputs() -> dict[Path, str]:
+    depart, arrive = render_samples()
     return {
         PROFILES_TS: render_profiles(),
         LIMITS_TS: render_limits(),
-        SAMPLE_SEARCH: render_sample_search(),
+        TEXTS_TS: render_texts(),
+        SAMPLE_SEARCH: depart,
+        SAMPLE_ARRIVE_BY: arrive,
     }
 
 

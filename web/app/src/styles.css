@@ -1,24 +1,36 @@
 /*
- * Sprinter styles. Dark, high contrast, big touch targets (≥ 48 px), primary controls low on
- * the screen for one-handed use. No inline styles anywhere (strict CSP: style-src 'self').
+ * Sprinter styles. High contrast, big touch targets (≥ 48 px), primary controls low on the
+ * screen for one-handed use. No inline styles anywhere (strict CSP: style-src 'self').
  *
- * The live-view colour pairs below are checked by a unit test for contrast ≥ 7:1.
+ * Two themes follow the phone's setting (prefers-color-scheme): light, and dark. Every colour is
+ * a variable of the theme; a unit test checks the contrast of each text/background pair in both
+ * themes (WCAG AA at least, most pairs 7:1) and that no colour is written anywhere else. Live
+ * mode keeps its own colour pairs in both themes (contrast ≥ 7:1).
+ *
+ * Text sizes are in rem, so they follow the browser's text size; on iOS the root size is the
+ * system's Dynamic Type size (-apple-system-body).
  */
 :root {
-  color-scheme: dark;
-  --bg: #000000;
-  --fg: #ffffff;
-  --muted: #cfcfcf;
-  --surface: #121212;
-  --surface-2: #1e1e1e;
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #444444;
+  --surface: #f1f1f1;
+  --surface-2: #e2e2e2;
   --border: #6b6b6b;
-  --accent: #ffd400;
-  --accent-fg: #000000;
+  --input-bg: #ffffff;
+  --accent: #003b8e;
+  --accent-fg: #ffffff;
   --ok: #00c853;
-  --warn: #ffb300;
-  --error: #ff8a80;
+  --on-ok: #000000;
+  --warn: #7a4100;
+  --warn-bg: #ffb300;
+  --on-warn: #000000;
+  --error: #a40000;
+  --backdrop: #000000cc;
   --touch: 48px;
-  --nav-h: 56px;
+  /* The navigation's height: room for a label of three short lines at any text size. */
+  --nav-h: 3.5rem;
 
   --live-go-bg: #00c853;
   --live-go-fg: #000000;
@@ -30,8 +42,42 @@
   --live-stale-fg: #000000;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --fg: #ffffff;
+    --muted: #cfcfcf;
+    --surface: #121212;
+    --surface-2: #1e1e1e;
+    --border: #6b6b6b;
+    --input-bg: #0a0a0a;
+    --accent: #ffd400;
+    --accent-fg: #000000;
+    --ok: #00c853;
+    --on-ok: #000000;
+    --warn: #ffb300;
+    --warn-bg: #ffb300;
+    --on-warn: #000000;
+    --error: #ff8a80;
+    --backdrop: #000000cc;
+  }
+}
+
 * {
   box-sizing: border-box;
+}
+
+html {
+  /* 18 px at the browser's default text size, larger or smaller with the reader's setting. */
+  font-size: 112.5%;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* iOS: the system text size (Dynamic Type), which the reader sets in Settings. */
+@supports (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
 }
 
 html,
@@ -45,9 +91,9 @@ body {
     'Segoe UI',
     Roboto,
     sans-serif;
-  font-size: 18px;
   line-height: 1.4;
-  -webkit-text-size-adjust: 100%;
+  /* A word longer than its line breaks instead of widening the page (large text, long names). */
+  overflow-wrap: anywhere;
 }
 
 a {
@@ -111,8 +157,8 @@ h4 {
 }
 
 .data-age.problem {
-  color: var(--accent-fg);
-  background: var(--warn);
+  color: var(--on-warn);
+  background: var(--warn-bg);
   padding: 0.25rem 0.5rem;
   border-radius: 6px;
 }
@@ -154,7 +200,9 @@ h4 {
 }
 
 .bottom-nav li {
-  flex: 1;
+  /* Five equal columns that never push each other off screen; long labels wrap. */
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .bottom-nav a {
@@ -162,9 +210,13 @@ h4 {
   align-items: center;
   justify-content: center;
   min-height: var(--nav-h);
+  padding: 0.2rem 0.15rem;
   color: var(--fg);
   text-decoration: none;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  text-align: center;
+  hyphens: auto;
 }
 
 .bottom-nav a[aria-current='page'] {
@@ -231,7 +283,7 @@ select {
   padding: 0.5rem 0.75rem;
   border: 2px solid var(--border);
   border-radius: 8px;
-  background: #0a0a0a;
+  background: var(--input-bg);
   color: var(--fg);
 }
 
@@ -338,17 +390,25 @@ legend {
   background: var(--surface);
 }
 
-.station-list button {
-  width: 100%;
+.station-list[hidden] {
+  display: none;
+}
+
+.station-list [role='option'] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.3rem;
   min-height: var(--touch);
   padding: 0.5rem 0.75rem;
-  text-align: left;
-  font: inherit;
   color: var(--fg);
-  background: transparent;
-  border: 0;
   border-bottom: 1px solid var(--surface-2);
   cursor: pointer;
+}
+
+.station-list [role='option'].active {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
 }
 
 .station-list .code {
@@ -356,8 +416,132 @@ legend {
   font-size: 0.85rem;
 }
 
+/* From, swap, to: the swap button sits at the right between the two fields. */
+.stations {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.5rem;
+  align-items: end;
+}
+
+.stations .station-picker {
+  grid-column: 1;
+  min-width: 0;
+}
+
 .swap {
-  align-self: flex-end;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 1.4rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.station-picker .list-heading {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.station-list .alias {
+  color: var(--muted);
+}
+
+/* "Use my location" and what it found (or why not), under a station field. */
+.station-list [role='option'].locate {
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.station-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.station-note.problem {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* Favourite journeys: one tap searches. */
+.favourites {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.favourites-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+}
+
+.favourites-head h3 {
+  margin: 0.5rem 0;
+}
+
+.favourite-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.favourite-list li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.button.favourite {
+  justify-content: flex-start;
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* A favourite's name on the favourites screen: at most 40 characters, maybe without a space. */
+.favourite-name {
+  overflow-wrap: anywhere;
+}
+
+.favourite-save {
+  margin: 0.25rem 0;
+}
+
+.mode-chips {
+  margin-bottom: 0.5rem;
+}
+
+/* The days to leave on: they wrap onto more lines when they do not fit, so none is hidden. */
+/* A day the server's timetable does not cover: shown, not offered. */
+.chip.unavailable span {
+  color: var(--muted);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.day-chips {
+  padding: 0.25rem 0.1rem;
+}
+
+.time-selects {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.time-selects label {
+  flex: 0 1 7rem;
+}
+
+.time-colon {
+  font-size: 1.4rem;
+  font-weight: 700;
+  padding-bottom: 0.6rem;
 }
 
 .chips {
@@ -456,7 +640,7 @@ legend {
 .free-bet {
   display: inline-block;
   background: var(--ok);
-  color: #000000;
+  color: var(--on-ok);
   font-weight: 800;
   padding: 0.2rem 0.5rem;
   border-radius: 6px;
@@ -465,7 +649,8 @@ legend {
 
 .facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Two columns, one when a column would be narrower than 8 rem (large text). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 0.35rem 0.75rem;
   margin: 0.5rem 0;
 }
@@ -502,6 +687,33 @@ legend {
   font-style: italic;
   color: var(--muted);
   margin: 0.25rem 0;
+}
+
+.countdown {
+  margin: 0.15rem 0;
+  font-weight: 700;
+}
+
+.baseline-row .countdown {
+  font-weight: 400;
+}
+
+.refresh-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.refresh-status .sub {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.refresh-status .error {
+  flex: 1 1 100%;
+  margin: 0;
 }
 
 /* ---------- Itinerary & transfer ---------- */
@@ -548,8 +760,8 @@ legend {
 }
 
 .safety {
-  background: var(--warn);
-  color: #000000;
+  background: var(--warn-bg);
+  color: var(--on-warn);
   border-radius: 10px;
   padding: 0.5rem 1rem;
   margin: 0.75rem 0;
@@ -696,7 +908,8 @@ legend {
 }
 
 .verdict {
-  font-size: clamp(4.5rem, 28vw, 11rem);
+  /* Huge, but a five-letter verdict ("NO-GO") always fits the screen's width. */
+  font-size: min(clamp(4.5rem, 28vw, 11rem), calc((100vw - 2rem) / 3.4));
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -711,7 +924,7 @@ legend {
 
 .live-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 1rem;
 }
 
@@ -900,7 +1113,7 @@ legend {
   align-items: flex-end;
   justify-content: center;
   padding: 1rem;
-  background: rgb(0 0 0 / 80%);
+  background: var(--backdrop);
 }
 
 .dialog {
@@ -910,6 +1123,82 @@ legend {
   border: 2px solid var(--accent);
   border-radius: 12px;
   background: var(--surface);
+}
+
+/* A new version of the app is ready (service worker); never shown in live mode. */
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 1rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.update-banner p {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+/* The one-time iPhone hint: add Sprinter to the Home Screen. */
+.install-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.5rem auto 0;
+  max-width: 38rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.install-hint p {
+  margin: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -10rem;
+  z-index: 20;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: 8px;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* The skip link moves focus to the main content, which is not a control itself. */
+main:focus {
+  outline: none;
+}
+
+/* Icons next to the words for slack and chance: the words carry the meaning, the icon and its
+   colour repeat it. */
+.indicator {
+  display: inline-block;
+  margin-right: 0.3rem;
+  font-weight: 800;
+}
+
+.indicator.ok {
+  color: var(--fg);
+}
+
+.indicator.warn,
+.indicator.unknown {
+  color: var(--warn);
+}
+
+.indicator.bad {
+  color: var(--error);
 }
 
 /* The signed-in account, always in the header. */
@@ -932,4 +1221,34 @@ legend {
 
 .confirm p {
   margin: 0;
+}
+
+/* The first-run walkthrough: a dialog with a step counter and Skip at the top. */
+.walkthrough {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.walkthrough-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.walkthrough-top h2 {
+  margin: 0;
+}
+
+.walkthrough-step {
+  margin: 0.25rem 0 0;
+}
+
+.walkthrough h3:focus {
+  outline: none;
+}
+
+.walkthrough-actions {
+  justify-content: flex-end;
+  margin-top: 1rem;
 }

@@ -17,13 +17,24 @@
  * - `AccountHolder` names the signed-in account to the HTTP layer, which sends it with every
  *   request (`X-Sprinter-Account`); it is set before any screen of that account asks anything.
  * - Whenever the server says nobody is signed in (at start, after sign-out, after the session
- *   ended by itself), the latest search is deleted from the phone.
+ *   ended by itself), the latest search and the recent stations are deleted from the phone.
  * - Once the server says it has an admin account, what the single-user app left on the phone
  *   (its device token and edited profiles) is deleted.
  * - An invite or recovery link read from the address (`link.ts`) goes to the sign-up or
  *   recovery screen; opened while signed in, it is dropped.
+ * - The first-run walkthrough (`components/Walkthrough.tsx`) opens once when the account's
+ *   settings say it was not seen (`GET /api/account/settings`), never in live mode; finishing
+ *   or skipping it stores that it was seen. Settings opens it again.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { AccountView, AuthState } from '@sprinter/contracts';
 import {
   ACCOUNT_ACTIONS,
@@ -39,15 +50,20 @@ import { AttributionFooter } from './components/AttributionFooter.tsx';
 import { BottomNav } from './components/BottomNav.tsx';
 import { DataAge } from './components/DataAge.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { browserOffersInstall, InstallHint } from './components/InstallHint.tsx';
 import { RecoveryCodes } from './components/RecoveryCodes.tsx';
 import { StepUpDialog } from './components/StepUpDialog.tsx';
+import { Walkthrough } from './components/Walkthrough.tsx';
 import type { AccountApi, AdminApi, AppEngine, Epoch, OutcomeLog } from './engine/api.ts';
 import { watchSession, withStepUp, type SessionEvents } from './engine/session.ts';
 import { nowEpoch } from './domain/time.ts';
+import { t } from './i18n/index.ts';
+import { Trans, useLocale } from './i18n/react.tsx';
 import { NO_LINKS, type LinkCapture } from './link.ts';
 import { useRoute, type Route } from './routes.ts';
 import { AccountScreen } from './screens/AccountScreen.tsx';
 import { AdminScreen } from './screens/AdminScreen.tsx';
+import { FavouritesScreen } from './screens/FavouritesScreen.tsx';
 import { HistoryScreen } from './screens/HistoryScreen.tsx';
 import { ItineraryScreen } from './screens/ItineraryScreen.tsx';
 import { LiveScreen } from './screens/LiveScreen.tsx';
@@ -112,12 +128,19 @@ export interface AppProps {
   readonly accountHolder?: AccountHolder;
   /** How long a request waits for a passkey check (tests shorten it). */
   readonly stepUpWaitMs?: number;
+  /** True where the iPhone "Add to Home Screen" hint applies (Safari on iOS, not installed). */
+  readonly offerInstall?: () => boolean;
 }
 
 const NO_HOLDER: AccountHolder = accountHolder();
 const LEFTOVERS = ['deviceToken', 'profiles', 'activeProfile'] as const;
 
-function Screen(props: { route: Route; updateReady: boolean; onUpdate: () => void }) {
+function Screen(props: {
+  route: Route;
+  updateReady: boolean;
+  onUpdate: () => void;
+  onIntroduction: () => void;
+}) {
   const r = props.route;
   switch (r.name) {
     case 'search':
@@ -135,13 +158,21 @@ function Screen(props: { route: Route; updateReady: boolean; onUpdate: () => voi
     case 'profiles':
       return <ProfilesScreen />;
     case 'settings':
-      return <SettingsScreen updateReady={props.updateReady} onUpdate={props.onUpdate} />;
+      return (
+        <SettingsScreen
+          updateReady={props.updateReady}
+          onUpdate={props.onUpdate}
+          onIntroduction={props.onIntroduction}
+        />
+      );
     case 'account':
       return <AccountScreen />;
     case 'admin':
       return <AdminScreen />;
     case 'privacy':
       return <PrivacyScreen />;
+    case 'favourites':
+      return <FavouritesScreen />;
     case 'signup':
     case 'recover':
       return <LinkWhileSignedIn />;
@@ -159,6 +190,8 @@ function Message(props: { readonly text: string; readonly alert?: boolean }) {
 }
 
 export function App(props: AppProps) {
+  // The whole app is drawn again when the language changes (Settings, or the device's).
+  useLocale();
   return (
     <ErrorBoundary>
       <Shell {...props} />
@@ -186,11 +219,13 @@ function Shell(props: AppProps) {
     holder.set(accountId);
   }, [holder, accountId]);
 
-  // Nobody signed in, by whatever path: the latest search leaves the phone.
+  // Nobody signed in, by whatever path: the latest search and the recent stations leave the
+  // phone.
   const signedOut = status.kind === 'signed-out';
   useEffect(() => {
     if (signedOut) {
       store.remove('lastSearch').catch(() => undefined);
+      store.remove('recentStations').catch(() => undefined);
     }
   }, [signedOut, store]);
 
@@ -216,7 +251,7 @@ function Shell(props: AppProps) {
   }, [signedIn, link, links]);
 
   if (status.kind === 'checking') {
-    return <Message text="Starting Sprinter…" />;
+    return <Message text={t('app.starting')} />;
   }
   if (auth.codes !== null && status.kind === 'signed-in') {
     return (
@@ -227,18 +262,25 @@ function Shell(props: AppProps) {
       </div>
     );
   }
+  const hint =
+    route.name === 'live' ? null : (
+      <InstallHint store={store} offer={props.offerInstall ?? browserOffersInstall} />
+    );
   if (status.kind === 'signed-out') {
     return (
-      <SignedOutScreens
-        route={route}
-        auth={auth}
-        state={status.state}
-        account={props.account}
-        store={props.store}
-        link={link}
-        links={links}
-        passkeysSupported={props.passkeysSupported !== false}
-      />
+      <>
+        {hint}
+        <SignedOutScreens
+          route={route}
+          auth={auth}
+          state={status.state}
+          account={props.account}
+          store={props.store}
+          link={link}
+          links={links}
+          passkeysSupported={props.passkeysSupported !== false}
+        />
+      </>
     );
   }
   if (status.kind === 'recovery') {
@@ -256,15 +298,18 @@ function Shell(props: AppProps) {
   }
   const user = status.kind === 'signed-in' ? status.account : null;
   return (
-    <SignedInApp
-      {...props}
+    <>
+      {hint}
+      <SignedInApp
+        {...props}
 
-      key={user?.id ?? 'unreachable'}
-      route={route}
-      auth={auth}
-      user={user}
-      authState={status.kind === 'signed-in' ? status.state : null}
-    />
+        key={user?.id ?? 'unreachable'}
+        route={route}
+        auth={auth}
+        user={user}
+        authState={status.kind === 'signed-in' ? status.state : null}
+      />
+    </>
   );
 }
 
@@ -300,6 +345,33 @@ function SignedInApp(
     };
   }, [props.engine, props.outcomes, props.account, props.admin, signedOut, accountChanged, stepUp]);
 
+  // The first-run walkthrough: asked for once per signed-in account (this component is keyed by
+  // it), shown when the account has not seen it, never in live mode; Settings opens it again.
+  const [introduction, setIntroduction] = useState(false);
+  const asked = useRef(false);
+  const settingsApi = server.account;
+  const signedInUser = props.user !== null;
+  useEffect(() => {
+    if (!signedInUser || asked.current) {
+      return;
+    }
+    asked.current = true;
+    settingsApi.settings().then(
+      (settings) => {
+        if (!settings.onboarded) {
+          setIntroduction(true);
+        }
+      },
+      () => undefined, // nothing shown: it is asked again at the next visit
+    );
+  }, [signedInUser, settingsApi]);
+  const finishIntroduction = useCallback(() => {
+    setIntroduction(false);
+    // Seen: stored with the account. A failure shows it again at the next visit.
+    settingsApi.saveSettings({ onboarded: true }).catch(() => undefined);
+  }, [settingsApi]);
+  const openIntroduction = useCallback(() => setIntroduction(true), []);
+
   const state = useAppState({
     engine: server.engine,
     outcomes: server.outcomes,
@@ -315,7 +387,7 @@ function SignedInApp(
   });
 
   if (state.kind === 'loading') {
-    return <Message text="Starting Sprinter…" />;
+    return <Message text={t('app.starting')} />;
   }
   if (state.kind === 'error') {
     return <Message text={state.message} alert />;
@@ -326,27 +398,49 @@ function SignedInApp(
     <AppProvider value={app}>
       <div className={live ? 'shell shell-live' : 'shell'}>
         {!live && (
+          <button
+            type="button"
+            className="skip-link"
+            onClick={() => document.getElementById('main')?.focus()}
+          >
+            {t('app.skipToContent')}
+          </button>
+        )}
+        {!live && (
           <header className="app-header">
-            <h1>Sprinter</h1>
+            <h1>{t('app.name')}</h1>
             {props.user !== null && (
               <p className="whoami" data-testid="whoami">
-                Signed in as <strong>{props.user.username}</strong>
-                {props.user.role === 'admin' ? ' (admin)' : ''}
+                <Trans
+                  k={props.user.role === 'admin' ? 'app.signedInAsAdmin' : 'app.signedInAs'}
+                  params={{ username: <strong>{props.user.username}</strong> }}
+                />
               </p>
             )}
             <DataAge app={app} now={now()} />
-            {updateReady && (
-              <button type="button" className="button subtle update" onClick={updates.apply}>
-                New version ready: reload
-              </button>
-            )}
           </header>
         )}
-        <main id="main" className={live ? 'main main-live' : 'main'}>
-          <Screen route={route} updateReady={updateReady} onUpdate={updates.apply} />
+        {!live && updateReady && (
+          <div className="update-banner" role="status">
+            <p>{t('app.updateReady')}</p>
+            <button type="button" className="button primary" onClick={updates.apply}>
+              {t('app.updateReload')}
+            </button>
+          </div>
+        )}
+        <main id="main" tabIndex={-1} className={live ? 'main main-live' : 'main'}>
+          <Screen
+            route={route}
+            updateReady={updateReady}
+            onUpdate={updates.apply}
+            onIntroduction={openIntroduction}
+          />
           {!live && <AttributionFooter />}
         </main>
         {!live && <BottomNav current={route} />}
+        {introduction && !live && prompt.request === null && (
+          <Walkthrough onFinish={finishIntroduction} />
+        )}
         {prompt.request !== null && (
           <StepUpDialog
             actions={prompt.request.actions}

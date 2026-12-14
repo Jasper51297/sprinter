@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../contracts/schema/station-aliases.schema.json
+#
+# Other names people use for stations: nicknames, short forms and former names. The station
+# picker matches them as well as each station's own name and NS code.
+#
+# Keys are NS station codes in lower case (as `make lookup` and the station picker show them);
+# each holds a list of names, at most 10, each 1-60 characters. Codes the timetable in service
+# does not have are ignored. The API reads this file when it loads a timetable.
+format_version: 1
+aliases:
+  asd: ["Amsterdam CS", "A'dam CS", "'Dam"]
+  ah: ["Arnhem CS"]
+  amf: ["Amersfoort CS"]
+  ddr: ["Dordt"]
+  ehv: ["Eindhoven CS"]
+  gv: ["Hollands Spoor", "Den Haag Hollands Spoor"]
+  gvc: ["Den Haag CS"]
+  ht: ["Den Bosch"]
+  hto: ["Den Bosch Oost"]
+  ledn: ["Leiden CS"]
+  lw: ["Ljouwert"]
+  rtd: ["Rotterdam CS"]
+  ut: ["Utrecht CS"]

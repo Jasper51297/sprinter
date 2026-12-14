@@ -157,6 +157,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "favourites": {
+          "items": {
+            "$ref": "#/$defs/Favourite"
+          },
+          "type": "array"
+        },
         "formatVersion": {
           "const": 1,
           "default": 1,
@@ -191,6 +197,9 @@
             "$ref": "#/$defs/SessionView"
           },
           "type": "array"
+        },
+        "settings": {
+          "$ref": "#/$defs/AccountSettings"
         }
       },
       "required": [
@@ -202,11 +211,28 @@
         "sessions",
         "recoveryCodesLeft",
         "profiles",
+        "favourites",
+        "settings",
         "calibrationSettings",
         "outcomes",
         "audit"
       ],
       "title": "AccountExport",
+      "type": "object"
+    },
+    "AccountSettings": {
+      "additionalProperties": false,
+      "description": "``GET``/``PUT /api/account/settings``: the account's settings of the app.",
+      "properties": {
+        "onboarded": {
+          "description": "True once the account has seen the first-run walkthrough.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "onboarded"
+      ],
+      "title": "AccountSettings",
       "type": "object"
     },
     "AccountView": {
@@ -418,6 +444,524 @@
         "detail"
       ],
       "title": "ApiError",
+      "type": "object"
+    },
+    "Assumption": {
+      "description": "An assumption of a transfer estimate: ``code``, ``params`` and the English ``text`` (one\nmodel per code).",
+      "discriminator": {
+        "mapping": {
+          "best-door": "#/$defs/AssumptionBestDoor",
+          "calibration-wait": "#/$defs/AssumptionCalibrationWait",
+          "gates": "#/$defs/AssumptionGates",
+          "heuristic-geometry": "#/$defs/AssumptionHeuristicGeometry",
+          "learned.speed": "#/$defs/AssumptionLearnedSpeed",
+          "learned.speed-and-pair": "#/$defs/AssumptionLearnedSpeedAndPair",
+          "lift": "#/$defs/AssumptionLift",
+          "official.default-between-modes": "#/$defs/AssumptionOfficialDefaultBetweenModes",
+          "official.default-for-mode": "#/$defs/AssumptionOfficialDefaultForMode",
+          "official.designated": "#/$defs/AssumptionOfficialDesignated",
+          "official.minimum": "#/$defs/AssumptionOfficialMinimum",
+          "official.station-time": "#/$defs/AssumptionOfficialStationTime",
+          "official.timed": "#/$defs/AssumptionOfficialTimed"
+        },
+        "propertyName": "code"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AssumptionBestDoor"
+        },
+        {
+          "$ref": "#/$defs/AssumptionHeuristicGeometry"
+        },
+        {
+          "$ref": "#/$defs/AssumptionLift"
+        },
+        {
+          "$ref": "#/$defs/AssumptionGates"
+        },
+        {
+          "$ref": "#/$defs/AssumptionLearnedSpeed"
+        },
+        {
+          "$ref": "#/$defs/AssumptionLearnedSpeedAndPair"
+        },
+        {
+          "$ref": "#/$defs/AssumptionCalibrationWait"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialDesignated"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialTimed"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialMinimum"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialStationTime"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialDefaultForMode"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialDefaultBetweenModes"
+        }
+      ],
+      "title": "Assumption"
+    },
+    "AssumptionBestDoor": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "best-door",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionBestDoor",
+      "type": "object"
+    },
+    "AssumptionCalibrationWait": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "calibration-wait",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionCalibrationWaitParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionCalibrationWait",
+      "type": "object"
+    },
+    "AssumptionCalibrationWaitParams": {
+      "additionalProperties": false,
+      "properties": {
+        "until": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "waitS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "waitS",
+        "until"
+      ],
+      "title": "AssumptionCalibrationWaitParams",
+      "type": "object"
+    },
+    "AssumptionGates": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "gates",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionGatesParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionGates",
+      "type": "object"
+    },
+    "AssumptionGatesParams": {
+      "additionalProperties": false,
+      "properties": {
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds"
+      ],
+      "title": "AssumptionGatesParams",
+      "type": "object"
+    },
+    "AssumptionHeuristicGeometry": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "heuristic-geometry",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionHeuristicGeometry",
+      "type": "object"
+    },
+    "AssumptionLearnedSpeed": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "learned.speed",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionLearnedSpeedParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionLearnedSpeed",
+      "type": "object"
+    },
+    "AssumptionLearnedSpeedAndPair": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "learned.speed-and-pair",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionLearnedSpeedAndPairParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionLearnedSpeedAndPair",
+      "type": "object"
+    },
+    "AssumptionLearnedSpeedAndPairParams": {
+      "additionalProperties": false,
+      "properties": {
+        "bucket": {
+          "enum": [
+            "weekday-peak",
+            "weekday-offpeak",
+            "weekend"
+          ],
+          "type": "string"
+        },
+        "pairCorrectionS": {
+          "type": "integer"
+        },
+        "pairOutcomes": {
+          "type": "number"
+        },
+        "speedFactor": {
+          "type": "number"
+        },
+        "speedOutcomes": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "speedFactor",
+        "speedOutcomes",
+        "pairCorrectionS",
+        "pairOutcomes",
+        "bucket"
+      ],
+      "title": "AssumptionLearnedSpeedAndPairParams",
+      "type": "object"
+    },
+    "AssumptionLearnedSpeedParams": {
+      "additionalProperties": false,
+      "properties": {
+        "speedFactor": {
+          "type": "number"
+        },
+        "speedOutcomes": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "speedFactor",
+        "speedOutcomes"
+      ],
+      "title": "AssumptionLearnedSpeedParams",
+      "type": "object"
+    },
+    "AssumptionLift": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "lift",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionLift",
+      "type": "object"
+    },
+    "AssumptionOfficialDefaultBetweenModes": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.default-between-modes",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOfficialDefaultBetweenModesParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialDefaultBetweenModes",
+      "type": "object"
+    },
+    "AssumptionOfficialDefaultBetweenModesParams": {
+      "additionalProperties": false,
+      "properties": {
+        "fromMode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "toMode": {
+          "$ref": "#/$defs/Mode"
+        }
+      },
+      "required": [
+        "seconds",
+        "fromMode",
+        "toMode"
+      ],
+      "title": "AssumptionOfficialDefaultBetweenModesParams",
+      "type": "object"
+    },
+    "AssumptionOfficialDefaultForMode": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.default-for-mode",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOfficialDefaultForModeParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialDefaultForMode",
+      "type": "object"
+    },
+    "AssumptionOfficialDefaultForModeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds",
+        "mode"
+      ],
+      "title": "AssumptionOfficialDefaultForModeParams",
+      "type": "object"
+    },
+    "AssumptionOfficialDesignated": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.designated",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialDesignated",
+      "type": "object"
+    },
+    "AssumptionOfficialMinimum": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.minimum",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOfficialMinimumParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialMinimum",
+      "type": "object"
+    },
+    "AssumptionOfficialMinimumParams": {
+      "additionalProperties": false,
+      "properties": {
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds"
+      ],
+      "title": "AssumptionOfficialMinimumParams",
+      "type": "object"
+    },
+    "AssumptionOfficialStationTime": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.station-time",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOfficialStationTimeParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialStationTime",
+      "type": "object"
+    },
+    "AssumptionOfficialStationTimeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "complexId": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "stationName": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "seconds",
+        "complexId",
+        "stationName"
+      ],
+      "title": "AssumptionOfficialStationTimeParams",
+      "type": "object"
+    },
+    "AssumptionOfficialTimed": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.timed",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialTimed",
       "type": "object"
     },
     "AuditEntry": {
@@ -720,6 +1264,7 @@
     },
     "Bet": {
       "additionalProperties": false,
+      "description": "docs/risk-model.md, \"The bet\". Leaving after: savings are earlier arrivals. Arriving by\n(decision D24): savings are later departures, and ``lateIfMissedS`` says how late you are if\nyou miss it.",
       "properties": {
         "costIfMissedVsBaselineS": {
           "anyOf": [
@@ -744,6 +1289,17 @@
         "freeBet": {
           "type": "boolean"
         },
+        "lateIfMissedS": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Arriving by: the latest fallback arrival minus the deadline (0 or less: still in time); null when a fallback is missing, and always when leaving after."
+        },
         "pMake": {
           "anyOf": [
             {
@@ -755,7 +1311,15 @@
           ]
         },
         "savingIfMadeS": {
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null only when arriving by and no official option arrives in time."
         }
       },
       "required": [
@@ -763,14 +1327,15 @@
         "savingIfMadeS",
         "costIfMissedVsBaselineS",
         "expectedSavingS",
-        "freeBet"
+        "freeBet",
+        "lateIfMissedS"
       ],
       "title": "Bet",
       "type": "object"
     },
     "BulkAction": {
       "additionalProperties": false,
-      "description": "``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in\n``[createdFrom, createdTo)`` that have no outcomes (admins are never touched).",
+      "description": "``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in\n``[createdFrom, createdTo)`` that are unused: no outcomes, no favourites, and the first-run\nwalkthrough not finished (admins are never touched).",
       "properties": {
         "action": {
           "enum": [
@@ -1282,6 +1847,30 @@
       "title": "DeleteAccount",
       "type": "object"
     },
+    "DepartureWindow": {
+      "additionalProperties": false,
+      "description": "The departures from the origin a search considered (both ends included).",
+      "properties": {
+        "end": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DepartureWindow",
+      "type": "object"
+    },
     "DisabledUpdate": {
       "additionalProperties": false,
       "properties": {
@@ -1404,6 +1993,116 @@
         "costVsBaselineS"
       ],
       "title": "Fallback",
+      "type": "object"
+    },
+    "Favourite": {
+      "additionalProperties": false,
+      "description": "A favourite journey (decision D25): from one station to another, with an optional name\nof the account's own (at most 40 characters, no control or format characters, no leading or\ntrailing spaces).",
+      "properties": {
+        "fromId": {
+          "description": "Station complex id of the origin.",
+          "pattern": "^[A-Za-z0-9:._-]{1,100}$",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "toId": {
+          "description": "Station complex id of the destination.",
+          "pattern": "^[A-Za-z0-9:._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fromId",
+        "toId"
+      ],
+      "title": "Favourite",
+      "type": "object"
+    },
+    "FavouriteView": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "description": "False when the timetable in service has no station with one of the ids (the favourite is kept: a later timetable may have it again), or no timetable is loaded.",
+          "type": "boolean"
+        },
+        "fromId": {
+          "description": "Station complex id of the origin.",
+          "pattern": "^[A-Za-z0-9:._-]{1,100}$",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "toId": {
+          "description": "Station complex id of the destination.",
+          "pattern": "^[A-Za-z0-9:._-]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fromId",
+        "toId",
+        "label",
+        "available"
+      ],
+      "title": "FavouriteView",
+      "type": "object"
+    },
+    "FavouritesUpdate": {
+      "additionalProperties": false,
+      "description": "``PUT /api/favourites``: the whole list, in the order to show it (at most 20, each\nfrom–to pair once). It replaces the stored list.",
+      "properties": {
+        "favourites": {
+          "items": {
+            "$ref": "#/$defs/Favourite"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "favourites"
+      ],
+      "title": "FavouritesUpdate",
+      "type": "object"
+    },
+    "FavouritesView": {
+      "additionalProperties": false,
+      "description": "``GET``/``PUT /api/favourites``: the account's favourites in their order.",
+      "properties": {
+        "favourites": {
+          "items": {
+            "$ref": "#/$defs/FavouriteView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "favourites"
+      ],
+      "title": "FavouritesView",
       "type": "object"
     },
     "FeedSource": {
@@ -1549,7 +2248,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "Aggressive options: the earlier arrival (leaving after) or the later departure (arriving by) against the official reference; null without one."
         },
         "transfers": {
           "type": "integer"
@@ -2245,6 +2945,13 @@
         "source_note"
       ],
       "title": "ModeSettings",
+      "type": "object"
+    },
+    "NoParams": {
+      "additionalProperties": false,
+      "description": "The parameters of a code that has none.",
+      "properties": {},
+      "title": "NoParams",
       "type": "object"
     },
     "Observation": {
@@ -3011,12 +3718,35 @@
     },
     "Query": {
       "additionalProperties": false,
+      "description": "The query as planned: exactly one of ``departAfter`` and ``arriveBy`` is set.",
       "properties": {
+        "arriveBy": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The deadline: arrive at or before (decision D24); null when leaving after."
+        },
         "departAfter": {
-          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Leave at or after; null when arriving by."
         },
         "from": {
           "description": "Complex id of the origin.",
@@ -3033,7 +3763,7 @@
           "type": "string"
         },
         "windowS": {
-          "description": "Range of departures to consider, in seconds.",
+          "description": "Departures considered, in seconds: from departAfter on, or before arriveBy.",
           "minimum": 0,
           "type": "integer"
         }
@@ -3044,7 +3774,8 @@
         "departAfter",
         "windowS",
         "profile",
-        "maxTransfers"
+        "maxTransfers",
+        "arriveBy"
       ],
       "title": "Query",
       "type": "object"
@@ -3554,34 +4285,779 @@
       "type": "object"
     },
     "RiskDriver": {
+      "description": "A risk driver: ``kind``, the English ``detail``, ``code`` and ``params`` (one model per\ncode).",
+      "discriminator": {
+        "mapping": {
+          "boards-after-whistle": "#/$defs/RiskDriverBoardsAfterWhistle",
+          "heuristic-geometry.few-outcomes": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes",
+          "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
+          "inbound-delay.history": "#/$defs/RiskDriverInboundDelayHistory",
+          "inbound-delay.realtime": "#/$defs/RiskDriverInboundDelayRealtime",
+          "lift-required": "#/$defs/RiskDriverLiftRequired",
+          "model-uncertainty": "#/$defs/RiskDriverModelUncertainty",
+          "no-delay-history.metro": "#/$defs/RiskDriverNoDelayHistoryMetro",
+          "no-delay-history.no-entry": "#/$defs/RiskDriverNoDelayHistoryNoEntry",
+          "no-delay-history.no-model": "#/$defs/RiskDriverNoDelayHistoryNoModel",
+          "official-change-not-allowed": "#/$defs/RiskDriverOfficialChangeNotAllowed",
+          "official-only.change-time": "#/$defs/RiskDriverOfficialOnlyChangeTime",
+          "official-only.change-time-no-path": "#/$defs/RiskDriverOfficialOnlyChangeTimeNoPath",
+          "official-only.designated": "#/$defs/RiskDriverOfficialOnlyDesignated",
+          "official-only.designated-no-path": "#/$defs/RiskDriverOfficialOnlyDesignatedNoPath",
+          "onward-may-wait": "#/$defs/RiskDriverOnwardMayWait",
+          "platform-change-likely": "#/$defs/RiskDriverPlatformChangeLikely",
+          "platform-not-confirmed": "#/$defs/RiskDriverPlatformNotConfirmed",
+          "realtime-stale": "#/$defs/RiskDriverRealtimeStale"
+        },
+        "propertyName": "code"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RiskDriverInboundDelayHistory"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverInboundDelayRealtime"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverModelUncertainty"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryNoModel"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryMetro"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryNoEntry"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverPlatformNotConfirmed"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverPlatformChangeLikely"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverLiftRequired"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverOfficialChangeNotAllowed"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverOnwardMayWait"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverRealtimeStale"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverOfficialOnlyDesignated"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverOfficialOnlyDesignatedNoPath"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverOfficialOnlyChangeTime"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverOfficialOnlyChangeTimeNoPath"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverBoardsAfterWhistle"
+        }
+      ],
+      "title": "RiskDriver"
+    },
+    "RiskDriverBoardsAfterWhistle": {
       "additionalProperties": false,
       "properties": {
+        "code": {
+          "const": "boards-after-whistle",
+          "type": "string"
+        },
         "detail": {
+          "description": "The English sentence.",
           "type": "string"
         },
         "kind": {
-          "enum": [
-            "inbound-delay",
-            "model-uncertainty",
-            "heuristic-geometry",
-            "no-delay-history",
-            "platform-not-confirmed",
-            "platform-change-likely",
-            "lift-required",
-            "official-change-not-allowed",
-            "onward-may-wait",
-            "realtime-stale",
-            "official-only",
-            "boards-after-whistle"
-          ],
+          "const": "boards-after-whistle",
           "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverBoardsAfterWhistleParams"
         }
       },
       "required": [
         "kind",
-        "detail"
+        "detail",
+        "code",
+        "params"
       ],
-      "title": "RiskDriver",
+      "title": "RiskDriverBoardsAfterWhistle",
+      "type": "object"
+    },
+    "RiskDriverBoardsAfterWhistleParams": {
+      "additionalProperties": false,
+      "properties": {
+        "intoS": {
+          "type": "integer"
+        },
+        "leadS": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "intoS",
+        "leadS"
+      ],
+      "title": "RiskDriverBoardsAfterWhistleParams",
+      "type": "object"
+    },
+    "RiskDriverHeuristicGeometryFewOutcomes": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "heuristic-geometry.few-outcomes",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "heuristic-geometry",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverHeuristicGeometryFewOutcomes",
+      "type": "object"
+    },
+    "RiskDriverHeuristicGeometryNoOutcomes": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "heuristic-geometry.no-outcomes",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "heuristic-geometry",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverHeuristicGeometryNoOutcomes",
+      "type": "object"
+    },
+    "RiskDriverInboundDelayHistory": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "inbound-delay.history",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "inbound-delay",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverInboundDelayHistoryParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverInboundDelayHistory",
+      "type": "object"
+    },
+    "RiskDriverInboundDelayHistoryParams": {
+      "additionalProperties": false,
+      "properties": {
+        "bucket": {
+          "anyOf": [
+            {
+              "enum": [
+                "weekday-peak",
+                "weekday-offpeak",
+                "weekend"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "$ref": "#/$defs/DelayLevel"
+        },
+        "samples": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "level",
+        "samples",
+        "bucket"
+      ],
+      "title": "RiskDriverInboundDelayHistoryParams",
+      "type": "object"
+    },
+    "RiskDriverInboundDelayRealtime": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "inbound-delay.realtime",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "inbound-delay",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverInboundDelayRealtimeParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverInboundDelayRealtime",
+      "type": "object"
+    },
+    "RiskDriverInboundDelayRealtimeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "delayS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "delayS"
+      ],
+      "title": "RiskDriverInboundDelayRealtimeParams",
+      "type": "object"
+    },
+    "RiskDriverLiftRequired": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "lift-required",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "lift-required",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverLiftRequired",
+      "type": "object"
+    },
+    "RiskDriverModelUncertainty": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "model-uncertainty",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "model-uncertainty",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverModelUncertaintyParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverModelUncertainty",
+      "type": "object"
+    },
+    "RiskDriverModelUncertaintyParams": {
+      "additionalProperties": false,
+      "properties": {
+        "geometry": {
+          "$ref": "#/$defs/GeometrySource"
+        },
+        "sigmaS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sigmaS",
+        "geometry"
+      ],
+      "title": "RiskDriverModelUncertaintyParams",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryMetro": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.metro",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryMetro",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryNoEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.no-entry",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryNoEntry",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryNoModel": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.no-model",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryNoModel",
+      "type": "object"
+    },
+    "RiskDriverOfficialChangeNotAllowed": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official-change-not-allowed",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "official-change-not-allowed",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverOfficialChangeNotAllowed",
+      "type": "object"
+    },
+    "RiskDriverOfficialOnlyChangeTime": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official-only.change-time",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "official-only",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverOfficialOnlyChangeTimeParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverOfficialOnlyChangeTime",
+      "type": "object"
+    },
+    "RiskDriverOfficialOnlyChangeTimeNoPath": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official-only.change-time-no-path",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "official-only",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverOfficialOnlyChangeTimeNoPathParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverOfficialOnlyChangeTimeNoPath",
+      "type": "object"
+    },
+    "RiskDriverOfficialOnlyChangeTimeNoPathParams": {
+      "additionalProperties": false,
+      "properties": {
+        "officialS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "officialS"
+      ],
+      "title": "RiskDriverOfficialOnlyChangeTimeNoPathParams",
+      "type": "object"
+    },
+    "RiskDriverOfficialOnlyChangeTimeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "availableS": {
+          "type": "number"
+        },
+        "officialS": {
+          "type": "integer"
+        },
+        "personalS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "officialS",
+        "personalS",
+        "availableS"
+      ],
+      "title": "RiskDriverOfficialOnlyChangeTimeParams",
+      "type": "object"
+    },
+    "RiskDriverOfficialOnlyDesignated": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official-only.designated",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "official-only",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverOfficialOnlyDesignatedParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverOfficialOnlyDesignated",
+      "type": "object"
+    },
+    "RiskDriverOfficialOnlyDesignatedNoPath": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official-only.designated-no-path",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "official-only",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverOfficialOnlyDesignatedNoPath",
+      "type": "object"
+    },
+    "RiskDriverOfficialOnlyDesignatedParams": {
+      "additionalProperties": false,
+      "properties": {
+        "availableS": {
+          "type": "number"
+        },
+        "personalS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "personalS",
+        "availableS"
+      ],
+      "title": "RiskDriverOfficialOnlyDesignatedParams",
+      "type": "object"
+    },
+    "RiskDriverOnwardMayWait": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "onward-may-wait",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "onward-may-wait",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverOnwardMayWait",
+      "type": "object"
+    },
+    "RiskDriverPlatformChangeLikely": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "platform-change-likely",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "platform-change-likely",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverPlatformChangeLikelyParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverPlatformChangeLikely",
+      "type": "object"
+    },
+    "RiskDriverPlatformChangeLikelyParams": {
+      "additionalProperties": false,
+      "properties": {
+        "percent": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "percent"
+      ],
+      "title": "RiskDriverPlatformChangeLikelyParams",
+      "type": "object"
+    },
+    "RiskDriverPlatformNotConfirmed": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "platform-not-confirmed",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "platform-not-confirmed",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverPlatformNotConfirmed",
+      "type": "object"
+    },
+    "RiskDriverRealtimeStale": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "realtime-stale",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "realtime-stale",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverRealtimeStaleParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverRealtimeStale",
+      "type": "object"
+    },
+    "RiskDriverRealtimeStaleParams": {
+      "additionalProperties": false,
+      "properties": {
+        "ageS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ageS"
+      ],
+      "title": "RiskDriverRealtimeStaleParams",
       "type": "object"
     },
     "RoleUpdate": {
@@ -3689,12 +5165,33 @@
     },
     "SearchRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values. The\nserver plans with the signed-in account's stored profile ``profileId``.",
+      "description": "``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``\n(decision D24); exactly one of the two, and two different stations (422 otherwise).\n``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and\n``maxTransfers`` default to the app's values. The server plans with the signed-in\naccount's stored profile ``profileId``.",
       "properties": {
+        "arriveBy": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "departAfter": {
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "from": {
           "maxLength": 100,
@@ -3716,16 +5213,23 @@
           "type": "string"
         },
         "windowS": {
-          "default": 3600,
-          "maximum": 14400,
-          "minimum": 0,
-          "type": "integer"
+          "anyOf": [
+            {
+              "maximum": 14400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null or absent: 1 h after departAfter, 3 h before arriveBy."
         }
       },
       "required": [
         "from",
         "to",
-        "departAfter",
         "profileId"
       ],
       "title": "SearchRequest",
@@ -3741,6 +5245,21 @@
           },
           "type": "array"
         },
+        "arriveByEmpty": {
+          "anyOf": [
+            {
+              "enum": [
+                "past",
+                "unreachable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Arriving by, when nothing is found: 'past', nothing leaving now or later arrives by the deadline (no train you can still take arrives by then; the window is null when it would end before now, or set when now cut its start); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when a window the clock did not cut holds no journey (decision D24)."
+        },
         "baseline": {
           "items": {
             "$ref": "#/$defs/Itinerary"
@@ -3749,12 +5268,25 @@
         },
         "diagnostics": {
           "$ref": "#/$defs/SearchDiagnostics"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DepartureWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself."
         }
       },
       "required": [
         "baseline",
         "aggressive",
-        "diagnostics"
+        "diagnostics",
+        "window",
+        "arriveByEmpty"
       ],
       "title": "SearchResult",
       "type": "object"
@@ -3765,6 +5297,20 @@
       "properties": {
         "calibration": {
           "$ref": "#/$defs/SearchCalibration"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Arriving by: the deadline; null otherwise."
         },
         "lookup": {
           "$ref": "#/$defs/SearchLookup"
@@ -3795,10 +5341,20 @@
         "snapshotId": {
           "description": "The timetable snapshot the result's indices belong to; a re-estimate sends it back.",
           "type": "string"
+        },
+        "timeMode": {
+          "description": "The question asked: leave after query.departAfter, or arrive by the deadline (decision D24).",
+          "enum": [
+            "depart-after",
+            "arrive-by"
+          ],
+          "type": "string"
         }
       },
       "required": [
         "snapshotId",
+        "timeMode",
+        "deadline",
         "query",
         "result",
         "lookup",
@@ -4331,6 +5887,13 @@
       "additionalProperties": false,
       "description": "A station picker entry (``GET /api/station-options``).",
       "properties": {
+        "aliases": {
+          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "code": {
           "anyOf": [
             {
@@ -4345,14 +5908,44 @@
         "id": {
           "type": "string"
         },
+        "lat": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Latitude (WGS84, 5 decimals); null when the timetable has no position."
+        },
+        "lon": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longitude (WGS84, 5 decimals); null likewise."
+        },
         "name": {
           "type": "string"
+        },
+        "nearestExcluded": {
+          "description": "True when the app must never offer this station as the nearest one: it has no position, or no real name (RET stop areas named 'Onbekend').",
+          "type": "boolean"
         }
       },
       "required": [
         "id",
         "name",
-        "code"
+        "code",
+        "lat",
+        "lon",
+        "aliases",
+        "nearestExcluded"
       ],
       "title": "StationOption",
       "type": "object"
@@ -4784,8 +6377,9 @@
       "additionalProperties": false,
       "properties": {
         "assumptions": {
+          "description": "Each with its code and parameters (sprinter_contracts.texts) and the English sentence.",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/Assumption"
           },
           "type": "array"
         },

@@ -1,19 +1,31 @@
 /** Data attribution (licences: CC0, CC BY 4.0, ODbL). No NS logo, by NS's rules. */
+import { t } from '../i18n/index.ts';
+import { Trans } from '../i18n/react.tsx';
+
+// i18n-ignore: the name of the data source, the same in every language
+const RIJDEN_DE_TREINEN = 'Rijden de Treinen';
+
 export function AttributionFooter() {
   return (
     <footer className="attribution">
       <p>
-        Timetables: GTFS-NL by OVapi from NDOV Loket data (CC0). Delay history:{' '}
-        <a href="https://www.rijdendetreinen.nl/en/open-data" rel="noopener noreferrer">
-          Rijden de Treinen
-        </a>{' '}
-        (CC BY 4.0). Station maps: ©{' '}
-        <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer">
-          OpenStreetMap contributors
-        </a>{' '}
-        (ODbL).
+        <Trans
+          k="footer.data"
+          params={{
+            rdt: (
+              <a href="https://www.rijdendetreinen.nl/en/open-data" rel="noopener noreferrer">
+                {RIJDEN_DE_TREINEN}
+              </a>
+            ),
+            osm: (
+              <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer">
+                {t('footer.osm')}
+              </a>
+            ),
+          }}
+        />
       </p>
-      <p>Sprinter&apos;s transfer estimates are its own, not NS information.</p>
+      <p>{t('footer.estimates')}</p>
     </footer>
   );
 }

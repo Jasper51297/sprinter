@@ -151,7 +151,7 @@ describe('search → results → transfer → outcome, on the server', () => {
       .spyOn(HTMLAnchorElement.prototype, 'click')
       .mockImplementation(() => undefined);
     await user.click(screen.getByRole('button', { name: 'Export JSON' }));
-    expect(await screen.findByText('Exported 1 record(s).')).toBeInTheDocument();
+    expect(await screen.findByText('Exported 1 record.')).toBeInTheDocument();
     expect(click).toHaveBeenCalled();
     const exported = JSON.parse(await created[0]!.text());
     expect(exported.format_version).toBe(1);
@@ -330,10 +330,10 @@ describe('the server connection', () => {
     );
     await user.click(screen.getByLabelText('From'));
     await user.keyboard('schied');
-    await user.click(await screen.findByRole('button', { name: /Schiedam Centrum/ }));
+    await user.click(await screen.findByRole('option', { name: /Schiedam Centrum/ }));
     await user.click(screen.getByLabelText('To'));
     await user.keyboard('ut');
-    await user.click(await screen.findByRole('button', { name: /Utrecht Centraal/ }));
+    await user.click(await screen.findByRole('option', { name: /Utrecht Centraal/ }));
     await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Your Sprinter server is busy with other searches. Try again in a moment.',

@@ -341,10 +341,10 @@ describe('a session that ends', () => {
     );
     await user.click(screen.getByLabelText('From'));
     await user.keyboard('schied');
-    await user.click(await screen.findByRole('button', { name: /Schiedam Centrum/ }));
+    await user.click(await screen.findByRole('option', { name: /Schiedam Centrum/ }));
     await user.click(screen.getByLabelText('To'));
     await user.keyboard('ut');
-    await user.click(await screen.findByRole('button', { name: /Utrecht Centraal/ }));
+    await user.click(await screen.findByRole('option', { name: /Utrecht Centraal/ }));
     await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('You were signed out. Sign in again.');

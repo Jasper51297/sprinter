@@ -8,7 +8,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiFailure } from '../engine/http.ts';
+import { ApiFailure, failureText } from '../engine/http.ts';
 import { openStore, type Store } from '../storage/db.ts';
 import { freshDbName, SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
 import { ACCOUNT_ID, renderApp } from '../test/helpers.tsx';
@@ -128,11 +128,10 @@ describe('moving outcomes an earlier version kept on the phone', () => {
       }
       return add(outcome);
     };
-    expect(await uploadLegacyOutcomes(deps(store, log))).toEqual({
-      kind: 'failed',
-      moved: 1,
-      message: 'No connection to your Sprinter server.',
-    });
+    const result = await uploadLegacyOutcomes(deps(store, log));
+    expect(result).toMatchObject({ kind: 'failed', moved: 1 });
+    if (result.kind !== 'failed') throw new Error('expected failed');
+    expect(failureText(result.error)).toBe('No connection to your Sprinter server.');
     expect(await values(store)).toEqual([logged('b', 20)]);
   });
 
@@ -165,11 +164,10 @@ describe('moving outcomes an earlier version kept on the phone', () => {
     const { store } = await legacyStore([logged('a', 10)]);
     const log = memoryOutcomes();
     log.failure = new ApiFailure('no-connection', 'No connection to your Sprinter server.');
-    expect(await uploadLegacyOutcomes(deps(store, log))).toEqual({
-      kind: 'failed',
-      moved: 0,
-      message: 'No connection to your Sprinter server.',
-    });
+    const result = await uploadLegacyOutcomes(deps(store, log));
+    expect(result).toMatchObject({ kind: 'failed', moved: 0 });
+    if (result.kind !== 'failed') throw new Error('expected failed');
+    expect(failureText(result.error)).toBe('No connection to your Sprinter server.');
     expect(await values(store)).toEqual([logged('a', 10)]);
   });
 
@@ -188,13 +186,13 @@ describe('the app moves old outcomes once it reaches the server', () => {
     await renderApp({ store, outcomes, hash: '#/history' });
     expect(
       await screen.findByText(
-        'Moved 1 outcome(s) logged on this phone by an earlier version of Sprinter to your server.',
+        'Moved 1 outcome logged on this phone by an earlier version of Sprinter to your server.',
       ),
     ).toBeInTheDocument();
     expect(await screen.findByText('Room to spare')).toBeInTheDocument();
     expect(screen.getByText(/Rotterdam Centraal: platform 6 → platform 14/)).toBeInTheDocument();
 
-    const kept = screen.getByText(/1 outcome\(s\) logged on this phone .* cannot be uploaded/);
+    const kept = screen.getByText(/1 outcome logged on this phone .* cannot be uploaded/);
     const notice = kept.closest('.legacy-kept') as HTMLElement;
     URL.createObjectURL = vi.fn(() => 'blob:test');
     URL.revokeObjectURL = vi.fn();
@@ -235,14 +233,14 @@ describe('old outcomes belong to one account only', () => {
       hash: '#/history',
     });
     const offer = await screen.findByRole('group', { name: 'Outcomes on this phone' });
-    expect(offer).toHaveTextContent('This phone holds 2 outcome(s) logged by an earlier version');
+    expect(offer).toHaveTextContent('This phone holds 2 outcomes logged by an earlier version');
     expect(outcomes.items.size).toBe(0);
     expect(await values(store)).toHaveLength(2);
 
     await user.click(within(offer).getByRole('button', { name: 'Add them to guest' }));
     expect(
       await screen.findByText(
-        'Moved 2 outcome(s) logged on this phone by an earlier version of Sprinter to your server.',
+        'Moved 2 outcomes logged on this phone by an earlier version of Sprinter to your server.',
       ),
     ).toBeInTheDocument();
     expect([...outcomes.items.keys()].sort()).toEqual(['a', 'b']);

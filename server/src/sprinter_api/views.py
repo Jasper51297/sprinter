@@ -1,13 +1,16 @@
 """JSON views the API builds around engine results: names for a result's indices, and the
-station picker list. The shapes are the contracts in ``sprinter_contracts.search``
-(``SearchLookup``, ``StationOption``)."""
+station picker list with positions, other names and the nearest-station flag. The shapes are the
+contracts in ``sprinter_contracts.search`` (``SearchLookup``, ``StationOption``)."""
 
 from __future__ import annotations
 
+import math
 import unicodedata
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sprinter_engine.types import (
+    Complex,
     Itinerary,
     PlatformState,
     RideLeg,
@@ -83,7 +86,39 @@ def collation_key(name: str) -> str:
     return base.casefold()
 
 
-def station_options(snapshot: TimetableSnapshot) -> list[dict[str, Any]]:
-    """Every station complex of the snapshot, sorted by name."""
-    options = [{"id": c.id, "name": c.name, "code": c.iff_code} for c in snapshot.complexes]
+UNNAMED: frozenset[str] = frozenset({"onbekend"})
+"""Stop-area names that name no place ('unknown': RET metro stop areas in GTFS-NL), compared
+without case. The app does not offer such a station as the nearest one."""
+
+
+def _position(c: Complex) -> tuple[float | None, float | None]:
+    """The complex's position to 5 decimals (about 1 m); none for 0, 0, which GTFS-NL gives the
+    stations abroad, or for a value that is not a finite number."""
+    if not (math.isfinite(c.lat) and math.isfinite(c.lon)) or (c.lat == 0 and c.lon == 0):
+        return None, None
+    return round(c.lat, 5), round(c.lon, 5)
+
+
+def station_options(
+    snapshot: TimetableSnapshot, aliases: Mapping[str, Sequence[str]] | None = None
+) -> list[dict[str, Any]]:
+    """Every station complex of the snapshot, sorted by name (``StationOption``): its position,
+    its other names (``aliases``, by lower-case NS code) and whether the app must never offer
+    it as the nearest station (no position, or no real name)."""
+    known = aliases or {}
+    options = []
+    for c in snapshot.complexes:
+        lat, lon = _position(c)
+        code = c.iff_code
+        options.append(
+            {
+                "id": c.id,
+                "name": c.name,
+                "code": code,
+                "lat": lat,
+                "lon": lon,
+                "aliases": [] if code is None else list(known.get(code.lower(), ())),
+                "nearestExcluded": lat is None or c.name.strip().casefold() in UNNAMED,
+            }
+        )
     return sorted(options, key=lambda o: collation_key(str(o["name"])))

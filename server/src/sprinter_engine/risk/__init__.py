@@ -26,7 +26,7 @@ from ..jsmath import js_round, num_str
 from ..time_ams import time_bucket
 from ..transfer.calibration import pair_outcomes
 from ..transfer.rules import ChangeRuleIndex
-from ..types import CalibrationState, Risk, RiskDriver, RiskInput, TimetableSnapshot
+from ..types import CalibrationState, Risk, RiskDriver, RiskInput, TextParams, TimetableSnapshot
 from .delay import MIN_SAMPLES, DelayIndex, DelayKey, series_of
 from .normal import erfc, normal_cdf
 
@@ -80,22 +80,24 @@ class RiskModel:
         drivers: list[RiskDriver] = []
         p_change = None if self.delays is None else self.delays.platform_change(key)
         if p_change is not None and p_change >= PLATFORM_CHANGE_LIKELY:
+            percent = js_round(p_change * 100)
             drivers.append(
-                RiskDriver(
+                _driver(
                     "platform-change-likely",
-                    f"{num_str(js_round(p_change * 100))}% of arrivals here use another platform "
-                    "than planned",
+                    {"percent": percent},
+                    f"{num_str(percent)}% of arrivals here use another platform than planned",
                 )
             )
         if inp.live is None or inp.platform_confirmed is False:
             drivers.append(
-                RiskDriver("platform-not-confirmed", "platforms not yet confirmed by realtime data")
+                _driver(
+                    "platform-not-confirmed", {}, "platforms not yet confirmed by realtime data"
+                )
             )
         if inp.live is not None and inp.live.age_s > REALTIME_STALE_S:
+            age = js_round(inp.live.age_s)
             drivers.append(
-                RiskDriver(
-                    "realtime-stale", f"realtime data is {num_str(js_round(inp.live.age_s))} s old"
-                )
+                _driver("realtime-stale", {"ageS": age}, f"realtime data is {num_str(age)} s old")
             )
         if inp.from_platform_idx is not None and inp.to_platform_idx is not None:
             rule = self.rules.lookup(
@@ -106,15 +108,18 @@ class RiskModel:
             )
             if rule.kind == "forbidden":
                 drivers.append(
-                    RiskDriver(
+                    _driver(
                         "official-change-not-allowed",
+                        {},
                         "NS rules do not allow this change (change rule type 3)",
                     )
                 )
             elif rule.kind == "seconds" and rule.rule is not None and rule.rule.transfer_type == 1:
                 drivers.append(
-                    RiskDriver(
-                        "onward-may-wait", "official timed connection: the onward train may wait"
+                    _driver(
+                        "onward-may-wait",
+                        {},
+                        "official timed connection: the onward train may wait",
                     )
                 )
         return drivers
@@ -149,48 +154,67 @@ class RiskModel:
 
         unknown: list[RiskDriver] = []
         if self.delays is None:
-            unknown.append(RiskDriver("no-delay-history", "no delay model loaded"))
+            unknown.append(
+                _driver("no-delay-history", {}, "no delay model loaded", variant="no-model")
+            )
         elif inbound_mode == "metro":
-            unknown.append(RiskDriver("no-delay-history", "no delay history for metro yet"))
+            unknown.append(
+                _driver("no-delay-history", {}, "no delay history for metro yet", variant="metro")
+            )
         logged = self._logged_outcomes(inp)
         if inp.needed.geometry == "heuristic" and logged < KNOWN_GEOMETRY_OUTCOMES:
             unknown.append(
-                RiskDriver(
+                _driver(
                     "heuristic-geometry",
-                    "estimated station geometry and no logged outcomes for this platform pair"
-                    if logged == 0
-                    else "estimated station geometry and fewer than one logged outcome for this "
+                    {},
+                    "estimated station geometry and no logged outcomes for this platform pair",
+                    variant="no-outcomes",
+                )
+                if logged == 0
+                else _driver(
+                    "heuristic-geometry",
+                    {},
+                    "estimated station geometry and fewer than one logged outcome for this "
                     "platform pair once older ones count less",
+                    variant="few-outcomes",
                 )
             )
         if inp.needed.path.lifts > 0:
             unknown.append(
-                RiskDriver(
-                    "lift-required", "the only path needs a lift; lift waits are not modelled"
+                _driver(
+                    "lift-required", {}, "the only path needs a lift; lift waits are not modelled"
                 )
             )
         entry = None if self.delays is None else self.delays.select(key)
         if not unknown and entry is None:
             unknown.append(
-                RiskDriver("no-delay-history", "no usable delay history for this train and station")
+                _driver(
+                    "no-delay-history",
+                    {},
+                    "no usable delay history for this train and station",
+                    variant="no-entry",
+                )
             )
         if unknown or self.delays is None or entry is None:
             return Risk(p_make=None, band="unknown", drivers=(*unknown, *context))
 
-        model_driver = RiskDriver(
+        sigma_shown = js_round(inp.needed.sigma_s)
+        model_driver = _driver(
             "model-uncertainty",
-            f"transfer time ± {num_str(js_round(inp.needed.sigma_s))} s "
-            f"({inp.needed.geometry} geometry)",
+            {"sigmaS": sigma_shown, "geometry": inp.needed.geometry},
+            f"transfer time ± {num_str(sigma_shown)} s ({inp.needed.geometry} geometry)",
         )
         if inp.live is not None and inp.live.age_s <= REALTIME_STALE_S:
             sigma = math.sqrt(inp.needed.sigma_s**2 + LIVE_RESIDUAL_SIGMA_S**2)
             p_make = normal_cdf(inp.slack_s / sigma)
+            late = js_round(inp.live.inbound_delay_s)
             delay_drivers: tuple[RiskDriver, ...] = (
                 (
-                    RiskDriver(
+                    _driver(
                         "inbound-delay",
-                        f"inbound running {num_str(js_round(inp.live.inbound_delay_s))} s late "
-                        "(realtime)",
+                        {"delayS": late},
+                        f"inbound running {num_str(late)} s late (realtime)",
+                        variant="realtime",
                     ),
                 )
                 if inp.live.inbound_delay_s > 0
@@ -203,10 +227,16 @@ class RiskModel:
             )
         variance_e = inp.needed.sigma_s**2 + ROUNDING_VARIANCE_S2
         p_make = self.delays.p_make(entry, inp.slack_s, math.sqrt(variance_e))
-        delay_driver = RiskDriver(
+        delay_driver = _driver(
             "inbound-delay",
+            {
+                "level": str(entry.level),
+                "samples": entry.n,
+                "bucket": None if entry.bucket is None else str(entry.bucket),
+            },
             f"inbound arrival delay (history: {str(entry.level).replace('_', ' ')}, "
             f"n = {num_str(entry.n)})",
+            variant="history",
         )
         primary = (
             (delay_driver, model_driver)
@@ -214,6 +244,13 @@ class RiskModel:
             else (model_driver, delay_driver)
         )
         return Risk(p_make=p_make, band=band_of(p_make), drivers=(*primary, *context))
+
+
+def _driver(
+    kind: str, params: TextParams, detail: str, *, variant: str | None = None
+) -> RiskDriver:
+    """A driver whose code is its kind, or ``kind.variant`` when the kind has several texts."""
+    return RiskDriver(kind, detail, kind if variant is None else f"{kind}.{variant}", params)
 
 
 def create_risk_model(

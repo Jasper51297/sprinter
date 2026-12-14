@@ -3,7 +3,12 @@
 import { render, screen, type RenderResult } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { SearchView } from '@sprinter/contracts';
-import { accountHolder as newAccountHolder, App, type AccountHolder } from '../App.tsx';
+import {
+  accountHolder as newAccountHolder,
+  App,
+  type AccountHolder,
+  type UpdateSignal,
+} from '../App.tsx';
 import type { AuthChannel } from '../auth.tsx';
 import { captureLinks, type LinkCapture } from '../link.ts';
 import type { AppEngine, Epoch, OutcomeLog } from '../engine/api.ts';
@@ -79,6 +84,9 @@ export async function renderApp<
     passkeysSupported?: boolean;
     channel?: AuthChannel;
     stepUpWaitMs?: number;
+    updates?: UpdateSignal;
+    /** Whether the iPhone install hint applies (default: no). */
+    offerInstall?: boolean;
   } = {},
 ): Promise<Rendered<E, O>> {
   const store = options.store ?? (await freshStore());
@@ -104,6 +112,8 @@ export async function renderApp<
       accountHolder={accountHolder}
       {...(options.channel === undefined ? {} : { channel: options.channel })}
       {...(options.stepUpWaitMs === undefined ? {} : { stepUpWaitMs: options.stepUpWaitMs })}
+      {...(options.updates === undefined ? {} : { updates: options.updates })}
+      offerInstall={() => options.offerInstall === true}
     />,
   );
   return { ...result, engine, outcomes, accounts, store, links, accountHolder };
@@ -113,10 +123,10 @@ export async function renderApp<
 export async function searchSample(user: UserEvent): Promise<void> {
   await user.click(await screen.findByLabelText('From'));
   await user.keyboard('schied');
-  await user.click(await screen.findByRole('button', { name: /Schiedam Centrum/ }));
+  await user.click(await screen.findByRole('option', { name: /Schiedam Centrum/ }));
   await user.click(screen.getByLabelText('To'));
   await user.keyboard('ut');
-  await user.click(await screen.findByRole('button', { name: /Utrecht Centraal/ }));
+  await user.click(await screen.findByRole('option', { name: /Utrecht Centraal/ }));
   await user.click(screen.getByRole('button', { name: 'Search' }));
   await screen.findByRole('heading', { name: 'Sprinter bets' });
 }

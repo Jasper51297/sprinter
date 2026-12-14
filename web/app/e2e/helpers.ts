@@ -18,7 +18,10 @@ import { readFileSync } from 'node:fs';
 import {
   DEFAULT_PROFILES,
   PROFILE_ORDER,
+  type AccountSettings,
   type AuthState,
+  type Favourite,
+  type FavouriteView,
   type CalibrationSettings,
   type CalibrationView,
   type MobilityProfile,
@@ -31,6 +34,7 @@ import {
   type StoredOutcome,
 } from '@sprinter/contracts';
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { stationOptions } from '../src/test/stations.ts';
 
 /** The app's origin in the browser tests: passkeys need a host name, not an IP address. */
 export const ORIGIN = 'http://localhost:4173';
@@ -47,15 +51,21 @@ export const SAMPLE = JSON.parse(
   ),
 ) as SearchView;
 
-/** Monday 14 December 2026, 07:55 Amsterdam: five minutes before the sample's departure. */
-export const SAMPLE_NOW = SAMPLE.query.departAfter - 300;
+/** The same question arriving by 09:00, recorded by `make codegen`. */
+export const SAMPLE_ARRIVE_BY = JSON.parse(
+  readFileSync(
+    new URL('../../../data/fixtures/snapshots/sample-arrive-by.json', import.meta.url),
+    'utf8',
+  ),
+) as SearchView;
 
-export const STATIONS: StationOption[] = [
-  ...Object.values(SAMPLE.lookup.complexes)
-    .filter((c) => c !== undefined)
-    .map((c) => ({ id: c.id, name: c.name, code: c.iffCode })),
-  { id: 'stoparea:asd', name: 'Amsterdam Centraal', code: 'asd' },
-].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+/** Monday 14 December 2026, 07:55 Amsterdam: five minutes before the sample's departure. */
+export const SAMPLE_NOW = (SAMPLE.query.departAfter ?? 0) - 300;
+
+/** Stations with their positions, other names and the nearest-station flag. */
+export const STATIONS: StationOption[] = stationOptions(
+  Object.values(SAMPLE.lookup.complexes).filter((c) => c !== undefined),
+);
 
 export function status(now: number): StatusView {
   return {
@@ -87,15 +97,20 @@ export function status(now: number): StatusView {
   };
 }
 
-/** The sample's results, as an answer to `request`. */
+/** The sample's results (the arrive-by sample's for an `arriveBy` request), as an answer to
+ * `request`. */
 export function sampleFor(request: SearchRequest): SearchView {
+  const arriveBy = request.arriveBy ?? null;
+  const view = arriveBy === null ? SAMPLE : SAMPLE_ARRIVE_BY;
   return {
-    ...SAMPLE,
+    ...view,
+    deadline: arriveBy,
     query: {
-      ...SAMPLE.query,
+      ...view.query,
       from: request.from,
       to: request.to,
-      departAfter: request.departAfter,
+      departAfter: arriveBy === null ? (request.departAfter ?? null) : null,
+      arriveBy,
       profile: DEFAULT_PROFILES[request.profileId],
     },
   };
@@ -136,6 +151,10 @@ export interface FakeServer {
   /** What `GET /api/auth/state` says besides the account. */
   auth: Omit<AuthState, 'account' | 'recoveryOnly' | 'stepUpUntil'>;
   profiles: { profiles: MobilityProfile[]; active: ProfileId };
+  /** The account's favourites, as `GET /api/favourites` lists them. */
+  favourites: FavouriteView[];
+  /** `GET /api/account/settings` (default: the walkthrough was seen). */
+  settings: AccountSettings;
   /** The account the session cookie belongs to (another tab may change it). */
   account: AuthState['account'] & object;
   /**
@@ -220,6 +239,8 @@ export async function fakeServer(
       auditDays: 365,
     },
     profiles: { profiles: PROFILE_ORDER.map((id) => DEFAULT_PROFILES[id]), active: 'running' },
+    favourites: [],
+    settings: { onboarded: true },
     account: { ...ACCOUNT },
     extra: async () => false,
   };
@@ -279,6 +300,23 @@ export async function fakeServer(
       case 'PUT /api/profiles/active':
         server.profiles = { ...server.profiles, active: (body as { active: ProfileId }).active };
         return route.fulfill({ json: server.profiles });
+      case 'GET /api/favourites':
+        return route.fulfill({ json: { favourites: server.favourites } });
+      case 'PUT /api/favourites': {
+        const list = (body as { favourites: Favourite[] }).favourites;
+        server.favourites = list.map((f) => ({
+          fromId: f.fromId,
+          toId: f.toId,
+          label: f.label ?? null,
+          available: true,
+        }));
+        return route.fulfill({ json: { favourites: server.favourites } });
+      }
+      case 'GET /api/account/settings':
+        return route.fulfill({ json: server.settings });
+      case 'PUT /api/account/settings':
+        server.settings = body as AccountSettings;
+        return route.fulfill({ json: server.settings });
       case 'GET /api/status':
         return route.fulfill({ json: status(now) });
       case 'GET /api/station-options':
@@ -383,9 +421,9 @@ export function expectCleanRequests(requests: readonly FakeRequest[]): void {
 /** Schiedam Centrum → Utrecht Centraal, leave now, default profile. */
 export async function searchSchiedamToUtrecht(page: Page): Promise<void> {
   await page.getByLabel('From', { exact: true }).fill('schied');
-  await page.getByRole('button', { name: /Schiedam Centrum/ }).click();
+  await page.getByRole('option', { name: /Schiedam Centrum/ }).click();
   await page.getByLabel('To', { exact: true }).fill('ut');
-  await page.getByRole('button', { name: /Utrecht Centraal/ }).click();
+  await page.getByRole('option', { name: /Utrecht Centraal/ }).click();
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('heading', { name: 'Sprinter bets' })).toBeVisible();
 }

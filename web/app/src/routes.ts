@@ -26,6 +26,7 @@ export type Route =
   | { readonly name: 'account' }
   | { readonly name: 'admin' }
   | { readonly name: 'privacy' }
+  | { readonly name: 'favourites' }
   | { readonly name: 'signup' }
   | { readonly name: 'recover' };
 
@@ -43,6 +44,7 @@ export function parseRoute(hash: string): Route {
     case 'account':
     case 'admin':
     case 'privacy':
+    case 'favourites':
     case 'signup':
     case 'recover':
       return { name: head };
@@ -81,6 +83,12 @@ export function href(route: Route): string {
 
 export function navigate(route: Route): void {
   window.location.hash = href(route);
+}
+
+/** Show `route` instead of the current one, without a new history entry. */
+export function replaceRoute(route: Route): void {
+  window.history.replaceState(window.history.state, '', href(route));
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
 /** The full address of an invite or recovery link, for the admin to send. Throws for a token

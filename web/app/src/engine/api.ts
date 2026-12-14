@@ -17,8 +17,11 @@ import type {
   AuditPage,
   AuthState,
   BulkAction,
+  AccountSettings,
   BulkResult,
   CalibrationSettings,
+  Favourite,
+  FavouritesView,
   CalibrationView,
   ImportResult,
   Itinerary,
@@ -118,8 +121,8 @@ export interface ClaimProfiles {
 }
 
 /**
- * Sign-up, sign-in, recovery, the claim, step-up, the signed-in account and its profiles
- * (`/api/auth`, `/api/account`, `/api/profiles`). The passkey ceremonies (options from the
+ * Sign-up, sign-in, recovery, the claim, step-up, the signed-in account, its profiles,
+ * favourites and settings (`/api/auth`, `/api/account`, `/api/profiles`, `/api/favourites`). The passkey ceremonies (options from the
  * server, the browser's passkey dialog, the answer to the server) are one call each.
  */
 export interface AccountApi {
@@ -161,6 +164,13 @@ export interface AccountApi {
   /** Stores all four profiles. */
   saveProfiles(profiles: readonly MobilityProfile[]): Promise<ProfilesView>;
   setActiveProfile(id: ProfileId): Promise<ProfilesView>;
+  /** The account's favourite journeys, in their order (`GET /api/favourites`). */
+  favourites(): Promise<FavouritesView>;
+  /** Replaces the whole ordered list (`PUT /api/favourites`). */
+  saveFavourites(favourites: readonly Favourite[]): Promise<FavouritesView>;
+  /** The account's app settings: whether the first-run walkthrough was seen. */
+  settings(): Promise<AccountSettings>;
+  saveSettings(settings: AccountSettings): Promise<AccountSettings>;
 }
 
 /** The admin routes (`/api/admin`): account metadata, links, sign-up, audit. */

@@ -27,7 +27,9 @@ from sprinter_engine.transfer.constants import (
     ESCALATOR_BELT_MPS,
     ESCALATOR_ENTRY_S,
     GATE_S,
+    GATES_ASSUMPTION,
     HEURISTIC_ASSUMPTION,
+    LIFT_ASSUMPTION,
     LIFT_COST_S,
 )
 from sprinter_engine.transfer.geometry import (
@@ -46,6 +48,7 @@ from sprinter_engine.transfer.modes import (
 from sprinter_engine.transfer.paths import PathCatalog, path_times
 from sprinter_engine.transfer.rules import ChangeRuleIndex, describe_rule
 from sprinter_engine.types import (
+    Assumption,
     CalibrationState,
     ChangeRule,
     EscalatorUse,
@@ -230,20 +233,34 @@ def test_ns_style_defaults_and_where_they_come_from() -> None:
     rtd = snapshot.complexes[0]
     iff = replace(rtd, standard_change_s=240)
     assert default_change_s(TEST_MODE_CONFIG, rtd, "rail", "rail") == 180
-    assert "180 s (default for rail" in describe_default_change(
-        TEST_MODE_CONFIG, rtd, "rail", "rail"
+    assert describe_default_change(TEST_MODE_CONFIG, rtd, "rail", "rail") == Assumption(
+        "official.default-for-mode",
+        {"seconds": 180, "mode": "rail"},
+        "official NS-style change time: 180 s (default for rail without an official station time)",
     )
     assert default_change_s(TEST_MODE_CONFIG, iff, "rail", "rail") == 240
-    assert "standard change time" in describe_default_change(TEST_MODE_CONFIG, iff, "rail", "rail")
+    station = describe_default_change(TEST_MODE_CONFIG, iff, "rail", "rail")
+    assert (station.code, station.params) == (
+        "official.station-time",
+        {"seconds": 240, "complexId": rtd.id, "stationName": rtd.name},
+    )
+    assert "standard change time" in station.text
     assert default_change_s(TEST_MODE_CONFIG, rtd, "metro", "metro") == 120
     assert default_change_s(TEST_MODE_CONFIG, iff, "metro", "metro") == 120
-    assert "default for metro" in describe_default_change(TEST_MODE_CONFIG, iff, "metro", "metro")
+    metro = describe_default_change(TEST_MODE_CONFIG, iff, "metro", "metro")
+    assert (metro.code, metro.params["mode"]) == ("official.default-for-mode", "metro")
+    assert "default for metro" in metro.text
     assert default_change_s(TEST_MODE_CONFIG, rtd, "rail", "metro") == 300
-    assert "between rail and metro" in describe_default_change(
-        TEST_MODE_CONFIG, rtd, "rail", "metro"
+    between = describe_default_change(TEST_MODE_CONFIG, rtd, "rail", "metro")
+    assert (between.code, between.params) == (
+        "official.default-between-modes",
+        {"seconds": 300, "fromMode": "rail", "toMode": "metro"},
     )
+    assert "between rail and metro" in between.text
     assert default_change_s(TEST_MODE_CONFIG, rtd, "tram", "tram") == 300
-    assert "between tram and tram" in describe_default_change(TEST_MODE_CONFIG, rtd, "tram", "tram")
+    tram = describe_default_change(TEST_MODE_CONFIG, rtd, "tram", "tram")
+    assert tram.code == "official.default-between-modes"
+    assert "between tram and tram" in tram.text
 
 
 # -- calibration ------------------------------------------------------------------------------
@@ -373,9 +390,17 @@ def test_describes_each_rule_type() -> None:
     def rule(t: int, m: int | None) -> ChangeRule:
         return ChangeRule(0, 1, 0, 1, t, m)  # type: ignore[arg-type]
 
-    assert "type 0" in describe_rule(rule(0, None), 0)
-    assert "may wait" in describe_rule(rule(1, None), 0)
-    assert "90 s" in describe_rule(rule(2, 90), 90)
+    designated, timed, minimum = (
+        describe_rule(rule(0, None), 0),
+        describe_rule(rule(1, None), 0),
+        describe_rule(rule(2, 90), 90),
+    )
+    assert (designated.code, designated.params) == ("official.designated", {})
+    assert "type 0" in designated.text
+    assert (timed.code, timed.params) == ("official.timed", {})
+    assert "may wait" in timed.text
+    assert (minimum.code, minimum.params) == ("official.minimum", {"seconds": 90})
+    assert "90 s" in minimum.text
 
 
 # -- personal model ---------------------------------------------------------------------------
@@ -402,7 +427,7 @@ def test_rotterdam_6_to_14_for_running_with_the_whistle() -> None:
     assert close(e.seconds, _sum(e), 9)
     assert (e.sigma_s, e.geometry, e.safety_flags) == (30, "heuristic", ())
     assert HEURISTIC_ASSUMPTION in e.assumptions
-    assert "best door" in e.assumptions[0]
+    assert e.assumptions[0].code == "best-door" and "best door" in e.assumptions[0].text
     assert models.aggressive.needed_seconds(ctx) == e.seconds  # type: ignore[attr-defined]
     assert models.aggressive.kind == "aggressive"
 
@@ -459,15 +484,31 @@ def test_applies_calibration_and_shrinks_sigma() -> None:
     assert close(e.sigma_s, 30 / math.sqrt(1 + 20 / 5), 9)
     assert e.learned == LearnedCorrection(1.2, 8, -5, 20)
     assert (
-        "includes a correction learned from your logged outcomes: speed ×1.2 (from 8 outcomes); "
-        "this platform pair at this time of day −5 s (from 20 outcomes)"
-    ) in e.assumptions
+        Assumption(
+            "learned.speed-and-pair",
+            {
+                "speedFactor": 1.2,
+                "speedOutcomes": 8,
+                "pairCorrectionS": -5,
+                "pairOutcomes": 20,
+                "bucket": "weekday-peak",
+            },
+            "includes a correction learned from your logged outcomes: speed ×1.2 (from 8 "
+            "outcomes); this platform pair at this time of day −5 s (from 20 outcomes)",
+        )
+        in e.assumptions
+    )
     other = models.aggressive.estimate(ctx_for(snapshot, fourteen, six, 1, 0))
     assert other is not None
     assert other.learned == LearnedCorrection(1.2, 8, 0, 0)
     assert (
-        "includes a correction learned from your logged outcomes: speed ×1.2 (from 8 outcomes)"
-    ) in other.assumptions
+        Assumption(
+            "learned.speed",
+            {"speedFactor": 1.2, "speedOutcomes": 8},
+            "includes a correction learned from your logged outcomes: speed ×1.2 (from 8 outcomes)",
+        )
+        in other.assumptions
+    )
     assert other.sigma_s == 30
     # The official time is never calibrated.
     official = models.conservative.estimate(ctx_for(snapshot, six, fourteen, 0, 1))
@@ -521,7 +562,7 @@ def test_says_what_was_learned_and_from_how_many_outcomes() -> None:
             ctx_for(snapshot, six, fourteen, 0, 1)
         )
         assert e is not None
-        return tuple(a for a in e.assumptions if a.startswith("includes a correction"))
+        return tuple(a.text for a in e.assumptions if a.code.startswith("learned."))
 
     # Age-weighted counts: one decimal below 10, whole numbers from there.
     assert assumption(0.934, 9.64, 12.4, 3.25) == (
@@ -555,7 +596,8 @@ def test_says_when_the_only_path_needs_a_lift() -> None:
     )
     assert e is not None
     assert (e.geometry, e.sigma_s, e.safety_flags) == ("osm+manual", 8, ("crowded",))
-    assert "uses a lift: no path with stairs or escalators exists" in e.assumptions
+    assert LIFT_ASSUMPTION in e.assumptions
+    assert LIFT_ASSUMPTION.text == "uses a lift: no path with stairs or escalators exists"
     assert HEURISTIC_ASSUMPTION not in e.assumptions
 
 
@@ -590,7 +632,7 @@ def test_conservative_default_time_as_reserve_with_the_physical_path() -> None:
     b = e.breakdown
     assert (b.alight, b.on_platform, b.horizontal, b.vertical) == (0, 0, 0, 0)
     assert (b.gates, b.door_lead, b.reserve, b.calibration) == (0, 0, 180, 0)
-    assert "official NS-style change time" in e.assumptions[0]
+    assert "official NS-style change time" in e.assumptions[0].text
     assert (e.geometry, e.sigma_s) == ("heuristic", 30)
     assert e.path.horizontal_m == 150
     assert models.conservative.needed_seconds(ctx) == 180  # type: ignore[attr-defined]
@@ -621,7 +663,8 @@ def test_conservative_follows_designated_and_forbidden_rules() -> None:
     x1, x2 = net.platform_idx("x", "1"), net.platform_idx("x", "2")
     designated = models.conservative.estimate(ctx_for(net.snapshot, x1, x2, 0, 1))
     assert designated is not None and designated.seconds == 0
-    assert "NS-designated" in designated.assumptions[0]
+    assert designated.assumptions[0].code == "official.designated"
+    assert "NS-designated" in designated.assumptions[0].text
     assert models.conservative.estimate(ctx_for(net.snapshot, x1, x2, 0, 2)) is None
     forbidden = ctx_for(net.snapshot, x1, x2, 0, 2)
     assert models.conservative.needed_seconds(forbidden) is None  # type: ignore[attr-defined]
@@ -696,7 +739,10 @@ def test_adds_the_ticket_gates_between_train_and_metro_only() -> None:
         ctx_for(snapshot, six, metro, net.trip_idx("SPR 5015"), net.trip_idx("MET 1"))
     )
     assert to_metro is not None and to_metro.breakdown.gates == GATE_S
-    assert any("ticket gates" in a for a in to_metro.assumptions)
+    assert GATES_ASSUMPTION in to_metro.assumptions
+    assert (
+        GATES_ASSUMPTION.params == {"seconds": GATE_S} and "ticket gates" in GATES_ASSUMPTION.text
+    )
     assert close(to_metro.seconds, _sum(to_metro), 9)
     from_metro = models.aggressive.estimate(
         ctx_for(snapshot, metro, six, net.trip_idx("MET 1"), net.trip_idx("SPR 28527"))
@@ -874,7 +920,9 @@ def test_waits_for_the_off_peak_walk_when_that_is_sooner_and_says_so() -> None:
     assert e is not None
     assert close(e.seconds, 5 + 60 + movement, 9)
     assert close(e.breakdown.calibration, 60, 9)
-    assert any("waiting until 09:00" in a for a in e.assumptions)
+    wait = next(a for a in e.assumptions if a.code == "calibration-wait")
+    assert "waiting until 09:00" in wait.text
+    assert wait.params == {"waitS": 60, "until": ctx.at + 60}
     needed = models.aggressive.needed_seconds  # type: ignore[attr-defined]
     assert close(needed(ctx), e.seconds, 9)
     previous = -math.inf

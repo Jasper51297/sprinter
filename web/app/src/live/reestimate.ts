@@ -14,6 +14,7 @@ import type { ReestimateRequest } from '@sprinter/contracts';
 import { useEffect, useState } from 'react';
 import type { AppEngine, Epoch } from '../engine/api.ts';
 import { ApiFailure, failureText, type FailureKind } from '../engine/http.ts';
+import { t } from '../i18n/index.ts';
 
 export const FIRST_RETRY_MS = 5_000;
 export const MAX_RETRY_MS = 60_000;
@@ -59,7 +60,7 @@ export interface ReestimateState {
 }
 
 const asFailure = (e: unknown): ApiFailure =>
-  e instanceof ApiFailure ? e : new ApiFailure('server', failureText(e));
+  e instanceof ApiFailure ? e : new ApiFailure('server', () => failureText(e));
 
 /**
  * The re-estimate for `request` (null: no platform change), with retries as described above.
@@ -141,7 +142,7 @@ export function retryText(state: ReestimateState, now: Epoch): string | null {
     return null;
   }
   if (state.problem.kind === 'offline') {
-    return 'Trying again when the phone is back online.';
+    return t('live.retryOnline');
   }
-  return `Trying again in ${Math.max(1, Math.ceil(state.retryAt - now))} s.`;
+  return t('live.retryIn', { s: Math.max(1, Math.ceil(state.retryAt - now)) });
 }

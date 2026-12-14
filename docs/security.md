@@ -20,6 +20,7 @@ learning setting. Decisions D3, D16–D20 and CLAUDE.md rules 4, 9 and 10 set th
 | Accounts | `accounts`: random id, username, WebAuthn user handle, role, created, last day of use, disabled, when the privacy notice was accepted, active profile | Usernames are chosen by people and may identify them. |
 | Outcome logs | `outcomes`, per account; in `/data/sprinter.db` (SQLite, mode 0600) | Personal: which trains someone took, where and when. |
 | Learning settings, profiles | `settings` and `profiles`, per account | Little by themselves; they travel with the account. |
+| Favourites, app settings | `favourites` (the ordered list of from–to station pairs with the account's own labels, decision D25) and `accounts.onboarded`, per account | Favourites show which journeys someone makes often; their labels are free text. |
 | What was learned | the API process's memory only, per account: speed factors, corrections per platform pair and time bucket, the history per station and pair, and up to 4 engines built with them | Derived from an outcome log: it shows which stations someone uses. |
 | Audit log | `audit`: time, actor id, action, target id | Who did what to which account; no journeys, usernames or addresses. |
 | Pre-migration copies | `/data/sprinter.schema<version>.db` (mode 0600) | The database as it was before a schema migration, deleted rows included. |
@@ -117,7 +118,7 @@ deletion (step-up, and the username typed again).
 
 | Data | Kept until |
 |---|---|
-| An account and all its rows (passkeys, sessions, recovery codes, links for it, profiles, settings, outcomes) | the account deletes itself, an admin deletes it, or it has not been used for `SPRINTER_INACTIVE_DAYS` (548 days by default, about 18 months), checked at start and every 6 hours; the last enabled admin is never deleted this way |
+| An account and all its rows (passkeys, sessions, recovery codes, links for it, profiles, favourites, settings, outcomes) | the account deletes itself, an admin deletes it, or it has not been used for `SPRINTER_INACTIVE_DAYS` (548 days by default, about 18 months), checked at start and every 6 hours; the last enabled admin is never deleted this way |
 | The day an account was last used | replaced at its first use on a later day (the day only, never the time) |
 | A session | 30 days after its last use, 180 days after it began (15 minutes for a recovery session), or its end above; ended sessions are deleted when found and by the cleanup |
 | Invite and recovery links | their expiry (deleted by the cleanup), or the deletion of the account a recovery link is for |
@@ -147,7 +148,7 @@ volume, and an export someone downloaded.
   or make it invite-only). The day's count and the number of accounts come from the database,
   so a restart does not reset them; the admin screen shows when each cap last refused a
   sign-up, and a bulk action disables or deletes the user accounts created in a time range that
-  have no outcomes. Sign-up options are limited to 10 per address per hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
+  have no outcomes and no favourites and never finished the first-run walkthrough. Sign-up options are limited to 10 per address per hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
   `SPRINTER_MAX_DATABASE_MB` (outcome writes beyond answer 507 `storage-full`); deleting an
   account gives its pages back to the file system (incremental vacuum). Per account: 60 changes
   to outcomes, the learning setting and profiles per minute, 120 reads (outcome pages, status,
@@ -223,7 +224,8 @@ volume, and an export someone downloaded.
 - **XSS / injection in the PWA.** Every response carries a strict CSP (`default-src 'self'`, no
   inline script or style, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`),
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
-  a `Permissions-Policy` that turns off geolocation, camera, microphone, payment and USB,
+  a `Permissions-Policy` that allows geolocation for the app's own origin only
+  (`geolocation=(self)`, decision D26) and turns off camera, microphone, payment and USB,
   COOP/CORP same-origin, and HSTS. The API answers JSON only; inputs are validated by the
   pydantic contracts (unknown fields rejected; JSON numbers only, within ranges: a profile's
   speeds and times have physically sensible bounds, so extreme values never reach the engine).
@@ -248,7 +250,8 @@ volume, and an export someone downloaded.
   served by Starlette's `StaticFiles` from `SPRINTER_STATIC_DIR`.
 - **Oversized requests.** Each method and route has a body limit (`sprinter_api/limits.py`):
   64 KiB for search and re-estimate, 16 KiB for an outcome and for the passkey finish routes,
-  8 KiB for the profiles, 26 MiB for an outcome import, 4096 bytes for every other request. A
+  8 KiB for the profiles, 16 KiB for the favourites, 26 MiB for an outcome import, 4096 bytes
+  for every other request. A
   `Content-Length` above the limit gets 413 before the body is read; the guard also counts the
   bytes actually read, chunked bodies included.
 - **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`). Measured in the
@@ -267,6 +270,25 @@ volume, and an export someone downloaded.
   to 30 minutes). NS: server-side only, within the server-wide budget of calls per minute; on
   429 the client waits for `Retry-After` and retries a bounded number of times.
 
+- **Favourites and settings.** `PUT /api/favourites` replaces the account's whole list (at most
+  20, each from–to pair once, station ids of at most 100 characters `A–Z a–z 0–9 : . _ -`); a
+  label is at most 40 code points without surrounding spaces, without control, format,
+  private-use or unassigned characters (bidirectional overrides, zero-width characters and
+  noncharacters among them), without the invisible Hangul fillers and blank Braille pattern,
+  and with at most 2 combining marks on one character; the app shows it as text. Station ids
+  the timetable does not have are kept and answered as unavailable. The same rules apply to the
+  station aliases file. Writing favourites or settings counts against the account's 60 changes
+  per minute, reading them (and the station options) against its 120 reads.
+
+## Location
+
+The app may ask the phone for its position, to offer the nearest station (decision D26). The
+position is used on the phone only: the app picks the nearest station from the coordinates in
+`GET /api/station-options` and sends only that station's id, like a station picked by hand. No
+request carries a position, and the server neither asks for nor stores one. The browser asks the
+person first; `Permissions-Policy: geolocation=(self)` keeps any other origin (an embedding page,
+which `frame-ancestors 'none'` refuses anyway) from asking.
+
 ## Logging and privacy
 
 - Logs are technical only: method, **route template** (`/api/outcomes/{outcome_id}`, never the
@@ -282,9 +304,9 @@ volume, and an export someone downloaded.
   query strings name trains and dates).
 - The audit log holds time, actor id, action and target id. The admin view adds the usernames of
   accounts that still exist; it never holds journeys, outcomes or addresses.
-- Anything that identifies a journey travels in a POST body (`/api/search`,
-  `/api/reestimate`, `/api/live`, `/api/outcomes`), never in a URL, so it does not show up in
-  NPM's access log either. The fit logs counts only. The identifiers in URLs are random ids
+- Anything that identifies a journey travels in a request body (`POST /api/search`,
+  `/api/reestimate`, `/api/live`, `/api/outcomes`, `PUT /api/favourites`), never in a URL, so it
+  does not show up in NPM's access log either. The fit logs counts only. The identifiers in URLs are random ids
   (outcome records, passkeys, sessions, accounts, links) and the audit page's `before` number.
 - The server keeps search requests and results in memory only while answering. Every `/api`
   answer without its own caching rule carries `Cache-Control: no-store`.
@@ -302,6 +324,11 @@ volume, and an export someone downloaded.
   it) can read `sprinter.db`. Deleted accounts and outcomes stay in pre-migration copies
   (`sprinter.schema<version>.db`) until those are deleted by hand, and in volume backups for as
   long as those are kept. Delete the copy once the new version runs well (`docs/deploy.md`).
+- A pre-migration copy also holds the session hashes, passkeys, recovery codes, roles and
+  disabled flags of its moment. Putting it back undoes every change since: ended sessions work
+  again, removed passkeys and used recovery codes return, disabled or demoted accounts are
+  restored and deleted accounts come back. `docs/deploy.md` describes rolling back from schema
+  4 to 3 in place instead; after a copy is put back, end all sessions and redo the deletions.
 - An admin can read account metadata (usernames, activity days, counts), disable, delete and
   issue recovery links for any account; a recovery link an admin issues can take over that
   account. The audit log records it, but an admin is trusted.

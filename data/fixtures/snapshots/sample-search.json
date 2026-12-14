@@ -1,5 +1,7 @@
 {
   "snapshotId": "9760-20261214-20261215",
+  "timeMode": "depart-after",
+  "deadline": null,
   "query": {
     "from": "stoparea:17964",
     "to": "stoparea:17843",
@@ -21,7 +23,8 @@
       "liftPolicy": "only-if-no-alternative",
       "confidenceFloor": null
     },
-    "maxTransfers": 3
+    "maxTransfers": 3,
+    "arriveBy": null
   },
   "result": {
     "baseline": [
@@ -182,7 +185,14 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -197,15 +207,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 895)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 895)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 895,
+                    "bucket": "weekday-peak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -299,7 +322,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -460,7 +487,14 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -475,15 +509,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 340)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 340)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 340,
+                    "bucket": "weekday-peak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -577,7 +624,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -800,7 +851,14 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -815,15 +873,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 895)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 895)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 895,
+                    "bucket": "weekday-peak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -917,7 +988,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1064,7 +1139,14 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1079,15 +1161,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 340)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 340)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 340,
+                    "bucket": "weekday-peak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -1167,7 +1262,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1359,7 +1458,14 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1374,15 +1480,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 2364)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 2364)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 2364,
+                    "bucket": "weekday-offpeak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -1476,7 +1595,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1573,7 +1696,14 @@
               },
               "geometry": "heuristic",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1588,11 +1718,15 @@
               "drivers": [
                 {
                   "kind": "heuristic-geometry",
-                  "detail": "estimated station geometry and no logged outcomes for this platform pair"
+                  "detail": "estimated station geometry and no logged outcomes for this platform pair",
+                  "code": "heuristic-geometry.no-outcomes",
+                  "params": {}
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -1622,8 +1756,16 @@
               },
               "geometry": "heuristic",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)",
-                "estimated geometry: no station map for this platform pair"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                },
+                {
+                  "code": "heuristic-geometry",
+                  "params": {},
+                  "text": "estimated geometry: no station map for this platform pair"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1753,7 +1895,14 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1768,15 +1917,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 3771)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 3771)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 3771,
+                    "bucket": "weekday-offpeak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -1870,7 +2032,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -1989,7 +2155,14 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "official NS-style change time: 180 s (default for rail without an official station time)"
+                {
+                  "code": "official.default-for-mode",
+                  "params": {
+                    "seconds": 180,
+                    "mode": "rail"
+                  },
+                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2004,15 +2177,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 1172)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 1172)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 1172,
+                    "bucket": "weekday-offpeak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -2064,7 +2250,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2227,7 +2417,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2242,15 +2436,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 2364)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 2364)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 2364,
+                    "bucket": "weekday-offpeak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -2356,7 +2563,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2393,7 +2604,8 @@
           "savingIfMadeS": 900,
           "costIfMissedVsBaselineS": 0,
           "expectedSavingS": 711.3312210166093,
-          "freeBet": true
+          "freeBet": true,
+          "lateIfMissedS": null
         },
         "label": "sprinter-estimate"
       },
@@ -2523,7 +2735,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2538,15 +2754,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: station bucket, n = 12001)"
+                  "detail": "inbound arrival delay (history: station bucket, n = 12001)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "station_bucket",
+                    "samples": 12001,
+                    "bucket": "weekday-peak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -2652,7 +2881,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2689,7 +2922,8 @@
           "savingIfMadeS": 900,
           "costIfMissedVsBaselineS": 0,
           "expectedSavingS": 578.8155542718588,
-          "freeBet": true
+          "freeBet": true,
+          "lateIfMissedS": null
         },
         "label": "sprinter-estimate"
       },
@@ -2819,7 +3053,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2834,15 +3072,28 @@
               "drivers": [
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 624)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 624)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 624,
+                    "bucket": "weekday-peak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -2948,7 +3199,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -2985,7 +3240,8 @@
           "savingIfMadeS": 900,
           "costIfMissedVsBaselineS": 0,
           "expectedSavingS": 520.6010125781672,
-          "freeBet": true
+          "freeBet": true,
+          "lateIfMissedS": null
         },
         "label": "sprinter-estimate"
       },
@@ -3115,7 +3371,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -3130,19 +3390,37 @@
               "drivers": [
                 {
                   "kind": "boards-after-whistle",
-                  "detail": "boarding 20 s into the last 20 s before departure: the operator does not allow it and the doors may already be closing"
+                  "detail": "boarding 20 s into the last 20 s before departure: the operator does not allow it and the doors may already be closing",
+                  "code": "boards-after-whistle",
+                  "params": {
+                    "intoS": 20,
+                    "leadS": 20
+                  }
                 },
                 {
                   "kind": "inbound-delay",
-                  "detail": "inbound arrival delay (history: series station bucket, n = 1247)"
+                  "detail": "inbound arrival delay (history: series station bucket, n = 1247)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 1247,
+                    "bucket": "weekday-peak"
+                  }
                 },
                 {
                   "kind": "model-uncertainty",
-                  "detail": "transfer time ± 10 s (osm geometry)"
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
-                  "detail": "platforms not yet confirmed by realtime data"
+                  "detail": "platforms not yet confirmed by realtime data",
+                  "code": "platform-not-confirmed",
+                  "params": {}
                 }
               ]
             },
@@ -3248,7 +3526,11 @@
               },
               "geometry": "osm",
               "assumptions": [
-                "assumes you are at the best door (the train's position along the platform is unknown)"
+                {
+                  "code": "best-door",
+                  "params": {},
+                  "text": "assumes you are at the best door (the train's position along the platform is unknown)"
+                }
               ],
               "safetyFlags": [],
               "learned": null
@@ -3285,7 +3567,8 @@
           "savingIfMadeS": 900,
           "costIfMissedVsBaselineS": 0,
           "expectedSavingS": 306.9650948864077,
-          "freeBet": true
+          "freeBet": true,
+          "lateIfMissedS": null
         },
         "label": "sprinter-estimate"
       }
@@ -3295,7 +3578,12 @@
       "rounds": 398,
       "labels": 9265,
       "boardings": 334069
-    }
+    },
+    "window": {
+      "start": 1797231600,
+      "end": 1797235200
+    },
+    "arriveByEmpty": null
   },
   "lookup": {
     "complexes": {

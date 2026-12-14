@@ -1,5 +1,6 @@
 /**
- * Screen 4: live mode for one change. A huge GO / TIGHT / NO-GO / STALE, the countdown to the
+ * Screen 4: live mode for one change. A huge GO / TIGHT / NO-GO / STALE (in the active
+ * language: `verdictText`), the countdown to the
  * door-close moment and the currently assigned platform, readable at arm's length in sunlight.
  * Polls /api/live every 15 s and keeps the screen on while open. After a platform change it asks
  * the server to re-estimate the walk to the new platform; when the server's timetable has changed
@@ -13,12 +14,14 @@ import {
   assessLive,
   liveObservationOf,
   liveRequestFor,
+  verdictText,
   type LiveTarget,
   type Verdict,
 } from '../domain/live.ts';
-import { ESTIMATE_LABEL, platformLabel, tripLabel, WHISTLE_WARNING } from '../domain/present.ts';
+import { estimateLabel, platformLabel, tripLabel, whistleWarning } from '../domain/present.ts';
 import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/time.ts';
-import { POLL_ERROR_TEXT, startLivePolling, type LivePollState } from '../live/poller.ts';
+import { t } from '../i18n/index.ts';
+import { pollErrorText, startLivePolling, type LivePollState } from '../live/poller.ts';
 import { retryText, useReestimate } from '../live/reestimate.ts';
 import { useWakeLock } from '../live/wake-lock.ts';
 import { href, navigate, type Group } from '../routes.ts';
@@ -105,19 +108,42 @@ function useLivePoll(
 }
 
 function useTicker(now: () => number): number {
-  const [t, setT] = useState(now);
+  const [tick, setTick] = useState(now);
   useEffect(() => {
-    const id = setInterval(() => setT(now()), 1000);
+    const id = setInterval(() => setTick(now()), 1000);
     return () => clearInterval(id);
   }, [now]);
-  return t;
+  return tick;
 }
 
-function delayText(s: number | null): string {
-  if (s === null) {
-    return '';
+/** '08:03', '08:03 (on time)' or '08:03 (+2 min)'. */
+function timeWithDelay(at: number, delayS: number | null): string {
+  const time = formatClock(at);
+  if (delayS === null) {
+    return time;
   }
-  return s === 0 ? ' (on time)' : ` (${formatSignedMinutes(s)})`;
+  return delayS === 0
+    ? t('live.timeOnTime', { time })
+    : t('live.timeDelay', { time, delay: formatSignedMinutes(delayS) });
+}
+
+/** The fallback in one line: '2531 at 09:20, arriving 09:57 (+15 min)'. */
+function fallbackLine(fb: TransferLeg['fallback']): string {
+  if (fb === null || fb.arrival === null) {
+    return t('live.noFallback');
+  }
+  const trains =
+    fb.itinerary === null
+      ? t('live.nextTrain')
+      : fb.itinerary.trainNumbers.filter((n) => n !== null).join(', ');
+  const train =
+    fb.itinerary === null
+      ? trains
+      : t('live.fallbackAt', { trains, time: formatClock(fb.itinerary.departure) });
+  const text = t('live.fallbackArriving', { train, arrival: formatClock(fb.arrival) });
+  return fb.costVsPlanS === null
+    ? text
+    : t('live.fallbackCost', { text, cost: formatSignedMinutes(fb.costVsPlanS) });
 }
 
 export function LiveScreen(props: {
@@ -148,7 +174,8 @@ export function LiveScreen(props: {
   const now = useTicker(app.now);
   const wake = useWakeLock(target !== null);
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  /** Why "Search again" failed (the error itself, written when drawn). */
+  const [searchError, setSearchError] = useState<unknown>(null);
 
   const first = target === null ? null : assessLive({ target, response: poll.response, now });
   const changedCode = first?.platform.changed === true ? first.platform.code : null;
@@ -181,7 +208,7 @@ export function LiveScreen(props: {
       await app.refreshSearch();
       navigate({ name: 'results' });
     } catch (err) {
-      setSearchError(failureText(err));
+      setSearchError(err);
     } finally {
       setSearching(false);
     }
@@ -209,35 +236,33 @@ export function LiveScreen(props: {
             re === null || re.code !== changedCode || re.retryAt !== null ? undefined : re.neededS,
           reestimatedMovementS: re === null || re.code !== changedCode ? null : re.movementS,
         });
-  const fb = leg.fallback;
-  const fallbackText =
-    fb === null || fb.arrival === null
-      ? 'No fallback computed for this change.'
-      : `${fb.itinerary?.trainNumbers.filter((n) => n !== null).join(', ') ?? 'Next train'}` +
-        `${fb.itinerary === null ? '' : ` at ${formatClock(fb.itinerary.departure)}`}` +
-        `, arriving ${formatClock(fb.arrival)}` +
-        (fb.costVsPlanS === null ? '' : ` (${formatSignedMinutes(fb.costVsPlanS)})`);
+  const fallbackText = fallbackLine(leg.fallback);
 
   return (
     <section className={`live live-${VERDICT_CLASS[a.verdict]}`} aria-labelledby="live-title">
       <h2 id="live-title" className="live-title">
-        Live: change at {target.stationName}
+        {t('live.title', { station: target.stationName })}
       </h2>
       <p className="live-trains">
         {target.inbound.label} → {target.onward.label}
       </p>
       <p className="verdict" aria-live="assertive" aria-atomic="true" data-testid="verdict">
-        {a.verdict}
+        {verdictText(a.verdict)}
       </p>
       <p className="live-reason">{a.reasons[0]}</p>
       {re !== null && re.code === changedCode && re.problem !== null && (
         <div className="live-problem" role="alert" data-testid="reestimate-problem">
           <p>
             {re.retryAt === null
-              ? `New platform, but no new estimate: ${re.problem.message}`
-              : `New platform, no new estimate yet: ${re.problem.message} ${retryText(re, now) ?? ''}`}
+              ? t('live.reestimateFailed', { problem: re.problem.message })
+              : t('live.reestimatePending', {
+                  problem: re.problem.message,
+                  retry: retryText(re, now) ?? '',
+                })}
           </p>
-          {searchError !== null && <p>Search again failed: {searchError}</p>}
+          {searchError !== null && (
+            <p>{t('live.searchAgainFailed', { error: failureText(searchError) })}</p>
+          )}
           {re.problem.kind === 'snapshot-changed' && (
             <button
               type="button"
@@ -245,28 +270,31 @@ export function LiveScreen(props: {
               disabled={searching}
               onClick={() => void searchAgain()}
             >
-              {searching ? 'Searching…' : 'Search again'}
+              {searching ? t('live.searching') : t('live.searchAgain')}
             </button>
           )}
         </div>
       )}
       {a.afterWhistle && (
         <p className="live-whistle whistle-warning" role="alert" data-testid="whistle">
-          {WHISTLE_WARNING}
+          {whistleWarning()}
         </p>
       )}
 
       <div className="live-grid">
         <div>
-          <span className="live-label">Doors close in</span>
+          <span className="live-label">{t('live.doorsCloseIn')}</span>
           <span className="live-big" data-testid="countdown">
             {formatCountdown(a.boardingClosesAt - now)}
           </span>
         </div>
         <div>
           <span className="live-label">
-            Platform{' '}
-            {a.platform.changed ? '(CHANGED)' : a.platform.confirmed ? '(live)' : '(planned)'}
+            {a.platform.changed
+              ? t('live.platformChanged')
+              : a.platform.confirmed
+                ? t('live.platformLive')
+                : t('live.platformPlanned')}
           </span>
           <span className="live-big" data-testid="platform">
             {a.platform.code ?? platformLabel(lookup, leg.to.plannedIdx)}
@@ -276,11 +304,11 @@ export function LiveScreen(props: {
 
       {a.verdict === 'NO-GO' ? (
         <section className="live-fallback" aria-labelledby="live-fb-title">
-          <h3 id="live-fb-title">Fallback</h3>
+          <h3 id="live-fb-title">{t('live.fallbackTitle')}</h3>
           <p data-testid="fallback">{fallbackText}</p>
         </section>
       ) : (
-        <p className="live-small">If you miss it: {fallbackText}</p>
+        <p className="live-small">{t('live.ifYouMissIt', { fallback: fallbackText })}</p>
       )}
 
       <ul className="live-details">
@@ -288,23 +316,24 @@ export function LiveScreen(props: {
           <li key={r}>{r}</li>
         ))}
         <li>
-          Arrives {formatClock(a.inboundArrival)}
-          {delayText(a.inboundDelayS)} · departs {formatClock(a.onwardDeparture)}
-          {delayText(a.onwardDelayS)}
+          {t('live.times', {
+            arrival: timeWithDelay(a.inboundArrival, a.inboundDelayS),
+            departure: timeWithDelay(a.onwardDeparture, a.onwardDelayS),
+          })}
         </li>
-        {a.slackS !== null && <li>Slack: {Math.round(a.slackS)} s</li>}
+        {a.slackS !== null && <li>{t('live.slack', { s: Math.round(a.slackS) })}</li>}
         <li data-testid="age">
-          {a.ageS === null ? 'No live data yet.' : `Live data ${a.ageS} s old.`}
-          {poll.error !== null && ` ${POLL_ERROR_TEXT[poll.error]}`}
+          {a.ageS === null ? t('live.noDataYet') : t('live.dataAge', { age: a.ageS })}
+          {poll.error !== null && ` ${pollErrorText(poll.error)}`}
         </li>
         <li>
           {wake === 'active'
-            ? 'Screen kept on.'
+            ? t('live.screenOn')
             : wake === 'unsupported'
-              ? 'This browser cannot keep the screen on.'
-              : 'Screen may turn off.'}
+              ? t('live.screenUnsupported')
+              : t('live.screenMayTurnOff')}
         </li>
-        <li>{ESTIMATE_LABEL}</li>
+        <li>{estimateLabel()}</li>
       </ul>
 
       <div className="live-actions">
@@ -319,7 +348,7 @@ export function LiveScreen(props: {
           className="button"
           href={href({ name: 'itinerary', group: props.group, index: props.index })}
         >
-          Exit live mode
+          {t('live.exit')}
         </a>
       </div>
     </section>

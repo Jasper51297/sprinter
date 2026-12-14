@@ -35,9 +35,11 @@ export const PROFILE_LIMITS = {
   "labelMaxLength": 60
 } as const;
 
-/** The search window and number of transfers: the API's defaults and maxima. */
+/** The search window (after departAfter, or before arriveBy) and the number of
+ * transfers: the API's defaults and maxima. */
 export const SEARCH_LIMITS = {
   "defaultWindowS": 3600,
+  "defaultArriveByWindowS": 10800,
   "maxWindowS": 14400,
   "defaultMaxTransfers": 3,
   "maxTransfers": 5
@@ -119,4 +121,12 @@ export const ACCOUNT_LIMITS = {
   "recoveryCodes": 8,
   "maxPasskeys": 10,
   "maxSessions": 20
+} as const;
+
+/** Favourites (decision D25): how many an account keeps, the longest label, and the
+ * station ids accepted. */
+export const FAVOURITE_LIMITS = {
+  "maxItems": 20,
+  "labelMaxLength": 40,
+  "stationIdPattern": "^[A-Za-z0-9:._-]{1,100}$"
 } as const;

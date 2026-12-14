@@ -3,6 +3,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from '../engine/http.ts';
+import { setLanguageChoice, t } from '../i18n/index.ts';
 import { freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
 import { fixtureEngine, memoryAccounts, memoryOutcomes } from '../test/server.ts';
 
@@ -200,6 +201,44 @@ describe('live mode', () => {
     });
   });
 
+  it('says why "Search again" failed, in the language active when it is drawn', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const store = await setUp();
+    const now = ARR - 120;
+    const engine = fixtureEngine({
+      reestimate: () =>
+        Promise.reject(
+          new ApiFailure(
+            'snapshot-changed',
+            () => t('error.snapshotChanged'),
+            409,
+            'snapshot-changed',
+          ),
+        ),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify(liveResponse(now, { platform: '12' })))),
+      ),
+    );
+    await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
+    await screen.findByTestId('reestimate-problem');
+    engine.failure = new ApiFailure('unavailable', () => t('error.busy'), 503, 'busy');
+    await user.click(screen.getByRole('button', { name: 'Search again' }));
+    expect(
+      await screen.findByText(
+        'Search again failed: Your Sprinter server is busy. Try again in a moment.',
+      ),
+    ).toBeInTheDocument();
+    act(() => setLanguageChoice('nl'));
+    expect(
+      screen.getByText(
+        'Opnieuw zoeken mislukt: Je Sprinter-server heeft het druk. Probeer het zo opnieuw.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   /** Live data with the onward train moved to platform 12; an engine whose re-estimates follow `answers`. */
   async function platformChange(answers: (() => Promise<number>)[]) {
     const store = await setUp();
@@ -314,8 +353,9 @@ describe('live mode', () => {
     );
     const outcomes = memoryOutcomes();
     await renderApp({ store, outcomes, now: () => now, hash: '#/bet/0/live/1' });
-    await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('STALE'));
-    expect(screen.getByTestId('age')).toHaveTextContent('Live data 90 s old.');
+    // STALE shows before the live data arrives too: wait for the data itself.
+    await waitFor(() => expect(screen.getByTestId('age')).toHaveTextContent('Live data 90 s old.'));
+    expect(screen.getByTestId('verdict')).toHaveTextContent('STALE');
     await user.click(screen.getByRole('button', { name: 'Log outcome' }));
     await user.click(screen.getByRole('button', { name: 'Just made it' }));
     await screen.findByText('Logged: Just made it.');

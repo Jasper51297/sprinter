@@ -15,6 +15,7 @@ import {
   type MobilityProfile,
   type ProfileId,
 } from '@sprinter/contracts';
+import { t, type Key } from '../i18n/index.ts';
 
 export { DEFAULT_PROFILES, PROFILE_ORDER };
 
@@ -25,56 +26,68 @@ export type NumericProfileKey =
 
 export interface NumericField {
   readonly key: NumericProfileKey;
-  readonly label: string;
+  /** The unit, the same in every language ('m/s', 's'). */
   readonly unit: string;
   readonly min: number;
   readonly max: number;
   readonly step: number;
-  readonly help: string;
 }
 
 export const PROFILE_FIELDS: readonly NumericField[] = [
-  {
-    key: 'flatPaceMps',
-    label: 'Pace on the flat',
-    unit: 'm/s',
-    ...PROFILE_LIMITS.flatPaceMps,
-    step: 0.1,
-    help: 'Walking about 1.3, running 3.2, sprinting 4.5.',
-  },
-  {
-    key: 'stairUpMps',
-    label: 'Stairs up (vertical)',
-    unit: 'm/s',
-    ...PROFILE_LIMITS.stairUpMps,
-    step: 0.05,
-    help: 'Metres of height per second climbing stairs.',
-  },
-  {
-    key: 'stairDownMps',
-    label: 'Stairs down (vertical)',
-    unit: 'm/s',
-    ...PROFILE_LIMITS.stairDownMps,
-    step: 0.05,
-    help: 'Metres of height per second going down stairs.',
-  },
-  {
-    key: 'alightS',
-    label: 'Getting off',
-    unit: 's',
-    ...PROFILE_LIMITS.alightS,
-    step: 1,
-    help: 'From the train stopping to you standing on the platform.',
-  },
-  {
-    key: 'personalReserveS',
-    label: 'Your reserve',
-    unit: 's',
-    ...PROFILE_LIMITS.personalReserveS,
-    step: 1,
-    help: 'Your own margin, on top of the operator door-close lead.',
-  },
+  { key: 'flatPaceMps', unit: 'm/s', ...PROFILE_LIMITS.flatPaceMps, step: 0.1 },
+  { key: 'stairUpMps', unit: 'm/s', ...PROFILE_LIMITS.stairUpMps, step: 0.05 },
+  { key: 'stairDownMps', unit: 'm/s', ...PROFILE_LIMITS.stairDownMps, step: 0.05 },
+  { key: 'alightS', unit: 's', ...PROFILE_LIMITS.alightS, step: 1 },
+  { key: 'personalReserveS', unit: 's', ...PROFILE_LIMITS.personalReserveS, step: 1 },
 ];
+
+const FIELD_LABEL = {
+  flatPaceMps: 'profiles.field.flatPace',
+  stairUpMps: 'profiles.field.stairUp',
+  stairDownMps: 'profiles.field.stairDown',
+  alightS: 'profiles.field.alight',
+  personalReserveS: 'profiles.field.reserve',
+} as const satisfies Record<NumericProfileKey, Key>;
+
+const FIELD_HELP = {
+  flatPaceMps: 'profiles.field.flatPaceHelp',
+  stairUpMps: 'profiles.field.stairUpHelp',
+  stairDownMps: 'profiles.field.stairDownHelp',
+  alightS: 'profiles.field.alightHelp',
+  personalReserveS: 'profiles.field.reserveHelp',
+} as const satisfies Record<NumericProfileKey, Key>;
+
+/** A value's name in the active language ('Pace on the flat'). */
+export function fieldLabel(key: NumericProfileKey): string {
+  return t(FIELD_LABEL[key]);
+}
+
+/** What a value means, in the active language. */
+export function fieldHelp(key: NumericProfileKey): string {
+  return t(FIELD_HELP[key]);
+}
+
+const PROFILE_NAME = {
+  relaxed: 'profiles.name.relaxed',
+  brisk: 'profiles.name.brisk',
+  running: 'profiles.name.running',
+  sprint: 'profiles.name.sprint',
+} as const satisfies Record<ProfileId, Key>;
+
+/** A default profile's name in the active language ('Running'; Dutch 'Hardlopen'). */
+export function profileName(id: ProfileId): string {
+  return t(PROFILE_NAME[id]);
+}
+
+/**
+ * The name to show for a profile: its default name in the active language while the server
+ * stores the default (English) label, else the stored label as it is.
+ */
+export function profileLabel(profile: Pick<MobilityProfile, 'id' | 'label'>): string {
+  return isProfileId(profile.id) && profile.label === DEFAULT_PROFILES[profile.id].label
+    ? profileName(profile.id)
+    : profile.label;
+}
 
 export const ESCALATOR_SPEED = { ...PROFILE_LIMITS.escalatorAddedSpeedMps, step: 0.1 } as const;
 /** Confidence floor in percent (0–100), or none. */
@@ -86,17 +99,24 @@ export const FLOOR_PERCENT = {
 const inRange = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 
-/** Problems with a profile, in plain words. Empty when valid. */
+/** Problems with a profile, in plain words in the active language. Empty when valid. */
 export function validateProfile(p: MobilityProfile): string[] {
   const errors: string[] = [];
   for (const f of PROFILE_FIELDS) {
     if (!inRange(p[f.key], f.min, f.max)) {
-      errors.push(`${f.label} must be between ${f.min} and ${f.max} ${f.unit}.`);
+      errors.push(
+        t('profiles.error.range', {
+          field: fieldLabel(f.key),
+          min: f.min,
+          max: f.max,
+          unit: f.unit,
+        }),
+      );
     }
   }
   if (!inRange(p.escalator.addedSpeedMps, ESCALATOR_SPEED.min, ESCALATOR_SPEED.max)) {
     errors.push(
-      `Escalator speed must be between ${ESCALATOR_SPEED.min} and ${ESCALATOR_SPEED.max} m/s.`,
+      t('profiles.error.escalator', { min: ESCALATOR_SPEED.min, max: ESCALATOR_SPEED.max }),
     );
   }
   if (
@@ -107,9 +127,7 @@ export function validateProfile(p: MobilityProfile): string[] {
       PROFILE_LIMITS.confidenceFloor.max,
     )
   ) {
-    errors.push(
-      `Confidence floor must be between ${FLOOR_PERCENT.min} and ${FLOOR_PERCENT.max} %, or off.`,
-    );
+    errors.push(t('profiles.error.floor', { min: FLOOR_PERCENT.min, max: FLOOR_PERCENT.max }));
   }
   return errors;
 }
