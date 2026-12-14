@@ -12,10 +12,10 @@ import { fixtureEngine } from '../test/server.ts';
 async function pickStations(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByLabelText('From'));
   await user.keyboard('schied');
-  await user.click(await screen.findByRole('button', { name: /Schiedam Centrum/ }));
+  await user.click(await screen.findByRole('option', { name: /Schiedam Centrum/ }));
   await user.click(screen.getByLabelText('To'));
   await user.keyboard('ut');
-  await user.click(await screen.findByRole('button', { name: /Utrecht Centraal/ }));
+  await user.click(await screen.findByRole('option', { name: /Utrecht Centraal/ }));
 }
 
 describe('when to leave', () => {
@@ -100,8 +100,28 @@ describe('stations', () => {
     await renderApp();
     await user.click(await screen.findByLabelText('From'));
     await user.keyboard('schiedm');
-    expect(await screen.findByRole('button', { name: /Schiedam Centrum/ })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: /Schiedam Centrum/ })).toBeInTheDocument();
     expect(screen.getByText(/^\d+ stations? found$/)).toHaveAttribute('role', 'status');
+  });
+
+  it('moves through the matches with the arrow keys, keeping focus in the field', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const from = await screen.findByRole('combobox', { name: 'From' });
+    await user.click(from);
+    await user.keyboard('centr');
+    const list = screen.getByRole('listbox', { name: 'Stations matching for From' });
+    const options = within(list).getAllByRole('option');
+    expect(options.length).toBeGreaterThan(1);
+    expect(from).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(from).toHaveFocus();
+    expect(from).toHaveAttribute('aria-activedescendant', options[1]?.id);
+    expect(options[1]).toHaveAttribute('aria-selected', 'true');
+    const second = options[1]?.textContent ?? '';
+    await user.keyboard('{Enter}');
+    expect(from).toHaveValue(second.replace(/ [A-Z]+$/, ''));
+    expect(from).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows recent stations in an empty field, kept on the phone for this account', async () => {
@@ -115,10 +135,10 @@ describe('stations', () => {
     });
     await user.click(screen.getByRole('link', { name: 'Search' }));
     await user.clear(await screen.findByLabelText('From'));
-    const recent = await screen.findByRole('list', { name: 'Recent stations' });
+    const recent = await screen.findByRole('listbox', { name: 'Recent stations' });
     expect(
       within(recent)
-        .getAllByRole('button')
+        .getAllByRole('option')
         .map((b) => b.textContent),
     ).toEqual(['Schiedam Centrum SDM', 'Utrecht Centraal UT']);
   });
@@ -129,7 +149,7 @@ describe('stations', () => {
     await store.set('recentStations', { accountId: 'someone-else', ids: ['stoparea:17964'] });
     await renderApp({ store });
     await user.click(await screen.findByLabelText('From'));
-    expect(screen.queryByRole('list', { name: 'Recent stations' })).toBeNull();
+    expect(screen.queryByRole('listbox', { name: 'Recent stations' })).toBeNull();
   });
 
   it('forgets the recent stations at sign-out', async () => {

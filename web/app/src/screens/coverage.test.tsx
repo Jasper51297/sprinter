@@ -22,10 +22,10 @@ function fiveDayEngine() {
 async function pickStations(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByLabelText('From'));
   await user.keyboard('schied');
-  await user.click(await screen.findByRole('button', { name: /Schiedam Centrum/ }));
+  await user.click(await screen.findByRole('option', { name: /Schiedam Centrum/ }));
   await user.click(screen.getByLabelText('To'));
   await user.keyboard('ut');
-  await user.click(await screen.findByRole('button', { name: /Utrecht Centraal/ }));
+  await user.click(await screen.findByRole('option', { name: /Utrecht Centraal/ }));
 }
 
 describe("the server's timetable days on the search screen", () => {

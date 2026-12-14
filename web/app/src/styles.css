@@ -381,17 +381,25 @@ legend {
   background: var(--surface);
 }
 
-.station-list button {
-  width: 100%;
+.station-list[hidden] {
+  display: none;
+}
+
+.station-list [role='option'] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.3rem;
   min-height: var(--touch);
   padding: 0.5rem 0.75rem;
-  text-align: left;
-  font: inherit;
   color: var(--fg);
-  background: transparent;
-  border: 0;
   border-bottom: 1px solid var(--surface-2);
   cursor: pointer;
+}
+
+.station-list [role='option'].active {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
 }
 
 .station-list .code {
@@ -419,11 +427,10 @@ legend {
   padding: 0.25rem 0.75rem;
 }
 
-.station-list .list-heading {
-  padding: 0.35rem 0.75rem;
+.station-picker .list-heading {
+  margin: 0.25rem 0 0;
   font-size: 0.85rem;
   color: var(--muted);
-  border-bottom: 1px solid var(--surface-2);
 }
 
 .station-list .alias {
