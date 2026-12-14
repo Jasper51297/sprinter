@@ -1,16 +1,18 @@
 """McRAPTOR over platform-level stops, with rRAPTOR range runs, compiled with numba.
 
 - Rounds: round k finds what k trains reach, scanning only patterns that serve a station
-  improved in round k − 1. Runs: one per origin departure in the window, latest first; labels
-  persist between runs.
+  improved in round k − 1. Runs: one per seed, in order; labels persist between runs. A range
+  search has one run per origin departure in the window, latest first. A single run
+  (``single_run``, the run after the window) stands for every departure from its seed time on.
 - Criteria: arrival (earlier), rounds (fewer), worst slack band (lower, when ``use_band``). A
   label is dropped when a *comparable* label at the same platform in the same or an earlier round
   is at least as good on arrival and band. Comparable: same inbound mode, and the arriving trip
   cannot matter for an official rule (a trip-specific favourable rule protects a label unless an
   arrival at least the rule horizon earlier exists; an unfavourable rule stops it dominating).
-- Boarding: the earliest catchable trip of a pattern. At the origin also the later trips that
-  leave at the same moment, which share its run. After a transfer also later trips while they
-  improve the band; trips the diagnosis must keep (``keep_trips``); and later trips with a
+- Boarding: the earliest catchable trip of a pattern. At the origin of a range run also the later
+  trips that leave at the same moment, which share its run. After a transfer, and at the origin
+  of a single run, also later trips until one reaches the label's band without a rule that could
+  hurt it further along; trips the diagnosis must keep (``keep_trips``); and later trips with a
   favourable rule further along while they can still beat the destination.
 - Time range: per run, each pattern's trips are narrowed by binary search to those that leave
   between the run's start and ``board_until``; patterns without such trips are skipped, and a
@@ -99,6 +101,8 @@ class Options(NamedTuple):
     horizon: float
     """Rule horizon (official change bound); inf = unknown."""
     board_until: float
+    single_run: bool
+    """One run stands for every departure from its seed time on (see ``SearchSpec``)."""
 
 
 class State(NamedTuple):
@@ -389,6 +393,7 @@ def _kernel(
     last_origin_departure = o.last_origin_departure
     horizon = o.horizon
     board_until = o.board_until
+    single_run = o.single_run
     # -- the state
     ints = s.ints
     lab_arr = s.lab_arr
@@ -733,6 +738,9 @@ def _kernel(
                         lband = lab_band[label]
                         lplat = lab_platform[label]
                         transfer = ltrip >= 0 or lab_via[label] == 1
+                        # Later trips are tried after a transfer, and at the origin of a single
+                        # run, whose later departures have no run of their own.
+                        later_too = transfer or single_run
                         phase = 1
                         i = lo
                         tp = end
@@ -741,23 +749,23 @@ def _kernel(
                         tie_dep = 0.0
                         while True:
                             if phase == 1:
-                                # The earliest catchable trip; after a transfer, later ones too
+                                # The earliest catchable trip; with later_too, later ones too
                                 # while they improve the band, until one reaches the label's own
                                 # band without a rule that could hurt it further along.
                                 if i >= end:
                                     tp = end
-                                    if not transfer:
+                                    if not later_too:
                                         break
                                     phase = 2
                                     i = tp + 1
                                     continue
                             elif phase == 4:
-                                # From the origin: the later trips that leave this stop at the
-                                # same moment as the boarded one. A run starts at each distinct
-                                # departure time, so they have no run of their own, and a
-                                # trip-specific rule further along can make any of them the
-                                # better train. A route entry covers each one that no rule sets
-                                # apart from an earlier entry's trip.
+                                # From the origin of a range run: the later trips that leave
+                                # this stop at the same moment as the boarded one. The range has
+                                # a run for each distinct departure time, so they have no run of
+                                # their own, and a trip-specific rule further along can make any
+                                # of them the better train. A route entry covers each one that
+                                # no rule sets apart from an earlier entry's trip.
                                 if i >= end or departure[trip_first[pat_trips[i]] + pos] != tie_dep:
                                     break
                             elif phase == 2:
@@ -1051,11 +1059,11 @@ def _kernel(
                                 if result == -2:
                                     break
                                 if result >= 0 and (
-                                    not transfer
+                                    not later_too
                                     or (result <= lband and unfav_until[pat_trips[i]] <= pos)
                                 ):
                                     tp = i
-                                    if not transfer:
+                                    if not later_too:
                                         phase = 4
                                         tie_dep = departure[trip_first[pat_trips[i]] + pos]
                                         i = tp + 1
@@ -1143,6 +1151,10 @@ class SearchSpec:
     last_origin_departure: float = math.inf
     rule_horizon_s: float = math.inf
     board_until: float = math.inf
+    single_run: bool = False
+    """One run stands for every departure from its seed time on (the run after the query
+    window), so at the origin it boards as after a transfer: also later trips that an official
+    rule further along can make better."""
 
 
 def search(
@@ -1166,6 +1178,7 @@ def search(
         last_origin_departure=float(spec.last_origin_departure),
         horizon=float(spec.rule_horizon_s),
         board_until=float(spec.board_until),
+        single_run=spec.single_run,
     )
     platforms = np.array([sd.platform for sd in seeds], dtype=np.int32)
     times = np.array([sd.time for sd in seeds], dtype=np.float64)

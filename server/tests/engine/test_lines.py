@@ -1,6 +1,8 @@
 """Property tests over *lines* (several trains per platform sequence): random line networks with
 train-specific rules, calibration that changes at the 09:00 peak boundary, realtime overlays and
-both whistle settings; and two trains of one line around 09:00 with time-of-day calibration."""
+both whistle settings, inside the query window and after it; trains of one line leaving just
+after the window with rules where they meet an onward line; and two trains of one line around
+09:00 with time-of-day calibration."""
 
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ from sprinter_engine.types import (
 )
 
 STATIONS = 5
+DAY = 86400
 PROFILES = ["relaxed", "brisk", "running", "sprint"]
 
 lines_ = st.fixed_dictionaries(
@@ -194,9 +197,26 @@ LEAVING_TOGETHER: dict[str, Any] = {
 }
 
 
+# The same line with IC 2 leaving 30 s after IC 1, both after the 08:00–08:29:59 window; IC 2's
+# designated connection to IC 11 is the earliest official journey leaving after the window.
+LEAVING_AFTER: dict[str, Any] = {
+    **LEAVING_TOGETHER,
+    "lines": [
+        {
+            **LEAVING_TOGETHER["lines"][0],
+            "trips": [{"gap": 0, "slow": 0}, {"gap": 30, "slow": 0}],
+        },
+        {**LEAVING_TOGETHER["lines"][1], "first": 31260},
+    ],
+    "start": 28800,
+    "window": 1799,
+}
+
+
 @settings(max_examples=1500, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(cases)
 @example(LEAVING_TOGETHER)
+@example(LEAVING_AFTER)
 def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, Any]) -> None:
     b = network()
     for s in range(STATIONS):
@@ -306,6 +326,15 @@ def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, 
         [(j.dep, j.arr, j.transfers + 1) for j in plan.pass1 if j.dep <= window_end]
     )
     assert pass1 == reference1
+    # The journeys leaving after the window (references for time saved): for each number of
+    # rides, the earliest official arrival.
+    after1 = reference_front(snap, ev, official, o, d, window_end + 1, window_end + DAY, rides)
+    for r in range(1, rides + 1):
+        best = min(
+            (j.arr for j in plan.pass1 if j.dep > window_end and j.transfers + 1 <= r),
+            default=None,
+        )
+        assert best == min((a for _, a, k in after1 if k <= r), default=None)
     reference2 = reference_front(
         snap, ev, personal_or_official, o, d, query.depart_after, window_end, rides
     )
@@ -318,6 +347,87 @@ def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, 
         for leg in it.legs:
             if isinstance(leg, TransferLeg):
                 assert leg.needed.seconds <= leg.available_s + 1e-9
+
+
+@settings(max_examples=1500, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    st.fixed_dictionaries(
+        {
+            "first": st.integers(1, 300),
+            "gaps": st.lists(st.integers(0, 200), min_size=1, max_size=3),
+            "slow": st.lists(st.integers(0, 60), min_size=4, max_size=4),
+            "onward": st.lists(st.integers(-120, 400), min_size=1, max_size=3),
+            "rules": st.lists(
+                st.fixed_dictionaries(
+                    {
+                        "type": st.sampled_from([0, 1, 2, 3]),
+                        "min_s": st.integers(0, 400),
+                        "from_trip": st.integers(0, 3),
+                        "to_trip": st.one_of(st.none(), st.integers(0, 2)),
+                    }
+                ),
+                min_size=1,
+                max_size=3,
+            ),
+        }
+    )
+)
+# Two trains 1 s apart; IC 1 may not change at X, IC 2 changes to the late IC 99.
+@example(
+    {
+        "first": 1,
+        "gaps": [1],
+        "slow": [0, 0, 0, 0],
+        "onward": [0],
+        "rules": [{"type": 3, "min_s": 0, "from_trip": 0, "to_trip": None}],
+    }
+)
+def test_a_line_leaving_after_the_window_gives_the_earliest_official_reference(
+    c: dict[str, Any],
+) -> None:
+    """Trains of one line O → X leave after the 07:55–08:05 window; at X they meet an onward
+    line X → D under trip-specific rules, with a late onward train as the sure option. The
+    earliest official arrival leaving after the window (the reference for time saved) is the
+    exhaustive reference's."""
+    window_end = 8 * 3600 + 5 * 60
+    b = network().station("o", "O", ["1"]).station("x", "X", ["1"]).station("d", "D", ["1"])
+    deps = [window_end + c["first"]]
+    for gap in c["gaps"]:
+        deps.append(deps[-1] + gap)
+    inbound: list[str] = []
+    for i, dep in enumerate(deps):
+        inbound.append(f"IC {i + 1}")
+        b.trip(inbound[-1], [("o", "1", _hms(dep)), ("x", "1", _hms(dep + 600 + c["slow"][i]))])
+    onward: list[str] = []
+    for j, offset in enumerate(c["onward"]):
+        onward.append(f"IC {50 + j}")
+        dep = deps[0] + 600 + offset + j * 30
+        b.trip(onward[-1], [("x", "1", _hms(dep)), ("d", "1", _hms(dep + 600))])
+    b.trip("IC 99", [("x", "1", _hms(window_end + 3000)), ("d", "1", _hms(window_end + 3600))])
+    for r in c["rules"]:
+        b.rule(
+            "x",
+            "1",
+            "1",
+            r["type"],
+            min_s=r["min_s"] if r["type"] == 2 else None,
+            from_trip=inbound[r["from_trip"] % len(inbound)],
+            to_trip=None if r["to_trip"] is None else onward[r["to_trip"] % len(onward)],
+        )
+    net = b.build()
+    snap = net.snapshot
+    models = create_transfer_models(snap, net.stations)
+    engine = SprinterEngine(snap, models, create_risk_model(snap))
+    profile = DEFAULT_PROFILES["relaxed"]
+    query = Query("stoparea:o", "stoparea:d", net.time(_hms(window_end - 600)), 600, profile, 1)
+    plan = engine.plan(query)
+    official, _ = _needed_fns(models, snap, profile)
+    end = query.depart_after + query.window_s
+    o = next(i for i, x in enumerate(snap.complexes) if x.id == "stoparea:o")
+    d = next(i for i, x in enumerate(snap.complexes) if x.id == "stoparea:d")
+    after = reference_front(snap, planned_events(snap), official, o, d, end + 1, end + DAY, 2)
+    best = min((j.arr for j in plan.pass1 if j.dep > end), default=None)
+    assert best == min((a for _, a, _ in after), default=None)
 
 
 @settings(max_examples=1500, deadline=None)
