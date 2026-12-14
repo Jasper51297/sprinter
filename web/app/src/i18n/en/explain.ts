@@ -4,8 +4,12 @@
  */
 export const explain = {
   // Where the delay history comes from (DelayLevel), most specific first.
-  'explain.level.seriesStationBucket': 'this train series at this station at this time of day',
-  'explain.level.stationBucket': 'this station at this time of day',
+  'explain.level.seriesStationBucket': 'this train series at this station {when}',
+  'explain.level.stationBucket': 'this station {when}',
+  'explain.when.weekdayPeak': 'on weekdays at peak hours',
+  'explain.when.weekdayOffpeak': 'on weekdays outside peak hours',
+  'explain.when.weekend': 'at weekends',
+  'explain.when.unknown': 'at this time of day',
   'explain.level.station': 'this station',
   'explain.level.global': 'all stations',
   // Where the walking path comes from (GeometrySource).
@@ -57,7 +61,7 @@ export const explain = {
   'explain.assumption.learnedSpeed':
     'includes a correction learned from your logged outcomes: speed ×{factor} (from {outcomes})',
   'explain.assumption.learnedSpeedAndPair':
-    'includes a correction learned from your logged outcomes: speed ×{factor} (from {outcomes}); this platform pair at this time of day {correction} (from {pairOutcomes})',
+    'includes a correction learned from your logged outcomes: speed ×{factor} (from {outcomes}); this platform pair {when} {correction} (from {pairOutcomes})',
   'explain.assumption.calibrationWait':
     'includes {wait} of waiting until {time}: your logged walk here is quicker from then (counted in the correction)',
   'explain.assumption.officialDesignated':

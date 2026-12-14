@@ -76,9 +76,9 @@ export const admin = {
   'admin.accounts.delete': 'Verwijderen',
   'admin.accounts.deleteLabel': '{username} verwijderen',
 
-  'admin.bulk.title': 'Accounts zonder uitkomsten',
+  'admin.bulk.title': 'Nooit gebruikte accounts',
   'admin.bulk.about':
-    'Schakel in één keer de gebruikersaccounts uit die tussen twee datums zijn aangemaakt en nog geen uitkomst hebben vastgelegd, of verwijder ze (bijvoorbeeld na een golf nieuwe accounts). Beheerders vallen hier nooit onder.',
+    'Schakel in één keer de gebruikersaccounts uit die tussen twee datums zijn aangemaakt en nooit zijn gebruikt, of verwijder ze: geen uitkomst vastgelegd, geen favoriet bewaard en de introductie niet afgerond (bijvoorbeeld na een golf nieuwe accounts). Beheerders vallen hier nooit onder. De lijst hierboven toont alleen uitkomsten, dus de aantallen hier zijn het hoogste dat de server kan vinden.',
   'admin.bulk.what': 'Wat moet er gebeuren?',
   'admin.bulk.disableThem': 'Uitschakelen',
   'admin.bulk.deleteThem': 'Verwijderen, met al hun gegevens',
@@ -94,14 +94,14 @@ export const admin = {
     other: '{count} accounts verwijderen?',
   },
   'admin.bulk.question.disable': {
-    one: '{count} gebruikersaccount zonder uitkomsten uitschakelen, aangemaakt van {from} tot en met {to}?',
+    one: 'Hooguit {count} nooit gebruikt gebruikersaccount (geen uitkomsten, favorieten of introductie) uitschakelen, aangemaakt van {from} tot en met {to}?',
     other:
-      '{count} gebruikersaccounts zonder uitkomsten uitschakelen, aangemaakt van {from} tot en met {to}?',
+      'Hooguit {count} nooit gebruikte gebruikersaccounts (geen uitkomsten, favorieten of introductie) uitschakelen, aangemaakt van {from} tot en met {to}?',
   },
   'admin.bulk.question.delete': {
-    one: '{count} gebruikersaccount zonder uitkomsten verwijderen, aangemaakt van {from} tot en met {to}? Dit kun je niet ongedaan maken.',
+    one: 'Hooguit {count} nooit gebruikt gebruikersaccount (geen uitkomsten, favorieten of introductie) verwijderen, aangemaakt van {from} tot en met {to}? Dit kun je niet ongedaan maken.',
     other:
-      '{count} gebruikersaccounts zonder uitkomsten verwijderen, aangemaakt van {from} tot en met {to}? Dit kun je niet ongedaan maken.',
+      'Hooguit {count} nooit gebruikte gebruikersaccounts (geen uitkomsten, favorieten of introductie) verwijderen, aangemaakt van {from} tot en met {to}? Dit kun je niet ongedaan maken.',
   },
   'admin.bulk.confirm.disable': {
     one: '{count} account uitschakelen',

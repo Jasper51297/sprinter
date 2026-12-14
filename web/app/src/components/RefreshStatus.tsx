@@ -23,6 +23,8 @@ export function RefreshStatus(props: {
   readonly auto: AutoRefresh;
   readonly answeredAt: Epoch | null;
   readonly now: Epoch;
+  /** False for an answer without options: there is nothing to keep up to date. */
+  readonly hasOptions?: boolean;
 }) {
   const { auto, answeredAt, now } = props;
   const failure = auto.failure;
@@ -30,7 +32,11 @@ export function RefreshStatus(props: {
     <div className="refresh-status">
       <p className="sub" data-testid="updated">
         {answeredAt !== null && t('results.updatedAgo', { age: ageText(now - answeredAt) })}{' '}
-        {auto.running ? t('results.autoOn') : t('results.autoOff')}
+        {props.hasOptions === false
+          ? null
+          : auto.running
+            ? t('results.autoOn')
+            : t('results.autoOff')}
       </p>
       <button
         type="button"

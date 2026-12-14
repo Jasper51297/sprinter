@@ -166,7 +166,9 @@ or memos: a screen keeps a key, the data or the error itself, and writes the tex
 transfer estimate as a code with parameters, next to an English sentence (decision D27). The app
 writes them in the active language from the code (`web/app/src/domain/explain.ts`, namespace
 `explain`): seconds, percentages and counts formatted for the language, delay-history levels,
-path sources and modes in words, times in Amsterdam time. The maps from code to text cover every
+path sources and modes in words, times in Amsterdam time; the time of day a delay history or a
+learned correction is for (`bucket`) as "on weekdays at peak hours", "on weekdays outside peak
+hours" or "at weekends", and "at this time of day" when the server gives none. The maps from code to text cover every
 code the contracts list (`RISK_DRIVER_PARAMS`, `ASSUMPTION_PARAMS`), so a code without a text
 fails to compile; a code the app does not know at run time (a newer server) is shown with the
 server's English sentence. Boarding after the whistle keeps its one sentence everywhere.
@@ -340,11 +342,12 @@ outcomes. The first visit asks for one step-up.
   recovery for an account; created, valid until, used) with Revoke for unused ones. A new invite
   or recovery link is shown once as a full address (`<origin>/#/invite/<token>` or
   `<origin>/#/recover/<token>`) with "Copy link"; the server keeps only its hash.
-- **Accounts without outcomes**: disable or delete, in one go, the user accounts created between
-  two Amsterdam dates (both included) that have logged no outcome (`POST
-  /api/admin/accounts/bulk`; admins are never included). The button and the question before it
-  count the matching accounts in the list above ("Disable 2 account(s)?"); the answer says how
-  many the server changed.
+- **Accounts never used**: disable or delete, in one go, the user accounts created between two
+  Amsterdam dates (both included) that were never used: no outcome logged, no favourite saved
+  and the introduction not finished (`POST /api/admin/accounts/bulk`; admins are never
+  included). The list above shows outcomes only, so the button and the question before it count
+  the accounts that may match ("Disable at most 2 user account(s) never used …"); the answer says
+  how many the server changed.
 - **Sign-up** (`SignUpView`): the number of accounts against the account cap, the accounts
   created in the last 24 hours against the daily cap, and when each of those two caps last
   refused a sign-up ("never" until it has); who can sign up (anyone with the address, only with
@@ -387,7 +390,8 @@ is not in the server's timetable is shown but cannot be tapped ("not in the time
 "Edit favourites" opens the favourites screen. With two stations chosen, "Add to favourites"
 adds the pair at the end of the list (`PUT /api/favourites` with the whole list); a pair that is
 already a favourite says so, and an account holds at most 20 (`FAVOURITE_LIMITS`). When the
-favourites cannot be loaded, a line says why and the rest of the screen works.
+favourites cannot be loaded, a line says why and the rest of the screen works; after a read
+limit (429) the app asks again by itself once the server's `Retry-After` has passed.
 
 From and to are typed into two station fields; a button between them (⇅, "Swap from and to")
 swaps them. Focus keeps the chosen station in the field (a screen reader reads it), selected,
@@ -516,7 +520,8 @@ below):
   - the label **"Sprinter estimate — not NS information"**.
 
 **Arriving by a time** (decision D24). The top line reads "Arrive by 14 Dec 09:00 · profile
-Running". The official-style options are the latest that arrive in time, per number of changes
+Running · searched departures 05:21–08:21" (the departures the server searched, `result.window`;
+they never start before the server's clock). The official-style options are the latest that arrive in time, per number of changes
 ("No official option arrives in time in the 3 hours before." when there is none). A bet leaves
 later than the latest official option and still arrives in time if you make its change:
 
@@ -529,6 +534,14 @@ later than the latest official option and still arrives in time if you make its 
 - **Expected** is the later departure minus how late you would arrive on average: "2 min later on
   average, lateness counted" or "17 s worse on average, lateness counted";
 - **Free bet** means missing it still gets you there in time.
+
+An arrive-by answer can be empty for a reason the server names (`result.arriveByEmpty`); the
+screen then says it instead of showing the two lists: `past`, "Nothing leaving now or later
+arrives by 09:00. Choose a later time, or leave after a time instead." (also when the clock cut
+the window and nothing left in it arrives in time), or `unreachable`, "No trains or metros
+connect these two stations." An empty answer without a reason shows the lists' own empty lines.
+An answer without options has nothing to keep current, so the refresh line says only how fresh
+it is.
 
 The bets appear in the order the server ranks them: by expected saving, and bets whose chance is
 unknown after all bets with a known chance, ranked among themselves by the time saved (decision
@@ -744,9 +757,10 @@ id. The form appears once the account's profiles have arrived; a save the server
 `screens/FavouritesScreen.tsx`): each favourite with its journey, a name field, "Save name", ↑
 and ↓ to move it, and ✕ to remove it. A name is optional; before sending, the app checks it as
 the server does: at most 40 characters counted as Unicode code points, no spaces at either end,
-and no control, format (a zero-width joiner among them), unassigned, private-use or invisible
-filler characters. A name the server still refuses (it has further rules, such as on long runs of
-combining marks) gets its 422 answer, shown as "Not saved:" with the reason. Each
+no control, format (a zero-width joiner among them), unassigned, private-use or invisible filler
+characters (U+115F, U+1160, U+2800, U+3164, U+FFA0), and no more than two combining marks in a
+row. A name the server still refuses gets its 422 answer, shown as "Not saved:" with the
+reason. Each
 change sends the whole ordered list (`PUT /api/favourites`, `{favourites: [{fromId, toId,
 label}]}`); the server's answer replaces the list, and a refused change says "Not saved:" with
 the reason and leaves the list as it was. Favourites are stored with the account on the server,
@@ -850,8 +864,8 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   coverage). The screens run against a fixture `AppEngine` that answers with the recorded server
   answer `data/fixtures/snapshots/sample-search.json` (Schiedam Centrum → Utrecht Centraal,
   Monday 14 December 2026 08:00, Running) and, for an arrive-by question,
-  `web/app/src/test/sample-arrive-by.json` (the same journey arriving by 09:00, recorded with the
-  server's engine on the same fixture timetable); a station list with positions, aliases and one
+  `data/fixtures/snapshots/sample-arrive-by.json` (the same journey arriving by 09:00, asked at
+  05:00; also written by `make codegen`); a station list with positions, aliases and one
   flagged RET "Onbekend" stop area (`test/stations.ts`); an in-memory `OutcomeLog`; and in-memory
   accounts (`memoryAccounts`: signed in as a user unless a test says otherwise, with the server's
   session, recovery-only and step-up rules, passkeys, sessions, profiles, favourites with the

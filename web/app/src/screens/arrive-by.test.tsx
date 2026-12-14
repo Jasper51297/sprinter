@@ -5,12 +5,12 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { SEARCH_LIMITS, type Itinerary } from '@sprinter/contracts';
+import { SEARCH_LIMITS, type Itinerary, type SearchView } from '@sprinter/contracts';
 import { expectedText, gainText, missText } from '../components/Options.tsx';
-import { amsterdamToEpoch } from '../domain/time.ts';
+import { amsterdamToEpoch, formatClock } from '../domain/time.ts';
 import { setLanguageChoice, t } from '../i18n/index.ts';
 import { SAMPLE_ARRIVE_BY, SAMPLE_DEADLINE } from '../test/fixtures.ts';
-import { renderApp } from '../test/helpers.tsx';
+import { freshStore, renderApp, saveSearch } from '../test/helpers.tsx';
 import { fixtureEngine } from '../test/server.ts';
 
 const BET = SAMPLE_ARRIVE_BY.result.aggressive[0] as Itinerary;
@@ -76,6 +76,60 @@ describe('an arrive-by search with no official option', () => {
   });
 });
 
+describe('an arrive-by answer that is empty for a reason', () => {
+  const emptied = (reason: 'past' | 'unreachable'): SearchView => ({
+    ...SAMPLE_ARRIVE_BY,
+    result: {
+      ...SAMPLE_ARRIVE_BY.result,
+      baseline: [],
+      aggressive: [],
+      arriveByEmpty: reason,
+      window: null,
+    },
+  });
+
+  it.each([
+    [
+      'past',
+      'Nothing leaving now or later arrives by 09:00. Choose a later time, or leave after a time instead.',
+    ],
+    ['unreachable', 'No trains or metros connect these two stations.'],
+  ] as const)('%s: says why, instead of empty lists', async (reason, text) => {
+    const store = await freshStore();
+    await saveSearch(store, emptied(reason));
+    await renderApp({ store, hash: '#/results' });
+    expect(await screen.findByTestId('arrive-by-empty')).toHaveTextContent(text);
+    expect(screen.queryByRole('heading', { name: 'Sprinter bets' })).toBeNull();
+    expect(screen.queryByText(/No official option arrives in time/)).toBeNull();
+    expect(screen.queryByText(/every option shown has left/)).toBeNull();
+  });
+
+  it('is in Dutch with a Dutch phone', async () => {
+    setLanguageChoice('nl');
+    const store = await freshStore();
+    await saveSearch(store, emptied('past'));
+    await renderApp({ store, hash: '#/results' });
+    expect(await screen.findByTestId('arrive-by-empty')).toHaveTextContent(
+      'Niets dat nu of later vertrekt, komt uiterlijk 09:00 aan.',
+    );
+  });
+
+  it('says which departures were searched', async () => {
+    const store = await freshStore();
+    await saveSearch(store, SAMPLE_ARRIVE_BY);
+    await renderApp({ store, hash: '#/results' });
+    const searched = SAMPLE_ARRIVE_BY.result.window;
+    if (searched === null) {
+      throw new Error('the sample has its window');
+    }
+    expect(
+      await screen.findByText(
+        `Arrive by 14 Dec 09:00 · profile Running · searched departures ${formatClock(searched.start)}–${formatClock(searched.end)}`,
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('arriving by a time', () => {
   it('offers no "Now", starts an hour ahead, and asks the server for the deadline', async () => {
     const user = userEvent.setup();
@@ -99,7 +153,7 @@ describe('arriving by a time', () => {
     expect(request).not.toHaveProperty('departAfter');
     expect(request?.windowS).toBe(SEARCH_LIMITS.defaultArriveByWindowS);
 
-    expect(screen.getByText('Arrive by 14 Dec 09:00 · profile Running')).toBeInTheDocument();
+    expect(screen.getByText(/^Arrive by 14 Dec 09:00 · profile Running/)).toBeInTheDocument();
     expect(
       screen.getByText(/^The latest options that arrive in time with NS change times/),
     ).toBeInTheDocument();

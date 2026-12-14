@@ -129,7 +129,8 @@ describe('the favourites screen', () => {
     const accounts = memoryAccounts({ favourites: [{ fromId: SDM, toId: UT }] });
     await renderApp({ accounts, hash: '#/favourites' });
     const name = await screen.findByLabelText('Name (optional)');
-    await user.type(name, 'e\u0301\u0301\u0301\u0301\u0301\u0301');
+    // A name the app accepts, which the server (with rules of its own) refuses.
+    await user.type(name, 'Werk');
     accounts.failure = new ApiFailure(
       'invalid',
       'Your Sprinter server refused the request: invalid label (favourites).',
@@ -140,7 +141,7 @@ describe('the favourites screen', () => {
       'Not saved: Your Sprinter server refused the request: invalid label (favourites).',
     );
     expect(accounts.favouriteWrites).toEqual([]);
-    expect(name).toHaveValue('e\u0301\u0301\u0301\u0301\u0301\u0301');
+    expect(name).toHaveValue('Werk');
   });
 
   it('refuses a name the server would refuse, before sending', async () => {
@@ -154,6 +155,9 @@ describe('the favourites screen', () => {
     expect(validName('🚆'.repeat(41))).toBe(false);
     expect(validName('Home\u{E000}')).toBe(false); // private use
     expect(validName('\u3164')).toBe(false); // an invisible filler
+    expect(validName('a\u1160b')).toBe(false); // another filler
+    expect(validName('e\u0301\u0301')).toBe(true); // two combining marks
+    expect(validName('e\u0301\u0301\u0301')).toBe(false); // three in a row
     expect(validName('Werk 👩\u200d💻')).toBe(false); // a zero-width joiner
     const user = userEvent.setup();
     await renderApp({
@@ -177,5 +181,64 @@ describe('the favourites screen', () => {
         name: 'Schiedam Centrum → Utrecht Centraal verwijderen',
       }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('read limits', () => {
+  it("says when the favourites hit a read limit, and asks again after the server's wait", async () => {
+    const accounts = memoryAccounts({ favourites: [{ fromId: SDM, toId: UT, label: 'Work' }] });
+    const load = accounts.account.favourites.bind(accounts.account);
+    let calls = 0;
+    accounts.account.favourites = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(
+            new ApiFailure(
+              'rate-limited',
+              'Too many requests: try again in 1 s.',
+              429,
+              'rate-limited',
+              1,
+            ),
+          )
+        : load();
+    };
+    await renderApp({ accounts });
+    expect(
+      await screen.findByText('Favourites not loaded: Too many requests: try again in 1 s.'),
+    ).toBeVisible();
+    const row = await screen.findByRole('region', { name: 'Favourites' }, { timeout: 3000 });
+    expect(within(row).getByRole('button', { name: /Work/ })).toBeEnabled();
+    expect(calls).toBe(2);
+    expect(screen.queryByText(/Favourites not loaded/)).toBeNull();
+  });
+
+  it('says when the station list hits a read limit, with Try again', async () => {
+    const user = userEvent.setup();
+    const engine = fixtureEngine();
+    const stations = engine.stations.bind(engine);
+    let calls = 0;
+    engine.stations = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(
+            new ApiFailure(
+              'rate-limited',
+              'Too many requests: try again in 5 s.',
+              429,
+              'rate-limited',
+              5,
+            ),
+          )
+        : stations();
+    };
+    await renderApp({ engine });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many requests: try again in 5 s.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(await screen.findByLabelText('From'));
+    await user.keyboard('schied');
+    expect(await screen.findByRole('option', { name: /Schiedam Centrum/ })).toBeInTheDocument();
   });
 });

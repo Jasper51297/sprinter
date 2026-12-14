@@ -331,6 +331,37 @@ export function useAppState(deps: AppDeps): LoadState {
     setProfilesFailure(null);
   }, []);
 
+  /** Counts favourites loads, so an older answer never overwrites a newer one. */
+  const favouritesLoad = useRef(0);
+  // Favourites on their own: a failure here leaves the rest of the app working.
+  const loadFavourites = useCallback(() => {
+    const mine = ++favouritesLoad.current;
+    account.favourites().then(
+      (view) => {
+        if (mine === favouritesLoad.current) {
+          setFavourites(view.favourites);
+          setFavouritesFailure(null);
+        }
+      },
+      (e: unknown) => {
+        if (mine === favouritesLoad.current) {
+          setFavouritesFailure(e);
+        }
+      },
+    );
+  }, [account]);
+
+  // A read limit (429) on the favourites: ask again once the server's Retry-After has passed.
+  useEffect(() => {
+    const failure = favouritesFailure;
+    if (!(failure instanceof ApiFailure) || failure.kind !== 'rate-limited') {
+      return undefined;
+    }
+    const waitS = Math.min(120, Math.max(1, failure.retryAfterS ?? 30));
+    const timer = setTimeout(loadFavourites, waitS * 1000);
+    return () => clearTimeout(timer);
+  }, [favouritesFailure, loadFavourites]);
+
   const refreshServer = useCallback(async () => {
     const mine = ++generation.current;
     const current = (): boolean => mine === generation.current;
@@ -352,20 +383,7 @@ export function useAppState(deps: AppDeps): LoadState {
       reconnected();
     }
     setServer((s) => ({ ...s, status, statusAt }));
-    // Favourites on their own: a failure here leaves the rest of the app working.
-    account.favourites().then(
-      (view) => {
-        if (current()) {
-          setFavourites(view.favourites);
-          setFavouritesFailure(null);
-        }
-      },
-      (e: unknown) => {
-        if (current()) {
-          setFavouritesFailure(e);
-        }
-      },
-    );
+    loadFavourites();
     try {
       const [stations, view] = await Promise.all([engine.stations(), account.profiles()]);
       if (current()) {
@@ -377,7 +395,7 @@ export function useAppState(deps: AppDeps): LoadState {
         setServer((s) => ({ ...s, loading: false, failure: e, errorKind: kindOf(e) }));
       }
     }
-  }, [engine, account, now, applyProfiles, userId, reconnected]);
+  }, [engine, account, now, applyProfiles, userId, reconnected, loadFavourites]);
 
   // Ask the server once the phone's storage answered, and again for another account.
   const loaded = local !== null;

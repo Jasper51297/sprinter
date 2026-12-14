@@ -51,10 +51,12 @@ export const SAMPLE = JSON.parse(
   ),
 ) as SearchView;
 
-/** The same question arriving by 09:00, recorded with the server's engine (see the app's test
- * fixtures). */
+/** The same question arriving by 09:00, recorded by `make codegen`. */
 export const SAMPLE_ARRIVE_BY = JSON.parse(
-  readFileSync(new URL('../src/test/sample-arrive-by.json', import.meta.url), 'utf8'),
+  readFileSync(
+    new URL('../../../data/fixtures/snapshots/sample-arrive-by.json', import.meta.url),
+    'utf8',
+  ),
 ) as SearchView;
 
 /** Monday 14 December 2026, 07:55 Amsterdam: five minutes before the sample's departure. */

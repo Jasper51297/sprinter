@@ -47,6 +47,10 @@ export const results = {
   'results.expectedWorse': '{time} worse on average, lateness counted',
   'results.selectionGone':
     'The option you were looking at is no longer in the results after the latest update.',
+  'results.window': 'searched departures {from}–{to}',
+  'results.emptyPast':
+    'Nothing leaving now or later arrives by {time}. Choose a later time, or leave after a time instead.',
+  'results.emptyUnreachable': 'No trains or metros connect these two stations.',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).

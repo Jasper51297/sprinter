@@ -18,6 +18,7 @@ import { driverText, whistleWarning } from './present.ts';
 const SAMPLE_PARAMS: Readonly<Record<string, unknown>> = {
   level: 'series_station_bucket',
   samples: 2364,
+  bucket: 'weekday-peak',
   delayS: 240,
   sigmaS: 10,
   geometry: 'osm+manual',
@@ -85,13 +86,13 @@ describe.each(['en', 'nl'] as const)('in %s', (locale: Locale) => {
 describe('writing explanations', () => {
   it('fills in the parameters in each language', () => {
     expect(riskDriverText(driver('inbound-delay.history'))).toBe(
-      'inbound arrival delay (history: this train series at this station at this time of day, 2364 arrivals)',
+      'inbound arrival delay (history: this train series at this station on weekdays at peak hours, 2364 arrivals)',
     );
     expect(riskDriverText(driver('official-only.change-time'))).toBe(
       "meets NS's change time (180 s), but your profile needs 64 s for the 59 s available",
     );
     expect(assumptionText(assumption('learned.speed-and-pair'))).toBe(
-      'includes a correction learned from your logged outcomes: speed ×0.93 (from 6.8 outcomes); this platform pair at this time of day −6 s (from 4 outcomes)',
+      'includes a correction learned from your logged outcomes: speed ×0.93 (from 6.8 outcomes); this platform pair on weekdays at peak hours −6 s (from 4 outcomes)',
     );
     expect(assumptionText(assumption('official.default-between-modes'))).toBe(
       'official NS-style change time: 10 s (a change between train and metro)',
@@ -106,6 +107,25 @@ describe('writing explanations', () => {
     expect(assumptionText(assumption('calibration-wait'))).toBe(
       'inclusief 45 s wachten tot 08:12: vanaf dan loop je hier volgens je vastgelegde uitkomsten sneller (meegeteld in de correctie)',
     );
+  });
+
+  it('names the time of day from the bucket, and says "at this time of day" without one', () => {
+    const history = (bucket: unknown, level = 'station_bucket') =>
+      riskDriverText({
+        ...driver('inbound-delay.history'),
+        params: { level, samples: 12001, bucket },
+      } as unknown as RiskDriver);
+    expect(history('weekday-peak')).toBe(
+      'inbound arrival delay (history: this station on weekdays at peak hours, 12,001 arrivals)',
+    );
+    expect(history('weekend')).toContain('this station at weekends');
+    expect(history(null)).toContain('this station at this time of day');
+    expect(history('holiday')).toContain('this station at this time of day');
+    expect(history(null, 'station')).toContain('(history: this station, 12,001 arrivals)');
+    setLanguageChoice('nl');
+    expect(history('weekday-peak')).toContain('dit station op werkdagen in de spits');
+    expect(history('weekday-offpeak')).toContain('dit station op werkdagen buiten de spits');
+    expect(history(null)).toContain('dit station op dit moment van de dag');
   });
 
   it("shows the server's English sentence for a code the app does not know", () => {
@@ -136,7 +156,7 @@ describe('the transfer detail', () => {
       .getAllByRole('listitem')
       .map((li) => li.textContent);
     expect(items).toEqual([
-      'aankomstvertraging van je trein (historie: deze treinserie op dit station op dit moment van de dag, 2364 aankomsten)',
+      'aankomstvertraging van je trein (historie: deze treinserie op dit station op werkdagen buiten de spits, 2364 aankomsten)',
       'overstaptijd ± 10 s (stationskaart van OpenStreetMap)',
       'sporen nog niet bevestigd door live-gegevens',
     ]);

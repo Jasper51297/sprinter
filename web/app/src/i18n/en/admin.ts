@@ -71,9 +71,9 @@ export const admin = {
   'admin.accounts.delete': 'Delete',
   'admin.accounts.deleteLabel': 'Delete {username}',
 
-  'admin.bulk.title': 'Accounts without outcomes',
+  'admin.bulk.title': 'Accounts never used',
   'admin.bulk.about':
-    'Disable or delete, in one go, the user accounts created between two dates that have logged no outcome (after a burst of sign-ups, for example). Admins are never included.',
+    'Disable or delete, in one go, the user accounts created between two dates that were never used: no outcome logged, no favourite saved and the introduction not finished (after a burst of sign-ups, for example). Admins are never included. The list above shows outcomes only, so the counts here are the most the server can find.',
   'admin.bulk.what': 'What to do',
   'admin.bulk.disableThem': 'Disable them',
   'admin.bulk.deleteThem': 'Delete them and their data',
@@ -89,14 +89,14 @@ export const admin = {
     other: 'Delete {count} account(s)?',
   },
   'admin.bulk.question.disable': {
-    one: 'Disable {count} user account(s) without outcomes, created from {from} up to and including {to}?',
+    one: 'Disable at most {count} user account(s) never used (no outcomes, favourites or introduction), created from {from} up to and including {to}?',
     other:
-      'Disable {count} user account(s) without outcomes, created from {from} up to and including {to}?',
+      'Disable at most {count} user account(s) never used (no outcomes, favourites or introduction), created from {from} up to and including {to}?',
   },
   'admin.bulk.question.delete': {
-    one: 'Delete {count} user account(s) without outcomes, created from {from} up to and including {to}? This cannot be undone.',
+    one: 'Delete at most {count} user account(s) never used (no outcomes, favourites or introduction), created from {from} up to and including {to}? This cannot be undone.',
     other:
-      'Delete {count} user account(s) without outcomes, created from {from} up to and including {to}? This cannot be undone.',
+      'Delete at most {count} user account(s) never used (no outcomes, favourites or introduction), created from {from} up to and including {to}? This cannot be undone.',
   },
   'admin.bulk.confirm.disable': {
     one: 'Disable {count} account(s)',

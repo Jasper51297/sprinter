@@ -35,12 +35,35 @@ function word<M extends Readonly<Record<string, Key>>>(map: M, value: unknown): 
   throw new Unwritable();
 }
 
-const LEVEL = {
-  series_station_bucket: 'explain.level.seriesStationBucket',
-  station_bucket: 'explain.level.stationBucket',
-  station: 'explain.level.station',
-  global: 'explain.level.global',
-} as const satisfies Record<DelayLevel, Key>;
+/** The time of day a delay history or a learned correction is for, in words. */
+const WHEN = {
+  'weekday-peak': 'explain.when.weekdayPeak',
+  'weekday-offpeak': 'explain.when.weekdayOffpeak',
+  weekend: 'explain.when.weekend',
+} as const satisfies Record<TimeBucket, Key>;
+
+/** 'on weekdays at peak hours'; 'at this time of day' when the bucket is null or unknown. */
+function when(bucket: unknown): string {
+  return typeof bucket === 'string' && Object.prototype.hasOwnProperty.call(WHEN, bucket)
+    ? t(WHEN[bucket as TimeBucket])
+    : t('explain.when.unknown');
+}
+
+/** The delay history's level in words, with its time of day where it has one. */
+function level(value: unknown, bucket: unknown): string {
+  switch (value as DelayLevel) {
+    case 'series_station_bucket':
+      return t('explain.level.seriesStationBucket', { when: when(bucket) });
+    case 'station_bucket':
+      return t('explain.level.stationBucket', { when: when(bucket) });
+    case 'station':
+      return t('explain.level.station');
+    case 'global':
+      return t('explain.level.global');
+    default:
+      throw new Unwritable();
+  }
+}
 
 const GEOMETRY = {
   osm: 'explain.geometry.osm',
@@ -62,12 +85,17 @@ const MODE = {
 /** 'train', 'metro' (in a sentence): the mode's name in lower case. */
 const mode = (m: Mode): string => t(word(MODE, m)).toLocaleLowerCase(localeTag());
 
+type TimeBucket = 'weekday-peak' | 'weekday-offpeak' | 'weekend';
+
 type DriverParams<C extends RiskDriverCode> = Extract<RiskDriver, { code: C }>['params'];
 type AssumptionParams<C extends AssumptionCode> = Extract<Assumption, { code: C }>['params'];
 
 const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string } = {
   'inbound-delay.history': (p) =>
-    t('explain.driver.inboundDelayHistory', { level: t(word(LEVEL, p.level)), count: p.samples }),
+    t('explain.driver.inboundDelayHistory', {
+      level: level(p.level, p.bucket),
+      count: p.samples,
+    }),
   'inbound-delay.realtime': (p) =>
     t('explain.driver.inboundDelayRealtime', { delay: formatDuration(p.delayS) }),
   'model-uncertainty': (p) =>
@@ -120,6 +148,7 @@ const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => 
       factor: p.speedFactor,
       outcomes: outcomesText(p.speedOutcomes),
       correction: formatSignedSeconds(p.pairCorrectionS),
+      when: when(p.bucket),
       pairOutcomes: outcomesText(p.pairOutcomes),
     }),
   'calibration-wait': (p) =>

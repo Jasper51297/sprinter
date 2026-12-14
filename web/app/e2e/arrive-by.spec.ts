@@ -33,7 +33,7 @@ test('an arrive-by search shows later departures and the lateness if missed', as
   expect(body).not.toHaveProperty('departAfter');
   expect(body.windowS).toBe(10800);
 
-  await expect(page.getByText('Arrive by 14 Dec 09:00 · profile Running')).toBeVisible();
+  await expect(page.getByText(/^Arrive by 14 Dec 09:00 · profile Running/)).toBeVisible();
   const official = page.getByRole('region', { name: 'Official-style options' });
   await expect(official.getByRole('link')).toHaveCount(2);
   const bet = page.getByRole('region', { name: 'Sprinter bets' }).getByRole('article').first();

@@ -5,14 +5,13 @@
  * - `data/fixtures/snapshots/sample-search.json` (`make codegen`): a real `POST /api/search`
  *   answer, Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026, leaving after 08:00,
  *   Running profile;
- * - `sample-arrive-by.json`: the same question arriving by 09:00, recorded with the server's
- *   engine on the same fixture timetable: two official options (07:38 → 08:59 direct, 08:10 →
- *   08:57 with one change) and one bet (08:14 → 08:57, leaving 4 min later, 12 min late if
- *   missed).
+ * - `data/fixtures/snapshots/sample-arrive-by.json` (`make codegen`): the same question
+ *   arriving by 09:00, asked at 05:00: two official options (07:38 → 08:59 direct, 08:10 → 08:57
+ *   with one change) and one bet (08:14 → 08:57, leaving 4 min later, 12 min late if missed).
  */
 import type { SearchView, StationOption, StatusView } from '@sprinter/contracts';
 import sampleSearch from '../../../../data/fixtures/snapshots/sample-search.json';
-import sampleArriveBy from './sample-arrive-by.json';
+import sampleArriveBy from '../../../../data/fixtures/snapshots/sample-arrive-by.json';
 import { stationOptions } from './stations.ts';
 import type { Epoch } from '../engine/api.ts';
 import { amsterdamToEpoch } from '../domain/time.ts';

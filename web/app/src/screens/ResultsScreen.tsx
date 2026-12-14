@@ -14,7 +14,7 @@ import { useAutoRefresh, useTicker } from '../live/auto-refresh.ts';
 import { profileLabel } from '../domain/profiles.ts';
 import { estimateLabel } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
-import { formatDateTime } from '../domain/time.ts';
+import { formatClock, formatDateTime } from '../domain/time.ts';
 import { t } from '../i18n/index.ts';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
@@ -44,6 +44,9 @@ export function ResultsScreen() {
   }
   const { query, lookup, realtime } = view;
   const arriveBy = view.timeMode === 'arrive-by';
+  const searched = view.result.window;
+  /** Why an arrive-by answer is empty: too late for the deadline, or no connection at all. */
+  const empty = arriveBy ? view.result.arriveByEmpty : null;
   const name = (id: string): string =>
     app.server.stations.find((s) => s.id === id)?.name ??
     Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
@@ -63,7 +66,23 @@ export function ResultsScreen() {
               time: formatDateTime(query.departAfter ?? 0),
               profile: profileLabel(query.profile),
             })}
+        {arriveBy && searched !== null && (
+          <>
+            {' · '}
+            {t('results.window', {
+              from: formatClock(searched.start),
+              to: formatClock(searched.end),
+            })}
+          </>
+        )}
       </p>
+      {empty !== null && (
+        <p className="note" role="status" data-testid="arrive-by-empty">
+          {empty === 'past'
+            ? t('results.emptyPast', { time: formatClock(query.arriveBy ?? 0) })
+            : t('results.emptyUnreachable')}
+        </p>
+      )}
       <p
         className={realtime.kind === 'live' ? 'note realtime-note' : 'note realtime-note planned'}
         role="note"
@@ -76,46 +95,57 @@ export function ResultsScreen() {
           {t('results.selectionGone')}
         </p>
       )}
-      <RefreshStatus auto={auto} answeredAt={app.searchAt} now={now} />
+      <RefreshStatus
+        auto={auto}
+        answeredAt={app.searchAt}
+        now={now}
+        hasOptions={app.ranked.length + app.baseline.length > 0}
+      />
 
-      <section className="baseline-section" aria-labelledby="baseline-title">
-        <h3 id="baseline-title">{t('results.baselineTitle')}</h3>
-        <p className="sub">
-          {arriveBy ? t('results.baselineIntroArriveBy') : t('results.baselineIntro')}
-        </p>
-        {app.baseline.length === 0 ? (
-          <p>
-            {arriveBy
-              ? t('results.noBaselineArriveBy', { count: Math.round(query.windowS / 3600) })
-              : t('results.noBaseline')}
-          </p>
-        ) : (
-          <ol className="baseline-list">
-            {app.baseline.map((it, i) => (
-              <li key={`${it.departure}-${i}`}>
-                <BaselineRow it={it} index={i} lookup={lookup} now={now} />
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      {empty === null && (
+        <>
+          <section className="baseline-section" aria-labelledby="baseline-title">
+            <h3 id="baseline-title">{t('results.baselineTitle')}</h3>
+            <p className="sub">
+              {arriveBy ? t('results.baselineIntroArriveBy') : t('results.baselineIntro')}
+            </p>
+            {app.baseline.length === 0 ? (
+              <p>
+                {arriveBy
+                  ? t('results.noBaselineArriveBy', { count: Math.round(query.windowS / 3600) })
+                  : t('results.noBaseline')}
+              </p>
+            ) : (
+              <ol className="baseline-list">
+                {app.baseline.map((it, i) => (
+                  <li key={`${it.departure}-${i}`}>
+                    <BaselineRow it={it} index={i} lookup={lookup} now={now} />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
 
-      <section className="bets-section" aria-labelledby="bets-title">
-        <h3 id="bets-title">{t('results.betsTitle')}</h3>
-        <p className="estimate-label">{estimateLabel()}</p>
-        <p className="sub">{arriveBy ? t('results.betsIntroArriveBy') : t('results.betsIntro')}</p>
-        {app.ranked.length === 0 ? (
-          <p>{arriveBy ? t('results.noBetsArriveBy') : t('results.noBets')}</p>
-        ) : (
-          <ol className="bet-list">
-            {app.ranked.map((it, i) => (
-              <li key={`${it.departure}-${i}`}>
-                <BetCard it={it} index={i} lookup={lookup} now={now} mode={view.timeMode} />
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+          <section className="bets-section" aria-labelledby="bets-title">
+            <h3 id="bets-title">{t('results.betsTitle')}</h3>
+            <p className="estimate-label">{estimateLabel()}</p>
+            <p className="sub">
+              {arriveBy ? t('results.betsIntroArriveBy') : t('results.betsIntro')}
+            </p>
+            {app.ranked.length === 0 ? (
+              <p>{arriveBy ? t('results.noBetsArriveBy') : t('results.noBets')}</p>
+            ) : (
+              <ol className="bet-list">
+                {app.ranked.map((it, i) => (
+                  <li key={`${it.departure}-${i}`}>
+                    <BetCard it={it} index={i} lookup={lookup} now={now} mode={view.timeMode} />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </>
+      )}
     </section>
   );
 }

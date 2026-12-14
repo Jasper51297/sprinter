@@ -3,8 +3,12 @@ import type { Translation } from '../types.ts';
 import type { explain as en } from '../en/explain.ts';
 
 export const explain = {
-  'explain.level.seriesStationBucket': 'deze treinserie op dit station op dit moment van de dag',
-  'explain.level.stationBucket': 'dit station op dit moment van de dag',
+  'explain.level.seriesStationBucket': 'deze treinserie op dit station {when}',
+  'explain.level.stationBucket': 'dit station {when}',
+  'explain.when.weekdayPeak': 'op werkdagen in de spits',
+  'explain.when.weekdayOffpeak': 'op werkdagen buiten de spits',
+  'explain.when.weekend': 'in het weekend',
+  'explain.when.unknown': 'op dit moment van de dag',
   'explain.level.station': 'dit station',
   'explain.level.global': 'alle stations',
   'explain.geometry.osm': 'stationskaart van OpenStreetMap',
@@ -56,7 +60,7 @@ export const explain = {
   'explain.assumption.learnedSpeed':
     'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×{factor} (uit {outcomes})',
   'explain.assumption.learnedSpeedAndPair':
-    'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×{factor} (uit {outcomes}); deze twee sporen op dit moment van de dag {correction} (uit {pairOutcomes})',
+    'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×{factor} (uit {outcomes}); deze twee sporen {when} {correction} (uit {pairOutcomes})',
   'explain.assumption.calibrationWait':
     'inclusief {wait} wachten tot {time}: vanaf dan loop je hier volgens je vastgelegde uitkomsten sneller (meegeteld in de correctie)',
   'explain.assumption.officialDesignated':

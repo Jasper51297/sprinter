@@ -403,9 +403,10 @@ function dayStart(value: string, days = 0): number | null {
 }
 
 /**
- * Disable or delete, in one go, the user accounts without outcomes created between two dates
- * (`POST /api/admin/accounts/bulk`; admins are never touched). The question before it counts
- * the accounts in the list above that match; the server's answer says how many it changed.
+ * Disable or delete, in one go, the user accounts never used (no outcomes, no favourites, the
+ * introduction not finished) created between two dates (`POST /api/admin/accounts/bulk`;
+ * admins are never touched). The list above shows outcomes only, so the question counts the
+ * accounts that may match (at most that many); the server's answer says how many it changed.
  */
 function Bulk(props: {
   readonly accounts: readonly AdminAccount[];

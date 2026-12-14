@@ -45,6 +45,10 @@ export const results = {
   'results.expectedWorse': 'Gemiddeld {time} slechter, te laat komen meegerekend',
   'results.selectionGone':
     'De optie die je bekeek staat na de laatste update niet meer in de resultaten.',
+  'results.window': 'gezocht in vertrekken {from}–{to}',
+  'results.emptyPast':
+    'Niets dat nu of later vertrekt, komt uiterlijk {time} aan. Kies een latere tijd, of zoek op vertrek.',
+  'results.emptyUnreachable': 'Geen treinen of metro’s verbinden deze twee stations.',
   'results.noBets': 'Geen krappere overstappen voor dit profiel.',
 
   'results.direct': 'direct',
