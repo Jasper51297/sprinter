@@ -486,7 +486,13 @@ def test_applies_calibration_and_shrinks_sigma() -> None:
     assert (
         Assumption(
             "learned.speed-and-pair",
-            {"speedFactor": 1.2, "speedOutcomes": 8, "pairCorrectionS": -5, "pairOutcomes": 20},
+            {
+                "speedFactor": 1.2,
+                "speedOutcomes": 8,
+                "pairCorrectionS": -5,
+                "pairOutcomes": 20,
+                "bucket": "weekday-peak",
+            },
             "includes a correction learned from your logged outcomes: speed ×1.2 (from 8 "
             "outcomes); this platform pair at this time of day −5 s (from 20 outcomes)",
         )

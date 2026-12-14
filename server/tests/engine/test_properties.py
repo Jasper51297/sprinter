@@ -28,6 +28,7 @@ from sprinter_engine.engine import SprinterEngine
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.realtime.overlay import apply_overlay, planned_events
 from sprinter_engine.risk import create_risk_model
+from sprinter_engine.search.bounds import shortest_ride_s
 from sprinter_engine.search.journey import dominates
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, Stop
@@ -46,6 +47,7 @@ from sprinter_engine.types import (
 )
 
 from .helpers import check_arrive_by, close
+from .test_search_invariants import PUNCTUAL
 
 STATIONS = 5
 CODES = ("1", "2", "3")
@@ -558,20 +560,40 @@ def test_the_fast_path_equals_the_full_estimate(
 
 
 @settings(max_examples=1000, deadline=None, suppress_health_check=[HealthCheck.too_slow])
-@given(cases, st.integers(1800, 4 * 3600), st.integers(0, 60), st.integers(-60, 300))
+@given(
+    cases,
+    st.integers(1800, 4 * 3600),
+    st.integers(0, 60),
+    st.integers(-60, 300),
+    st.one_of(st.none(), st.none(), st.integers(-4 * 3600, 600)),
+)
 def test_arrive_by_keeps_the_latest_departures_in_time_and_bets_that_leave_later(
-    c: dict[str, Any], horizon_s: int, pick: int, shift_s: int
+    c: dict[str, Any], horizon_s: int, pick: int, shift_s: int, asked: int | None
 ) -> None:
     """Decision D24 against the exhaustive reference (``check_arrive_by``), with a deadline
     shortly before or after the arrival of a journey the depart-after query finds, mostly one
-    that leaves later than every official journey arriving by then (so that bets come up)."""
+    that leaves later than every official journey arriving by then (so that bets come up), with
+    the caller's clock somewhere before or after the departures (or none), and a delay model
+    with one logged outcome for every platform pair (for the risk model only), so the chance of
+    a rail change is known."""
     built = build(c)
     assume(built is not None)
     assert built is not None
     net, overlay, calibration = built.net, built.overlay, built.calibration
     snap = net.snapshot
     models = create_transfer_models(snap, net.stations, calibration)
-    engine = SprinterEngine(snap, models, create_risk_model(snap, None, calibration))
+    logged = CalibrationState(
+        pairs={
+            f"{snap.complexes[a.complex_idx].id}|{a.id}|{b.id}|{bucket}": PairCalibrationEntry(
+                0, 10, 1
+            )
+            for a in snap.platforms
+            for b in snap.platforms
+            if a.complex_idx == b.complex_idx
+            for bucket in ("weekday-peak", "weekday-offpeak", "weekend")
+        }
+    )
+    engine = SprinterEngine(snap, models, create_risk_model(snap, PUNCTUAL, logged))
     around = engine.plan(built.query, overlay)
     # Arrivals of pass-2 journeys that leave later than every pass-1 journey arriving by then:
     # with the deadline there, the latest departure in time is a bet.
@@ -586,5 +608,32 @@ def test_arrive_by_keeps_the_latest_departures_in_time_and_bets_that_leave_later
     assume(bool(arrivals))
     deadline = arrivals[pick % len(arrivals)] + shift_s
     query = replace(built.query, depart_after=None, arrive_by=deadline, window_s=horizon_s)
-    result = check_arrive_by(engine, models, net.snapshot, query, overlay)
+    now = None if asked is None else deadline + asked
+    result = check_arrive_by(engine, models, net.snapshot, query, overlay, now)
+    known = any(it.bet is not None and it.bet.p_make is not None for it in result.aggressive)
     event(f"baseline: {bool(result.baseline)}, aggressive: {bool(result.aggressive)}")
+    event(f"a bet with a known chance: {known}")
+    event(f"empty because: {result.arrive_by_empty}")
+
+
+@settings(max_examples=300, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(cases)
+def test_the_shortest_ride_never_exceeds_a_journey(c: dict[str, Any]) -> None:
+    """Decision D24: ``shortest_ride_s`` is a lower bound on every journey from the origin to
+    the destination, on planned and realtime times and with changes of any length (0 s here):
+    every point of the exhaustive reference takes at least that long."""
+    built = build(c)
+    assume(built is not None)
+    assert built is not None
+    snap, overlay = built.net.snapshot, built.overlay
+    engine = SprinterEngine(snap, create_transfer_models(snap, built.net.stations), None)  # type: ignore[arg-type]
+    tt = engine.timetable(overlay)
+    complex_idx = {x.id: i for i, x in enumerate(snap.complexes)}
+    o, d = complex_idx[built.query.from_], complex_idx[built.query.to]
+    bound = shortest_ride_s(tt, o, d)
+    points = reference_front(snap, tt.ev, lambda *_: 0, o, d, 0, 10**10, 5)
+    event(f"journeys: {bool(points)}, bound finite: {bound != float('inf')}")
+    for dep, arr, _ in points:
+        assert arr - dep >= bound
+    if points and overlay is None:
+        assert bound > 0  # every planned ride takes time (realtime delays can make one 0 s)

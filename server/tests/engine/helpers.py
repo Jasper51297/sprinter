@@ -135,16 +135,19 @@ def check_arrive_by(
     snap: TimetableSnapshot,
     query: Query,
     overlay: RealtimeOverlay | None,
+    now: int | None = None,
 ) -> SearchResult:
     """Decision D24 against the exhaustive reference for an arrive-by ``query``: the baseline
     is, per number of rides, the latest departure arriving by the deadline; every bet arrives in
     time, leaves later than the latest official option and has its saving, chance, lateness if
     missed, free-bet flag, cost and expected saving as defined; and (profiles without a
     confidence floor) for every best pass-2 departure in time that leaves later than the latest
-    official option, a bet leaves no earlier with no more rides. Returns the result."""
+    official option, a bet leaves no earlier with no more rides. The departure window loses no
+    journey: nothing leaving after it, or from ``now`` on when there is none, arrives in time.
+    Returns the result."""
     deadline = query.arrive_by
     assert deadline is not None
-    result = engine.search(query, overlay)
+    result = engine.search(query, overlay, now)
     trip_index = {t.id: i for i, t in enumerate(snap.trips)}
     ev = planned_events(snap) if overlay is None else apply_overlay(snap, overlay, trip_index)
     complex_idx = {x.id: i for i, x in enumerate(snap.complexes)}
@@ -165,9 +168,28 @@ def check_arrive_by(
         pers = models.aggressive.needed_seconds(ctx(frm, to, in_trip, out_trip, at))  # type: ignore[attr-defined]
         return cons if pers is None else pers if cons is None else min(pers, cons)
 
-    start = query.window_start
     rides = max(1, query.max_transfers + 1)
     o, d = complex_idx[query.from_], complex_idx[query.to]
+
+    def in_time(first: float, last: float, needed: Any) -> Any:
+        return deadline_points(
+            reference_front(snap, ev, needed, o, d, first, last, rides), deadline
+        )
+
+    window = result.window
+    earliest = -math.inf if now is None else now
+    if window is None:
+        # No departure from ``now`` on can arrive in time, or no ride connects the stations.
+        assert (result.baseline, result.aggressive) == ((), ())
+        assert result.arrive_by_empty in ("past", "unreachable")
+        assert in_time(max(earliest, deadline - 2 * 86400), deadline, lambda *_: 0) == []
+        return result
+    start, end = window.start, window.end
+    assert result.arrive_by_empty is None
+    assert end <= deadline and end - start <= query.window_s and start >= earliest
+    assert end - start == query.window_s or start == now
+    # Nothing leaving after the window arrives by the deadline, whatever the change rules.
+    assert in_time(end + 1, deadline, lambda *_: 0) == []
     expected = deadline_points(
         reference_front(snap, ev, official, o, d, start, deadline, rides), deadline
     )

@@ -28,6 +28,7 @@ from sprinter_contracts.realtime import RealtimeOverlay
 from .jsmath import js_round, num_str
 from .profiles import DEFAULT_PROFILES
 from .risk import RiskModel
+from .search.bounds import shortest_ride_s
 from .search.journey import Journey, Ride, deadline_front, dominates, journey_of, pareto
 from .search.needed import KIND_COMBINED, KIND_CONSERVATIVE, NeededTables
 from .search.raptor import Label, SearchSpec, Seed, search, slack_band
@@ -38,6 +39,7 @@ from .transfer.modes import door_lead_s
 from .transfer.validate import validate_profile
 from .types import (
     Bet,
+    DepartureWindow,
     Epoch,
     ExpectedTransfer,
     Fallback,
@@ -400,11 +402,32 @@ class SprinterEngine:
         to = self._complex_of(query.to)
         stats = Stats()
         max_trips = max(1, query.max_transfers + 1)
-        window_start = query.window_start
-        window_end = query.window_end
         deadline = query.arrive_by
+        empty: Literal["past", "unreachable"] | None = None
+        window_start: float
+        window_end: float
+        if deadline is None:
+            assert query.depart_after is not None  # Query.__post_init__
+            window_start = query.depart_after
+            window_end = query.depart_after + query.window_s
+            searchable = from_ != to
+        else:
+            # Decision D24: nothing leaving after the deadline minus the shortest travel time
+            # can arrive in time, and nothing leaving before the caller's clock can be taken.
+            shortest = shortest_ride_s(tt, from_, to)
+            window_end = deadline - shortest
+            window_start = window_end - query.window_s
+            if now is not None and now > window_start:
+                window_start = now
+            if from_ != to and not math.isfinite(shortest):
+                empty = "unreachable"
+            elif from_ != to and window_start > window_end:
+                empty = "past"
+            searchable = from_ != to and empty is None
         departures = (
-            [] if from_ == to else self._origin_departures(tt, from_, window_start, query.window_s)
+            self._origin_departures(tt, from_, window_start, window_end - window_start)
+            if searchable
+            else []
         )
 
         def run(kind: int) -> list[Journey]:
@@ -460,7 +483,9 @@ class SprinterEngine:
 
             official = deadline_front([j for j in pass1 if in_time(j)], False)
             latest = official[0] if official else None
-            build = self._builder(tt, query, to, tuple(pass1), stats, latest=latest, now=now)
+            build = self._builder(
+                tt, query, to, tuple(pass1), stats, latest=latest, asked_at=window_start
+            )
             baseline = sorted(
                 (build.itinerary(j, "baseline") for j in official),
                 key=lambda it: (it.departure, it.arrival, it.transfers),
@@ -484,7 +509,13 @@ class SprinterEngine:
             from_=from_,
             to=to,
             departures=tuple(departures),
-            result=SearchResult(tuple(baseline), tuple(aggressive), diagnostics),
+            result=SearchResult(
+                tuple(baseline),
+                tuple(aggressive),
+                diagnostics,
+                DepartureWindow(_num(window_start), _num(window_end)) if searchable else None,
+                empty,
+            ),
             pass1=tuple(pass1),
             pass2=tuple(pass2),
             build=build,
@@ -568,19 +599,19 @@ class SprinterEngine:
         pass1: tuple[Journey, ...],
         stats: Stats,
         latest: Journey | None = None,
-        now: Epoch | None = None,
+        asked_at: float | None = None,
     ) -> Builder:
         """For an arrive-by ``query``, ``latest`` is the latest official journey arriving in
-        time (None when there is none), the reference of every bet. Realtime data is as old as
-        its ``as_of`` before the query's departure time; in an arrive-by query, before the later
-        of ``now`` (the caller's clock, when given) and the window's start."""
+        time (None when there is none), the reference of every bet, and ``asked_at`` the start
+        of its departure window. Realtime data is as old as its ``as_of`` before ``asked_at``,
+        or before ``depart_after`` in a depart-after query."""
         snapshot = self.snapshot
         events = snapshot.events
         deadline = query.arrive_by
         fallbacks: dict[tuple[int, int], Journey | None] = {}
-        asked_at = query.window_start
-        if deadline is not None and now is not None:
-            asked_at = max(asked_at, now)
+        if asked_at is None:
+            assert query.depart_after is not None  # a depart-after query
+            asked_at = query.depart_after
         live_age_s = 0 if tt.overlay is None else max(0, asked_at - tt.overlay.as_of)
         max_trips = max(1, query.max_transfers + 1)
         whistle_on = (
@@ -865,7 +896,8 @@ class SprinterEngine:
         # Can the inbound train be reached from the origin in the window, and the destination
         # from the onward train? Searched with the same pass-2 model, with a generous ride limit.
         stats = Stats()
-        window_start, window_end = query.window_start, query.window_end
+        assert query.depart_after is not None  # explain_transfer takes depart-after queries
+        window_start, window_end = query.depart_after, query.depart_after + query.window_s
         prefixes = [
             f
             for f in self._range(
@@ -1130,7 +1162,7 @@ def deadline_bet_of(
         saving_if_made_s=saving,
         cost_if_missed_vs_baseline_s=None
         if fallbacks is None or latest is None
-        else (max(f - latest.arr for f in fallbacks) if fallbacks else -math.inf),
+        else (_num(max(f - latest.arr for f in fallbacks)) if fallbacks else -math.inf),
         expected_saving_s=expected,
         free_bet=fallbacks is not None and all(f <= deadline for f in fallbacks),
         late_if_missed_s=None

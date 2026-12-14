@@ -11,7 +11,7 @@ flat numpy arrays (``TTArrays``, read by the numba search).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 import numpy as np
@@ -66,6 +66,8 @@ class Timetable:
     trip_mode: tuple[str, ...]
     pattern_count: int
     a: TTArrays
+    cache: dict[str, object] = field(default_factory=dict, repr=False)
+    """What searches derive from this timetable once and keep with it (``search/bounds``)."""
 
     # Shorthands for the arrays the engine reads most.
     @property

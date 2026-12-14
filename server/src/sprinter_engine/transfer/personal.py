@@ -17,7 +17,7 @@ from typing import Protocol
 
 from ..jsmath import js_round, num_str
 from ..lru import Lru
-from ..time_ams import format_local_time, next_bucket_mark
+from ..time_ams import format_local_time, next_bucket_mark, time_bucket
 from ..types import (
     Assumption,
     CalibrationState,
@@ -70,9 +70,9 @@ def _outcomes(n: float) -> str:
     return num_str(_outcome_count(n))
 
 
-def learned_assumption(learned: LearnedCorrection) -> Assumption:
+def learned_assumption(learned: LearnedCorrection, bucket: str) -> Assumption:
     """The honesty line of a calibrated estimate (CLAUDE.md rule 8): what was learned, from how
-    many of your outcomes."""
+    many of your outcomes; ``bucket`` is the time bucket of the pair's correction."""
     speed = js_round(learned.speed_factor * 100) / 100
     params: dict[str, TextParam] = {
         "speedFactor": speed,
@@ -85,7 +85,11 @@ def learned_assumption(learned: LearnedCorrection) -> Assumption:
     if learned.pair_outcomes <= 0:
         return Assumption("learned.speed", params, text)
     beta = js_round(learned.pair_correction_s)
-    params |= {"pairCorrectionS": beta, "pairOutcomes": _outcome_count(learned.pair_outcomes)}
+    params |= {
+        "pairCorrectionS": beta,
+        "pairOutcomes": _outcome_count(learned.pair_outcomes),
+        "bucket": bucket,
+    }
     text += (
         f"; this platform pair at this time of day {'+' if beta >= 0 else '−'}"
         f"{num_str(abs(beta))} s (from {_outcomes(learned.pair_outcomes)} outcomes)"
@@ -291,7 +295,7 @@ class PersonalModel:
             else None
         )
         if learned is not None:
-            assumptions.append(learned_assumption(learned))
+            assumptions.append(learned_assumption(learned, time_bucket(ctx.at + p.wait_s)))
         if p.wait_s > 0:
             wait = js_round(p.wait_s)
             until = ctx.at + p.wait_s
