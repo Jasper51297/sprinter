@@ -1,7 +1,7 @@
 /**
- * Screen 6a: the four mobility profiles. Every personal value is editable. The operator's
- * door-close lead itself is not, but whether your plans respect it is a switch per profile, off
- * by default (decision M11, CLAUDE.md rule 7).
+ * Screen 6a: the four mobility profiles, stored on the server with your account. Every personal
+ * value is editable. The operator's door-close lead itself is not, but whether your plans
+ * respect it is a switch per profile, off by default (decision M11, CLAUDE.md rule 7).
  */
 import type { MobilityProfile, ProfileId } from '@sprinter/contracts';
 import { useState, type FormEvent } from 'react';
@@ -14,6 +14,7 @@ import {
   type NumericProfileKey,
 } from '../domain/profiles.ts';
 import { MODE_LABEL } from '../domain/present.ts';
+import { failureText } from '../engine/http.ts';
 import { useApp } from '../state.tsx';
 
 type Draft = Record<NumericProfileKey | 'escalatorSpeed' | 'floorPercent', string> & {
@@ -61,6 +62,7 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
   const [draft, setDraft] = useState<Draft>(() => toDraft(props.profile));
   const [errors, setErrors] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const set = (patch: Partial<Draft>): void => {
     setDraft((d) => ({ ...d, ...patch }));
     setMessage(null);
@@ -71,8 +73,25 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
     const problems = validateProfile(next);
     setErrors(problems);
     if (problems.length === 0) {
-      await app.saveProfile(next);
-      setMessage(`${props.profile.label} saved on this phone.`);
+      setBusy(true);
+      try {
+        await app.saveProfile(next);
+        setMessage(`${props.profile.label} saved on your Sprinter server.`);
+      } catch (err) {
+        setErrors([`Not saved: ${failureText(err)}`]);
+      } finally {
+        setBusy(false);
+      }
+    }
+  };
+  const reset = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      await app.resetProfile(props.profile.id);
+      props.onReset();
+    } catch (err) {
+      setErrors([`Not reset: ${failureText(err)}`]);
+      setBusy(false);
     }
   };
   const doorCloseLeadS = app.server.status?.doorCloseLeadS ?? {};
@@ -173,15 +192,14 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
         </p>
       )}
       <div className="bottom-actions">
-        <button type="submit" className="button primary">
+        <button type="submit" className="button primary" disabled={busy}>
           Save {props.profile.label}
         </button>
         <button
           type="button"
           className="button subtle"
-          onClick={() => {
-            void app.resetProfile(props.profile.id).then(props.onReset);
-          }}
+          disabled={busy}
+          onClick={() => void reset()}
         >
           Reset to defaults
         </button>
@@ -192,7 +210,9 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
 
 export function ProfilesScreen() {
   const app = useApp();
-  const [editing, setEditing] = useState<ProfileId>(app.activeProfileId);
+  // The profile being edited: the one searches use, until you pick another.
+  const [picked, setPicked] = useState<ProfileId | null>(null);
+  const editing = picked ?? app.activeProfileId;
   // Bumped on reset so the form re-reads the defaults; saving keeps the form (and its message).
   const [resets, setResets] = useState(0);
   const profile = app.profiles[editing];
@@ -200,14 +220,26 @@ export function ProfilesScreen() {
     <section className="screen profiles-screen" aria-labelledby="profiles-title">
       <h2 id="profiles-title">Profiles</h2>
       <p className="sub">
-        Starting values; Sprinter will learn from your logged outcomes later. Your profiles are
-        stored on this phone and sent with every search. Searches use{' '}
+        Starting values; Sprinter learns from your logged outcomes. Your profiles are stored on your
+        Sprinter server with your account, so they follow you to another phone. Searches use{' '}
         <strong>{app.profiles[app.activeProfileId].label}</strong>.
       </p>
+      {!app.profilesLoaded && (
+        <p role="status">
+          {app.server.error === null
+            ? 'Loading your profiles…'
+            : 'Your profiles could not be loaded: these are the defaults.'}
+        </p>
+      )}
+      {app.profilesError !== null && (
+        <p className="error" role="alert">
+          {app.profilesError}
+        </p>
+      )}
       <ProfileChips
         profiles={app.profiles}
         value={editing}
-        onChange={setEditing}
+        onChange={setPicked}
         legend="Profile to edit"
         name="edit-profile"
       />
@@ -220,11 +252,13 @@ export function ProfilesScreen() {
           Use {profile.label} for searches
         </button>
       )}
-      <ProfileForm
-        key={`${editing}:${resets}`}
-        profile={profile}
-        onReset={() => setResets((n) => n + 1)}
-      />
+      {app.profilesLoaded && (
+        <ProfileForm
+          key={`${editing}:${resets}`}
+          profile={profile}
+          onReset={() => setResets((n) => n + 1)}
+        />
+      )}
     </section>
   );
 }

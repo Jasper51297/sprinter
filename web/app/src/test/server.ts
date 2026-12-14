@@ -1,23 +1,39 @@
 /**
  * Stand-ins for the server in screen tests: an `AppEngine` that answers with the recorded
- * sample search, and an `OutcomeLog` in memory with the server's rules (404 for unknown ids,
- * imports add only new ids). Both record what they were asked.
+ * sample search, an `OutcomeLog` in memory with the server's rules (404 for unknown ids,
+ * imports add only new ids), and accounts in memory (`memoryAccounts`: sessions, step-up,
+ * passkeys, profiles, the claim, admin). They record what they were asked.
  */
-import type {
-  CalibrationSettings,
-  CalibrationView,
-  OutcomeExport,
-  ReestimateRequest,
-  SearchRequest,
-  SearchView,
-  StationOption,
-  StatusView,
-  StoredOutcome,
-  TransferEstimate,
+import {
+  OUTCOME_LIMITS,
+  type AccountEvent,
+  type AdminAccount,
+  type AuditEntry,
+  type AuthState,
+  type CalibrationSettings,
+  type CalibrationView,
+  type LinkCreated,
+  type LinkView,
+  type MobilityProfile,
+  type OutcomeExport,
+  type PasskeyView,
+  type ProfilesView,
+  type ReestimateRequest,
+  type SearchRequest,
+  type SearchView,
+  type SessionView,
+  type SignUpSettings,
+  type SignUpView,
+  type BulkAction,
+  type StationOption,
+  type StatusView,
+  type StoredOutcome,
+  type TransferEstimate,
 } from '@sprinter/contracts';
-import type { AppEngine, OutcomeLog } from '../engine/api.ts';
-import { ApiFailure } from '../engine/http.ts';
-import { SAMPLE, SAMPLE_STATUS, STATIONS } from './fixtures.ts';
+import type { AccountApi, AdminApi, AppEngine, ClaimProfiles, OutcomeLog } from '../engine/api.ts';
+import { ApiFailure, SIGNED_OUT_TEXT } from '../engine/http.ts';
+import { DEFAULT_PROFILES, PROFILE_ORDER, type ProfileSet } from '../domain/profiles.ts';
+import { SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS, TOKEN } from './fixtures.ts';
 
 export interface FixtureEngine extends AppEngine {
   readonly searches: SearchRequest[];
@@ -35,8 +51,13 @@ export interface FixtureOptions {
   readonly reestimate?: (request: ReestimateRequest) => Promise<TransferEstimate | null>;
 }
 
-/** The sample's answer to `request`: its results, with the query that was asked. */
-export function sampleFor(request: SearchRequest, base: SearchView = SAMPLE): SearchView {
+/** The sample's answer to `request`: its results, with the query that was asked and the
+ * stored profile `request.profileId` names (the defaults unless `profiles` says otherwise). */
+export function sampleFor(
+  request: SearchRequest,
+  base: SearchView = SAMPLE,
+  profiles: ProfileSet = DEFAULT_PROFILES,
+): SearchView {
   return {
     ...base,
     query: {
@@ -46,7 +67,7 @@ export function sampleFor(request: SearchRequest, base: SearchView = SAMPLE): Se
       departAfter: request.departAfter,
       windowS: request.windowS ?? base.query.windowS,
       maxTransfers: request.maxTransfers ?? base.query.maxTransfers,
-      profile: request.profile,
+      profile: profiles[request.profileId],
     },
   };
 }
@@ -96,7 +117,12 @@ export interface MemoryOutcomes extends OutcomeLog {
   failure: ApiFailure | null;
   /** What `/api/calibration` answers; its `settings` follow `setCalibrationSettings`. */
   view: CalibrationView;
+  /** The next this many calibration views answer 503 `calibration-pending`. */
+  calibrationPending: number;
+  readonly calibrationCalls: number[];
   readonly settingsWrites: CalibrationSettings[];
+  /** The page size of `list` (the server's is `OUTCOME_LIMITS.listPage`). */
+  pageSize: number;
 }
 
 /** A server that has learned nothing yet: learning on, no outcomes. */
@@ -144,8 +170,22 @@ export function memoryOutcomes(
     failure: null,
     view,
     settingsWrites: [],
+    calibrationPending: 0,
+    calibrationCalls: [],
+    pageSize: OUTCOME_LIMITS.listPage,
     async calibration() {
       check();
+      log.calibrationCalls.push(Date.now());
+      if (log.calibrationPending > 0) {
+        log.calibrationPending -= 1;
+        throw new ApiFailure(
+          'calibration-pending',
+          'Your Sprinter server is still working out what it learned from your outcomes.',
+          503,
+          'calibration-pending',
+          1,
+        );
+      }
       return log.view;
     },
     async setCalibrationSettings(settings) {
@@ -154,9 +194,11 @@ export function memoryOutcomes(
       log.view = { ...log.view, settings, updating: true };
       return settings;
     },
-    async list() {
+    async list(offset) {
       check();
-      return [...items.values()].sort((a, b) => b.record.at - a.record.at);
+      const all = [...items.values()].sort((a, b) => b.record.at - a.record.at);
+      const page = all.slice(offset, offset + log.pageSize);
+      return { items: page, more: page.length === log.pageSize };
     },
     async add(outcome) {
       check();
@@ -289,3 +331,550 @@ export const LEARNED_CALIBRATION: CalibrationView = {
     },
   ],
 };
+
+// ---- accounts ---------------------------------------------------------------------------------
+
+/** The recovery code and recovery link token the stand-in accepts. */
+export const GOOD_CODE = 'abcd-efgh-ijkl';
+export const GOOD_LINK = 'L'.repeat(43);
+export const RECOVERY_CODES = Array.from({ length: 8 }, (_, i) => `code-${i}-${i}${i}${i}${i}`);
+
+const signedOut = (): ApiFailure =>
+  new ApiFailure('signed-out', SIGNED_OUT_TEXT, 401, 'signed-out');
+const stepUpNeeded = (): ApiFailure =>
+  new ApiFailure('step-up-required', 'Confirm with your passkey first.', 403, 'step-up-required');
+const refused = (code: NonNullable<ApiFailure['code']>, text: string, status = 403): ApiFailure =>
+  new ApiFailure('refused', text, status, code);
+
+/** A random-looking id with the server's id pattern. */
+function fakeId(prefix: string, n: number): string {
+  return `${prefix}${String(n).padStart(4, '0')}abcdefghijklmnop`;
+}
+
+export interface AccountsOptions {
+  /** Signed in at start (default true). */
+  readonly signedIn?: boolean;
+  readonly role?: AdminAccount['role'];
+  readonly username?: string;
+  /** No admin yet and a device token configured. */
+  readonly claimable?: boolean;
+  readonly signUp?: AuthState['signUp'];
+  /** The account's stored profiles (default: the engine's defaults). */
+  readonly profiles?: Partial<ProfileSet>;
+  readonly active?: MobilityProfile['id'];
+}
+
+/** Accounts in memory with the server's rules, as `AccountApi` and `AdminApi`. */
+export interface AccountsFake {
+  readonly account: AccountApi;
+  readonly admin: AdminApi;
+  auth: AuthState;
+  /** A passkey check happened in this session (sign-in, sign-up, claim or step-up). */
+  steppedUp: boolean;
+  stepUps: number;
+  readonly calls: string[];
+  passkeys: PasskeyView[];
+  sessions: SessionView[];
+  profiles: ProfilesView;
+  readonly profileWrites: (readonly MobilityProfile[])[];
+  accounts: AdminAccount[];
+  links: LinkView[];
+  signUpSettings: SignUpSettings;
+  /** When the daily and the account cap last refused a sign-up. */
+  capsHit: { perDay: number | null; maxAccounts: number | null };
+  readonly bulks: BulkAction[];
+  audit: AuditEntry[];
+  /** The account's security events, newest first (`GET /api/account/events`). */
+  events: AccountEvent[];
+  readonly claims: { token: string; username: string; phone: ClaimProfiles }[];
+  readonly signUps: { username: string; invite: string | null }[];
+  /** Set to make the next calls fail (any method but `state`). */
+  failure: ApiFailure | null;
+  /** The session ends on the server: the next call answers signed-out. */
+  endSession(): void;
+}
+
+export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
+  const now = SAMPLE_NOW;
+  let counter = 0;
+  const username = options.username ?? 'rider';
+  const view = (role: AdminAccount['role'], name = username) => ({
+    id: fakeId('acct', 1),
+    username: name,
+    role,
+    createdAt: now - 30 * 86400,
+    lastSeenAt: now - (now % 86400),
+  });
+  const me = view(options.role ?? 'user');
+  const base: AuthState = {
+    account: options.signedIn === false ? null : me,
+    recoveryOnly: false,
+    stepUpUntil: null,
+    signUp: options.signUp ?? (options.claimable === true ? 'unavailable' : 'open'),
+    claimable: options.claimable === true,
+    inactiveDays: 548,
+    sessionIdleDays: 30,
+    sessionMaxDays: 180,
+    auditDays: 365,
+  };
+  const profileSet = { ...DEFAULT_PROFILES, ...options.profiles };
+  const fake: AccountsFake = {
+    account: undefined as unknown as AccountApi,
+    admin: undefined as unknown as AdminApi,
+    auth: base,
+    steppedUp: options.signedIn !== false,
+    stepUps: 0,
+    calls: [],
+    passkeys: [
+      {
+        id: fakeId('pkey', 1),
+        label: 'Phone',
+        createdAt: now - 30 * 86400,
+        lastUsedAt: now - 3600,
+        synced: true,
+      },
+    ],
+    sessions: [
+      {
+        id: fakeId('sess', 1),
+        createdAt: now - 86400,
+        lastUsedAt: now - 60,
+        expiresAt: now + 179 * 86400,
+        current: true,
+        recoveryOnly: false,
+      },
+      {
+        id: fakeId('sess', 2),
+        createdAt: now - 10 * 86400,
+        lastUsedAt: now - 5 * 86400,
+        expiresAt: now + 170 * 86400,
+        current: false,
+        recoveryOnly: false,
+      },
+    ],
+    profiles: {
+      profiles: PROFILE_ORDER.map((id) => profileSet[id]),
+      active: options.active ?? 'running',
+    },
+    profileWrites: [],
+    accounts: [
+      {
+        ...me,
+        disabled: false,
+        outcomes: 12,
+        passkeys: 1,
+        sessions: 2,
+      },
+      {
+        ...view('user', 'second'),
+        id: fakeId('acct', 2),
+        disabled: false,
+        outcomes: 3,
+        passkeys: 1,
+        sessions: 1,
+      },
+    ],
+    links: [],
+    signUpSettings: { mode: 'open', perAddressPerHour: 3, perDay: 20, maxAccounts: 200 },
+    capsHit: { perDay: null, maxAccounts: null },
+    bulks: [],
+    audit: [
+      {
+        id: 2,
+        at: now - 60,
+        actorId: fakeId('acct', 1),
+        actor: username,
+        action: 'account.disabled',
+        targetId: fakeId('acct', 2),
+        target: 'second',
+      },
+      {
+        id: 1,
+        at: now - 120,
+        actorId: null,
+        actor: null,
+        action: 'account.deleted-inactive',
+        targetId: 'gone0000abcdefghijklmnop',
+        target: null,
+      },
+    ],
+    events: [
+      { id: 3, at: now - 60, action: 'recovery.link-used', actor: 'admin' },
+      { id: 2, at: now - 120, action: 'link.recovery-created', actor: 'admin' },
+      { id: 1, at: now - 86400, action: 'passkey.added', actor: 'you' },
+    ],
+    claims: [],
+    signUps: [],
+    failure: null,
+    endSession() {
+      fake.auth = { ...fake.auth, account: null, recoveryOnly: false };
+      fake.steppedUp = false;
+    },
+  };
+
+  const state = (): AuthState => ({
+    ...fake.auth,
+    stepUpUntil: fake.auth.account !== null && fake.steppedUp ? now + 300 : null,
+  });
+  const enter = (name: string, extra?: () => void): void => {
+    fake.calls.push(name);
+    if (fake.failure !== null) {
+      throw fake.failure;
+    }
+    extra?.();
+  };
+  /** A full session (not recovery-only). */
+  const full = (name: string): void =>
+    enter(name, () => {
+      if (fake.auth.account === null) {
+        throw signedOut();
+      }
+      if (fake.auth.recoveryOnly) {
+        throw refused('recovery-only', 'This recovery session can only add a new passkey.');
+      }
+    });
+  const sensitive = (name: string): void => {
+    full(name);
+    if (!fake.steppedUp) {
+      throw stepUpNeeded();
+    }
+  };
+  const admin = (name: string): void => {
+    full(name);
+    if (fake.auth.account?.role !== 'admin') {
+      throw refused('forbidden', 'Only an admin can do this.');
+    }
+    if (!fake.steppedUp) {
+      throw stepUpNeeded();
+    }
+  };
+  const signIn = (account: NonNullable<AuthState['account']>, recoveryOnly = false): void => {
+    fake.auth = { ...fake.auth, account, recoveryOnly };
+    fake.steppedUp = !recoveryOnly;
+  };
+  const created = (role: AdminAccount['role'], name: string) => ({
+    ...view(role, name),
+    id: fakeId('acct', 50 + ++counter),
+    createdAt: now,
+    lastSeenAt: now - (now % 86400),
+  });
+  const findAccount = (id: string): AdminAccount => {
+    const found = fake.accounts.find((a) => a.id === id);
+    if (found === undefined) {
+      throw new ApiFailure(
+        'not-found',
+        'This is no longer on your Sprinter server.',
+        404,
+        'not-found',
+      );
+    }
+    return found;
+  };
+  const replaceAccount = (next: AdminAccount): AdminAccount => {
+    fake.accounts = fake.accounts.map((a) => (a.id === next.id ? next : a));
+    return next;
+  };
+  const link = (
+    kind: LinkCreated['kind'],
+    accountId: string | null,
+    hours: number,
+  ): LinkCreated => {
+    const id = fakeId('link', ++counter);
+    const token = `${kind === 'invite' ? 'I' : 'R'}${String(counter).padStart(42, '0')}`;
+    const target = accountId === null ? null : findAccount(accountId);
+    fake.links = [
+      {
+        id,
+        kind,
+        accountId,
+        username: target?.username ?? null,
+        createdAt: now,
+        expiresAt: now + hours * 3600,
+        usedAt: null,
+      },
+      ...fake.links,
+    ];
+    return { id, kind, token, expiresAt: now + hours * 3600 };
+  };
+
+  const account: AccountApi = {
+    async state() {
+      fake.calls.push('state');
+      return state();
+    },
+    async signUp(acct, invite) {
+      enter('signUp');
+      if (fake.auth.signUp === 'closed') {
+        throw refused('sign-up-closed', 'Sign-up is closed on this Sprinter server.');
+      }
+      if (fake.auth.signUp === 'invite' && invite === null) {
+        throw refused('invite-invalid', 'Sign-up needs a valid invite link from the admin.');
+      }
+      if (fake.accounts.some((a) => a.username === acct.username.toLowerCase())) {
+        throw new ApiFailure(
+          'conflict',
+          'This username is taken. Choose another.',
+          409,
+          'username-taken',
+        );
+      }
+      fake.signUps.push({ username: acct.username, invite });
+      signIn(created('user', acct.username.toLowerCase()));
+      return { state: state(), recoveryCodes: RECOVERY_CODES };
+    },
+    async signIn() {
+      enter('signIn');
+      signIn(me);
+      return state();
+    },
+    async recover(name, code) {
+      enter('recover');
+      if (name.toLowerCase() !== username || code !== GOOD_CODE) {
+        throw refused('recovery-failed', 'Recovery refused.', 401);
+      }
+      signIn(me, true);
+      return state();
+    },
+    async recoverWithLink(token) {
+      enter('recoverWithLink');
+      if (token !== GOOD_LINK) {
+        throw refused('recovery-failed', 'Recovery refused.', 401);
+      }
+      signIn(me, true);
+      return state();
+    },
+    async claim(token, acct, phone) {
+      enter('claim');
+      if (!fake.auth.claimable) {
+        throw new ApiFailure(
+          'conflict',
+          'This Sprinter server already has its admin account.',
+          409,
+          'claim-unavailable',
+        );
+      }
+      if (token !== TOKEN) {
+        throw new ApiFailure('refused', 'Your Sprinter server refused this device token.', 401);
+      }
+      fake.claims.push({ token, username: acct.username, phone });
+      fake.auth = { ...fake.auth, claimable: false, signUp: 'open' };
+      signIn(created('admin', acct.username.toLowerCase()));
+      return { state: state(), recoveryCodes: RECOVERY_CODES };
+    },
+    async stepUp() {
+      full('stepUp');
+      fake.steppedUp = true;
+      fake.stepUps += 1;
+      return state();
+    },
+    async signOut() {
+      enter('signOut');
+      if (fake.auth.account === null) {
+        throw signedOut();
+      }
+      fake.endSession();
+    },
+    async passkeys() {
+      full('passkeys');
+      return fake.passkeys;
+    },
+    async addPasskey(label) {
+      enter('addPasskey');
+      if (fake.auth.account === null) {
+        throw signedOut();
+      }
+      if (!fake.auth.recoveryOnly && !fake.steppedUp) {
+        throw stepUpNeeded();
+      }
+      const added: PasskeyView = {
+        id: fakeId('pkey', 10 + ++counter),
+        label: label ?? 'Passkey',
+        createdAt: now,
+        lastUsedAt: null,
+        synced: false,
+      };
+      fake.passkeys = [...fake.passkeys, added];
+      if (fake.auth.recoveryOnly) {
+        signIn(fake.auth.account); // the server's new full session
+      }
+      return added;
+    },
+    async renamePasskey(id, label) {
+      full('renamePasskey');
+      const found = fake.passkeys.find((p) => p.id === id);
+      if (found === undefined) {
+        throw new ApiFailure('not-found', 'Gone.', 404, 'not-found');
+      }
+      const renamed = { ...found, label };
+      fake.passkeys = fake.passkeys.map((p) => (p.id === id ? renamed : p));
+      return renamed;
+    },
+    async removePasskey(id) {
+      sensitive('removePasskey');
+      if (fake.passkeys.length === 1) {
+        throw new ApiFailure('conflict', 'Last passkey.', 409, 'last-passkey');
+      }
+      fake.passkeys = fake.passkeys.filter((p) => p.id !== id);
+    },
+    async sessions() {
+      full('sessions');
+      return fake.sessions;
+    },
+    async endSession(id) {
+      full('endSession');
+      fake.sessions = fake.sessions.filter((s) => s.id !== id);
+    },
+    async signOutOthers() {
+      full('signOutOthers');
+      fake.sessions = fake.sessions.filter((s) => s.current);
+    },
+    async newRecoveryCodes() {
+      sensitive('newRecoveryCodes');
+      return RECOVERY_CODES.map((c) => `new-${c}`);
+    },
+    async exportAll() {
+      full('exportAll');
+      const acct = fake.auth.account;
+      if (acct === null) {
+        throw signedOut();
+      }
+      return {
+        formatVersion: 1,
+        exportedAt: now,
+        account: acct,
+        privacyAcceptedAt: acct.createdAt,
+        disabled: false,
+        passkeys: fake.passkeys,
+        sessions: fake.sessions,
+        recoveryCodesLeft: 8,
+        profiles: fake.profiles,
+        calibrationSettings: { enabled: true, learnFrom: null },
+        outcomes: [],
+        audit: [],
+      };
+    },
+    async events(before) {
+      full('events');
+      const older = fake.events.filter((e) => before === null || e.id < before);
+      return {
+        entries: older.slice(0, 2),
+        nextBefore: older.length > 2 ? (older[1]?.id ?? null) : null,
+      };
+    },
+    async deleteAccount(confirm) {
+      sensitive('deleteAccount');
+      if (confirm.toLowerCase() !== fake.auth.account?.username) {
+        throw new ApiFailure(
+          'invalid',
+          'Type your username exactly as it is to confirm.',
+          422,
+          'confirmation-mismatch',
+        );
+      }
+      fake.endSession();
+    },
+    async profiles() {
+      full('profiles');
+      return fake.profiles;
+    },
+    async saveProfiles(list) {
+      full('saveProfiles');
+      fake.profileWrites.push(list);
+      fake.profiles = { ...fake.profiles, profiles: [...list] };
+      return fake.profiles;
+    },
+    async setActiveProfile(id) {
+      full('setActiveProfile');
+      fake.profiles = { ...fake.profiles, active: id };
+      return fake.profiles;
+    },
+  };
+
+  const adminApi: AdminApi = {
+    async accounts() {
+      admin('admin.accounts');
+      return fake.accounts;
+    },
+    async setDisabled(id, disabled) {
+      admin('admin.setDisabled');
+      return replaceAccount({ ...findAccount(id), disabled, sessions: disabled ? 0 : 1 });
+    },
+    async setRole(id, role) {
+      admin('admin.setRole');
+      const target = findAccount(id);
+      if (
+        role === 'user' &&
+        fake.accounts.filter((a) => a.role === 'admin').length === 1 &&
+        target.role === 'admin'
+      ) {
+        throw new ApiFailure('conflict', 'Last admin.', 409, 'last-admin');
+      }
+      return replaceAccount({ ...target, role });
+    },
+    async deleteAccount(id) {
+      admin('admin.deleteAccount');
+      findAccount(id);
+      fake.accounts = fake.accounts.filter((a) => a.id !== id);
+    },
+    async recoveryLink(id) {
+      admin('admin.recoveryLink');
+      return link('recovery', id, 24);
+    },
+    async invite(hours) {
+      admin('admin.invite');
+      return link('invite', null, hours);
+    },
+    async links() {
+      admin('admin.links');
+      return fake.links;
+    },
+    async revokeLink(id) {
+      admin('admin.revokeLink');
+      fake.links = fake.links.filter((l) => l.id !== id);
+    },
+    async signUpSettings() {
+      admin('admin.signUpSettings');
+      return signUpView();
+    },
+    async setSignUpSettings(settings) {
+      admin('admin.setSignUpSettings');
+      fake.signUpSettings = settings;
+      return signUpView();
+    },
+    async bulk(action) {
+      admin('admin.bulk');
+      fake.bulks.push(action);
+      const hit = fake.accounts.filter(
+        (a) =>
+          a.role === 'user' &&
+          a.outcomes === 0 &&
+          a.createdAt >= action.createdFrom &&
+          a.createdAt < action.createdTo,
+      );
+      const ids = new Set(hit.map((a) => a.id));
+      fake.accounts =
+        action.action === 'delete'
+          ? fake.accounts.filter((a) => !ids.has(a.id))
+          : fake.accounts.map((a) => (ids.has(a.id) ? { ...a, disabled: true, sessions: 0 } : a));
+      return { accounts: hit.length };
+    },
+    async audit(before) {
+      admin('admin.audit');
+      const older = fake.audit.filter((e) => before === null || e.id < before);
+      return {
+        entries: older.slice(0, 1),
+        nextBefore: older.length > 1 ? (older[0]?.id ?? null) : null,
+      };
+    },
+  };
+  function signUpView(): SignUpView {
+    return {
+      ...fake.signUpSettings,
+      accounts: fake.accounts.length,
+      createdLastDay: fake.accounts.filter((a) => a.createdAt > now - 86400).length,
+      perDayHitAt: fake.capsHit.perDay,
+      maxAccountsHitAt: fake.capsHit.maxAccounts,
+    };
+  }
+  return Object.assign(fake, { account, admin: adminApi });
+}

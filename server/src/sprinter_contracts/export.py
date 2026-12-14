@@ -22,6 +22,38 @@ from pydantic import BaseModel
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode, models_json_schema
 from pydantic_core import CoreSchema
 
+from .account import (
+    AccountEventsPage,
+    AccountExport,
+    ActiveProfile,
+    AdminAccountList,
+    AuditPage,
+    AuthState,
+    BulkAction,
+    BulkResult,
+    ClaimFinish,
+    ClaimStart,
+    DeleteAccount,
+    DisabledUpdate,
+    InviteCreate,
+    LinkCreated,
+    LinkList,
+    PasskeyFinish,
+    PasskeyOptions,
+    PasskeyRename,
+    PasskeyView,
+    ProfilesUpdate,
+    ProfilesView,
+    RecoverWithCode,
+    RecoverWithLink,
+    RecoveryCodes,
+    RoleUpdate,
+    SessionView,
+    SignUpResult,
+    SignUpSettings,
+    SignUpStart,
+    SignUpView,
+)
 from .baseline import BaselineRecording
 from .calibration import CalibrationSettings, CalibrationView
 from .cases import GoldenCase, NegativeCase, ResolvedCaseSet
@@ -70,6 +102,38 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (CalibrationView, "serialization"),
     (CalibrationSettings, "validation"),
     (ApiError, "validation"),
+    # Accounts (decisions D17-D20): requests the app sends, answers it reads.
+    (AuthState, "serialization"),
+    (SignUpStart, "validation"),
+    (ClaimStart, "validation"),
+    (PasskeyOptions, "serialization"),
+    (PasskeyFinish, "validation"),
+    (ClaimFinish, "validation"),
+    (SignUpResult, "serialization"),
+    (RecoverWithCode, "validation"),
+    (RecoverWithLink, "validation"),
+    (PasskeyView, "serialization"),
+    (PasskeyRename, "validation"),
+    (SessionView, "serialization"),
+    (RecoveryCodes, "serialization"),
+    (DeleteAccount, "validation"),
+    (ProfilesView, "serialization"),
+    (ProfilesUpdate, "validation"),
+    (ActiveProfile, "validation"),
+    # Holds outcome records: the one (validation) shape the outcome log uses everywhere.
+    (AccountExport, "validation"),
+    (AdminAccountList, "serialization"),
+    (RoleUpdate, "validation"),
+    (DisabledUpdate, "validation"),
+    (InviteCreate, "validation"),
+    (LinkCreated, "serialization"),
+    (LinkList, "serialization"),
+    (SignUpSettings, "validation"),
+    (SignUpView, "serialization"),
+    (BulkAction, "validation"),
+    (BulkResult, "serialization"),
+    (AuditPage, "serialization"),
+    (AccountEventsPage, "serialization"),
 )
 
 # Hand-written YAML files get their own standalone schema for editor support.

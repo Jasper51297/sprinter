@@ -1,13 +1,11 @@
 /**
  * Screen 1: from / to, "leave now" (default) or a chosen time, and the profile. The stations and
- * the days the timetable covers come from your Sprinter server; without a device token the
- * screen asks for one instead.
+ * the days the timetable covers come from your Sprinter server.
  */
 import type { StationOption, StatusView } from '@sprinter/contracts';
 import { useState, type FormEvent } from 'react';
 import { ProfileChips } from '../components/ProfileChips.tsx';
 import { StationPicker } from '../components/StationPicker.tsx';
-import { TokenPrompt } from '../components/TokenPrompt.tsx';
 import { failureText } from '../engine/http.ts';
 import { isCovered, timetableCoverage } from '../domain/coverage.ts';
 import { parseLocalDateTime, toLocalDateTimeValue } from '../domain/time.ts';
@@ -25,14 +23,6 @@ const ENGINE_STATE_TEXT: Readonly<Record<StatusView['engineState'], string | nul
 };
 
 export function SearchScreen() {
-  const app = useApp();
-  if (app.token === null) {
-    return <TokenPrompt title="Connect to your Sprinter server" />;
-  }
-  return <SearchForm />;
-}
-
-function SearchForm() {
   const app = useApp();
   const { status, stations, error: serverError, loading } = app.server;
   const byId = (id: string | undefined): StationOption | null =>
@@ -154,6 +144,11 @@ function SearchForm() {
           value={app.activeProfileId}
           onChange={(id) => void app.setActiveProfile(id)}
         />
+        {app.profilesError !== null && (
+          <p className="error" role="alert">
+            {app.profilesError}
+          </p>
+        )}
         {error !== null && (
           <p className="error" role="alert">
             {error}

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -39,6 +40,29 @@ class Settings(BaseSettings):
     # Service days in each nightly snapshot (today first). More days: plan further ahead, at a
     # larger snapshot and a larger engine in the api container's memory.
     sprinter_snapshot_days: int = Field(default=5, ge=1, le=14)
+
+    # Accounts (decisions D17-D20; docs/deploy.md lists them). Retention, in days.
+    sprinter_inactive_days: int = Field(default=548, ge=30, le=3650)
+    sprinter_audit_days: int = Field(default=365, ge=7, le=3650)
+    # Sign-up defaults until the admin changes them in the app.
+    sprinter_sign_up_mode: Literal["open", "invite", "closed"] = "open"
+    sprinter_sign_ups_per_address_hour: int = Field(default=3, ge=1, le=1000)
+    sprinter_sign_ups_per_day: int = Field(default=20, ge=1, le=10_000)
+    sprinter_max_accounts: int = Field(default=200, ge=1, le=100_000)
+    # Rate limits.
+    sprinter_searches_per_account_minute: int = Field(default=30, ge=1, le=10_000)
+    sprinter_searches_per_address_minute: int = Field(default=60, ge=1, le=10_000)
+    sprinter_live_per_account_minute: int = Field(default=12, ge=1, le=10_000)
+    sprinter_live_ns_calls_per_minute: int = Field(default=60, ge=1, le=10_000)
+    sprinter_live_ns_calls_per_account_minute: int = Field(default=10, ge=1, le=10_000)
+    sprinter_imports_per_account_hour: int = Field(default=3, ge=1, le=1000)
+    sprinter_writes_per_account_minute: int = Field(default=60, ge=1, le=10_000)
+    sprinter_reads_per_account_minute: int = Field(default=120, ge=1, le=10_000)
+    sprinter_exports_per_account_hour: int = Field(default=3, ge=1, le=1000)
+    # The database's size cap in MiB: above it, outcome writes are refused (507 storage-full).
+    sprinter_max_database_mb: int = Field(default=4096, ge=16, le=1_000_000)
+    # Calibrated engines kept in memory (about 58 MiB each on a 5-day snapshot).
+    sprinter_calibrated_engines: int = Field(default=4, ge=1, le=32)
 
     @property
     def paths(self) -> DataPaths:

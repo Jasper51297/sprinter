@@ -29,8 +29,9 @@ services:
       FORWARDED_ALLOW_IPS: ${SPRINTER_PROXY_IPS:-127.0.0.1}
     expose: ["8000"]
     networks: [default, proxy]
-    # Measured peak 571 MiB: 5-day snapshot, warm engine, 40 profiles, two concurrent searches,
-    # an outcome import and export at the cap, and an engine reload (docs/deploy.md).
+    # Measured peak 695 MiB (docker stats, anonymous memory and active cache): 5-day snapshot,
+    # 30 accounts with 20,000 outcomes each fitted, 30 searches at once, an engine reload while
+    # searching, an import with exports and searches (docs/deploy.md, "Memory").
     mem_limit: 1g
 
   worker:

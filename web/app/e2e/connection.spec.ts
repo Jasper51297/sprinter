@@ -1,36 +1,25 @@
 // Sprinter needs its server: no token, no connection, offline.
 import { expect, test } from '@playwright/test';
-import {
-  enterToken,
-  fakeServer,
-  SAMPLE_NOW,
-  searchSchiedamToUtrecht,
-  watchCsp,
-} from './helpers.ts';
+import { appReady, fakeServer, SAMPLE_NOW, searchSchiedamToUtrecht, watchCsp } from './helpers.ts';
 
 test.describe('with the fake server', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('without a device token: a prompt for it, no demo, and nothing sent', async ({ page }) => {
+  test('signed out: the sign-in screen, no demo, and nothing asked but the auth state', async ({
+    page,
+  }) => {
     const csp = watchCsp(page);
-    const api: string[] = [];
-    page.on('request', (r) => {
-      if (new URL(r.url()).pathname.startsWith('/api/')) {
-        api.push(r.url());
-      }
-    });
+    const server = await fakeServer(page, SAMPLE_NOW, { signedIn: false });
     await page.goto('/');
-    await expect(
-      page.getByRole('heading', { name: 'Connect to your Sprinter server' }),
-    ).toBeVisible();
-    await expect(page.getByTestId('connection')).toHaveText(
-      'Not connected: enter your device token in Settings.',
-    );
-    await expect(page.getByRole('link', { name: 'Enter device token' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toBeVisible();
     await expect(page.getByText(/demo/i)).toHaveCount(0);
-    await page.getByRole('link', { name: 'History' }).click();
-    await expect(page.getByRole('link', { name: 'Enter device token' })).toBeVisible();
-    expect(api).toEqual([]);
+    await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+    await page.goto('/#/history');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /api/auth/state']);
+    // The session cookie is HttpOnly: the app cannot read it, and there is none yet.
+    expect(await page.evaluate(() => document.cookie)).toBe('');
     expect(csp).toEqual([]);
   });
 
@@ -38,7 +27,7 @@ test.describe('with the fake server', () => {
     await page.clock.setFixedTime(SAMPLE_NOW * 1000);
     await page.route('**/api/**', (route) => route.abort('connectionrefused'));
     await page.goto('/');
-    await enterToken(page);
+    await appReady(page);
     await expect(page.getByTestId('connection')).toHaveText(
       'No connection to your Sprinter server.',
     );
@@ -69,7 +58,7 @@ test('offline: the shell opens from the service worker, but no API answer was ev
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 
   // Real 200 JSON answers from /api pass the service worker: status, stations, a search.
-  await enterToken(page);
+  await appReady(page);
   await expect(page.getByText(/^Timetable: 3 h old/)).toBeVisible();
   await searchSchiedamToUtrecht(page);
   const answered = server.requests.map((r) => `${r.method} ${r.path}`);

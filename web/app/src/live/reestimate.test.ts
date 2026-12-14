@@ -22,14 +22,15 @@ describe('retryDelayMs: when a failed re-estimate is tried again', () => {
     expect(retryDelayMs(failure('unavailable'), 0)).toBe(5_000);
   });
 
-  it('never retries a refused token, a lockout, a changed timetable or a refused request', () => {
+  it('never retries a refusal, a lockout, a changed timetable or a refused request', () => {
     for (const kind of [
+      'signed-out',
+      'step-up-required',
       'refused',
       'forbidden',
       'locked-out',
       'snapshot-changed',
       'invalid',
-      'no-token',
     ] as const) {
       expect(retryDelayMs(failure(kind, 30), 0)).toBeNull();
     }

@@ -1,13 +1,7 @@
 // An outcome logged after a transfer is stored on the server and shown in History.
 import type { StoredOutcome } from '@sprinter/contracts';
 import { expect, test } from '@playwright/test';
-import {
-  enterToken,
-  fakeServer,
-  SAMPLE_NOW,
-  searchSchiedamToUtrecht,
-  watchCsp,
-} from './helpers.ts';
+import { appReady, fakeServer, SAMPLE_NOW, searchSchiedamToUtrecht, watchCsp } from './helpers.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -16,7 +10,7 @@ test('log an outcome in two taps and see it in History', async ({ page }) => {
   await page.clock.setFixedTime(SAMPLE_NOW * 1000);
   const server = await fakeServer(page);
   await page.goto('/');
-  await enterToken(page);
+  await appReady(page);
   await searchSchiedamToUtrecht(page);
   await page.getByRole('region', { name: 'Sprinter bets' }).getByRole('article').first().click();
   await page.getByRole('link', { name: 'Transfer details' }).click();

@@ -1,22 +1,31 @@
 /**
- * App-wide state: the server connection, local storage, profiles, device token and the current
- * search. Screens read it with `useApp()`.
+ * App-wide state of the signed-in screens: the server connection, the account and its profiles,
+ * and the current search. Screens read it with `useApp()`.
  *
- * - Without a device token the app asks the server nothing; the screens that need the server
- *   ask for the token instead.
- * - With one, the app fetches `/api/status` and then the station options. It fetches them again
- *   when a token is saved, when you press "Try again", when a search answers from a different
- *   timetable snapshot, and when the phone comes back online after a failure, except after the
- *   server refused the token (401) or locked this client out (429): those wait for a new token or
- *   "Try again", so a wrong token never adds failed attempts by itself.
+ * - The app fetches `/api/status`, then the station options and the account's profiles
+ *   (`/api/profiles`). When the server could not be reached at start, its first answer makes
+ *   the app ask who is signed in. It fetches them again when you press "Try again", when a search answers
+ *   from a different timetable snapshot, and when the phone comes back online after a failure,
+ *   except after the server refused the request (signed out, locked out, another origin): those
+ *   wait for "Try again".
+ * - Profiles live on the server, with the account. Until they arrive the app shows the defaults;
+ *   a search sends only the profile id, and the server plans with its stored profile.
+ * - The latest search is kept on the phone (`lastSearch`) with the id of its account, and shown
+ *   again only to that account. Before saving it the app asks the server who is signed in: when
+ *   another tab changed the account meanwhile, nothing is saved and the app switches to it.
  * - After the first status in a session, outcomes an earlier app version kept on the phone are
- *   uploaded once (`domain/legacy-outcomes.ts`).
+ *   uploaded once, to the account this phone's claim created (`legacyOwner`). Any other account
+ *   is asked first (`addLegacyOutcomes`; nothing moves unless its owner chooses to)
+ *   (`domain/legacy-outcomes.ts`).
  */
 import {
   SEARCH_LIMITS,
+  type AccountView,
+  type AuthState,
   type Itinerary,
   type MobilityProfile,
   type ProfileId,
+  type ProfilesView,
   type SearchRequest,
   type SearchView,
   type StationOption,
@@ -31,19 +40,27 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { AppEngine, Epoch, OutcomeLog, RealtimeStatus } from './engine/api.ts';
+import type {
+  AccountApi,
+  AdminApi,
+  AppEngine,
+  Epoch,
+  OutcomeLog,
+  RealtimeStatus,
+} from './engine/api.ts';
 import { ApiFailure, failureText, type FailureKind } from './engine/http.ts';
 import { checkSearchView } from './engine/remote-engine.ts';
-import { uploadLegacyOutcomes, type LegacyState } from './domain/legacy-outcomes.ts';
+import { legacyCount, uploadLegacyOutcomes, type LegacyState } from './domain/legacy-outcomes.ts';
 import {
   DEFAULT_PROFILE_ID,
   DEFAULT_PROFILES,
   isProfileId,
+  PROFILE_ORDER,
   sanitizeProfiles,
   type ProfileSet,
 } from './domain/profiles.ts';
 import type { Store } from './storage/db.ts';
-import type { Group } from './routes.ts';
+import { navigate, type Group } from './routes.ts';
 
 const NO_OPTIONS: readonly Itinerary[] = [];
 
@@ -71,12 +88,21 @@ export interface LiveNow {
 export interface AppValue {
   readonly engine: AppEngine;
   readonly outcomes: OutcomeLog;
+  readonly account: AccountApi;
+  readonly admin: AdminApi;
   readonly store: Store;
   readonly now: () => Epoch;
+  /** The signed-in account; null while the server cannot be reached. */
+  readonly user: AccountView | null;
+  /** The server's latest auth state (retention, session lengths); null while unreachable. */
+  readonly authState: AuthState | null;
   readonly server: ServerState;
   readonly profiles: ProfileSet;
   readonly activeProfileId: ProfileId;
-  readonly token: string | null;
+  /** True once the account's profiles came from the server. */
+  readonly profilesLoaded: boolean;
+  /** Why the latest profile change did not reach the server; null when it did. */
+  readonly profilesError: string | null;
   readonly search: SearchView | null;
   /** Phone time when `search` arrived. */
   readonly searchAt: Epoch | null;
@@ -93,13 +119,25 @@ export interface AppValue {
   runSearch(from: string, to: string, departAfter: Epoch): Promise<void>;
   /** Ask the current search's question again (same stations, time and profile). */
   refreshSearch(): Promise<void>;
-  /** Fetch the server's status and station options again. */
+  /** Fetch the server's status, station options and profiles again. */
   refreshServer(): Promise<void>;
+  /** Changes the profile new searches use; a failure shows in `profilesError`. */
   setActiveProfile(id: ProfileId): Promise<void>;
+  /** Stores the profile on the server. Throws `ApiFailure`. */
   saveProfile(profile: MobilityProfile): Promise<void>;
+  /** Stores the profile's defaults on the server. Throws `ApiFailure`. */
   resetProfile(id: ProfileId): Promise<void>;
-  saveToken(token: string | null): Promise<void>;
   setLegacy(state: LegacyState): void;
+  /** Move the outcomes an earlier version left on this phone to this account (you chose to). */
+  addLegacyOutcomes(): Promise<void>;
+  /** Ends the session on the server, forgets the latest search here. Throws `ApiFailure`. */
+  signOut(): Promise<void>;
+  /** After the account deleted itself: forget the latest search, show the sign-in screen. */
+  accountDeleted(): Promise<void>;
+  /** A live request found the session ended. */
+  signedOut(): void;
+  /** A request found the session belongs to another account (another tab). */
+  accountChanged(): void;
 }
 
 const AppContext = createContext<AppValue | null>(null);
@@ -115,9 +153,6 @@ export function useApp(): AppValue {
 }
 
 interface Local {
-  readonly profiles: ProfileSet;
-  readonly activeProfileId: ProfileId;
-  readonly token: string | null;
   readonly search: SearchView | null;
   readonly searchAt: Epoch | null;
 }
@@ -126,19 +161,20 @@ interface Local {
 interface SavedSearch {
   readonly view: SearchView;
   readonly receivedAt: Epoch;
+  readonly accountId: string;
 }
 
-/** The saved search, when it has the current shape; anything else is dropped. */
-function savedSearch(v: unknown): SavedSearch | null {
-  if (typeof v !== 'object' || v === null) {
+/** The saved search of `accountId`, when it has the current shape; anything else is dropped. */
+function savedSearch(v: unknown, accountId: string | null): SavedSearch | null {
+  if (typeof v !== 'object' || v === null || accountId === null) {
     return null;
   }
-  const { view, receivedAt } = v as Partial<Record<keyof SavedSearch, unknown>>;
-  if (typeof receivedAt !== 'number') {
+  const saved = v as Partial<Record<keyof SavedSearch, unknown>>;
+  if (typeof saved.receivedAt !== 'number' || saved.accountId !== accountId) {
     return null;
   }
   try {
-    return { view: checkSearchView(view), receivedAt };
+    return { view: checkSearchView(saved.view), receivedAt: saved.receivedAt, accountId };
   } catch {
     return null;
   }
@@ -155,28 +191,59 @@ const NO_SERVER: ServerState = {
 
 /** Failures after which the app does not ask again by itself (docs/security.md). */
 const NO_AUTOMATIC_RETRY: ReadonlySet<FailureKind> = new Set([
+  'signed-out',
   'refused',
   'locked-out',
   'forbidden',
-  'no-token',
 ]);
 
 const kindOf = (e: unknown): FailureKind | null => (e instanceof ApiFailure ? e.kind : null);
+
+/** The server's profiles as the app keeps them: one per id, in range, with their names. */
+function profileSet(view: ProfilesView): { profiles: ProfileSet; active: ProfileId } {
+  const byId = Object.fromEntries(view.profiles.map((p) => [p.id, p]));
+  const sane = sanitizeProfiles(byId);
+  const profiles = Object.fromEntries(
+    PROFILE_ORDER.map((id) => [id, { ...sane[id], label: byId[id]?.label ?? sane[id].label }]),
+  ) as Record<ProfileId, MobilityProfile>;
+  return {
+    profiles,
+    active: isProfileId(view.active) ? view.active : DEFAULT_PROFILE_ID,
+  };
+}
 
 export type LoadState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly message: string }
   | { readonly kind: 'ready'; readonly value: AppValue };
 
-export function useAppState(
-  engine: AppEngine,
-  outcomes: OutcomeLog,
-  store: Store,
-  now: () => Epoch,
-): LoadState {
+export interface AppDeps {
+  readonly engine: AppEngine;
+  readonly outcomes: OutcomeLog;
+  readonly account: AccountApi;
+  readonly admin: AdminApi;
+  readonly store: Store;
+  readonly now: () => Epoch;
+  readonly user: AccountView | null;
+  readonly authState: AuthState | null;
+  readonly signedOut: (notice?: string) => void;
+  /** The server answered after it could not be reached at start: ask who is signed in. */
+  readonly reconnected: () => void;
+  /** A request found the session belongs to another account: ask who is signed in. */
+  readonly accountChanged: () => void;
+}
+
+export function useAppState(deps: AppDeps): LoadState {
+  const { engine, outcomes, account, admin, store, now, user, authState } = deps;
+  const { signedOut, reconnected, accountChanged } = deps;
+  const userId = user?.id ?? null;
   const [local, setLocal] = useState<Local | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [server, setServer] = useState<ServerState>(NO_SERVER);
+  const [profiles, setProfiles] = useState<ProfileSet>(DEFAULT_PROFILES);
+  const [activeProfileId, setActiveProfileId] = useState<ProfileId>(DEFAULT_PROFILE_ID);
+  const [profilesLoaded, setProfilesLoaded] = useState(false);
+  const [profilesError, setProfilesError] = useState<string | null>(null);
   const [legacy, setLegacy] = useState<LegacyState>({ kind: 'pending' });
   const [outcomesVersion, setOutcomesVersion] = useState(0);
   /** Counts refreshes, so an older answer never overwrites a newer one. */
@@ -187,43 +254,35 @@ export function useAppState(
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const [profiles, active, token, last] = await Promise.all([
-        store.get('profiles'),
-        store.get('activeProfile'),
-        store.get('deviceToken'),
-        store.get('lastSearch'),
-      ]);
-      const saved = savedSearch(last);
-      if (!cancelled) {
-        setLocal({
-          profiles: sanitizeProfiles(profiles),
-          activeProfileId: isProfileId(active) ? active : DEFAULT_PROFILE_ID,
-          token: typeof token === 'string' && token !== '' ? token : null,
-          search: saved?.view ?? null,
-          searchAt: saved?.receivedAt ?? null,
-        });
-      }
-    })().catch(() => {
-      if (!cancelled) {
-        setError('Sprinter could not open its storage on this phone.');
-      }
-    });
+    store.get('lastSearch').then(
+      (last) => {
+        if (!cancelled) {
+          const saved = savedSearch(last, userId);
+          setLocal({ search: saved?.view ?? null, searchAt: saved?.receivedAt ?? null });
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setError('Sprinter could not open its storage on this phone.');
+        }
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [store]);
+  }, [store, userId]);
 
-  const token = local?.token ?? null;
-  const hasToken = token !== null;
+  const applyProfiles = useCallback((view: ProfilesView) => {
+    const set = profileSet(view);
+    setProfiles(set.profiles);
+    setActiveProfileId(set.active);
+    setProfilesLoaded(true);
+    setProfilesError(null);
+  }, []);
 
   const refreshServer = useCallback(async () => {
     const mine = ++generation.current;
     const current = (): boolean => mine === generation.current;
-    if (!hasToken) {
-      setServer(NO_SERVER);
-      return;
-    }
     setServer((s) => ({ ...s, loading: true }));
     let status: StatusView;
     try {
@@ -238,10 +297,14 @@ export function useAppState(
     if (!current()) {
       return;
     }
+    if (userId === null) {
+      reconnected();
+    }
     setServer((s) => ({ ...s, status, statusAt }));
     try {
-      const stations = await engine.stations();
+      const [stations, view] = await Promise.all([engine.stations(), account.profiles()]);
       if (current()) {
+        applyProfiles(view);
         setServer({ status, statusAt, stations, error: null, errorKind: null, loading: false });
       }
     } catch (e) {
@@ -249,17 +312,17 @@ export function useAppState(
         setServer((s) => ({ ...s, loading: false, error: failureText(e), errorKind: kindOf(e) }));
       }
     }
-  }, [engine, now, hasToken]);
+  }, [engine, account, now, applyProfiles, userId, reconnected]);
 
-  // Ask the server once the token is known, and again whenever it changes.
+  // Ask the server once the phone's storage answered, and again for another account.
   const loaded = local !== null;
   useEffect(() => {
     if (loaded) {
       void refreshServer();
     }
-  }, [loaded, token, refreshServer]);
+  }, [loaded, userId, refreshServer]);
 
-  // Back online after a failure: try again, unless the server refused the token.
+  // Back online after a failure: try again, unless the server refused the request.
   const failed =
     server.error !== null &&
     (server.errorKind === null || !NO_AUTOMATIC_RETRY.has(server.errorKind));
@@ -272,14 +335,27 @@ export function useAppState(
     return () => window.removeEventListener('online', retry);
   }, [failed, refreshServer]);
 
-  // Outcomes an earlier version kept on the phone: upload once the server has answered. After a
-  // failure, the next status answer (a retry, a new token) tries again.
+  const moveLegacy = useCallback(
+    () =>
+      uploadLegacyOutcomes({ store, outcomes }).then((result) => {
+        setLegacy(result);
+        if ((result.kind === 'done' || result.kind === 'failed') && result.moved > 0) {
+          setOutcomesVersion((v) => v + 1);
+        }
+      }),
+    [store, outcomes],
+  );
+
+  // Outcomes an earlier version kept on the phone: once the server has answered, move them when
+  // this account is the one they belong to, or else count them for the question. After a
+  // failure, the next status answer (a retry) tries again.
   const status = server.status;
   useEffect(() => {
     if (
       status === null ||
-      !hasToken ||
+      userId === null ||
       legacy.kind === 'done' ||
+      legacy.kind === 'offer' ||
       uploading.current ||
       attempted.current === status
     ) {
@@ -287,51 +363,67 @@ export function useAppState(
     }
     attempted.current = status;
     uploading.current = true;
-    void uploadLegacyOutcomes({ store, outcomes })
-      .then((result) => {
-        setLegacy(result);
-        if (result.kind !== 'pending' && result.moved > 0) {
-          setOutcomesVersion((v) => v + 1);
+    const owner = store.get('legacyOwner').catch(() => null);
+    void owner
+      .then(async (id) => {
+        if (id === userId) {
+          await moveLegacy();
+          return;
         }
+        const count = await legacyCount(store);
+        setLegacy(count === 0 ? { kind: 'done', moved: 0, kept: [] } : { kind: 'offer', count });
       })
       .finally(() => {
         uploading.current = false;
       });
-  }, [status, hasToken, legacy.kind, store, outcomes]);
+  }, [status, userId, legacy.kind, store, moveLegacy]);
 
-  const update = useCallback((patch: Partial<Local>) => {
-    setLocal((prev) => (prev === null ? prev : { ...prev, ...patch }));
-  }, []);
+  const addLegacyOutcomes = useCallback(async () => {
+    if (userId === null) {
+      return;
+    }
+    await store.set('legacyOwner', userId);
+    await moveLegacy();
+  }, [store, userId, moveLegacy]);
 
   const snapshotId = server.status?.snapshotId ?? null;
   const searchWith = useCallback(
     async (request: SearchRequest) => {
       const view = await engine.search(request);
       const receivedAt = now();
-      update({ search: view, searchAt: receivedAt });
-      await store.set('lastSearch', { view, receivedAt } satisfies SavedSearch);
+      // The session cookie is shared with other tabs: make sure it is still this account's.
+      const who = await account.state().catch(() => null);
+      if (who !== null && who.account?.id !== userId) {
+        accountChanged();
+        return;
+      }
+      setLocal({ search: view, searchAt: receivedAt });
+      if (userId !== null && who !== null) {
+        await store.set('lastSearch', {
+          view,
+          receivedAt,
+          accountId: userId,
+        } satisfies SavedSearch);
+      }
       if (view.snapshotId !== snapshotId) {
         void refreshServer(); // a new timetable: new dates, ages and station list
       }
     },
-    [engine, store, now, update, snapshotId, refreshServer],
+    [engine, account, store, now, userId, snapshotId, refreshServer, accountChanged],
   );
 
   const runSearch = useCallback(
     async (from: string, to: string, departAfter: Epoch) => {
-      if (local === null) {
-        return;
-      }
       await searchWith({
         from,
         to,
         departAfter,
         windowS: SEARCH_LIMITS.defaultWindowS,
         maxTransfers: SEARCH_LIMITS.defaultMaxTransfers,
-        profile: local.profiles[local.activeProfileId],
+        profileId: activeProfileId,
       });
     },
-    [local, searchWith],
+    [activeProfileId, searchWith],
   );
 
   const refreshSearch = useCallback(async () => {
@@ -343,59 +435,71 @@ export function useAppState(
         departAfter: query.departAfter,
         windowS: query.windowS,
         maxTransfers: query.maxTransfers,
-        profile: query.profile,
+        profileId: query.profile.id,
       });
     }
   }, [local, searchWith]);
 
   const setActiveProfile = useCallback(
     async (id: ProfileId) => {
-      update({ activeProfileId: id });
-      await store.set('activeProfile', id);
+      const previous = activeProfileId;
+      setActiveProfileId(id); // at once; the server's answer confirms it, a refusal undoes it
+      try {
+        applyProfiles(await account.setActiveProfile(id));
+      } catch (e) {
+        setActiveProfileId(previous);
+        setProfilesError(`Profile not changed: ${failureText(e)}`);
+      }
     },
-    [store, update],
+    [account, activeProfileId, applyProfiles],
+  );
+
+  const saveAll = useCallback(
+    async (next: ProfileSet) => {
+      applyProfiles(await account.saveProfiles(PROFILE_ORDER.map((id) => next[id])));
+    },
+    [account, applyProfiles],
   );
 
   const saveProfile = useCallback(
-    async (profile: MobilityProfile) => {
-      if (local === null) {
-        return;
-      }
-      const profiles = { ...local.profiles, [profile.id]: profile };
-      update({ profiles });
-      await store.set('profiles', profiles);
-    },
-    [store, local, update],
+    (profile: MobilityProfile) => saveAll({ ...profiles, [profile.id]: profile }),
+    [profiles, saveAll],
   );
 
   const resetProfile = useCallback(
-    async (id: ProfileId) => {
-      if (local === null) {
-        return;
-      }
-      const profiles = { ...local.profiles, [id]: DEFAULT_PROFILES[id] };
-      update({ profiles });
-      await store.set('profiles', profiles);
-    },
-    [store, local, update],
+    (id: ProfileId) => saveAll({ ...profiles, [id]: DEFAULT_PROFILES[id] }),
+    [profiles, saveAll],
   );
 
-  const saveToken = useCallback(
-    async (value: string | null) => {
-      // Store first: requests read the token from storage, and the screen says "saved" only
-      // once it is on the phone. Changing the token asks the server again (see above).
-      if (value === null) {
-        await store.remove('deviceToken');
-      } else {
-        await store.set('deviceToken', value);
+  const forgetSearch = useCallback(async () => {
+    setLocal({ search: null, searchAt: null });
+    try {
+      await store.remove('lastSearch');
+    } catch {
+      // The search stays on the phone, but is shown to this account only.
+    }
+  }, [store]);
+
+  const signOut = useCallback(async () => {
+    try {
+      await account.signOut();
+    } catch (e) {
+      if (!(e instanceof ApiFailure) || e.kind !== 'signed-out') {
+        throw e;
       }
-      update({ token: value });
-      if (value !== null && token === value) {
-        void refreshServer(); // the same token again: the effect above does not run
-      }
-    },
-    [store, update, token, refreshServer],
-  );
+    }
+    await forgetSearch();
+    navigate({ name: 'search' });
+    signedOut('Signed out.');
+  }, [account, forgetSearch, signedOut]);
+
+  const accountDeleted = useCallback(async () => {
+    await forgetSearch();
+    navigate({ name: 'search' });
+    signedOut('Your account and all its data were deleted.');
+  }, [forgetSearch, signedOut]);
+
+  const liveSignedOut = useCallback(() => signedOut(), [signedOut]);
 
   const search = local?.search ?? null;
   const searchAt = local?.searchAt ?? null;
@@ -422,10 +526,19 @@ export function useAppState(
     value: {
       engine,
       outcomes,
+      account,
+      admin,
       store,
       now,
+      user,
+      authState,
       server,
-      ...local,
+      profiles,
+      activeProfileId,
+      profilesLoaded,
+      profilesError,
+      search,
+      searchAt,
       live,
       ranked,
       baseline,
@@ -437,8 +550,12 @@ export function useAppState(
       setActiveProfile,
       saveProfile,
       resetProfile,
-      saveToken,
       setLegacy,
+      addLegacyOutcomes,
+      signOut,
+      accountDeleted,
+      signedOut: liveSignedOut,
+      accountChanged,
     },
   };
 }

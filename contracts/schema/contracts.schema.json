@@ -40,9 +40,309 @@
       "title": "AccessPoint",
       "type": "object"
     },
+    "AccountEvent": {
+      "additionalProperties": false,
+      "description": "A security event of the account, as its owner sees it: who acted is \"you\", \"admin\" (an\nadmin) or \"system\" (the server itself), never another account.",
+      "properties": {
+        "action": {
+          "enum": [
+            "account.claimed",
+            "account.created",
+            "account.deleted",
+            "account.deleted-inactive",
+            "account.disabled",
+            "account.enabled",
+            "role.granted",
+            "role.revoked",
+            "passkey.added",
+            "passkey.removed",
+            "passkey.renamed",
+            "session.ended",
+            "sessions.ended",
+            "recovery.code-used",
+            "recovery.link-used",
+            "recovery.codes-replaced",
+            "link.recovery-created",
+            "link.invite-created",
+            "link.revoked",
+            "sign-up.settings-changed",
+            "admin.accounts-listed",
+            "admin.links-listed",
+            "admin.audit-read",
+            "admin.sign-up-read"
+          ],
+          "type": "string"
+        },
+        "actor": {
+          "enum": [
+            "you",
+            "admin",
+            "system"
+          ],
+          "type": "string"
+        },
+        "at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "Opaque, unique within the account, larger for later events (a cursor for ?before=); it says nothing about other accounts' events.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "action",
+        "actor"
+      ],
+      "title": "AccountEvent",
+      "type": "object"
+    },
+    "AccountEventsPage": {
+      "additionalProperties": false,
+      "description": "``GET /api/account/events``.",
+      "properties": {
+        "entries": {
+          "description": "Newest first.",
+          "items": {
+            "$ref": "#/$defs/AccountEvent"
+          },
+          "type": "array"
+        },
+        "nextBefore": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass as ?before= for older events."
+        }
+      },
+      "required": [
+        "entries",
+        "nextBefore"
+      ],
+      "title": "AccountEventsPage",
+      "type": "object"
+    },
+    "AccountExport": {
+      "additionalProperties": false,
+      "description": "``GET /api/account/export``: everything the server holds about the account.",
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/AccountView"
+        },
+        "audit": {
+          "description": "Audit entries whose actor or target it is.",
+          "items": {
+            "$ref": "#/$defs/AuditEntry"
+          },
+          "type": "array"
+        },
+        "calibrationSettings": {
+          "$ref": "#/$defs/CalibrationSettings"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "exportedAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "formatVersion": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/StoredOutcome"
+          },
+          "type": "array"
+        },
+        "passkeys": {
+          "items": {
+            "$ref": "#/$defs/PasskeyView"
+          },
+          "type": "array"
+        },
+        "privacyAcceptedAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "profiles": {
+          "$ref": "#/$defs/ProfilesView"
+        },
+        "recoveryCodesLeft": {
+          "type": "integer"
+        },
+        "sessions": {
+          "items": {
+            "$ref": "#/$defs/SessionView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "exportedAt",
+        "account",
+        "privacyAcceptedAt",
+        "disabled",
+        "passkeys",
+        "sessions",
+        "recoveryCodesLeft",
+        "profiles",
+        "calibrationSettings",
+        "outcomes",
+        "audit"
+      ],
+      "title": "AccountExport",
+      "type": "object"
+    },
+    "AccountView": {
+      "additionalProperties": false,
+      "properties": {
+        "createdAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{16,64}$",
+          "type": "string"
+        },
+        "lastSeenAt": {
+          "description": "Start (UTC) of the last day the account was used; only the day is kept.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "admin"
+          ],
+          "type": "string"
+        },
+        "username": {
+          "pattern": "^[a-z0-9_-]{3,24}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "role",
+        "createdAt",
+        "lastSeenAt"
+      ],
+      "title": "AccountView",
+      "type": "object"
+    },
+    "ActiveProfile": {
+      "additionalProperties": false,
+      "description": "``PUT /api/profiles/active``.",
+      "properties": {
+        "active": {
+          "$ref": "#/$defs/ProfileId"
+        }
+      },
+      "required": [
+        "active"
+      ],
+      "title": "ActiveProfile",
+      "type": "object"
+    },
+    "AdminAccount": {
+      "additionalProperties": false,
+      "description": "Account metadata for the admin screen: never journeys or outcomes.",
+      "properties": {
+        "createdAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{16,64}$",
+          "type": "string"
+        },
+        "lastSeenAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outcomes": {
+          "description": "Number of logged outcomes (their contents stay private).",
+          "type": "integer"
+        },
+        "passkeys": {
+          "type": "integer"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "admin"
+          ],
+          "type": "string"
+        },
+        "sessions": {
+          "type": "integer"
+        },
+        "username": {
+          "pattern": "^[a-z0-9_-]{3,24}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "role",
+        "createdAt",
+        "lastSeenAt",
+        "disabled",
+        "outcomes",
+        "passkeys",
+        "sessions"
+      ],
+      "title": "AdminAccount",
+      "type": "object"
+    },
+    "AdminAccountList": {
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "description": "Newest account first.",
+          "items": {
+            "$ref": "#/$defs/AdminAccount"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "accounts"
+      ],
+      "title": "AdminAccountList",
+      "type": "object"
+    },
     "ApiError": {
       "additionalProperties": false,
-      "description": "The JSON body of every error answer. ``code`` is set by the routing and outcome routes;\n``fields`` names the request fields that failed validation (422), never their values.",
+      "description": "The JSON body of every error answer. ``code`` says what went wrong (``signed-out``: no\nvalid session; ``step-up-required``: a passkey check is needed first; ``recovery-only``: a\nrecovery session may only register a passkey); ``fields`` names the request fields that\nfailed validation (422), never their values.",
       "properties": {
         "code": {
           "anyOf": [
@@ -59,7 +359,34 @@
                 "not-found",
                 "outcome-log-full",
                 "body-too-large",
-                "failed"
+                "failed",
+                "cross-origin",
+                "unsupported-media-type",
+                "signed-out",
+                "recovery-only",
+                "step-up-required",
+                "forbidden",
+                "too-many-attempts",
+                "not-configured",
+                "username-invalid",
+                "username-taken",
+                "sign-up-closed",
+                "sign-up-unavailable",
+                "sign-up-limit",
+                "invite-invalid",
+                "passkey-failed",
+                "challenge-expired",
+                "account-disabled",
+                "recovery-failed",
+                "claim-unavailable",
+                "last-admin",
+                "last-passkey",
+                "confirmation-mismatch",
+                "calibration-pending",
+                "storage-full",
+                "claim-refused",
+                "passkey-limit",
+                "account-changed"
               ],
               "type": "string"
             },
@@ -91,6 +418,209 @@
         "detail"
       ],
       "title": "ApiError",
+      "type": "object"
+    },
+    "AuditEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "account.claimed",
+            "account.created",
+            "account.deleted",
+            "account.deleted-inactive",
+            "account.disabled",
+            "account.enabled",
+            "role.granted",
+            "role.revoked",
+            "passkey.added",
+            "passkey.removed",
+            "passkey.renamed",
+            "session.ended",
+            "sessions.ended",
+            "recovery.code-used",
+            "recovery.link-used",
+            "recovery.codes-replaced",
+            "link.recovery-created",
+            "link.invite-created",
+            "link.revoked",
+            "sign-up.settings-changed",
+            "admin.accounts-listed",
+            "admin.links-listed",
+            "admin.audit-read",
+            "admin.sign-up-read"
+          ],
+          "type": "string"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9_-]{3,24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: no actor, or the account is deleted."
+        },
+        "actorId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: the server itself (the inactive cleanup)."
+        },
+        "at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9_-]{3,24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targetId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "actorId",
+        "actor",
+        "action",
+        "targetId",
+        "target"
+      ],
+      "title": "AuditEntry",
+      "type": "object"
+    },
+    "AuditPage": {
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "description": "Newest first.",
+          "items": {
+            "$ref": "#/$defs/AuditEntry"
+          },
+          "type": "array"
+        },
+        "nextBefore": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass as ?before= for older entries."
+        }
+      },
+      "required": [
+        "entries",
+        "nextBefore"
+      ],
+      "title": "AuditPage",
+      "type": "object"
+    },
+    "AuthState": {
+      "additionalProperties": false,
+      "description": "``GET /api/auth/state``; also the answer of sign-in, recovery and step-up.",
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccountView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The signed-in account; null: signed out."
+        },
+        "auditDays": {
+          "description": "Audit entries are kept this many days (privacy notice).",
+          "type": "integer"
+        },
+        "claimable": {
+          "description": "True while no admin exists and the server has a device-token hash: the first admin account can be claimed.",
+          "type": "boolean"
+        },
+        "inactiveDays": {
+          "description": "An account not used for this many days is deleted (privacy notice).",
+          "type": "integer"
+        },
+        "recoveryOnly": {
+          "description": "True in a recovery session: the only thing it can do is register a passkey.",
+          "type": "boolean"
+        },
+        "sessionIdleDays": {
+          "type": "integer"
+        },
+        "sessionMaxDays": {
+          "type": "integer"
+        },
+        "signUp": {
+          "description": "The sign-up mode; unavailable until the first admin account exists.",
+          "enum": [
+            "open",
+            "invite",
+            "closed",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        "stepUpUntil": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Admin routes and the sensitive account routes are open until this time; null: they need a passkey check (step-up) first."
+        }
+      },
+      "required": [
+        "account",
+        "recoveryOnly",
+        "stepUpUntil",
+        "signUp",
+        "claimable",
+        "inactiveDays",
+        "auditDays",
+        "sessionIdleDays",
+        "sessionMaxDays"
+      ],
+      "title": "AuthState",
       "type": "object"
     },
     "BaselineItinerary": {
@@ -236,6 +766,52 @@
         "freeBet"
       ],
       "title": "Bet",
+      "type": "object"
+    },
+    "BulkAction": {
+      "additionalProperties": false,
+      "description": "``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in\n``[createdFrom, createdTo)`` that have no outcomes (admins are never touched).",
+      "properties": {
+        "action": {
+          "enum": [
+            "disable",
+            "delete"
+          ],
+          "type": "string"
+        },
+        "createdFrom": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "createdTo": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "createdFrom",
+        "createdTo"
+      ],
+      "title": "BulkAction",
+      "type": "object"
+    },
+    "BulkResult": {
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "description": "Accounts disabled or deleted.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "accounts"
+      ],
+      "title": "BulkResult",
       "type": "object"
     },
     "CalibrationSettings": {
@@ -399,6 +975,76 @@
         "message"
       ],
       "title": "CaseError",
+      "type": "object"
+    },
+    "ClaimFinish": {
+      "additionalProperties": false,
+      "description": "``POST /api/auth/claim/finish``: the admin's passkey, and the phone's edited profiles.",
+      "properties": {
+        "activeProfile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "credential": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "profiles": {
+          "description": "Profiles edited on the phone; profiles not sent start from the defaults.",
+          "items": {
+            "$ref": "#/$defs/MobilityProfile"
+          },
+          "maxItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "credential"
+      ],
+      "title": "ClaimFinish",
+      "type": "object"
+    },
+    "ClaimStart": {
+      "additionalProperties": false,
+      "description": "``POST /api/auth/claim/options`` (with the device token as a bearer token).",
+      "properties": {
+        "acceptPrivacy": {
+          "const": true,
+          "type": "boolean"
+        },
+        "username": {
+          "pattern": "^[A-Za-z0-9_-]{3,24}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "acceptPrivacy"
+      ],
+      "title": "ClaimStart",
       "type": "object"
     },
     "ComplexInfo": {
@@ -621,6 +1267,34 @@
       "title": "DelayModel",
       "type": "object"
     },
+    "DeleteAccount": {
+      "additionalProperties": false,
+      "description": "``POST /api/account/delete``: the account's username, typed again as confirmation.",
+      "properties": {
+        "confirmUsername": {
+          "pattern": "^[A-Za-z0-9_-]{3,24}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confirmUsername"
+      ],
+      "title": "DeleteAccount",
+      "type": "object"
+    },
+    "DisabledUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "disabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "disabled"
+      ],
+      "title": "DisabledUpdate",
+      "type": "object"
+    },
     "Escalator": {
       "additionalProperties": false,
       "properties": {
@@ -795,6 +1469,19 @@
       "title": "ImportResult",
       "type": "object"
     },
+    "InviteCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "validHours": {
+          "default": 168,
+          "maximum": 720,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "title": "InviteCreate",
+      "type": "object"
+    },
     "Itinerary": {
       "additionalProperties": false,
       "properties": {
@@ -932,6 +1619,7 @@
       "title": "ItinerarySummary",
       "type": "object"
     },
+    "JsonValue": {},
     "LearnedCorrection": {
       "additionalProperties": false,
       "description": "What the server learned from your logged outcomes and put into a personal estimate. Its\nseconds are the breakdown's ``calibration`` term.",
@@ -985,6 +1673,133 @@
         "outcomes"
       ],
       "title": "LeftOut",
+      "type": "object"
+    },
+    "LinkCreated": {
+      "additionalProperties": false,
+      "description": "An invite or recovery link's token, shown once (the server keeps only its SHA-256).",
+      "properties": {
+        "expiresAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{16,64}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "invite",
+            "recovery"
+          ],
+          "type": "string"
+        },
+        "token": {
+          "pattern": "^[A-Za-z0-9_-]{32,64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "token",
+        "expiresAt"
+      ],
+      "title": "LinkCreated",
+      "type": "object"
+    },
+    "LinkList": {
+      "additionalProperties": false,
+      "properties": {
+        "links": {
+          "description": "Links not yet expired, newest first.",
+          "items": {
+            "$ref": "#/$defs/LinkView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "links"
+      ],
+      "title": "LinkList",
+      "type": "object"
+    },
+    "LinkView": {
+      "additionalProperties": false,
+      "properties": {
+        "accountId": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{16,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account a recovery link is for."
+        },
+        "createdAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "expiresAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{16,64}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "invite",
+            "recovery"
+          ],
+          "type": "string"
+        },
+        "usedAt": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "username": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9_-]{3,24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "accountId",
+        "username",
+        "createdAt",
+        "expiresAt",
+        "usedAt"
+      ],
+      "title": "LinkView",
       "type": "object"
     },
     "LiveContext": {
@@ -1722,6 +2537,119 @@
       "title": "PairSummary",
       "type": "object"
     },
+    "PasskeyFinish": {
+      "additionalProperties": false,
+      "description": "Finishes a passkey ceremony: sign-up, sign-in, step-up or adding a passkey.",
+      "properties": {
+        "credential": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "The PublicKeyCredential's toJSON() form.",
+          "type": "object"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A name for a new passkey ('iPhone'); ignored at sign-in."
+        }
+      },
+      "required": [
+        "credential"
+      ],
+      "title": "PasskeyFinish",
+      "type": "object"
+    },
+    "PasskeyOptions": {
+      "additionalProperties": false,
+      "description": "The options for ``navigator.credentials.create()`` or ``.get()``. They expire after\nfive minutes and can be finished once.",
+      "properties": {
+        "publicKey": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "publicKey"
+      ],
+      "title": "PasskeyOptions",
+      "type": "object"
+    },
+    "PasskeyRename": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "title": "PasskeyRename",
+      "type": "object"
+    },
+    "PasskeyView": {
+      "additionalProperties": false,
+      "properties": {
+        "createdAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{16,64}$",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "type": "string"
+        },
+        "lastUsedAt": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "synced": {
+          "description": "The authenticator said the passkey is backed up (synced).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "createdAt",
+        "lastUsedAt",
+        "synced"
+      ],
+      "title": "PasskeyView",
+      "type": "object"
+    },
     "PathFeatures": {
       "additionalProperties": false,
       "description": "One candidate path from an access point of platform A to one of platform B.",
@@ -2041,6 +2969,46 @@
       "title": "ProfileId",
       "type": "string"
     },
+    "ProfilesUpdate": {
+      "additionalProperties": false,
+      "description": "``PUT /api/profiles``: all four profiles, one per id.",
+      "properties": {
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/MobilityProfile"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "profiles"
+      ],
+      "title": "ProfilesUpdate",
+      "type": "object"
+    },
+    "ProfilesView": {
+      "additionalProperties": false,
+      "description": "``GET``/``PUT /api/profiles``: the account's four profiles in the app's order, and the\none new searches start with.",
+      "properties": {
+        "active": {
+          "$ref": "#/$defs/ProfileId"
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/MobilityProfile"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "profiles",
+        "active"
+      ],
+      "title": "ProfilesView",
+      "type": "object"
+    },
     "Query": {
       "additionalProperties": false,
       "properties": {
@@ -2189,9 +3157,63 @@
       "title": "RealtimePlanned",
       "type": "object"
     },
+    "RecoverWithCode": {
+      "additionalProperties": false,
+      "description": "``POST /api/auth/recover``.",
+      "properties": {
+        "code": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 -]+$",
+          "type": "string"
+        },
+        "username": {
+          "pattern": "^[A-Za-z0-9_-]{3,24}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "code"
+      ],
+      "title": "RecoverWithCode",
+      "type": "object"
+    },
+    "RecoverWithLink": {
+      "additionalProperties": false,
+      "description": "``POST /api/auth/recover/link``.",
+      "properties": {
+        "token": {
+          "pattern": "^[A-Za-z0-9_-]{32,64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "title": "RecoverWithLink",
+      "type": "object"
+    },
+    "RecoveryCodes": {
+      "additionalProperties": false,
+      "description": "``POST /api/account/recovery-codes``: new codes; every older code stops working.",
+      "properties": {
+        "codes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "title": "RecoveryCodes",
+      "type": "object"
+    },
     "ReestimateRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change.\nIndices are those of a search result, and ``snapshotId`` is that result's: the server\nrefuses (409) when its timetable is no longer the one the indices came from.",
+      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change,\nwith the signed-in account's stored profile ``profileId``. Indices are those of a search\nresult, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is\nno longer the one the indices came from.",
       "properties": {
         "at": {
           "maximum": 4294967295,
@@ -2214,8 +3236,8 @@
           "minimum": 0,
           "type": "integer"
         },
-        "profile": {
-          "$ref": "#/$defs/MobilityProfile"
+        "profileId": {
+          "$ref": "#/$defs/ProfileId"
         },
         "snapshotId": {
           "maxLength": 100,
@@ -2236,7 +3258,7 @@
         "inboundTripIdx",
         "onwardTripIdx",
         "at",
-        "profile",
+        "profileId",
         "snapshotId"
       ],
       "title": "ReestimateRequest",
@@ -2562,6 +3584,23 @@
       "title": "RiskDriver",
       "type": "object"
     },
+    "RoleUpdate": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "user",
+            "admin"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "RoleUpdate",
+      "type": "object"
+    },
     "SafetyFlag": {
       "description": "Places where running is unsafe or discouraged. Shown prominently; pace is not changed.",
       "enum": [
@@ -2650,7 +3689,7 @@
     },
     "SearchRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values.",
+      "description": "``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values. The\nserver plans with the signed-in account's stored profile ``profileId``.",
       "properties": {
         "departAfter": {
           "maximum": 4294967295,
@@ -2668,8 +3707,8 @@
           "minimum": 0,
           "type": "integer"
         },
-        "profile": {
-          "$ref": "#/$defs/MobilityProfile"
+        "profileId": {
+          "$ref": "#/$defs/ProfileId"
         },
         "to": {
           "maxLength": 100,
@@ -2687,7 +3726,7 @@
         "from",
         "to",
         "departAfter",
-        "profile"
+        "profileId"
       ],
       "title": "SearchRequest",
       "type": "object"
@@ -2780,6 +3819,215 @@
       ],
       "title": "SegmentKind",
       "type": "string"
+    },
+    "SessionView": {
+      "additionalProperties": false,
+      "properties": {
+        "createdAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "current": {
+          "description": "The session this request came with.",
+          "type": "boolean"
+        },
+        "expiresAt": {
+          "description": "The latest end; 30 days without use end it sooner.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{16,64}$",
+          "type": "string"
+        },
+        "lastUsedAt": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "recoveryOnly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "createdAt",
+        "lastUsedAt",
+        "expiresAt",
+        "current",
+        "recoveryOnly"
+      ],
+      "title": "SessionView",
+      "type": "object"
+    },
+    "SignUpResult": {
+      "additionalProperties": false,
+      "description": "The new account's state and its recovery codes, shown once.",
+      "properties": {
+        "recoveryCodes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/AuthState"
+        }
+      },
+      "required": [
+        "state",
+        "recoveryCodes"
+      ],
+      "title": "SignUpResult",
+      "type": "object"
+    },
+    "SignUpSettings": {
+      "additionalProperties": false,
+      "description": "``GET``/``PUT /api/admin/sign-up``.",
+      "properties": {
+        "maxAccounts": {
+          "maximum": 100000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mode": {
+          "enum": [
+            "open",
+            "invite",
+            "closed"
+          ],
+          "type": "string"
+        },
+        "perAddressPerHour": {
+          "description": "Sign-ups from one client address within an hour.",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "perDay": {
+          "description": "Sign-ups within 24 hours, all addresses together.",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mode",
+        "perAddressPerHour",
+        "perDay",
+        "maxAccounts"
+      ],
+      "title": "SignUpSettings",
+      "type": "object"
+    },
+    "SignUpStart": {
+      "additionalProperties": false,
+      "description": "``POST /api/auth/signup/options``.",
+      "properties": {
+        "acceptPrivacy": {
+          "const": true,
+          "description": "The privacy notice was accepted.",
+          "type": "boolean"
+        },
+        "invite": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{32,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The invite link's token; needed in the invite sign-up mode."
+        },
+        "username": {
+          "pattern": "^[A-Za-z0-9_-]{3,24}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "acceptPrivacy"
+      ],
+      "title": "SignUpStart",
+      "type": "object"
+    },
+    "SignUpView": {
+      "additionalProperties": false,
+      "description": "``GET``/``PUT /api/admin/sign-up``: the settings, and how close sign-up is to its caps.",
+      "properties": {
+        "accounts": {
+          "description": "Accounts now.",
+          "type": "integer"
+        },
+        "createdLastDay": {
+          "description": "Accounts created within the last 24 hours.",
+          "type": "integer"
+        },
+        "maxAccounts": {
+          "type": "integer"
+        },
+        "maxAccountsHitAt": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When a sign-up was last refused for the account cap (null: never)."
+        },
+        "mode": {
+          "enum": [
+            "open",
+            "invite",
+            "closed"
+          ],
+          "type": "string"
+        },
+        "perAddressPerHour": {
+          "type": "integer"
+        },
+        "perDay": {
+          "type": "integer"
+        },
+        "perDayHitAt": {
+          "anyOf": [
+            {
+              "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When a sign-up was last refused for the daily cap (null: never)."
+        }
+      },
+      "required": [
+        "mode",
+        "perAddressPerHour",
+        "perDay",
+        "maxAccounts",
+        "accounts",
+        "createdLastDay",
+        "perDayHitAt",
+        "maxAccountsHitAt"
+      ],
+      "title": "SignUpView",
+      "type": "object"
     },
     "SnapshotFile": {
       "additionalProperties": false,

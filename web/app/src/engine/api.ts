@@ -2,7 +2,8 @@
  * The interfaces between the screens and the Sprinter server.
  *
  * The app plans nothing itself: every search, re-estimate and outcome goes to the server's API
- * (`remote-engine.ts`, `remote-outcomes.ts`). The shapes are the generated contracts from
+ * (`remote-engine.ts`, `remote-outcomes.ts`), and so does everything about accounts
+ * (`remote-account.ts`). The shapes are the generated contracts from
  * `@sprinter/contracts`, so they match what the server sends. Results refer to stations,
  * platforms and trips by row index into the server's timetable snapshot; `SearchView.lookup`
  * names every index a result uses (its keys are those indices as strings).
@@ -10,17 +11,34 @@
  * Tests give the screens their own implementations of these interfaces (`src/test/`).
  */
 import type {
+  AccountEventsPage,
+  AccountExport,
+  AdminAccount,
+  AuditPage,
+  AuthState,
+  BulkAction,
+  BulkResult,
   CalibrationSettings,
   CalibrationView,
   ImportResult,
   Itinerary,
+  LinkCreated,
+  LinkView,
+  MobilityProfile,
   OutcomeExport,
+  PasskeyView,
+  ProfileId,
+  ProfilesView,
   RealtimeLive,
   RealtimePlanned,
   ReestimateRequest,
   Risk,
   SearchRequest,
   SearchView,
+  SessionView,
+  SignUpResult,
+  SignUpSettings,
+  SignUpView,
   StationOption,
   StatusView,
   StoredOutcome,
@@ -53,10 +71,17 @@ export interface AppEngine {
   reestimate(request: ReestimateRequest): Promise<TransferEstimate | null>;
 }
 
-/** Your outcome log, stored on the server (decision D16). */
+/** One page of the outcome log, newest first. */
+export interface OutcomePage {
+  readonly items: StoredOutcome[];
+  /** True when the page is full, so older outcomes may follow (`list` from `offset + items`). */
+  readonly more: boolean;
+}
+
+/** Your outcome log, stored on the server (decisions D16, D19). */
 export interface OutcomeLog {
-  /** Newest first. */
-  list(): Promise<StoredOutcome[]>;
+  /** One page, newest first, from `offset`; at most `OUTCOME_LIMITS.listPage` outcomes. */
+  list(offset: number): Promise<OutcomePage>;
   /** Stores the outcome under its record's id. */
   add(outcome: StoredOutcome): Promise<StoredOutcome>;
   /** Sets the seconds to spare (null clears them). Fails with `not-found` for an unknown id. */
@@ -77,4 +102,86 @@ export interface OutcomeLog {
    * server learns again in the background; nothing is deleted.
    */
   setCalibrationSettings(settings: CalibrationSettings): Promise<CalibrationSettings>;
+}
+
+/** What a new account or the claim sends besides the passkey. */
+export interface NewAccount {
+  readonly username: string;
+  /** A name for the passkey ("iPhone"); null: the server's default. */
+  readonly label: string | null;
+}
+
+/** The phone's edited profiles, sent with the claim of the first admin account. */
+export interface ClaimProfiles {
+  readonly profiles: readonly MobilityProfile[];
+  readonly activeProfile: ProfileId | null;
+}
+
+/**
+ * Sign-up, sign-in, recovery, the claim, step-up, the signed-in account and its profiles
+ * (`/api/auth`, `/api/account`, `/api/profiles`). The passkey ceremonies (options from the
+ * server, the browser's passkey dialog, the answer to the server) are one call each.
+ */
+export interface AccountApi {
+  /** `GET /api/auth/state`: signed in or not, the sign-up mode, retention. */
+  state(): Promise<AuthState>;
+  /** A new account with a new passkey; the answer holds its 8 recovery codes, shown once. */
+  signUp(account: NewAccount, invite: string | null): Promise<SignUpResult>;
+  /** Sign in with a passkey this device holds for the site (no username). */
+  signIn(): Promise<AuthState>;
+  /** A recovery-only session from a username and recovery code. */
+  recover(username: string, code: string): Promise<AuthState>;
+  /** A recovery-only session from an admin's recovery link token. */
+  recoverWithLink(token: string): Promise<AuthState>;
+  /** The first admin account, with the device token, while no admin exists. */
+  claim(deviceToken: string, account: NewAccount, phone: ClaimProfiles): Promise<SignUpResult>;
+  /** A fresh passkey check in this session (step-up). */
+  stepUp(): Promise<AuthState>;
+  signOut(): Promise<void>;
+  passkeys(): Promise<PasskeyView[]>;
+  /** A new passkey for this account. In a recovery session this ends recovery: the server
+   * answers with a new full session. */
+  addPasskey(label: string | null): Promise<PasskeyView>;
+  renamePasskey(id: string, label: string): Promise<PasskeyView>;
+  removePasskey(id: string): Promise<void>;
+  sessions(): Promise<SessionView[]>;
+  endSession(id: string): Promise<void>;
+  signOutOthers(): Promise<void>;
+  /** 8 new recovery codes; the older ones stop working. */
+  newRecoveryCodes(): Promise<string[]>;
+  /** Everything the server holds about the account. */
+  exportAll(): Promise<AccountExport>;
+  /** Recent security events, newest first; `before` (an event id) for older ones. Who acted is
+   * "you", "admin" or "system", never another account. */
+  events(before: number | null): Promise<AccountEventsPage>;
+  /** Deletes the account and all its data; the username typed again confirms it. */
+  deleteAccount(confirmUsername: string): Promise<void>;
+  /** The account's four profiles and the one new searches start with. */
+  profiles(): Promise<ProfilesView>;
+  /** Stores all four profiles. */
+  saveProfiles(profiles: readonly MobilityProfile[]): Promise<ProfilesView>;
+  setActiveProfile(id: ProfileId): Promise<ProfilesView>;
+}
+
+/** The admin routes (`/api/admin`): account metadata, links, sign-up, audit. */
+export interface AdminApi {
+  /** Newest account first. */
+  accounts(): Promise<AdminAccount[]>;
+  setDisabled(accountId: string, disabled: boolean): Promise<AdminAccount>;
+  setRole(accountId: string, role: AdminAccount['role']): Promise<AdminAccount>;
+  deleteAccount(accountId: string): Promise<void>;
+  /** A single-use recovery link for the account, valid 24 hours; its token is shown once. */
+  recoveryLink(accountId: string): Promise<LinkCreated>;
+  /** A single-use invite link; its token is shown once. */
+  invite(validHours: number): Promise<LinkCreated>;
+  /** Links not yet expired, newest first. */
+  links(): Promise<LinkView[]>;
+  revokeLink(linkId: string): Promise<void>;
+  /** The sign-up settings, the number of accounts, and when a cap last refused a sign-up. */
+  signUpSettings(): Promise<SignUpView>;
+  setSignUpSettings(settings: SignUpSettings): Promise<SignUpView>;
+  /** Disable or delete the user accounts without outcomes created in a time range. */
+  bulk(action: BulkAction): Promise<BulkResult>;
+  /** Newest first; `before` (an entry id) for older entries. */
+  audit(before: number | null): Promise<AuditPage>;
 }

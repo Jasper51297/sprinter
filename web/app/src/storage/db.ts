@@ -1,9 +1,20 @@
 /**
  * What Sprinter keeps on the phone, in IndexedDB (database `sprinter`), store `kv`:
  *
- * - `profiles`, `activeProfile`: your edited mobility profiles and the one searches use;
- * - `deviceToken`: the token the server asks for (never part of the app's code);
- * - `lastSearch`: the latest search result, so results and live mode survive a restart.
+ * - `lastSearch`: the latest search result and the id of the account it belongs to, so
+ *   results and live mode survive a restart. Signing out and deleting the account remove it.
+ * - `deviceToken`, `profiles`, `activeProfile`: written by the single-user app version (the
+ *   device token, the edited mobility profiles and the one searches used). The app only reads
+ *   them for the claim of the first admin account, which sends the edited profiles to the
+ *   server; a successful claim deletes all three, and the device token is also deleted once
+ *   the server has an admin account. Profiles otherwise live on the server, with the account.
+ *
+ * - `legacyOwner`: the id of the account that outcomes logged on this phone by an earlier app
+ *   version go to (written by this phone's claim, or when an account's owner chooses to add
+ *   them). Without it, no account gets them unasked.
+ *
+ * The session itself is a cookie the app cannot read; nothing here is a credential except a
+ * leftover device token.
  *
  * Outcomes live on the server. In a database created by an earlier app version, an `outcomes`
  * store holds outcomes logged on the phone. `legacyOutcomes` reads it, and
@@ -23,7 +34,7 @@ interface SprinterSchema extends DBSchema {
   outcomes: { key: IDBValidKey; value: unknown };
 }
 
-export type KvKey = 'profiles' | 'activeProfile' | 'deviceToken' | 'lastSearch';
+export type KvKey = 'profiles' | 'activeProfile' | 'deviceToken' | 'lastSearch' | 'legacyOwner';
 
 /** One record of the old `outcomes` store, with its key. */
 export interface LegacyEntry {

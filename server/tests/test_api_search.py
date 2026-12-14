@@ -24,7 +24,9 @@ from api_helpers import (
     STATIONS,
     install_delay_model,
     install_snapshot,
+    make_account,
     running_app,
+    use_session,
     write_overlay,
 )
 from sprinter_api.codegen import SAMPLE_SEARCH
@@ -37,7 +39,7 @@ from sprinter_api.engine_host import (
     warmup_query,
 )
 from sprinter_api.errors import ApiProblem
-from sprinter_api.limits import RateLimiter
+from sprinter_api.limits import Limits, LimitSettings, RateLimiter
 from sprinter_api.overlay import MAX_AGE_S, OverlaySource
 from sprinter_api.views import collation_key
 from sprinter_contracts.modes import load_mode_config
@@ -81,7 +83,7 @@ def ids_by_code(fixture_snapshot: Path) -> dict[str, str]:
 
 
 def search_body(frm: str, to: str, depart: int = MONDAY_0800, **extra: Any) -> dict[str, Any]:
-    return {"from": frm, "to": to, "departAfter": depart, "profile": RUNNING, **extra}
+    return {"from": frm, "to": to, "departAfter": depart, "profileId": "running", **extra}
 
 
 # ---- search equals the engine -------------------------------------------------------------------
@@ -124,50 +126,53 @@ def test_sample_search_and_profiles_are_up_to_date() -> None:
     SearchView.model_validate_json(SAMPLE_SEARCH.read_bytes())
 
 
+def put_profile(client: Any, **changes: Any) -> Any:
+    """``PUT /api/profiles`` with the defaults and the Running profile changed."""
+    profiles = [{**to_json(DEFAULT_PROFILES[p])} for p in ("relaxed", "brisk", "running", "sprint")]
+    profiles[2] = {**profiles[2], **changes}
+    return client.put("/api/profiles", json={"profiles": profiles}, headers=AUTH)
+
+
 def test_search_requests_are_validated(fixture_dir: Path, fixture_snapshot: Path) -> None:
     ids = ids_by_code(fixture_snapshot)
     with running_app(fixture_dir) as (client, _):
         # Every profile number has a physically sensible range: out of it is a 422 naming the
         # field (an extreme value never reaches the engine, where it could overflow).
         for pace in (0, 5e-324, 0.49, 8.01, 1e6):
-            bad = search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "flatPaceMps": pace})
-            r = client.post("/api/search", json=bad, headers=AUTH)
+            r = put_profile(client, flatPaceMps=pace)
             assert r.status_code == 422, pace
-            assert r.json()["fields"] == ["body.profile.flatPaceMps"]
-        nan = json.dumps(search_body(ids["sdm"], ids["ut"])).replace(
-            '"flatPaceMps": 3.2', '"flatPaceMps": NaN'
+            assert r.json()["fields"] == ["body.profiles.2.flatPaceMps"]
+        nan = json.dumps({"profiles": [RUNNING] * 4}).replace(
+            '"flatPaceMps": 3.2', '"flatPaceMps": NaN', 1
         )
-        r = client.post(
-            "/api/search", content=nan, headers={**AUTH, "Content-Type": "application/json"}
-        )
+        r = client.put("/api/profiles", content=nan, headers=AUTH)
         assert r.status_code == 422
         edges = {
-            **RUNNING, "flatPaceMps": 8, "stairUpMps": 0.1, "stairDownMps": 2, "alightS": 120,
+            "flatPaceMps": 8, "stairUpMps": 0.1, "stairDownMps": 2, "alightS": 120,
             "personalReserveS": 0, "escalator": {"mode": "run", "addedSpeedMps": 3},
             "confidenceFloor": 1,
         }  # fmt: skip
-        r = client.post(
-            "/api/search", json=search_body(ids["sdm"], ids["ut"], profile=edges), headers=AUTH
-        )
+        assert put_profile(client, **edges).status_code == 200
+        r = client.post("/api/search", json=search_body(ids["sdm"], ids["ut"]), headers=AUTH)
         assert r.status_code == 200
+        assert r.json()["query"]["profile"]["flatPaceMps"] == 8  # the stored profile is used
 
-        text_pace = search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "flatPaceMps": "3"})
-        r = client.post("/api/search", json=text_pace, headers=AUTH)
+        r = put_profile(client, flatPaceMps="3")
         assert r.status_code == 422
         assert r.json() == {
             "detail": "invalid request",
             "code": "invalid-request",
-            "fields": ["body.profile.flatPaceMps"],
+            "fields": ["body.profiles.2.flatPaceMps"],
         }
-
         missing = {k: v for k, v in RUNNING.items() if k != "respectDoorCloseLead"}
-        r = client.post(
-            "/api/search", json=search_body(ids["sdm"], ids["ut"], profile=missing), headers=AUTH
-        )
+        r = client.put("/api/profiles", json={"profiles": [missing] * 4}, headers=AUTH)
         assert r.status_code == 422
-        assert r.json()["fields"] == ["body.profile.respectDoorCloseLead"]
+        assert "body.profiles.0.respectDoorCloseLead" in r.json()["fields"]
 
-        for extra in ({"windowS": 99_999}, {"maxTransfers": 9}, {"departAfter": -1}, {"x": 1}):
+        for extra in (
+            {"windowS": 99_999}, {"maxTransfers": 9}, {"departAfter": -1}, {"x": 1},
+            {"profileId": "ninja"}, {"profile": RUNNING},
+        ):  # fmt: skip
             r = client.post(
                 "/api/search", json={**search_body(ids["sdm"], ids["ut"]), **extra}, headers=AUTH
             )
@@ -212,7 +217,7 @@ def test_reestimate_matches_the_search_and_checks_its_input(
             "inboundTripIdx": leg["inboundTripIdx"],
             "onwardTripIdx": leg["onwardTripIdx"],
             "at": inbound["arrival"],
-            "profile": RUNNING,
+            "profileId": "running",
             "snapshotId": view["snapshotId"],  # the search's own snapshot, never /api/status
         }
         r = client.post("/api/reestimate", json=body, headers=AUTH)
@@ -237,12 +242,12 @@ def test_reestimate_matches_the_search_and_checks_its_input(
         for bad in ({"complexIdx": 10**6}, {"onwardTripIdx": 10**7}, {"fromPlatformIdx": 0}):
             r = client.post("/api/reestimate", json={**body, **bad}, headers=AUTH)
             assert r.status_code == 422, bad
-        r = client.post(
-            "/api/reestimate",
-            json={**body, "profile": {**RUNNING, "alightS": -1}},
-            headers=AUTH,
-        )
-        assert (r.status_code, r.json()["fields"]) == (422, ["body.profile.alightS"])
+        r = client.post("/api/reestimate", json={**body, "profileId": "ninja"}, headers=AUTH)
+        assert (r.status_code, r.json()["fields"]) == (422, ["body.profileId"])
+        # The account's stored profile is the one estimated with.
+        assert put_profile(client, alightS=60).status_code == 200
+        slower = client.post("/api/reestimate", json=body, headers=AUTH).json()
+        assert slower["breakdown"]["alight"] == 60
 
 
 # ---- status and station options -----------------------------------------------------------------
@@ -297,7 +302,7 @@ def test_no_snapshot_yet(tmp_path: Path) -> None:
         assert client.get("/api/station-options", headers=AUTH).status_code == 503
         body = {
             "complexIdx": 0, "fromPlatformIdx": 0, "toPlatformCode": "1", "inboundTripIdx": 0,
-            "onwardTripIdx": 0, "at": NOW, "profile": RUNNING, "snapshotId": "any",
+            "onwardTripIdx": 0, "at": NOW, "profileId": "running", "snapshotId": "any",
         }  # fmt: skip
         assert client.post("/api/reestimate", json=body, headers=AUTH).status_code == 503
 
@@ -357,7 +362,7 @@ def test_engine_reloads_when_pointer_or_delay_model_changes(tmp_path: Path) -> N
         estimate = {
             "complexIdx": 2, "fromPlatformIdx": leg["from"]["plannedIdx"], "toPlatformCode": "5a",
             "inboundTripIdx": leg["tripIdx"], "onwardTripIdx": leg["tripIdx"], "at": SAMPLE_1400,
-            "profile": RUNNING, "snapshotId": view["snapshotId"],
+            "profileId": "running", "snapshotId": view["snapshotId"],
         }  # fmt: skip
         assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 200
 
@@ -564,7 +569,7 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
 # ---- security: auth, origin, limits, logging --------------------------------------------------
 
 
-def test_new_routes_need_the_token_and_same_origin(tmp_path: Path) -> None:
+def test_routing_routes_need_a_session_and_same_origin(tmp_path: Path) -> None:
     with running_app(tmp_path) as (client, _):
         for method, url in (
             ("POST", "/api/search"),
@@ -573,13 +578,16 @@ def test_new_routes_need_the_token_and_same_origin(tmp_path: Path) -> None:
             ("GET", "/api/station-options"),
         ):
             kwargs: dict[str, Any] = {"json": {}} if method == "POST" else {}
-            r = client.request(method, url, **kwargs)
-            assert r.status_code == 401, url
-            assert r.headers["Cache-Control"] == "no-store"
             r = client.request(
                 method, url, headers={**AUTH, "Origin": "https://evil.example"}, **kwargs
             )
             assert r.status_code == 403, url
+            token = client.cookies.get("__Host-sprinter")
+            use_session(client, None)
+            r = client.request(method, url, **kwargs)
+            assert r.status_code == 401, url
+            assert r.headers["Cache-Control"] == "no-store"
+            use_session(client, token)
         ok = client.get("/api/status", headers={**AUTH, "Origin": ORIGIN})
         assert ok.status_code == 200
 
@@ -587,12 +595,13 @@ def test_new_routes_need_the_token_and_same_origin(tmp_path: Path) -> None:
 def test_rate_limit_on_search_and_reestimate(tmp_path: Path) -> None:
     install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
     body = search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400)
-    with running_app(tmp_path, limiter=RateLimiter(limit=3, window_s=60)) as (client, _):
+    limits = Limits.build(LimitSettings(search_per_account_minute=3, search_per_address_minute=4))
+    with running_app(tmp_path, limits=limits) as (client, _):
         for _ in range(2):
             assert client.post("/api/search", json=body, headers=AUTH).status_code == 200
         estimate = {
             "complexIdx": 2, "fromPlatformIdx": 3, "toPlatformCode": "5a", "inboundTripIdx": 1,
-            "onwardTripIdx": 0, "at": SAMPLE_1400, "profile": RUNNING, "snapshotId": SAMPLE_ID,
+            "onwardTripIdx": 0, "at": SAMPLE_1400, "profileId": "running", "snapshotId": SAMPLE_ID,
         }  # fmt: skip
         assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 200
         r = client.post("/api/search", json=body, headers=AUTH)
@@ -600,7 +609,24 @@ def test_rate_limit_on_search_and_reestimate(tmp_path: Path) -> None:
         assert r.json()["code"] == "rate-limited"
         assert 1 <= int(r.headers["Retry-After"]) <= 60
         assert client.post("/api/reestimate", json=estimate, headers=AUTH).status_code == 429
-        assert client.get("/api/status", headers=AUTH).status_code == 200  # not limited
+        # Status is not a search: it has its own (larger) per-account read limit.
+        assert client.get("/api/status", headers=AUTH).status_code == 200
+        # Another account has a limit of its own, but shares the address's (4 per minute; the
+        # searches the account limit refused do not count).
+        _, other = make_account(client, "other")
+        use_session(client, other)
+        assert client.post("/api/search", json=body, headers=AUTH).status_code == 200
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
+
+
+def test_status_has_a_read_limit_of_its_own(tmp_path: Path) -> None:
+    limits = Limits.build(LimitSettings(reads_per_account_minute=2))
+    with running_app(tmp_path, limits=limits) as (client, _):
+        for _ in range(2):
+            assert client.get("/api/status", headers=AUTH).status_code == 200
+        r = client.get("/api/status", headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
 
 
 def test_rate_limiter_window() -> None:
@@ -630,11 +656,8 @@ def test_logs_never_hold_journey_content(
         client.post(
             "/api/search", json=search_body("stoparea:private-origin", ids["ut"]), headers=AUTH
         )
-        client.post(
-            "/api/search",
-            json=search_body(ids["sdm"], ids["ut"], profile={**RUNNING, "label": "Secret Pace"}),
-            headers=AUTH,
-        )
+        put_profile(client, label="Secret Pace")
+        client.post("/api/search", json=search_body(ids["sdm"], ids["ut"]), headers=AUTH)
         leg = view["result"]["baseline"][0]["legs"][0]
         record = {
             "id": "outcome-id-private",
@@ -686,9 +709,12 @@ def test_routes_of_the_phone_search_are_gone(
         (dist / "index.html").write_text("<!doctype html><title>Sprinter</title>", encoding="utf-8")
         extra["sprinter_static_dir"] = dist
     with running_app(fixture_dir, sprinter_stations_dir=STATIONS, **extra) as (client, _):
+        token = client.cookies.get("__Host-sprinter")
         for path in REMOVED_ROUTES:
             assert client.get(path, headers=AUTH).status_code == 404, path
+            use_session(client, None)
             assert client.get(path).status_code == 401, path
+            use_session(client, token)
         assert client.get("/api/status", headers=AUTH).status_code == 200
         assert client.get("/api/station-options", headers=AUTH).status_code == 200
         assert client.get("/healthz").status_code == 200

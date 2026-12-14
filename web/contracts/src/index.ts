@@ -2,4 +2,9 @@
 // server/src/sprinter_contracts by `make codegen`; edit the Python models, never these files.
 export * from './generated/contracts.ts';
 export { DEFAULT_PROFILES, PROFILE_ORDER } from './generated/profiles.ts';
-export { OUTCOME_LIMITS, PROFILE_LIMITS, SEARCH_LIMITS } from './generated/limits.ts';
+export {
+  ACCOUNT_LIMITS,
+  OUTCOME_LIMITS,
+  PROFILE_LIMITS,
+  SEARCH_LIMITS,
+} from './generated/limits.ts';

@@ -57,10 +57,12 @@ verify: ## Golden / negative / baseline verification (the correctness oracle) on
 cases: ## Check your golden/negative cases against their timetables (fast, while writing them)
 	cd server && uv run python -m sprinter_data.cases.resolve --strict
 
-golden-outcomes: ## Your golden cases' observed outcomes as an import file for History (data/runtime/golden-outcomes.json)
+golden-outcomes: ## Golden cases' observed outcomes as an import file (data/runtime/golden-outcomes.json); USERNAME=name also imports it into that account
 	cd server && uv run python -m sprinter_data.cases.resolve
 	cd server && uv run python -m sprinter_data.calibration.golden --cases ../$(RESOLVED) --snapshots ../$(SNAPSHOTS) \
 	  --out ../data/runtime/golden-outcomes.json
+	$(if $(USERNAME),cd server && uv run python -m sprinter_api.accounts.import_outcomes --username '$(USERNAME)' \
+	  --file ../data/runtime/golden-outcomes.json)
 
 lookup: ## Trains at a station: make lookup FIXTURE=tt2027_20261214 DATE=2026-12-14 STATION=rtd TIME=8:03
 	@test -n "$(FIXTURE)" -a -n "$(DATE)" -a -n "$(STATION)" || { echo 'need FIXTURE, DATE and STATION'; exit 2; }
@@ -119,7 +121,7 @@ LOCAL_COMPOSE = docker compose -p sprinter-local -f compose.yaml -f compose.loca
 
 local-up: ## Build and run the containers on this machine only: http://localhost:8000 (uses .env)
 	$(LOCAL_COMPOSE) up -d --build
-	@echo "Open http://localhost:$${SPRINTER_LOCAL_PORT:-8000} and enter your device token under Settings."
+	@echo "Open http://localhost:$${SPRINTER_LOCAL_PORT:-8000}; the first account is claimed with the device token."
 
 local-down: ## Stop the local test containers (keeps their data; make local-down V=1 deletes it)
 	$(LOCAL_COMPOSE) down $(if $(V),--volumes)

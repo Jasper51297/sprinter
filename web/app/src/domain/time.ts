@@ -100,6 +100,12 @@ export function formatDateTime(epoch: Epoch): string {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** '11 Dec 2026': the Amsterdam calendar date. */
+export function formatDay(epoch: Epoch): string {
+  const p = amsterdamParts(epoch);
+  return `${p.day} ${MONTHS[p.month - 1] ?? ''} ${p.year}`;
+}
+
 /** A duration for people: '45 s', '9 min', '1 h 05 min'. Rounds to whole minutes from 1 min. */
 export function formatDuration(seconds: Seconds): string {
   const sign = seconds < 0 ? '−' : '';

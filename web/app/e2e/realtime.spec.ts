@@ -2,7 +2,7 @@
 import type { SearchRequest } from '@sprinter/contracts';
 import { expect, test } from '@playwright/test';
 import {
-  enterToken,
+  appReady,
   fakeServer,
   sampleFor,
   SAMPLE_NOW,
@@ -28,7 +28,7 @@ test('a result says the server applied live delays, and Refresh asks again', asy
     };
   };
   await page.goto('/');
-  await enterToken(page);
+  await appReady(page);
   await searchSchiedamToUtrecht(page);
 
   await expect(page.getByTestId('realtime-note')).toHaveText(

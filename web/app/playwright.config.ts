@@ -1,4 +1,6 @@
 // End-to-end tests against the production build (vite preview), in a mobile Chromium.
+// The app is opened at http://localhost: passkeys need a host name (an IP address is not a
+// valid WebAuthn relying party), and Chromium treats localhost as a secure context.
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
@@ -11,7 +13,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     ...devices['Pixel 7'],
-    baseURL: `http://127.0.0.1:${PORT}`,
+    baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
   },
   webServer: {

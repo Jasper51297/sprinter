@@ -30,6 +30,9 @@ dependencies = [
     "osmium==4.3.2",
     "numba>=0.61",
     "numpy>=2.1",
+    # Passkeys (WebAuthn) for account sign-in: py_webauthn by Duo Labs (BSD-3-Clause). Pinned
+    # exactly, so a new release of the verification code is only taken by changing this line.
+    "webauthn==3.0.1",
 ]
 
 [dependency-groups]
@@ -45,6 +48,10 @@ dev = [
     # protoc for `make proto` (regenerates the committed GTFS-RT + OVapi bindings).
     "grpcio-tools>=1.70",
     "types-protobuf>=6.30",
+    # The software passkey authenticator of the tests (P-256 keys, CBOR attestations); both are
+    # dependencies of webauthn already, named here because the tests import them.
+    "cryptography>=51.0.1",
+    "cbor2>=6.1.2",
 ]
 
 [build-system]

@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Itinerary, SearchView } from '@sprinter/contracts';
 import { matchStations } from '../components/StationPicker.tsx';
+import { DEFAULT_PROFILES } from '../domain/profiles.ts';
 import { formatClock } from '../domain/time.ts';
 import { ApiFailure } from '../engine/http.ts';
 import { STATIONS } from '../test/fixtures.ts';
 import { freshStore, renderApp, SAMPLE, SAMPLE_NOW, saveSearch } from '../test/helpers.tsx';
-import { memoryOutcomes } from '../test/server.ts';
+import { memoryAccounts, memoryOutcomes } from '../test/server.ts';
 
 describe('station matching', () => {
   it('ranks exact codes, then name prefixes, then word prefixes', () => {
@@ -46,9 +47,9 @@ describe('results screen', () => {
 });
 
 describe('profiles screen', () => {
-  it('edits and saves a profile; the operator door-close lead is shown, not editable', async () => {
+  it('edits and saves a profile on the server; the door-close lead is shown, not editable', async () => {
     const user = userEvent.setup();
-    const { store } = await renderApp({ hash: '#/profiles' });
+    const { accounts, store } = await renderApp({ hash: '#/profiles' });
     expect(await screen.findByRole('heading', { name: 'Profiles' })).toBeInTheDocument();
     expect(await screen.findByText(/Doors close: Train 20 s/)).toBeInTheDocument();
     expect(screen.queryByRole('spinbutton', { name: /Doors close/ })).toBeNull();
@@ -57,14 +58,33 @@ describe('profiles screen', () => {
     await user.clear(pace);
     await user.type(pace, '2.1');
     await user.click(screen.getByRole('button', { name: 'Save Running' }));
-    expect(await screen.findByText('Running saved on this phone.')).toBeInTheDocument();
-    const saved = (await store.get('profiles')) as Record<string, { flatPaceMps: number }>;
-    expect(saved['running']?.flatPaceMps).toBe(2.1);
+    expect(await screen.findByText('Running saved on your Sprinter server.')).toBeInTheDocument();
+    // All four profiles go to the server, in the app's order; nothing is kept on the phone.
+    const [written] = accounts.profileWrites;
+    expect(written?.map((p) => p.id)).toEqual(['relaxed', 'brisk', 'running', 'sprint']);
+    expect(written?.[2]?.flatPaceMps).toBe(2.1);
+    expect(await store.get('profiles')).toBeUndefined();
+  });
+
+  it('shows the profiles stored on the server, and says when saving fails', async () => {
+    const user = userEvent.setup();
+    const accounts = memoryAccounts({
+      profiles: { brisk: { ...DEFAULT_PROFILES.brisk, flatPaceMps: 2.4, label: 'Commute' } },
+      active: 'brisk',
+    });
+    await renderApp({ hash: '#/profiles', accounts });
+    expect(await screen.findByRole('radio', { name: 'Commute' })).toBeChecked();
+    expect(screen.getByRole('spinbutton', { name: /Pace on the flat/ })).toHaveValue(2.4);
+    accounts.failure = new ApiFailure('no-connection', 'No connection to your Sprinter server.');
+    await user.click(screen.getByRole('button', { name: 'Save Commute' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Not saved: No connection to your Sprinter server.',
+    );
   });
 
   it('has a whistle switch per profile, off by default, saved with the profile (M11)', async () => {
     const user = userEvent.setup();
-    const { store } = await renderApp({ hash: '#/profiles' });
+    const { accounts } = await renderApp({ hash: '#/profiles' });
     const toggle = await screen.findByRole('checkbox', {
       name: 'Respect the NS whistle (no boarding in the last 20 s before departure)',
     });
@@ -72,12 +92,8 @@ describe('profiles screen', () => {
     expect(screen.getByText(/always with a warning/)).toBeInTheDocument();
     await user.click(toggle);
     await user.click(screen.getByRole('button', { name: 'Save Running' }));
-    expect(await screen.findByText('Running saved on this phone.')).toBeInTheDocument();
-    const saved = (await store.get('profiles')) as Record<
-      string,
-      { respectDoorCloseLead: boolean }
-    >;
-    expect(saved['running']?.respectDoorCloseLead).toBe(true);
+    expect(await screen.findByText('Running saved on your Sprinter server.')).toBeInTheDocument();
+    expect(accounts.profiles.profiles[2]?.respectDoorCloseLead).toBe(true);
     // Another profile keeps its own setting.
     await user.click(screen.getByRole('radio', { name: 'Sprint' }));
     expect(screen.getByRole('checkbox', { name: /Respect the NS whistle/ })).not.toBeChecked();
@@ -93,36 +109,47 @@ describe('profiles screen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Pace on the flat must be between');
   });
 
-  it('switches the active profile', async () => {
+  it('switches the active profile on the server', async () => {
     const user = userEvent.setup();
-    const { store } = await renderApp({ hash: '#/profiles' });
+    const { accounts } = await renderApp({ hash: '#/profiles' });
     await user.click(await screen.findByRole('radio', { name: 'Sprint' }));
     await user.click(screen.getByRole('button', { name: 'Use Sprint for searches' }));
-    await waitFor(async () => expect(await store.get('activeProfile')).toBe('sprint'));
+    await waitFor(() => expect(accounts.profiles.active).toBe('sprint'));
+    expect(screen.getByText('Sprint', { selector: 'strong' })).toBeInTheDocument();
+  });
+
+  it('a refused switch of the active profile is undone and said', async () => {
+    const user = userEvent.setup();
+    const accounts = memoryAccounts();
+    await renderApp({ hash: '#/', accounts });
+    expect(await screen.findByRole('radio', { name: 'Running' })).toBeChecked();
+    await screen.findByText(/Timetable: 3 h old/); // the profiles have arrived too
+    accounts.failure = new ApiFailure('no-connection', 'No connection to your Sprinter server.');
+    await user.click(screen.getByRole('radio', { name: 'Sprint' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Profile not changed: No connection to your Sprinter server.',
+    );
+    expect(screen.getByRole('radio', { name: 'Running' })).toBeChecked();
   });
 });
 
 describe('settings screen', () => {
-  it('stores the device token on the phone and never shows it again', async () => {
-    const user = userEvent.setup();
-    const { store, engine } = await renderApp({ hash: '#/settings', token: null });
-    expect(await screen.findByText('No token saved.')).toBeInTheDocument();
-    const input = screen.getByLabelText('Device token', { selector: 'input' });
-    expect(input).toHaveAttribute('type', 'password');
-    await user.type(input, 'short');
-    await user.click(screen.getByRole('button', { name: 'Save token' }));
-    expect(screen.getByText(/does not look like a device token/)).toBeInTheDocument();
-    await user.clear(input);
-    await user.type(input, 'abcdefghijklmnopqrstuvwxyz012345');
-    await user.click(screen.getByRole('button', { name: 'Save token' }));
-    expect(await screen.findByText('A device token is saved.')).toBeInTheDocument();
-    expect(await store.get('deviceToken')).toBe('abcdefghijklmnopqrstuvwxyz012345');
-    expect(document.body.textContent).not.toContain('abcdefghijklmnopqrstuvwxyz012345');
-    expect(screen.getByLabelText('Replace device token')).toHaveValue('');
-    await waitFor(() => expect(engine.statusCalls).toBe(1)); // used at once
-    await user.click(screen.getByRole('button', { name: 'Remove token' }));
-    await waitFor(async () => expect(await store.get('deviceToken')).toBeUndefined());
-    expect(await screen.findByText('Not connected: no device token.')).toBeInTheDocument();
+  it('has no device token entry; it names the account and links to its screens', async () => {
+    await renderApp({ hash: '#/settings', accounts: memoryAccounts({ role: 'admin' }) });
+    expect(await screen.findByText('Signed in as rider (admin).')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/device token/i)).toBeNull();
+    expect(screen.getByRole('link', { name: /^Account:/ })).toHaveAttribute('href', '#/account');
+    expect(screen.getByRole('link', { name: /^Admin:/ })).toHaveAttribute('href', '#/admin');
+    expect(screen.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute(
+      'href',
+      '#/privacy',
+    );
+  });
+
+  it('shows no admin link to a user', async () => {
+    await renderApp({ hash: '#/settings' });
+    expect(await screen.findByText('Signed in as rider.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Admin:/ })).toBeNull();
   });
 
   it("shows the server's data, engine and live status, and the attribution", async () => {
@@ -246,10 +273,10 @@ describe('history import (through the server)', () => {
     expect(await screen.findByText('Room to spare (20 s)')).toBeInTheDocument();
   });
 
-  it('asks for the device token first', async () => {
-    await renderApp({ hash: '#/history', token: null });
-    expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Enter device token' })).toBeInTheDocument();
+  it('signed out, history is not shown: the sign-in screen is', async () => {
+    await renderApp({ hash: '#/history', accounts: memoryAccounts({ signedIn: false }) });
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'History' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Export JSON' })).toBeNull();
   });
 });

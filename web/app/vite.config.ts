@@ -1,10 +1,10 @@
 /**
  * Build config for the Sprinter PWA.
  *
- * - The app is served same-origin with the API (decision D4), so there is no CORS and no
- *   absolute API URL anywhere in the bundle. It is a thin client: every search goes to the API.
- * - Nothing secret is ever read here: no `VITE_*` variables are used at all. The device token is
- *   typed into the app's settings at runtime and stored on the phone only.
+ * - The app is served same-origin with the API, so there is no CORS and no absolute API URL
+ *   anywhere in the bundle. It is a thin client: every search goes to the API.
+ * - Nothing secret is ever read here: no `VITE_*` variables are used at all. The session is an
+ *   HttpOnly cookie the server sets at sign-in; the app's code never sees it.
  * - The production HTML carries a strict Content-Security-Policy (no inline scripts or styles,
  *   no third-party origins). The dev server's hot-reload needs an inline script, so the meta
  *   tag is added at build time only. The server should send the same policy as a header and add

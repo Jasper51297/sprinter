@@ -8,19 +8,21 @@ for an average traveller. Sprinter models *your* transfer time between *these tw
 It shows the itineraries the official planners throw away, each one as a bet: slack in
 seconds, the chance you make it, and what missing it costs you.
 
-All routing runs on the Sprinter server. Its API plans every search with the routing engine
-(`server/src/sprinter_engine`, Python) on the current timetable snapshot, the station maps, the
-delay model and the realtime overlay its worker keeps up to date (`POST /api/search`,
-`POST /api/reestimate`), reports its data and status (`GET /api/status`), keeps your outcome log
-(`/api/outcomes`), learns your pace and per-platform-pair corrections from it and plans with them
-(`/api/calibration`, `docs/transfer-model.md`) and asks NS for live train state
-(`POST /api/live`). The phone app (a PWA) is a
-thin client of that API: it sends each question with your device token and profile and shows
-the answer, so it needs a connection to your server. The same engine runs the verification
-harness (`make verify`) and the benchmark (`make bench`).
+All routing runs on the Sprinter server. Each person has an account there: a username, passkeys
+to sign in (Face ID, fingerprint or screen lock; no password) and recovery codes. Its API plans
+every search with the routing engine (`server/src/sprinter_engine`, Python) on the current
+timetable snapshot, the station maps, the delay model and the realtime overlay its worker keeps
+up to date (`POST /api/search`, `POST /api/reestimate`), reports its data and status
+(`GET /api/status`), keeps each account's profiles (`/api/profiles`) and outcome log
+(`/api/outcomes`), learns that account's pace and per-platform-pair corrections from it and plans
+with them (`/api/calibration`, `docs/transfer-model.md`) and asks NS for live train state
+(`POST /api/live`). The phone app (a PWA) is a thin client of that API: signed in with a
+passkey, it sends each question with your profile's id and shows the answer, so it needs a
+connection to your server. Admins manage sign-up and accounts in the app. The same engine runs
+the verification harness (`make verify`) and the benchmark (`make bench`).
 
 Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The app:
-`docs/app.md`.
+`docs/app.md`. Accounts and the threat model: `docs/security.md`.
 
 ## Layout
 
@@ -53,8 +55,9 @@ its credentials from a local `.env`:
 cp .env.example .env   # then fill in; .env is gitignored
 ```
 
-The NS API key is used only by the server. Your phone authenticates to the server with a
-device token; only the token's hash is stored in `.env`.
+The NS API key is used only by the server. People sign in to the server with passkeys; the
+session is an HttpOnly cookie the app cannot read. A device token, of which only the hash is in
+`.env`, creates the first (admin) account and nothing else.
 
 ### Running it
 
@@ -62,10 +65,13 @@ device token; only the token's hash is stored in `.env`.
 make local-up     # containers on this machine only: http://localhost:8000 (make local-down to stop)
 ```
 
-Open the address and enter your device token under **Settings**; the app uses it at once. The
-api container serves the app and plans its searches; the worker container keeps the timetable,
-delay model and realtime overlay up to date. Deploying behind Nginx Proxy Manager, and testing
-locally: `docs/deploy.md`.
+Open the address and create the admin account with your device token ("Create your admin
+account": a username, a passkey, and 8 recovery codes to keep). After that, others can sign up
+in the mode the admin chooses (open, invite-only or closed). The api container serves the app
+and plans its searches; the worker container keeps the timetable, delay model and realtime
+overlay up to date. Deploying behind Nginx Proxy Manager, and testing locally:
+`docs/deploy.md`. Before inviting others, fill in the operator's name and contact for the privacy
+notice in `web/app/src/operator.ts` (`docs/app.md`, "Accounts and signing in").
 
 ### Rebuilding the timetable fixtures
 

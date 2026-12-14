@@ -2,7 +2,8 @@
 import type { SearchRequest } from '@sprinter/contracts';
 import { expect, test } from '@playwright/test';
 import {
-  enterToken,
+  appReady,
+  expectCleanRequests,
   fakeServer,
   SAMPLE_NOW,
   searchSchiedamToUtrecht,
@@ -16,7 +17,7 @@ test('a search goes to the server and shows official options apart from bets', a
   await page.clock.setFixedTime(SAMPLE_NOW * 1000);
   const server = await fakeServer(page);
   await page.goto('/');
-  await enterToken(page);
+  await appReady(page);
   await expect(page.getByText('Timetable on your server: Mon 14 Dec – Tue 15 Dec.')).toBeVisible();
   await expect(page.getByText(/^Timetable: 3 h old · Delays: 7 days old/)).toBeVisible();
   await searchSchiedamToUtrecht(page);
@@ -31,7 +32,7 @@ test('a search goes to the server and shows official options apart from bets', a
     windowS: 3600,
     maxTransfers: 3,
   });
-  expect(body.profile.id).toBe('running');
+  expect(body.profileId).toBe('running');
   // Nothing about the journey in any URL.
   for (const r of server.requests) {
     expect(r.path).not.toMatch(/stoparea|17964|17843/);
@@ -52,5 +53,6 @@ test('a search goes to the server and shows official options apart from bets', a
   await expect(page.getByTestId('realtime-note')).toHaveText(
     'Planned times only (live data unavailable): delays, cancellations and platform changes are not included.',
   );
+  expectCleanRequests(server.requests);
   expect(csp).toEqual([]);
 });

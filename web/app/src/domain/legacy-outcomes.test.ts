@@ -11,9 +11,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from '../engine/http.ts';
 import { openStore, type Store } from '../storage/db.ts';
 import { freshDbName, SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
-import { renderApp } from '../test/helpers.tsx';
+import { ACCOUNT_ID, renderApp } from '../test/helpers.tsx';
 import { createLegacyDb, storeNames } from '../test/legacy-db.ts';
-import { memoryOutcomes, type MemoryOutcomes } from '../test/server.ts';
+import { memoryAccounts, memoryOutcomes, type MemoryOutcomes } from '../test/server.ts';
 import { discardLegacyOutcomes, keptExport, uploadLegacyOutcomes } from './legacy-outcomes.ts';
 import { buildOutcomeRecord } from './outcome.ts';
 
@@ -183,6 +183,7 @@ describe('the app moves old outcomes once it reaches the server', () => {
   it('moves them, says so in History, and lists them with their names', async () => {
     const user = userEvent.setup();
     const { store } = await legacyStore([logged('a', 10), DEMO]);
+    await store.set('legacyOwner', ACCOUNT_ID); // this phone's claim created the account
     const outcomes = memoryOutcomes();
     await renderApp({ store, outcomes, hash: '#/history' });
     expect(
@@ -211,6 +212,7 @@ describe('the app moves old outcomes once it reaches the server', () => {
 
   it('says when the move has to wait, and keeps the records', async () => {
     const { store } = await legacyStore([logged('a', 10)]);
+    await store.set('legacyOwner', ACCOUNT_ID);
     const outcomes = memoryOutcomes();
     outcomes.failure = new ApiFailure('server', 'Your Sprinter server had a problem (HTTP 500).');
     await renderApp({ store, outcomes, hash: '#/history' });
@@ -218,5 +220,42 @@ describe('the app moves old outcomes once it reaches the server', () => {
       await screen.findByText(/are not uploaded yet: Your Sprinter server had a problem/),
     ).toBeInTheDocument();
     expect(await values(store)).toEqual([logged('a', 10)]);
+  });
+});
+
+describe('old outcomes belong to one account only', () => {
+  it('another account is asked first, and nothing moves unless it says yes', async () => {
+    const user = userEvent.setup();
+    const { store } = await legacyStore([logged('a', 10), logged('b', 20)]);
+    const outcomes = memoryOutcomes();
+    await renderApp({
+      store,
+      outcomes,
+      accounts: memoryAccounts({ username: 'guest' }),
+      hash: '#/history',
+    });
+    const offer = await screen.findByRole('group', { name: 'Outcomes on this phone' });
+    expect(offer).toHaveTextContent('This phone holds 2 outcome(s) logged by an earlier version');
+    expect(outcomes.items.size).toBe(0);
+    expect(await values(store)).toHaveLength(2);
+
+    await user.click(within(offer).getByRole('button', { name: 'Add them to guest' }));
+    expect(
+      await screen.findByText(
+        'Moved 2 outcome(s) logged on this phone by an earlier version of Sprinter to your server.',
+      ),
+    ).toBeInTheDocument();
+    expect([...outcomes.items.keys()].sort()).toEqual(['a', 'b']);
+    expect(await store.get('legacyOwner')).toBe(ACCOUNT_ID);
+  });
+
+  it("an account other than the phone's owner gets no outcomes unasked", async () => {
+    const { store } = await legacyStore([logged('a', 10)]);
+    await store.set('legacyOwner', 'acct0099someoneelse00000');
+    const outcomes = memoryOutcomes();
+    await renderApp({ store, outcomes, hash: '#/history' });
+    expect(await screen.findByRole('group', { name: 'Outcomes on this phone' })).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(outcomes.items.size).toBe(0);
   });
 });

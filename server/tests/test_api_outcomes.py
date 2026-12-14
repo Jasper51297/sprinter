@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from api_helpers import AUTH, NOW, running_app
+from api_helpers import AUTH, NOW, bare_account, running_app, use_session
 from sprinter_api.limits import IMPORT_BODY_BYTES
 from sprinter_api.outcomes import SCHEMA_VERSION, LogFull, OutcomeStore, StoreError
 from sprinter_contracts.outcome import OutcomeExport, OutcomeRecord, StoredOutcome
@@ -117,6 +117,7 @@ def test_outcome_input_is_validated(tmp_path: Path) -> None:
         big = {"record": record("a"), "display": {**DISPLAY, "station": "x" * 20_000}}
         assert client.post("/api/outcomes", json=big, headers=AUTH).status_code == 413
         assert client.get("/api/outcomes", headers=AUTH).json() == []
+        use_session(client, None)
         assert client.get("/api/outcomes").status_code == 401
 
 
@@ -253,14 +254,16 @@ def test_a_live_context_without_its_age_is_kept_with_age_null(tmp_path: Path) ->
 
 def test_records_stored_without_the_live_field_still_read(tmp_path: Path) -> None:
     store = OutcomeStore(tmp_path / "sprinter.db")
-    store.put(StoredOutcome.model_validate({"record": record("old"), "display": None}))
+    bare_account(store, "acc")
+    store.put("acc", StoredOutcome.model_validate({"record": record("old"), "display": None}))
     store.close()
     with sqlite3.connect(tmp_path / "sprinter.db") as db:
         (raw,) = db.execute("SELECT record FROM outcomes").fetchone()
         stripped = {k: v for k, v in json.loads(raw).items() if k != "live"}
         db.execute("UPDATE outcomes SET record = ?", (json.dumps(stripped),))
     store = OutcomeStore(tmp_path / "sprinter.db")
-    assert store.list_outcomes()[0].record.live is None
+    assert store.list_outcomes("acc")[0].record.live is None
+    assert store.list_outcomes("other") == []
     store.close()
 
 
@@ -281,40 +284,53 @@ def test_store_refuses_newer_schema_and_tightens_mode(tmp_path: Path) -> None:
     db.chmod(0o644)
     store = OutcomeStore(db)
     with pytest.raises(StoreError, match="schema version"):
-        store.list_outcomes()
+        store.list_outcomes("acc")
     assert stat.S_IMODE(db.stat().st_mode) == 0o600
 
-    with running_app(tmp_path) as (client, _):
+    with running_app(tmp_path, signed_in=False) as (client, _):
+        use_session(client, "x" * 43)  # a session cookie: the guard must read the database
         r = client.get("/api/outcomes", headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (503, "failed")
+        r = client.get("/api/auth/state")
         assert (r.status_code, r.json()["code"]) == (503, "failed")
 
 
 def test_store_limits_and_odd_rows(tmp_path: Path) -> None:
     store = OutcomeStore(tmp_path / "db" / "sprinter.db", max_stored=2)
+    bare_account(store, "acc")
+    bare_account(store, "other")
     item = StoredOutcome.model_validate({"record": record("a"), "display": None})
-    store.put(item)
-    store.put(item)  # replacing does not count
-    store.put(StoredOutcome.model_validate({"record": record("b"), "display": None}))
+    store.put("acc", item)
+    store.put("acc", item)  # replacing does not count
+    store.put("acc", StoredOutcome.model_validate({"record": record("b"), "display": None}))
     with pytest.raises(LogFull):
-        store.put(StoredOutcome.model_validate({"record": record("c"), "display": None}))
+        store.put("acc", StoredOutcome.model_validate({"record": record("c"), "display": None}))
     with pytest.raises(LogFull):
-        store.import_records([OutcomeRecord.model_validate(record("d"))])
-    assert store.import_records([OutcomeRecord.model_validate(record("a"))]).skipped == 1
-    assert store.set_spare("nope", 1) is None
-    assert store.delete("nope") is False
+        store.import_records("acc", [OutcomeRecord.model_validate(record("d"))])
+    assert store.import_records("acc", [OutcomeRecord.model_validate(record("a"))]).skipped == 1
+    assert store.set_spare("acc", "nope", 1) is None
+    assert store.delete("acc", "nope") is False
+    # The cap is per account: another account has room of its own, and the same ids.
+    store.put("other", item)
+    assert store.count("other") == 1 and store.count("acc") == 2
+    assert store.delete("other", "a") and store.count("acc") == 2
 
     # A row that no longer matches the contract is skipped, not served.
     store.close()
+    with pytest.raises(StoreError, match="closed"):
+        store.list_outcomes("acc")  # a closed store never opens the file again
     with sqlite3.connect(tmp_path / "db" / "sprinter.db") as conn:
         conn.execute("UPDATE outcomes SET record = ? WHERE id = ?", ('{"id": "b"}', "b"))
-    assert [o.record.id for o in store.list_outcomes()] == ["a"]
-    assert store.set_spare("b", 3) is None
+    store = OutcomeStore(tmp_path / "db" / "sprinter.db", max_stored=2)
+    assert [o.record.id for o in store.list_outcomes("acc")] == ["a"]
+    assert store.set_spare("acc", "b", 3) is None
     store.close()
 
 
 def test_outcome_log_full_answers_409(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "sprinter_api.app.OutcomeStore", lambda path: OutcomeStore(path, max_stored=1)
+        "sprinter_api.app.OutcomeStore",
+        lambda path, **kw: OutcomeStore(path, max_stored=1, **kw),
     )
     with running_app(tmp_path) as (client, _):
         client.post("/api/outcomes", json={"record": record("a"), "display": None}, headers=AUTH)

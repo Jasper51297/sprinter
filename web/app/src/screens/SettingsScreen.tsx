@@ -1,7 +1,6 @@
 /**
- * Screen 6b: device token, the server's data and engine status, learning from your outcomes,
- * app version, attribution. The device token is typed in once and stored on this phone only
- * (never in the app bundle); it goes with every request to your Sprinter server.
+ * Screen 6b: your account (links to the account and admin screens and the privacy notice), the
+ * server's data and engine status, learning from your outcomes, app version, attribution.
  */
 import type {
   CalibrationSettings,
@@ -9,14 +8,14 @@ import type {
   DatasetStatus,
   StatusView,
 } from '@sprinter/contracts';
-import { useEffect, useState, type FormEvent } from 'react';
-import { failureText } from '../engine/http.ts';
+import { useState } from 'react';
+import { useCalibrationView } from '../calibration-view.ts';
+import { CALIBRATION_PENDING_TEXT, failureText } from '../engine/http.ts';
 import { leftOutText, outcomesText, REFUSED_TEXT, speedLine } from '../domain/calibration.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge, formatDateTime } from '../domain/time.ts';
+import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
-
-const TOKEN_PATTERN = /^[A-Za-z0-9._~+/=-]{16,256}$/;
 
 const ENGINE_STATE: Readonly<Record<StatusView['engineState'], string>> = {
   ready: 'ready',
@@ -57,32 +56,11 @@ function learningStatus(view: CalibrationView): string {
 function Learning() {
   const app = useApp();
   const outcomes = app.outcomes;
-  const [view, setView] = useState<CalibrationView | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    outcomes.calibration().then(
-      (v) => {
-        if (!cancelled) {
-          setView(v);
-          setError(null);
-        }
-      },
-      (err: unknown) => {
-        if (!cancelled) {
-          setError(failureText(err));
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [outcomes, version]);
+  const { view, error, pending, setView } = useCalibrationView(outcomes, version);
 
   const save = async (settings: CalibrationSettings, done: string): Promise<void> => {
     setBusy(true);
@@ -110,7 +88,11 @@ function Learning() {
     );
   }
   if (view === null) {
-    return <p role="status">Loading…</p>;
+    return (
+      <p role="status">
+        {pending ? `${CALIBRATION_PENDING_TEXT} This updates by itself.` : 'Loading…'}
+      </p>
+    );
   }
   const { settings } = view;
   const factors = [view.overall, ...view.profiles.filter((p) => p.outcomes > 0)];
@@ -203,69 +185,38 @@ export function SettingsScreen(props: {
   readonly onUpdate: () => void;
 }) {
   const app = useApp();
-  const [token, setToken] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
   const now = app.now();
-  const save = async (e: FormEvent): Promise<void> => {
-    e.preventDefault();
-    const value = token.trim();
-    if (!TOKEN_PATTERN.test(value)) {
-      setMessage('That does not look like a device token (16–256 letters, digits or -._~+/=).');
-      return;
-    }
-    await app.saveToken(value);
-    setToken('');
-    setMessage('Device token saved on this phone.');
-  };
   const { status, statusAt, error, loading } = app.server;
   const elapsed = statusAt === null ? 0 : Math.max(0, now - statusAt);
   return (
     <section className="screen settings-screen" aria-labelledby="settings-title">
       <h2 id="settings-title">Settings</h2>
 
-      <section aria-labelledby="token-title">
-        <h3 id="token-title">Device token</h3>
-        <p className="sub">
-          Sprinter plans your journeys on your own Sprinter server, which only answers phones that
-          send your device token. It is stored on this phone only and sent with every request.
+      <section aria-labelledby="account-section-title">
+        <h3 id="account-section-title">Your account</h3>
+        <p role="status">
+          {app.user === null
+            ? 'Not connected to your Sprinter server.'
+            : `Signed in as ${app.user.username}${app.user.role === 'admin' ? ' (admin)' : ''}.`}
         </p>
-        <p role="status">{app.token === null ? 'No token saved.' : 'A device token is saved.'}</p>
-        <form className="token-form" onSubmit={(e) => void save(e)} noValidate>
-          <label className="field">
-            <span>{app.token === null ? 'Device token' : 'Replace device token'}</span>
-            <input
-              type="password"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </label>
-          <button type="submit" className="button primary">
-            Save token
-          </button>
-          {app.token !== null && (
-            <button
-              type="button"
-              className="button subtle"
-              onClick={() => {
-                void app.saveToken(null);
-                setMessage('Device token removed from this phone.');
-              }}
-            >
-              Remove token
-            </button>
+        <ul className="link-list">
+          <li>
+            <a href={href({ name: 'account' })}>Account: passkeys, sessions, export, delete</a>
+          </li>
+          {app.user?.role === 'admin' && (
+            <li>
+              <a href={href({ name: 'admin' })}>Admin: accounts, links, sign-up, audit log</a>
+            </li>
           )}
-        </form>
-        {message !== null && <p className="note">{message}</p>}
+          <li>
+            <a href={href({ name: 'privacy' })}>Privacy notice</a>
+          </li>
+        </ul>
       </section>
 
       <section aria-labelledby="data-title">
         <h3 id="data-title">Your Sprinter server</h3>
-        {app.token === null ? (
-          <p>Not connected: no device token.</p>
-        ) : error !== null ? (
+        {error !== null ? (
           <div className="server-problem">
             <p className="error" role="alert">
               {error}
@@ -315,7 +266,7 @@ export function SettingsScreen(props: {
         )}
       </section>
 
-      {app.token !== null && status !== null && (
+      {status !== null && (
         <section aria-labelledby="learning-title">
           <h3 id="learning-title">Learning from your outcomes</h3>
           <p className="sub">

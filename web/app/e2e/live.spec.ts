@@ -1,11 +1,12 @@
 import type { LiveRequest, LiveResponse } from '@sprinter/contracts';
 import { expect, test } from '@playwright/test';
 import {
-  enterToken,
+  appReady,
   fakeServer,
   SAMPLE,
   searchSchiedamToUtrecht,
-  TOKEN,
+  COOKIE,
+  SESSION,
   watchCsp,
 } from './helpers.ts';
 
@@ -43,7 +44,10 @@ test('live mode: GO, then NO-GO with the fallback, then STALE', async ({ page })
   await page.route('**/api/live', async (route) => {
     const req = route.request();
     expect(req.method()).toBe('POST');
-    expect(req.headers()['authorization']).toBe(`Bearer ${TOKEN}`);
+    const headers = await req.allHeaders();
+    expect(headers['authorization']).toBeUndefined();
+    expect(headers['content-type']).toBe('application/json');
+    expect(headers['cookie']).toContain(`${COOKIE}=${SESSION}`);
     bodies.push(req.postDataJSON() as LiveRequest);
     if (mode === 'down') {
       await route.abort('internetdisconnected');
@@ -77,7 +81,7 @@ test('live mode: GO, then NO-GO with the fallback, then STALE', async ({ page })
   await page.goto('/');
   await page.clock.pauseAt(T0 * 1000);
 
-  await enterToken(page);
+  await appReady(page);
   await searchSchiedamToUtrecht(page);
   await page.getByRole('region', { name: 'Sprinter bets' }).getByRole('article').first().click();
   await page.getByRole('link', { name: /Go live/ }).click();

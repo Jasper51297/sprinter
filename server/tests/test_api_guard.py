@@ -1,6 +1,7 @@
-"""The guard and the error paths: authentication before any body byte is read, body limits by
-counted bytes (chunked too), contentless 500s, 422s without caller-chosen keys, the outcome
-caps (a full store exports, every export imports), outcome ids, and DeviceAuth under threads."""
+"""The guard and the error paths: the session (and the device token on the claim routes)
+checked before any body byte is read, body limits by counted bytes (chunked too), contentless
+500s, 422s without caller-chosen keys, the outcome caps (a full store exports, every export
+imports), outcome ids, and DeviceAuth under threads."""
 
 from __future__ import annotations
 
@@ -16,11 +17,23 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import ValidationError
 
-from api_helpers import AUTH, NOW, SAMPLE, SAMPLE_ID, install_snapshot, running_app, settings
+from api_helpers import (
+    AUTH,
+    DEVICE,
+    NOW,
+    SAMPLE,
+    SAMPLE_ID,
+    account_id,
+    install_snapshot,
+    make_account,
+    running_app,
+    services,
+    settings,
+)
 from sprinter_api.app import create_app
 from sprinter_api.auth import DeviceAuth
 from sprinter_api.errors import field_path
-from sprinter_api.guard import Guard
+from sprinter_api.guard import CLAIM_ROUTES, COOKIE, PUBLIC_ROUTES, Guard
 from sprinter_api.limits import (
     DEFAULT_BODY_BYTES,
     IMPORT_BODY_BYTES,
@@ -28,7 +41,7 @@ from sprinter_api.limits import (
     ROUTING_BODY_BYTES,
     body_limit,
 )
-from sprinter_api.outcomes import MAX_STORED, OutcomeStore
+from sprinter_api.outcomes import MAX_STORED
 from sprinter_contracts.outcome import (
     BREAKDOWN_TERMS,
     MAX_RECORDS,
@@ -140,45 +153,59 @@ def test_an_unauthenticated_body_is_never_read(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path))
     body = [b"{" + b" " * (1 << 20)] * 4 + [b"}"]
     size = str(sum(map(len, body)))
-    for path in ("/api/outcomes/import", "/api/search", "/api/outcomes"):
+    for path in ("/api/outcomes/import", "/api/search", "/api/outcomes", "/api/profiles"):
         scope = http_scope("POST", path, {**JSON, "Content-Length": size})
         assert asgi_call(app, scope, body) == (401, 0), path
-    # Locked out after five failures: 429, still without reading.
+        cookie = {**JSON, "Content-Length": size, "Cookie": f"{COOKIE}={'x' * 43}"}
+        assert asgi_call(app, http_scope("POST", path, cookie), body) == (401, 0), path
+    # The claim with a wrong token, locked out after five failures: 429, still without reading.
     wrong = {**JSON, "Content-Length": size, "Authorization": "Bearer wrong"}
     for _ in range(4):
-        asgi_call(app, http_scope("POST", "/api/search", wrong), body)
-    assert asgi_call(app, http_scope("POST", "/api/outcomes/import", wrong), body) == (429, 0)
-    # A valid token with a declared size over the route's limit: 413, still without reading.
-    other = {**JSON, "Content-Length": str(ROUTING_BODY_BYTES + 1), **AUTH}
+        asgi_call(app, http_scope("POST", "/api/auth/claim/options", wrong), body)
+    claim = http_scope("POST", "/api/auth/claim/finish", wrong)
+    assert asgi_call(app, claim, body) == (429, 0)
+    # A session with a declared size over the route's limit: 413, still without reading.
+    _, token = make_account(app, "tester")
+    other = {**JSON, "Content-Length": str(ROUTING_BODY_BYTES + 1), "Cookie": f"{COOKIE}={token}"}
     scope = {**http_scope("POST", "/api/search", other), "client": ("203.0.113.8", 1)}
     assert asgi_call(app, scope, body) == (413, 0)
+    # The public routes have small limits of their own: 413 without reading.
+    public = {**JSON, "Content-Length": size}
+    for path in ("/api/auth/signup/finish", "/api/auth/recover", "/api/auth/signin/options"):
+        assert asgi_call(app, http_scope("POST", path, public), body) == (413, 0), path
 
 
-def test_malformed_bodies_without_a_token_get_401_or_429(tmp_path: Path) -> None:
-    with running_app(tmp_path) as (client, _):
+def test_malformed_bodies_without_a_session_get_401_or_429(tmp_path: Path) -> None:
+    with running_app(tmp_path, signed_in=False) as (client, _):
         for path in ("/api/search", "/api/reestimate", "/api/outcomes", "/api/outcomes/import"):
             r = client.post(path, content=b"{not json", headers=JSON)
-            assert (r.status_code, r.headers["WWW-Authenticate"]) == (401, "Bearer"), path
+            assert (r.status_code, r.json()["code"]) == (401, "signed-out"), path
             assert r.headers["Cache-Control"] == "no-store"
         bad = {**JSON, "Authorization": "Bearer wrong"}
         for _ in range(5):
-            client.post("/api/search", content=b"[1,2", headers=bad)
-        r = client.post("/api/outcomes/import", content=b"{bad", headers=bad)
+            client.post("/api/auth/claim/options", content=b"[1,2", headers=bad)
+        r = client.post("/api/auth/claim/finish", content=b"{bad", headers=DEVICE)
         assert r.status_code == 429
         assert int(r.headers["Retry-After"]) > 0
 
 
-def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
+def test_every_api_route_needs_a_session(tmp_path: Path) -> None:
     app = create_app(settings(tmp_path))
     guard = next(m for m in app.user_middleware if m.cls is Guard)
-    routes = [r for r in guard.kwargs["routes"] if isinstance(r, APIRoute)]
+    routes = [
+        r for r in guard.kwargs["routes"] if isinstance(r, APIRoute) and r.path.startswith("/api/")
+    ]
     covered = set()
     for n, route in enumerate(routes):
-        path = route.path.replace("{outcome_id}", "abc")
+        path = route.path
+        for name in ("outcome_id", "passkey_id", "session_id", "account_id", "link_id"):
+            path = path.replace("{" + name + "}", "abcdefghijklmnopqrstuv")
         for method in sorted(route.methods):
+            if (method, route.path) in PUBLIC_ROUTES | CLAIM_ROUTES:
+                continue
             scope = {
                 **http_scope(method, path, {**JSON, "Content-Length": "2"}),
-                "client": (f"203.0.113.{n}", 40000),  # one client each: no lockout
+                "client": (f"203.0.113.{n}", 40000),
             }
             assert asgi_call(app, scope, [b"{}"]) == (401, 0), (method, route.path)
             covered.add((method, route.path))
@@ -190,10 +217,36 @@ def test_every_api_route_needs_the_token(tmp_path: Path) -> None:
         ("GET", "/api/station-options"), ("POST", "/api/live"),
         ("GET", "/api/calibration"), ("GET", "/api/calibration/settings"),
         ("PUT", "/api/calibration/settings"),
+        ("POST", "/api/auth/signout"), ("POST", "/api/auth/step-up/options"),
+        ("POST", "/api/auth/step-up/finish"),
+        ("POST", "/api/account/passkeys/options"), ("POST", "/api/account/passkeys/finish"),
+        ("GET", "/api/account/passkeys"), ("PATCH", "/api/account/passkeys/{passkey_id}"),
+        ("DELETE", "/api/account/passkeys/{passkey_id}"), ("GET", "/api/account/sessions"),
+        ("DELETE", "/api/account/sessions/{session_id}"),
+        ("POST", "/api/account/sessions/sign-out-others"),
+        ("POST", "/api/account/recovery-codes"), ("GET", "/api/account/export"),
+        ("GET", "/api/account/events"),
+        ("POST", "/api/account/delete"),
+        ("GET", "/api/profiles"), ("PUT", "/api/profiles"), ("PUT", "/api/profiles/active"),
+        ("GET", "/api/admin/accounts"), ("PUT", "/api/admin/accounts/{account_id}/disabled"),
+        ("PUT", "/api/admin/accounts/{account_id}/role"),
+        ("DELETE", "/api/admin/accounts/{account_id}"),
+        ("POST", "/api/admin/accounts/{account_id}/recovery-link"),
+        ("POST", "/api/admin/accounts/bulk"),
+        ("POST", "/api/admin/invites"), ("GET", "/api/admin/links"),
+        ("DELETE", "/api/admin/links/{link_id}"), ("GET", "/api/admin/sign-up"),
+        ("PUT", "/api/admin/sign-up"), ("GET", "/api/admin/audit"),
     } == covered  # fmt: skip
     # Paths under /api that no route serves are refused the same way.
     scope = {**http_scope("GET", "/api/nothing-here", {}), "client": ("203.0.113.250", 1)}
     assert asgi_call(app, scope, []) == (401, 0)
+    # The public routes are exactly these (each answers without a session).
+    assert {(m, p) for m, p in PUBLIC_ROUTES} == {
+        ("GET", "/api/auth/state"), ("POST", "/api/auth/signup/options"),
+        ("POST", "/api/auth/signup/finish"), ("POST", "/api/auth/signin/options"),
+        ("POST", "/api/auth/signin/finish"), ("POST", "/api/auth/recover"),
+        ("POST", "/api/auth/recover/link"),
+    }  # fmt: skip
 
 
 # ---- 2. body limits by counted bytes ------------------------------------------------------------
@@ -226,7 +279,7 @@ def test_chunked_bodies_are_counted(tmp_path: Path) -> None:
         # Within the limit, a chunked body is read and answered as usual.
         body = json.dumps(
             {"from": "stoparea:ut", "to": "stoparea:asd", "departAfter": SAMPLE_1400,
-             "profile": RUNNING}
+             "profileId": "running"}
         ).encode()  # fmt: skip
         ok = client.post(
             "/api/search", content=iter([body[:100], body[100:]]), headers={**AUTH, **JSON}
@@ -241,7 +294,7 @@ def test_chunked_bodies_are_counted(tmp_path: Path) -> None:
         assert r.status_code == 413
         padded = json.dumps(
             {"from": "stoparea:ut", "to": "stoparea:asd", "departAfter": SAMPLE_1400,
-             "profile": RUNNING}
+             "profileId": "running"}
         )[:-1] + " " * 20_000 + "}"  # fmt: skip
         r = client.post("/api/search", content=padded, headers={**AUTH, **JSON})
         assert r.status_code == 200  # 20 KB: over the default 4 KiB, within 64 KiB
@@ -266,14 +319,13 @@ def test_outcome_caps_hold_for_realistic_and_largest_records(tmp_path: Path) -> 
     assert MAX_STORED == MAX_RECORDS == 20_000
     for kind in ("realistic", "worst"):
         source = tmp_path / kind / "a"
-        store = OutcomeStore(source / "sprinter.db")
         records = [
             OutcomeRecord.model_validate(record(f"r{i:05d}", worst=kind == "worst"))
             for i in range(MAX_RECORDS)
         ]
-        assert store.import_records(records).added == MAX_RECORDS
-        store.close()
         with running_app(source) as (client, _):
+            store = services(client).outcomes
+            assert store.import_records(account_id(client), records).added == MAX_RECORDS
             full = client.post(
                 "/api/outcomes", json={"record": record("one-more"), "display": None}, headers=AUTH
             )
@@ -294,30 +346,24 @@ def test_unhandled_errors_are_contentless(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    secret = OutcomeRecord.model_validate(record("secret-outcome-id"))
     with running_app(tmp_path) as (client, host):
-        # More records than an export may hold: the contract refuses them inside the route.
-        monkeypatch.setattr(OutcomeStore, "records", lambda self: [secret] * (MAX_RECORDS + 1))
-        r = client.get("/api/outcomes/export", headers=AUTH)
+
+        def boom(*_: Any) -> dict[str, Any]:
+            raise RuntimeError("stoparea:secret-station 399185453@20261214 secret-outcome-id")
+
+        monkeypatch.setattr(host, "status", boom)
+        r = client.get("/api/status", headers=AUTH)
         assert r.status_code == 500
         assert r.json() == {"detail": "internal error", "code": "failed"}
         assert r.headers["Content-Security-Policy"]
 
-        def boom() -> dict[str, Any]:
-            raise RuntimeError("stoparea:secret-station 399185453@20261214")
-
-        monkeypatch.setattr(host, "status", boom)
-        r = client.get("/api/status", headers=AUTH)
-        assert (r.status_code, r.json()["code"]) == (500, "failed")
-
-        def invalid() -> dict[str, Any]:
+        def invalid(*_: Any) -> dict[str, Any]:
             OutcomeRecord.model_validate({"id": "secret value with spaces"})
             return {}
 
         monkeypatch.setattr(host, "status", invalid)
         assert client.get("/api/status", headers=AUTH).status_code == 500
     text = caplog.text
-    assert "GET /api/outcomes/export failed (ValidationError)" in text
     assert "GET /api/status failed (RuntimeError)" in text
     assert "GET /api/status failed (ValidationError)" in text
     assert "Traceback" not in text

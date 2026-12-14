@@ -1,6 +1,8 @@
 /**
  * Outcomes an earlier app version kept on the phone (the IndexedDB `outcomes` store) move to the
- * server, one `POST /api/outcomes` per record with its display names cleaned to the server's
+ * server, into one account only: the one this phone's claim created (`legacyOwner` in the
+ * phone's store), or the one whose owner chose "add them" (state.tsx). They move with one
+ * `POST /api/outcomes` per record with its display names cleaned to the server's
  * limits, so the history list shows them as before. Posting an id the server already holds
  * replaces that record.
  *
@@ -11,7 +13,7 @@
  * 3. A record the server refuses (422), or one the check refuses before sending (for example an
  *    outcome logged on demo data, whose trip ids contain spaces), stays on the phone. The History
  *    screen offers to download or delete those.
- * 4. Any other failure (offline, token refused, server error, log full) stops the move. What was
+ * 4. Any other failure (offline, signed out, server error, log full) stops the move. What was
  *    not posted yet stays on the phone, and the next attempt continues with it.
  *
  * The old store itself stays, empty: the database's version never changes (storage/db.ts).
@@ -24,6 +26,9 @@ import { acceptedRecord, legacyDisplay } from './outcome.ts';
 export type LegacyState =
   /** Not checked yet in this session. */
   | { readonly kind: 'pending' }
+  /** The phone holds `count` outcomes, and the signed-in account is not the one they were
+   * given to: they move only when the person chooses to add them to this account. */
+  | { readonly kind: 'offer'; readonly count: number }
   /** Checked: nothing (left) to move, or the move finished. */
   | {
       readonly kind: 'done';
@@ -81,6 +86,15 @@ export async function uploadLegacyOutcomes(deps: {
     moved += 1;
   }
   return { kind: 'done', moved, kept };
+}
+
+/** How many outcomes the old store holds; 0 without one. */
+export async function legacyCount(store: Store): Promise<number> {
+  try {
+    return (await store.legacyOutcomes())?.length ?? 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** Delete the records left on the phone (after you chose to). */
