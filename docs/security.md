@@ -20,6 +20,7 @@ learning setting. Decisions D3, D16–D20 and CLAUDE.md rules 4, 9 and 10 set th
 | Accounts | `accounts`: random id, username, WebAuthn user handle, role, created, last day of use, disabled, when the privacy notice was accepted, active profile | Usernames are chosen by people and may identify them. |
 | Outcome logs | `outcomes`, per account; in `/data/sprinter.db` (SQLite, mode 0600) | Personal: which trains someone took, where and when. |
 | Learning settings, profiles | `settings` and `profiles`, per account | Little by themselves; they travel with the account. |
+| Favourites, app settings | `favourites` (the ordered list of from–to station pairs with the account's own labels, decision D25) and `accounts.onboarded`, per account | Favourites show which journeys someone makes often; their labels are free text. |
 | What was learned | the API process's memory only, per account: speed factors, corrections per platform pair and time bucket, the history per station and pair, and up to 4 engines built with them | Derived from an outcome log: it shows which stations someone uses. |
 | Audit log | `audit`: time, actor id, action, target id | Who did what to which account; no journeys, usernames or addresses. |
 | Pre-migration copies | `/data/sprinter.schema<version>.db` (mode 0600) | The database as it was before a schema migration, deleted rows included. |
@@ -117,7 +118,7 @@ deletion (step-up, and the username typed again).
 
 | Data | Kept until |
 |---|---|
-| An account and all its rows (passkeys, sessions, recovery codes, links for it, profiles, settings, outcomes) | the account deletes itself, an admin deletes it, or it has not been used for `SPRINTER_INACTIVE_DAYS` (548 days by default, about 18 months), checked at start and every 6 hours; the last enabled admin is never deleted this way |
+| An account and all its rows (passkeys, sessions, recovery codes, links for it, profiles, favourites, settings, outcomes) | the account deletes itself, an admin deletes it, or it has not been used for `SPRINTER_INACTIVE_DAYS` (548 days by default, about 18 months), checked at start and every 6 hours; the last enabled admin is never deleted this way |
 | The day an account was last used | replaced at its first use on a later day (the day only, never the time) |
 | A session | 30 days after its last use, 180 days after it began (15 minutes for a recovery session), or its end above; ended sessions are deleted when found and by the cleanup |
 | Invite and recovery links | their expiry (deleted by the cleanup), or the deletion of the account a recovery link is for |
@@ -223,7 +224,8 @@ volume, and an export someone downloaded.
 - **XSS / injection in the PWA.** Every response carries a strict CSP (`default-src 'self'`, no
   inline script or style, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`),
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
-  a `Permissions-Policy` that turns off geolocation, camera, microphone, payment and USB,
+  a `Permissions-Policy` that allows geolocation for the app's own origin only
+  (`geolocation=(self)`, decision D26) and turns off camera, microphone, payment and USB,
   COOP/CORP same-origin, and HSTS. The API answers JSON only; inputs are validated by the
   pydantic contracts (unknown fields rejected; JSON numbers only, within ranges: a profile's
   speeds and times have physically sensible bounds, so extreme values never reach the engine).
@@ -248,7 +250,8 @@ volume, and an export someone downloaded.
   served by Starlette's `StaticFiles` from `SPRINTER_STATIC_DIR`.
 - **Oversized requests.** Each method and route has a body limit (`sprinter_api/limits.py`):
   64 KiB for search and re-estimate, 16 KiB for an outcome and for the passkey finish routes,
-  8 KiB for the profiles, 26 MiB for an outcome import, 4096 bytes for every other request. A
+  8 KiB for the profiles, 16 KiB for the favourites, 26 MiB for an outcome import, 4096 bytes
+  for every other request. A
   `Content-Length` above the limit gets 413 before the body is read; the guard also counts the
   bytes actually read, chunked bodies included.
 - **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`). Measured in the
@@ -266,6 +269,22 @@ volume, and an export someone downloaded.
   conditional GET, User-Agent with contact, backoff on 429 (`Retry-After`, otherwise from 2 up
   to 30 minutes). NS: server-side only, within the server-wide budget of calls per minute; on
   429 the client waits for `Retry-After` and retries a bounded number of times.
+
+- **Favourites and settings.** `PUT /api/favourites` replaces the account's whole list (at most
+  20, each from–to pair once, station ids of at most 100 characters `A–Z a–z 0–9 : . _ -`); a
+  label is at most 40 characters without control or format characters (bidirectional overrides
+  and zero-width characters among them) and without surrounding spaces, and the app shows it as
+  text. Station ids the timetable does not have are kept and answered as unavailable. It and
+  `PUT /api/account/settings` count against the account's 60 changes per minute.
+
+## Location
+
+The app may ask the phone for its position, to offer the nearest station (decision D26). The
+position is used on the phone only: the app picks the nearest station from the coordinates in
+`GET /api/station-options` and sends only that station's id, like a station picked by hand. No
+request carries a position, and the server neither asks for nor stores one. The browser asks the
+person first; `Permissions-Policy: geolocation=(self)` keeps any other origin (an embedding page,
+which `frame-ancestors 'none'` refuses anyway) from asking.
 
 ## Logging and privacy
 
