@@ -12,14 +12,24 @@ import { t } from '../i18n/index.ts';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
-/** Control and format characters (the server refuses them in a name). */
-const HIDDEN = /[\p{Cc}\p{Cf}]/u;
+/**
+ * Characters the server refuses in a name: control and format characters (a zero-width joiner
+ * among them), unassigned and private-use code points, and the invisible fillers.
+ */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cn}\p{Co}\u115F\u2800\u3164\uFFA0]/u;
 
-/** A name the server accepts: empty (no name) or 1–40 visible characters, trimmed. */
+/**
+ * A name the server is expected to accept: empty (no name), or at most 40 characters counted as
+ * Unicode code points (as the server counts them), without spaces at either end or the
+ * characters above. The server has further rules (such as long runs of combining marks); a name
+ * it still refuses gets its 422 answer, said as "Not saved:".
+ */
 export function validName(name: string): boolean {
   return (
     name === '' ||
-    (name.length <= FAVOURITE_LIMITS.labelMaxLength && name.trim() === name && !HIDDEN.test(name))
+    ([...name].length <= FAVOURITE_LIMITS.labelMaxLength &&
+      name.trim() === name &&
+      !HIDDEN.test(name))
   );
 }
 
@@ -58,7 +68,6 @@ function Row(props: {
         <input
           id={id}
           value={draft}
-          maxLength={FAVOURITE_LIMITS.labelMaxLength}
           aria-describedby={`${id}-hint`}
           aria-invalid={!valid}
           onChange={(e) => setDraft(e.target.value)}

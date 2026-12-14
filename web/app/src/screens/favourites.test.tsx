@@ -124,12 +124,37 @@ describe('the favourites screen', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
   });
 
+  it('says why the server refused a name it checks itself', async () => {
+    const user = userEvent.setup();
+    const accounts = memoryAccounts({ favourites: [{ fromId: SDM, toId: UT }] });
+    await renderApp({ accounts, hash: '#/favourites' });
+    const name = await screen.findByLabelText('Name (optional)');
+    await user.type(name, 'e\u0301\u0301\u0301\u0301\u0301\u0301');
+    accounts.failure = new ApiFailure(
+      'invalid',
+      'Your Sprinter server refused the request: invalid label (favourites).',
+      422,
+    );
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Not saved: Your Sprinter server refused the request: invalid label (favourites).',
+    );
+    expect(accounts.favouriteWrites).toEqual([]);
+    expect(name).toHaveValue('e\u0301\u0301\u0301\u0301\u0301\u0301');
+  });
+
   it('refuses a name the server would refuse, before sending', async () => {
     expect(validName('')).toBe(true);
     expect(validName('Work')).toBe(true);
     expect(validName(' Work')).toBe(false);
     expect(validName('x'.repeat(41))).toBe(false);
-    expect(validName('Wo​rk')).toBe(false);
+    expect(validName('Wo\u200brk')).toBe(false);
+    // Counted in code points, as the server counts them: 40 emoji fit, 41 do not.
+    expect(validName('🚆'.repeat(40))).toBe(true);
+    expect(validName('🚆'.repeat(41))).toBe(false);
+    expect(validName('Home\u{E000}')).toBe(false); // private use
+    expect(validName('\u3164')).toBe(false); // an invisible filler
+    expect(validName('Werk 👩\u200d💻')).toBe(false); // a zero-width joiner
     const user = userEvent.setup();
     await renderApp({
       accounts: memoryAccounts({ favourites: [{ fromId: SDM, toId: UT }] }),

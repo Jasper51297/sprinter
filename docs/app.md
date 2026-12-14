@@ -731,9 +731,12 @@ id. The form appears once the account's profiles have arrived; a save the server
   never reloads itself, so an update can't interrupt live mode.
 
 **Favourites** (`#/favourites`, from "Edit favourites" on the search screen;
-`screens/FavouritesScreen.tsx`): each favourite with its journey, a name field (optional, at most
-40 characters, without spaces at the start or end, or invisible characters; checked before
-sending, as the server checks it), "Save name", ↑ and ↓ to move it, and ✕ to remove it. Each
+`screens/FavouritesScreen.tsx`): each favourite with its journey, a name field, "Save name", ↑
+and ↓ to move it, and ✕ to remove it. A name is optional; before sending, the app checks it as
+the server does: at most 40 characters counted as Unicode code points, no spaces at either end,
+and no control, format (a zero-width joiner among them), unassigned, private-use or invisible
+filler characters. A name the server still refuses (it has further rules, such as on long runs of
+combining marks) gets its 422 answer, shown as "Not saved:" with the reason. Each
 change sends the whole ordered list (`PUT /api/favourites`, `{favourites: [{fromId, toId,
 label}]}`); the server's answer replaces the list, and a refused change says "Not saved:" with
 the reason and leaves the list as it was. Favourites are stored with the account on the server,
