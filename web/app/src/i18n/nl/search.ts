@@ -2,4 +2,33 @@
 import type { Translation } from '../types.ts';
 import type { search as en } from '../en/search.ts';
 
-export const search = {} as const satisfies Translation<typeof en>;
+export const search = {
+  'search.title': 'Reis plannen',
+  'search.engine.noData':
+    'Je Sprinter-server heeft nog geen dienstregeling. De worker maakt er een zodra hij voor het eerst start.',
+  'search.engine.loading':
+    'Je Sprinter-server laadt de dienstregeling; zoeken kan iets langer duren.',
+  'search.engine.warmingUp': 'Je Sprinter-server start zijn routeplanner; zoeken kan langer duren.',
+  'search.engine.failed':
+    'Je Sprinter-server kon de dienstregeling niet laden. Kijk op de server wat er mis is.',
+  'search.chooseBoth': 'Kies beide stations.',
+  'search.sameStation': 'Van en naar zijn hetzelfde station.',
+  'search.invalidTime': 'Kies een geldige datum en tijd.',
+  'search.outsideNow':
+    'De dienstregeling op je server loopt alleen over {range}. De worker maakt elke nacht een nieuwe: kijk op de server wat er mis is.',
+  'search.outsideChosen':
+    'De dienstregeling op je server loopt over {range}. Kies een vertrek op een van die dagen.',
+  'search.loadingStations': 'Stations laden van je Sprinter-server…',
+  'search.from': 'Van',
+  'search.to': 'Naar',
+  'search.swap': 'Van en naar omwisselen',
+  'search.when': 'Wanneer',
+  'search.leaveNow': 'Nu vertrekken',
+  'search.leaveAt': 'Vertrek om…',
+  'search.departure': 'Vertrek (Nederlandse tijd)',
+  'search.coverage': 'Dienstregeling op je server: {range}.',
+  'search.go': 'Zoeken',
+  'search.searching': 'Zoeken…',
+  'search.station.placeholder': 'Stationsnaam of -code',
+  'search.station.matches': 'Stations die passen bij {field}',
+} as const satisfies Translation<typeof en>;

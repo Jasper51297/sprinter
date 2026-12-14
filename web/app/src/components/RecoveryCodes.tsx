@@ -3,6 +3,7 @@
  * phone and never shown again (the server keeps only their hashes).
  */
 import { useState } from 'react';
+import { t } from '../i18n/index.ts';
 
 export function RecoveryCodes(props: {
   readonly codes: readonly string[];
@@ -10,27 +11,23 @@ export function RecoveryCodes(props: {
   /** At sign-up or the claim: the account was just created. */
   readonly first?: boolean;
 }) {
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState<'copied' | 'refused' | null>(null);
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(props.codes.join('\n'));
-      setCopied('Copied. Paste them somewhere safe, then clear your clipboard.');
+      setCopied('copied');
     } catch {
-      setCopied('Copying is not allowed here: write the codes down instead.');
+      setCopied('refused');
     }
   };
   return (
     <section className="screen recovery-codes" aria-labelledby="codes-title">
       <h2 id="codes-title">
-        {props.first === true ? 'Your account is ready' : 'New recovery codes'}
+        {props.first === true ? t('auth.codes.ready') : t('auth.codes.newTitle')}
       </h2>
-      <p>
-        Keep these recovery codes somewhere safe, away from this phone (a password manager, or on
-        paper). If you lose your passkeys, one code and your username let you add a new passkey.
-        Each code works once. They are shown only now.
-      </p>
-      {props.first !== true && <p className="note">Your earlier recovery codes no longer work.</p>}
-      <ol className="codes" aria-label="Recovery codes">
+      <p>{t('auth.codes.intro')}</p>
+      {props.first !== true && <p className="note">{t('auth.codes.earlierVoid')}</p>}
+      <ol className="codes" aria-label={t('auth.codes.list')}>
         {props.codes.map((c) => (
           <li key={c}>
             <code>{c}</code>
@@ -39,15 +36,15 @@ export function RecoveryCodes(props: {
       </ol>
       <div className="actions">
         <button type="button" className="button subtle" onClick={() => void copy()}>
-          Copy codes
+          {t('auth.codes.copy')}
         </button>
         <button type="button" className="button primary" onClick={props.onSaved}>
-          I saved them
+          {t('auth.codes.saved')}
         </button>
       </div>
       {copied !== null && (
         <p className="sub" role="status">
-          {copied}
+          {copied === 'copied' ? t('auth.codes.copied') : t('auth.codes.copyRefused')}
         </p>
       )}
     </section>

@@ -5,6 +5,7 @@
  */
 import { useId, useMemo, useState } from 'react';
 import type { StationOption } from '@sprinter/contracts';
+import { t } from '../i18n/index.ts';
 
 const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -69,7 +70,7 @@ export function StationPicker(props: {
         inputMode="search"
         autoComplete="off"
         spellCheck={false}
-        placeholder="Station name or code"
+        placeholder={t('search.station.placeholder')}
         value={editing ? draft : (props.value?.name ?? '')}
         aria-controls={listId}
         aria-expanded={editing && matches.length > 0}
@@ -89,7 +90,7 @@ export function StationPicker(props: {
         <ul
           id={listId}
           className="station-list"
-          aria-label={`Stations matching for ${props.label}`}
+          aria-label={t('search.station.matches', { field: props.label })}
         >
           {matches.map((s) => (
             <li key={s.id}>

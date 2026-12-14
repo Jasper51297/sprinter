@@ -7,13 +7,15 @@
  *   the browser is signed in with) tells the app, which asks the server who is signed in. The
  *   failure still reaches the caller.
  * - `withStepUp`: a call that fails with `step-up-required` runs the step-up (the app asks for
- *   a passkey check, naming the action) and is then tried once more. A call listed in
+ *   a passkey check, naming the action: `actions` maps a method's name to the message key of
+ *   its action, `auth.action.*`) and is then tried once more. A call listed in
  *   `needsTap` is not tried again: making a new passkey needs a fresh tap, so it fails with
  *   `tap-again` and the person taps once more. When the person cancels the step-up, or it is
  *   not confirmed in time, its failure reaches the caller instead.
  *
  * Both return a new object with the same methods; other properties are copied as they are.
  */
+import { t } from '../i18n/index.ts';
 import { ApiFailure } from './http.ts';
 
 type AnyMethod = (...args: never[]) => unknown;
@@ -57,7 +59,7 @@ export function watchSession<T extends object>(target: T, events: SessionEvents)
   });
 }
 
-export const TAP_AGAIN_TEXT = 'Passkey check done. Tap the button again to make the new passkey.';
+export const tapAgainText = (): string => t('auth.tapAgain');
 
 export function withStepUp<T extends object>(
   target: T,
@@ -73,9 +75,9 @@ export function withStepUp<T extends object>(
         throw e;
       }
     }
-    await stepUp(actions[name] ?? 'go on');
+    await stepUp(actions[name] ?? 'auth.action.goOn');
     if (needsTap.has(name)) {
-      throw new ApiFailure('tap-again', TAP_AGAIN_TEXT);
+      throw new ApiFailure('tap-again', tapAgainText);
     }
     return method(...args);
   });

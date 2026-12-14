@@ -28,7 +28,8 @@ import {
   type LiveTrainState,
 } from '@sprinter/contracts';
 import type { Epoch, Seconds } from '../engine/api.ts';
-import { WHISTLE_WARNING } from './present.ts';
+import { t, type Key } from '../i18n/index.ts';
+import { whistleWarning } from './present.ts';
 
 export const LIVE_POLL_INTERVAL_MS = 15_000;
 /** Live data older than this is STALE (never GO). */
@@ -61,9 +62,21 @@ export interface LiveTarget {
 
 export type Verdict = 'GO' | 'TIGHT' | 'NO-GO' | 'STALE';
 
+const VERDICT_KEY = {
+  GO: 'live.verdict.go',
+  TIGHT: 'live.verdict.tight',
+  'NO-GO': 'live.verdict.nogo',
+  STALE: 'live.verdict.stale',
+} as const satisfies Record<Verdict, Key>;
+
+/** The verdict as shown, in the active language ('GO', 'TIGHT', …). */
+export function verdictText(v: Verdict): string {
+  return t(VERDICT_KEY[v]);
+}
+
 export interface LiveAssessment {
   readonly verdict: Verdict;
-  /** Why, most important first. Always non-empty. */
+  /** Why, most important first, in the active language. Always non-empty. */
   readonly reasons: readonly string[];
   /** Age of the oldest live train state used; null when there is none. */
   readonly ageS: Seconds | null;
@@ -131,37 +144,37 @@ export function assessLive(input: {
   /** That re-estimate's movement (along the platforms plus the path); null or absent: none. */
   readonly reestimatedMovementS?: Seconds | null | undefined;
 }): LiveAssessment {
-  const { target: t, response, now } = input;
+  const { target: tg, response, now } = input;
   const stateOf = (n: string | null): LiveTrainState | undefined =>
     n === null ? undefined : response?.trains.find((s) => s.train_number === n);
-  const inState = stateOf(t.inbound.trainNumber);
-  const outState = stateOf(t.onward.trainNumber);
-  const inStop = stopAt(inState, t.stationCode);
-  const outStop = stopAt(outState, t.stationCode);
+  const inState = stateOf(tg.inbound.trainNumber);
+  const outState = stateOf(tg.onward.trainNumber);
+  const inStop = stopAt(inState, tg.stationCode);
+  const outStop = stopAt(outState, tg.stationCode);
 
   const inboundArrival =
-    inStop?.actual_arrival ?? inStop?.planned_arrival ?? t.inbound.plannedArrival;
+    inStop?.actual_arrival ?? inStop?.planned_arrival ?? tg.inbound.plannedArrival;
   const onwardDeparture =
-    outStop?.actual_departure ?? outStop?.planned_departure ?? t.onward.plannedDeparture;
-  const boardingClosesAt = onwardDeparture - t.doorLeadS;
-  const lastBoarding = t.respectDoorCloseLead ? boardingClosesAt : onwardDeparture;
+    outStop?.actual_departure ?? outStop?.planned_departure ?? tg.onward.plannedDeparture;
+  const boardingClosesAt = onwardDeparture - tg.doorLeadS;
+  const lastBoarding = tg.respectDoorCloseLead ? boardingClosesAt : onwardDeparture;
   const used = [inState, outState].filter((s): s is LiveTrainState => s !== undefined);
   const fetchedAt = used.length === 0 ? null : Math.min(...used.map((s) => s.fetched_at));
   const ageS = fetchedAt === null ? null : now - fetchedAt;
   const fresh = ageS !== null && ageS <= STALE_AFTER_S;
 
   const liveCode = outStop?.actual_platform ?? outStop?.planned_platform ?? null;
-  const code = liveCode ?? t.onward.plannedPlatform;
+  const code = liveCode ?? tg.onward.plannedPlatform;
   const changed =
     code !== null &&
-    t.onward.plannedPlatform !== null &&
-    norm(code) !== norm(t.onward.plannedPlatform);
-  const neededS = changed ? (input.reestimatedNeededS ?? null) : t.neededS;
+    tg.onward.plannedPlatform !== null &&
+    norm(code) !== norm(tg.onward.plannedPlatform);
+  const neededS = changed ? (input.reestimatedNeededS ?? null) : tg.neededS;
   const availableS = onwardDeparture - inboundArrival;
   const slackS = neededS === null ? null : availableS - neededS;
   const afterWhistle =
-    !t.respectDoorCloseLead &&
-    ((slackS !== null && slackS < t.doorLeadS) || now >= boardingClosesAt);
+    !tg.respectDoorCloseLead &&
+    ((slackS !== null && slackS < tg.doorLeadS) || now >= boardingClosesAt);
 
   const base = {
     ageS,
@@ -181,88 +194,89 @@ export function assessLive(input: {
   const verdict = (v: Verdict, ...reasons: string[]): LiveAssessment => ({
     ...base,
     verdict: v,
-    reasons: afterWhistle && v !== 'NO-GO' ? [...reasons, WHISTLE_WARNING] : reasons,
+    reasons: afterWhistle && v !== 'NO-GO' ? [...reasons, whistleWarning()] : reasons,
   });
 
   // 1. Is the data good enough to say anything?
-  const requested = liveRequestFor(t)?.train_numbers ?? [];
+  const requested = liveRequestFor(tg)?.train_numbers ?? [];
   if (requested.length === 0) {
-    return verdict('STALE', 'No live data exists for these trains (metro or no train number).');
+    return verdict('STALE', t('live.reason.noTrainNumbers'));
   }
   if (response === null) {
-    return verdict('STALE', 'Waiting for live data…');
+    return verdict('STALE', t('live.reason.waiting'));
   }
   const missing = requested.find((n) => stateOf(n) === undefined);
   if (missing !== undefined) {
-    return verdict('STALE', `No live data for train ${missing}.`);
+    return verdict('STALE', t('live.reason.missingTrain', { train: missing }));
   }
   if (!fresh) {
-    return verdict('STALE', `Live data is ${ageS ?? '?'} s old (more than ${STALE_AFTER_S} s).`);
+    return verdict(
+      'STALE',
+      t('live.reason.stale', { age: ageS === null ? '?' : String(ageS), limit: STALE_AFTER_S }),
+    );
   }
   for (const [state, stop] of [
     [inState, inStop],
     [outState, outStop],
   ] as const) {
     if (state !== undefined && stop === undefined) {
-      return verdict('STALE', `Train ${state.train_number} lists no stop at ${t.stationName}.`);
+      return verdict(
+        'STALE',
+        t('live.reason.noStop', { train: state.train_number, station: tg.stationName }),
+      );
     }
   }
 
   // 2. Hard stops.
   if (outStop?.cancelled === true) {
-    return verdict('NO-GO', `${t.onward.label} is cancelled at ${t.stationName}.`);
+    return verdict(
+      'NO-GO',
+      t('live.reason.cancelled', { train: tg.onward.label, station: tg.stationName }),
+    );
   }
   if (inStop?.cancelled === true) {
-    return verdict('NO-GO', `${t.inbound.label} does not call at ${t.stationName}.`);
+    return verdict(
+      'NO-GO',
+      t('live.reason.noCall', { train: tg.inbound.label, station: tg.stationName }),
+    );
   }
   if (now >= lastBoarding) {
     return verdict(
       'NO-GO',
-      t.respectDoorCloseLead
-        ? 'Boarding has closed for the onward train.'
-        : 'The onward train is leaving now.',
+      tg.respectDoorCloseLead ? t('live.reason.boardingClosed') : t('live.reason.leaving'),
     );
   }
 
   // 3. Platform change without a fresh estimate: never GO.
   const notes: string[] = [];
-  if (t.inbound.trainNumber === null || t.onward.trainNumber === null) {
-    notes.push('One side has no live data (metro): planned times used.');
+  if (tg.inbound.trainNumber === null || tg.onward.trainNumber === null) {
+    notes.push(t('live.reason.oneSideNoLive'));
   }
+  const shownCode = code ?? '?';
   if (slackS === null) {
-    if (availableS - t.neededS < 0) {
-      return verdict('NO-GO', `Platform changed to ${code ?? '?'}; not enough time even before.`);
+    if (availableS - tg.neededS < 0) {
+      return verdict('NO-GO', t('live.reason.platformNoTime', { code: shownCode }));
     }
     const why =
       input.reestimatedNeededS === undefined
-        ? `Platform changed to ${code ?? '?'}: re-estimating the walk…`
-        : `Platform changed to ${code ?? '?'}: no estimate for the new walk.`;
+        ? t('live.reason.platformReestimating', { code: shownCode })
+        : t('live.reason.platformNoEstimate', { code: shownCode });
     return verdict('TIGHT', why, ...notes);
   }
 
   // 4. The numbers.
   const spare = Math.round(slackS);
   if (slackS < 0) {
-    return verdict('NO-GO', `Not enough time: ${-spare} s short by Sprinter's estimate.`, ...notes);
+    return verdict('NO-GO', t('live.reason.short', { s: -spare }), ...notes);
   }
-  const changeNote = changed ? [`Platform changed to ${code ?? '?'} (estimate redone).`] : [];
+  const changeNote = changed ? [t('live.reason.platformRedone', { code: shownCode })] : [];
   if (slackS < GO_MIN_SLACK_S) {
-    return verdict(
-      'TIGHT',
-      `Only ${spare} s to spare by Sprinter's estimate.`,
-      ...changeNote,
-      ...notes,
-    );
+    return verdict('TIGHT', t('live.reason.onlySpare', { s: spare }), ...changeNote, ...notes);
   }
   if (notes.length > 0) {
-    return verdict(
-      'TIGHT',
-      `${spare} s to spare, but not all of it is live.`,
-      ...changeNote,
-      ...notes,
-    );
+    return verdict('TIGHT', t('live.reason.spareNotLive', { s: spare }), ...changeNote, ...notes);
   }
-  return verdict('GO', `${spare} s to spare by Sprinter's estimate.`, ...changeNote);
+  return verdict('GO', t('live.reason.spare', { s: spare }), ...changeNote);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -348,7 +362,7 @@ export function parseLiveResponse(data: unknown): LiveResponse | null {
     return null;
   }
   const trains = data['trains'].map(parseTrain);
-  return trains.some((t) => t === null) ? null : { trains: trains as LiveTrainState[] };
+  return trains.some((x) => x === null) ? null : { trains: trains as LiveTrainState[] };
 }
 
 const PLATFORM_CODE = new RegExp(OUTCOME_LIMITS.platformCodePattern);

@@ -4,7 +4,7 @@
  * `nl/<namespace>.ts`.
  */
 import type { Dictionary } from './en.ts';
-import type { ParamNames, SameMembers, Translation } from './types.ts';
+import type { ParamNames, SameMembers, Translation, WidenedKeys } from './types.ts';
 import { account } from './nl/account.ts';
 import { admin } from './nl/admin.ts';
 import { auth } from './nl/auth.ts';
@@ -59,3 +59,8 @@ type Mismatched = {
 /** Does not compile, and names the keys, when a Dutch message's placeholders differ. */
 export const PLACEHOLDERS_MATCH: [Mismatched] extends [never] ? true : { mismatched: Mismatched } =
   true;
+
+/** Does not compile, and names the keys, when a Dutch message is not one string literal. */
+export const LITERAL_MESSAGES: [WidenedKeys<typeof nl>] extends [never]
+  ? true
+  : { widened: WidenedKeys<typeof nl> } = true;

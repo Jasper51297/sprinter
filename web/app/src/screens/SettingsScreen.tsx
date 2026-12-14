@@ -1,6 +1,7 @@
 /**
  * Screen 6b: your account (links to the account and admin screens and the privacy notice), the
- * server's data and engine status, learning from your outcomes, app version, attribution.
+ * app's language, the server's data and engine status, learning from your outcomes, app version,
+ * attribution.
  */
 import type {
   CalibrationSettings,
@@ -11,44 +12,122 @@ import type {
 import { useState } from 'react';
 import { useCalibrationView } from '../calibration-view.ts';
 import { calibrationPendingText, failureText } from '../engine/http.ts';
-import { leftOutText, outcomesText, REFUSED_TEXT, speedLine } from '../domain/calibration.ts';
+import { leftOutText, outcomesText, refusedText, speedLine } from '../domain/calibration.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge, formatDateTime } from '../domain/time.ts';
+import {
+  deviceLocale,
+  saveLanguage,
+  t,
+  type Key,
+  type LanguageChoice,
+  type Locale,
+} from '../i18n/index.ts';
+import { useLanguageChoice } from '../i18n/react.tsx';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
-const ENGINE_STATE: Readonly<Record<StatusView['engineState'], string>> = {
-  ready: 'ready',
-  'no-data': 'no timetable yet',
-  loading: 'loading the timetable',
-  'warming-up': 'starting',
-  failed: 'the timetable could not be loaded',
-};
+const ENGINE_STATE = {
+  ready: 'settings.engine.ready',
+  'no-data': 'settings.engine.noData',
+  loading: 'settings.engine.loading',
+  'warming-up': 'settings.engine.warmingUp',
+  failed: 'settings.engine.failed',
+} as const satisfies Record<StatusView['engineState'], Key>;
+
+/** Each language's name, written in that language ('Nederlands', 'English'). */
+const LANGUAGE_NAME = {
+  nl: 'settings.language.nl',
+  en: 'settings.language.en',
+} as const satisfies Record<Locale, Key>;
 
 function datasetLine(d: DatasetStatus, elapsedS: number): string {
   if (d.source === 'missing') {
-    return 'none on the server';
+    return t('settings.dataset.none');
   }
   if (d.builtAt === null) {
-    return 'loaded (build time unknown)';
+    return t('settings.dataset.buildUnknown');
   }
-  const age = d.ageS === null ? '' : ` (${formatAge(d.ageS + elapsedS)})`;
-  return `built ${formatDateTime(d.builtAt)}${age}`;
+  const at = formatDateTime(d.builtAt);
+  return d.ageS === null
+    ? t('settings.dataset.built', { at })
+    : t('settings.dataset.builtAge', { at, age: formatAge(d.ageS + elapsedS) });
 }
 
 function learningStatus(view: CalibrationView): string {
   if (view.refused) {
-    return `On. ${REFUSED_TEXT}`;
+    return t('settings.learning.refused', { refused: refusedText() });
   }
   if (!view.settings.enabled) {
-    return 'Off: searches use the model as it is. What was learned is kept and shown below.';
+    return t('settings.learning.off');
   }
   if (!view.inUse) {
-    return 'On. Nothing learned yet: log how your transfers went (History shows them).';
+    return t('settings.learning.nothing');
   }
+  return t('settings.learning.inUse', {
+    used: view.outcomesUsed,
+    count: view.outcomes,
+    effective: outcomesText(view.effectiveOutcomes),
+  });
+}
+
+/** What a change of the learning setting said: done (which), or why it failed. Kept as data and
+ * written when drawn, so it follows a change of language. */
+type Said =
+  | {
+      readonly kind: 'done';
+      readonly key:
+        'settings.learning.on' | 'settings.learning.offDone' | 'settings.learning.resetDone';
+    }
+  | { readonly kind: 'failed'; readonly error: unknown };
+
+function saidText(said: Said): string {
+  return said.kind === 'done'
+    ? t(said.key)
+    : t('settings.learning.notChanged', { error: failureText(said.error) });
+}
+
+/** The app's language: the device's, or one chosen here (kept on this phone). */
+function Language() {
+  const app = useApp();
+  const choice = useLanguageChoice();
+  const [notKept, setNotKept] = useState(false);
+  const choose = (next: LanguageChoice): void => {
+    setNotKept(false);
+    // Applies at once; only keeping it for the next start can fail.
+    saveLanguage(app.store, next).catch(() => setNotKept(true));
+  };
+  const options: readonly { value: LanguageChoice; label: string; lang?: Locale }[] = [
+    {
+      value: 'auto',
+      label: t('settings.language.auto', { language: t(LANGUAGE_NAME[deviceLocale()]) }),
+    },
+    { value: 'nl', label: t(LANGUAGE_NAME.nl), lang: 'nl' },
+    { value: 'en', label: t(LANGUAGE_NAME.en), lang: 'en' },
+  ];
   return (
-    `On: searches use what was learned from ${view.outcomesUsed} of your ` +
-    `${view.outcomes} outcomes (${outcomesText(view.effectiveOutcomes)} after ageing).`
+    <section aria-labelledby="language-title">
+      <h3 id="language-title">{t('settings.language.title')}</h3>
+      <fieldset aria-labelledby="language-title">
+        {options.map((o) => (
+          <label key={o.value} className="radio">
+            <input
+              type="radio"
+              name="language"
+              value={o.value}
+              checked={choice === o.value}
+              onChange={() => choose(o.value)}
+            />
+            <span lang={o.lang}>{o.label}</span>
+          </label>
+        ))}
+      </fieldset>
+      {notKept && (
+        <p className="error" role="alert">
+          {t('settings.language.notKept')}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -56,24 +135,27 @@ function learningStatus(view: CalibrationView): string {
 function Learning() {
   const app = useApp();
   const outcomes = app.outcomes;
-  const [message, setMessage] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [version, setVersion] = useState(0);
   const { view, error, pending, setView } = useCalibrationView(outcomes, version);
 
-  const save = async (settings: CalibrationSettings, done: string): Promise<void> => {
+  const save = async (
+    settings: CalibrationSettings,
+    done: Extract<Said, { kind: 'done' }>['key'],
+  ): Promise<void> => {
     setBusy(true);
     const previous = view?.settings;
     // Show the new setting at once: the server's next answer replaces it, a refusal undoes it.
     setView((v) => (v === null ? v : { ...v, settings }));
     try {
       await outcomes.setCalibrationSettings(settings);
-      setMessage(done);
+      setSaid({ kind: 'done', key: done });
       setVersion((v) => v + 1);
     } catch (err) {
       setView((v) => (v === null || previous === undefined ? v : { ...v, settings: previous }));
-      setMessage(`Not changed: ${failureText(err)}`);
+      setSaid({ kind: 'failed', error: err });
     } finally {
       setBusy(false);
       setConfirmReset(false);
@@ -90,7 +172,9 @@ function Learning() {
   if (view === null) {
     return (
       <p role="status">
-        {pending ? `${calibrationPendingText()} This updates by itself.` : 'Loading…'}
+        {pending
+          ? t('history.pending.updates', { pending: calibrationPendingText() })
+          : t('settings.learning.loading')}
       </p>
     );
   }
@@ -99,7 +183,7 @@ function Learning() {
   return (
     <>
       <p role="status">{learningStatus(view)}</p>
-      {view.updating && <p className="sub">Your server is learning from your latest changes.</p>}
+      {view.updating && <p className="sub">{t('settings.learning.updating')}</p>}
       <label className="field checkbox">
         <input
           type="checkbox"
@@ -108,31 +192,26 @@ function Learning() {
           onChange={(e) =>
             void save(
               { ...settings, enabled: e.target.checked },
-              e.target.checked
-                ? 'Learning on: searches will use what was learned.'
-                : 'Learning off: searches will use the model as it is.',
+              e.target.checked ? 'settings.learning.on' : 'settings.learning.offDone',
             )
           }
         />
-        <span>Plan with what was learned from my outcomes</span>
+        <span>{t('settings.learning.switch')}</span>
       </label>
       {view.outcomesUsed > 0 && (
         <>
-          <h4>Your speed factors</h4>
+          <h4>{t('settings.learning.factors')}</h4>
           <ul className="sub">
             {factors.map((f) => (
               <li key={f.profileId ?? 'shared'}>{speedLine(f)}</li>
             ))}
           </ul>
-          <p className="sub">
-            The shared factor applies to profiles without outcomes of their own. Corrections per
-            platform pair are listed in History.
-          </p>
+          <p className="sub">{t('settings.learning.factorsNote')}</p>
         </>
       )}
       {settings.learnFrom !== null && (
         <p className="sub">
-          Learning from outcomes logged since {formatDateTime(settings.learnFrom)}.
+          {t('settings.learning.since', { at: formatDateTime(settings.learnFrom) })}
         </p>
       )}
       {view.leftOut.length > 0 && (
@@ -143,7 +222,11 @@ function Learning() {
         </ul>
       )}
       {confirmReset ? (
-        <div role="group" aria-label="Reset learning?" className="outcome-choices">
+        <div
+          role="group"
+          aria-label={t('settings.learning.resetGroup')}
+          className="outcome-choices"
+        >
           <button
             type="button"
             className="button primary"
@@ -151,14 +234,14 @@ function Learning() {
             onClick={() =>
               void save(
                 { enabled: settings.enabled, learnFrom: app.now() },
-                'Learning reset: only outcomes logged from now on count. Your outcomes are kept.',
+                'settings.learning.resetDone',
               )
             }
           >
-            Reset: learn only from new outcomes
+            {t('settings.learning.resetConfirm')}
           </button>
           <button type="button" className="button subtle" onClick={() => setConfirmReset(false)}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       ) : (
@@ -168,12 +251,12 @@ function Learning() {
           disabled={busy}
           onClick={() => setConfirmReset(true)}
         >
-          Reset learning
+          {t('settings.learning.reset')}
         </button>
       )}
-      {message !== null && (
+      {said !== null && (
         <p className="note" role="status">
-          {message}
+          {saidText(said)}
         </p>
       )}
     </>
@@ -190,32 +273,39 @@ export function SettingsScreen(props: {
   const elapsed = statusAt === null ? 0 : Math.max(0, now - statusAt);
   return (
     <section className="screen settings-screen" aria-labelledby="settings-title">
-      <h2 id="settings-title">Settings</h2>
+      <h2 id="settings-title">{t('settings.title')}</h2>
 
       <section aria-labelledby="account-section-title">
-        <h3 id="account-section-title">Your account</h3>
+        <h3 id="account-section-title">{t('settings.account.title')}</h3>
         <p role="status">
           {app.user === null
-            ? 'Not connected to your Sprinter server.'
-            : `Signed in as ${app.user.username}${app.user.role === 'admin' ? ' (admin)' : ''}.`}
+            ? t('settings.account.notConnected')
+            : t(
+                app.user.role === 'admin'
+                  ? 'settings.account.signedInAdmin'
+                  : 'settings.account.signedIn',
+                { username: app.user.username },
+              )}
         </p>
         <ul className="link-list">
           <li>
-            <a href={href({ name: 'account' })}>Account: passkeys, sessions, export, delete</a>
+            <a href={href({ name: 'account' })}>{t('settings.account.link')}</a>
           </li>
           {app.user?.role === 'admin' && (
             <li>
-              <a href={href({ name: 'admin' })}>Admin: accounts, links, sign-up, audit log</a>
+              <a href={href({ name: 'admin' })}>{t('settings.account.admin')}</a>
             </li>
           )}
           <li>
-            <a href={href({ name: 'privacy' })}>Privacy notice</a>
+            <a href={href({ name: 'privacy' })}>{t('settings.account.privacy')}</a>
           </li>
         </ul>
       </section>
 
+      <Language />
+
       <section aria-labelledby="data-title">
-        <h3 id="data-title">Your Sprinter server</h3>
+        <h3 id="data-title">{t('settings.server.title')}</h3>
         {error !== null ? (
           <div className="server-problem">
             <p className="error" role="alert">
@@ -227,33 +317,37 @@ export function SettingsScreen(props: {
               disabled={loading}
               onClick={() => void app.refreshServer()}
             >
-              {loading ? 'Trying…' : 'Try again'}
+              {loading ? t('common.trying') : t('common.tryAgain')}
             </button>
           </div>
         ) : status === null ? (
-          <p role="status">Connecting…</p>
+          <p role="status">{t('settings.server.connecting')}</p>
         ) : null}
         {status !== null && (
           <>
             <dl className="facts">
               <div>
-                <dt>Routing engine</dt>
-                <dd>{ENGINE_STATE[status.engineState]}</dd>
+                <dt>{t('settings.server.engine')}</dt>
+                <dd>{t(ENGINE_STATE[status.engineState])}</dd>
               </div>
               <div>
-                <dt>Timetable</dt>
+                <dt>{t('settings.server.timetable')}</dt>
                 <dd>{datasetLine(status.timetable, elapsed)}</dd>
               </div>
               <div>
-                <dt>Delay history</dt>
+                <dt>{t('settings.server.delays')}</dt>
                 <dd>{datasetLine(status.delays, elapsed)}</dd>
               </div>
               <div>
-                <dt>Station maps</dt>
-                <dd>{status.stations.source === 'missing' ? 'none on the server' : 'loaded'}</dd>
+                <dt>{t('settings.server.maps')}</dt>
+                <dd>
+                  {status.stations.source === 'missing'
+                    ? t('settings.dataset.none')
+                    : t('settings.dataset.loaded')}
+                </dd>
               </div>
               <div>
-                <dt>Live data</dt>
+                <dt>{t('settings.server.live')}</dt>
                 <dd>{realtimeHeaderText(status.realtime, elapsed)}</dd>
               </div>
             </dl>
@@ -268,32 +362,23 @@ export function SettingsScreen(props: {
 
       {status !== null && (
         <section aria-labelledby="learning-title">
-          <h3 id="learning-title">Learning from your outcomes</h3>
-          <p className="sub">
-            Your server learns your pace and a correction per platform pair from the outcomes you
-            log. It trusts them slowly (a pair&apos;s correction is halfway after about 10
-            outcomes), older ones count less (half after a year), and it stays within limits: your
-            speed ×0.7–1.4, at most 30 s off a walk. Getting off, the ticket gates, the whistle and
-            your reserve are never shortened.
-          </p>
+          <h3 id="learning-title">{t('settings.learning.title')}</h3>
+          <p className="sub">{t('settings.learning.about')}</p>
           <Learning />
         </section>
       )}
 
       <section aria-labelledby="app-title">
-        <h3 id="app-title">App</h3>
-        <p>Version {__APP_VERSION__}.</p>
+        <h3 id="app-title">{t('settings.app.title')}</h3>
+        <p>{t('settings.app.version', { version: __APP_VERSION__ })}</p>
         {props.updateReady ? (
           <button type="button" className="button primary" onClick={props.onUpdate}>
-            Install the new version (reloads)
+            {t('settings.app.install')}
           </button>
         ) : (
-          <p className="sub">Up to date.</p>
+          <p className="sub">{t('settings.app.upToDate')}</p>
         )}
-        <p className="sub">
-          No analytics, no location, no third-party servers. Sprinter needs a connection to your
-          server: without one it cannot search.
-        </p>
+        <p className="sub">{t('settings.app.privacy')}</p>
       </section>
     </section>
   );

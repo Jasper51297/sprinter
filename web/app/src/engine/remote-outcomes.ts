@@ -25,6 +25,7 @@ import {
 import type { OutcomeLog } from './api.ts';
 import { ApiFailure, IMPORT_TIMEOUT_MS, type Http } from './http.ts';
 import { badResponse, isObject } from './remote-engine.ts';
+import { t } from '../i18n/index.ts';
 
 const OUTCOME_ID = new RegExp(OUTCOME_LIMITS.idPattern);
 
@@ -76,11 +77,11 @@ function isCalibration(v: unknown): v is CalibrationView {
   );
 }
 
-const GONE_TEXT = 'This outcome is no longer on your Sprinter server.';
+const goneText = (): string => t('history.gone');
 
 function itemPath(id: string): string {
   if (!OUTCOME_ID.test(id)) {
-    throw new ApiFailure('not-found', GONE_TEXT);
+    throw new ApiFailure('not-found', goneText);
   }
   return `/api/outcomes/${encodeURIComponent(id)}`;
 }
@@ -91,7 +92,7 @@ async function forItem<T>(call: () => Promise<T>): Promise<T> {
     return await call();
   } catch (e) {
     if (e instanceof ApiFailure && e.kind === 'not-found') {
-      throw new ApiFailure('not-found', GONE_TEXT, e.status, e.code);
+      throw new ApiFailure('not-found', goneText, e.status, e.code);
     }
     throw e;
   }

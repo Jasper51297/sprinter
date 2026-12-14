@@ -4,29 +4,30 @@ import { expectedText, missText } from '../components/Options.tsx';
 import {
   boardsAfterWhistle,
   decisiveTransfer,
-  ESTIMATE_LABEL,
+  estimateLabel,
   platformLabel,
   riskText,
   stationName,
   tripLabel,
-  WHISTLE_WARNING,
+  whistleWarning,
 } from '../domain/present.ts';
 import { formatClock, formatDuration } from '../domain/time.ts';
+import { t } from '../i18n/index.ts';
 import { href, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
 
 function stationOfPlatform(lookup: SearchLookup, platformIdx: number): string {
   const p = lookup.platforms[platformIdx];
-  return p === undefined ? 'Unknown station' : stationName(lookup, p.complexIdx);
+  return p === undefined ? t('results.unknownStation') : stationName(lookup, p.complexIdx);
 }
 
 export function NotFound() {
   return (
     <section className="screen" aria-labelledby="nf-title">
-      <h2 id="nf-title">Not available</h2>
-      <p>This option is not in your current search. Search again.</p>
+      <h2 id="nf-title">{t('results.notAvailable')}</h2>
+      <p>{t('results.notInSearch')}</p>
       <a className="button primary" href={href({ name: 'search' })}>
-        Plan a journey
+        {t('results.planJourney')}
       </a>
     </section>
   );
@@ -48,26 +49,26 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
       </h2>
       <p className="sub">
         {formatDuration(it.arrival - it.departure)} ·{' '}
-        {it.kind === 'aggressive' ? 'Sprinter bet' : 'Official-style option'}
+        {it.kind === 'aggressive' ? t('results.kindBet') : t('results.kindBaseline')}
       </p>
       {it.kind === 'aggressive' && (
         <>
-          <p className="estimate-label">{ESTIMATE_LABEL}</p>
+          <p className="estimate-label">{estimateLabel()}</p>
           <dl className="facts">
             <div>
-              <dt>Saves if made</dt>
+              <dt>{t('results.savesIfMadeLabel')}</dt>
               <dd>{formatDuration(it.savingS ?? 0)}</dd>
             </div>
             <div>
-              <dt>If missed</dt>
+              <dt>{t('results.ifMissed')}</dt>
               <dd>{missText(it)}</dd>
             </div>
             <div>
-              <dt>Expected</dt>
+              <dt>{t('results.expected')}</dt>
               <dd>{expectedText(it)}</dd>
             </div>
           </dl>
-          {it.bet?.freeBet === true && <p className="free-bet">Free bet</p>}
+          {it.bet?.freeBet === true && <p className="free-bet">{t('results.freeBet')}</p>}
         </>
       )}
       <ol className="legs">
@@ -87,31 +88,34 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
           ) : (
             <li key={i} className={leg.tight ? 'leg transfer tight' : 'leg transfer'}>
               <strong>
-                Change at {stationName(lookup, leg.complexIdx)}
-                {leg.tight && <span className="tag">tight</span>}
+                {t('results.changeAt', { station: stationName(lookup, leg.complexIdx) })}
+                {leg.tight && <span className="tag">{t('results.tight')}</span>}
               </strong>
               <span>
-                {platformLabel(lookup, leg.from.plannedIdx)} →{' '}
-                {platformLabel(lookup, leg.to.plannedIdx)} · {formatDuration(leg.availableS)}{' '}
-                available · slack {Math.round(leg.slackS)} s
+                {t('results.transferLine', {
+                  from: platformLabel(lookup, leg.from.plannedIdx),
+                  to: platformLabel(lookup, leg.to.plannedIdx),
+                  available: formatDuration(leg.availableS),
+                  slack: Math.round(leg.slackS),
+                })}
               </span>
               {leg.tight && <span>{riskText(leg.risk)}</span>}
               {boardsAfterWhistle(leg) && (
-                <span className="whistle-warning">{WHISTLE_WARNING}</span>
+                <span className="whistle-warning">{whistleWarning()}</span>
               )}
               <span className="leg-links">
                 <a
                   className="button subtle"
                   href={href({ name: 'transfer', group: props.group, index: props.index, leg: i })}
                 >
-                  Transfer details
+                  {t('results.transferDetails')}
                 </a>
                 {leg.tight && (
                   <a
                     className="button subtle"
                     href={href({ name: 'live', group: props.group, index: props.index, leg: i })}
                   >
-                    Live mode
+                    {t('results.liveMode')}
                   </a>
                 )}
               </span>
@@ -125,7 +129,7 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
             className="button primary"
             href={href({ name: 'live', group: props.group, index: props.index, leg: decisiveIdx })}
           >
-            Go live for the change at {stationName(lookup, decisive.complexIdx)}
+            {t('results.goLive', { station: stationName(lookup, decisive.complexIdx) })}
           </a>
         </div>
       )}

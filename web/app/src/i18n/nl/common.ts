@@ -21,9 +21,11 @@ export const common = {
   'app.signedInAs': 'Ingelogd als {username}',
   'app.signedInAsAdmin': 'Ingelogd als {username} (beheerder)',
   'app.noStorage':
-    'Sprinter kan in deze browser geen gegevens bewaren (privémodus?). Sprinter heeft lokale ' +
-    'opslag nodig voor je laatste zoekopdracht.',
+    'Sprinter kan in deze browser geen gegevens bewaren (privémodus?). Sprinter heeft lokale opslag nodig voor je laatste zoekopdracht.',
   'app.storageFailed': 'Sprinter kon de opslag op deze telefoon niet openen.',
+  'app.signedOutDone': 'Uitgelogd.',
+  'app.accountDeleted': 'Je account en al je gegevens zijn verwijderd.',
+  'app.profileNotChanged': 'Profiel niet gewijzigd: {reason}',
   'app.crashed': 'Er ging iets mis in de app. Laad opnieuw om het nog eens te proberen.',
   'app.reload': 'Opnieuw laden',
   'app.updateReady': 'Er staat een nieuwe versie van Sprinter klaar.',
@@ -36,8 +38,7 @@ export const common = {
   'nav.profiles': 'Profielen',
   'nav.settings': 'Instellingen',
   'footer.data':
-    'Dienstregelingen: GTFS-NL van OVapi, uit gegevens van NDOV Loket (CC0). ' +
-    'Vertragingshistorie: {rdt} (CC BY 4.0). Stationskaarten: © {osm} (ODbL).',
+    'Dienstregelingen: GTFS-NL van OVapi, uit gegevens van NDOV Loket (CC0). Vertragingshistorie: {rdt} (CC BY 4.0). Stationskaarten: © {osm} (ODbL).',
   'footer.osm': 'OpenStreetMap-bijdragers',
   'footer.estimates':
     'De overstapschattingen zijn van Sprinter zelf en zijn geen informatie van NS.',
@@ -65,14 +66,12 @@ export const common = {
     'Geen verbinding met je Sprinter-server. De proxy die ervoor staat kreeg geen antwoord.',
   'error.signedOut': 'Je bent uitgelogd. Log opnieuw in.',
   'error.accountChanged':
-    'In een ander tabblad of venster is deze browser met een ander account ingelogd. ' +
-    'Sprinter schakelt daarnaar over.',
+    'In een ander tabblad of venster is deze browser met een ander account ingelogd. Sprinter schakelt daarnaar over.',
   'error.retryLater': 'later',
   'error.retrySeconds': 'over {n} s',
   'error.retryMinutes': 'over {n} min',
   'error.noData':
-    'Je Sprinter-server heeft nog geen dienstregeling. De worker maakt er een zodra hij voor ' +
-    'het eerst start; probeer het over een paar minuten opnieuw.',
+    'Je Sprinter-server heeft nog geen dienstregeling. De worker maakt er een zodra hij voor het eerst start; probeer het over een paar minuten opnieuw.',
   'error.warmingUp':
     'Je Sprinter-server start zijn routeplanner. Probeer het over een paar seconden opnieuw.',
   'error.busy': 'Je Sprinter-server heeft het druk. Probeer het zo opnieuw.',
@@ -90,8 +89,7 @@ export const common = {
   'error.accountDisabled':
     'Dit account is uitgeschakeld. Vraag de beheerder van deze Sprinter-server.',
   'error.recoveryFailed':
-    'Herstel geweigerd: de gebruikersnaam en de code passen niet bij elkaar, of de link is al ' +
-    'gebruikt of verlopen.',
+    'Herstel geweigerd: de gebruikersnaam en de code passen niet bij elkaar, of de link is al gebruikt of verlopen.',
   'error.signUpClosed': 'Op deze Sprinter-server kun je geen account aanmaken.',
   'error.signUpUnavailable':
     'Je kunt een account aanmaken zodra deze Sprinter-server een beheerdersaccount heeft.',
@@ -105,8 +103,7 @@ export const common = {
     'Dit is je enige toegangssleutel: voeg eerst een andere toe voordat je deze verwijdert.',
   'error.confirmationMismatch': 'Typ ter bevestiging je gebruikersnaam precies zoals hij is.',
   'error.crossOrigin':
-    'Je Sprinter-server weigerde dit verzoek: de app is geopend op een adres dat de server ' +
-    'niet verwacht (SPRINTER_PUBLIC_ORIGIN).',
+    'Je Sprinter-server weigerde dit verzoek: de app is geopend op een adres dat de server niet verwacht (SPRINTER_PUBLIC_ORIGIN).',
   'error.refusedThis': 'Je Sprinter-server weigerde dit.',
   'error.refusedRequest': 'Je Sprinter-server weigerde dit verzoek.',
   'error.refusedDetail': 'Je Sprinter-server weigerde het verzoek: {detail}.',

@@ -44,7 +44,8 @@ import { StepUpDialog } from './components/StepUpDialog.tsx';
 import type { AccountApi, AdminApi, AppEngine, Epoch, OutcomeLog } from './engine/api.ts';
 import { watchSession, withStepUp, type SessionEvents } from './engine/session.ts';
 import { nowEpoch } from './domain/time.ts';
-import { useLocale } from './i18n/react.tsx';
+import { t } from './i18n/index.ts';
+import { Trans, useLocale } from './i18n/react.tsx';
 import { NO_LINKS, type LinkCapture } from './link.ts';
 import { useRoute, type Route } from './routes.ts';
 import { AccountScreen } from './screens/AccountScreen.tsx';
@@ -219,7 +220,7 @@ function Shell(props: AppProps) {
   }, [signedIn, link, links]);
 
   if (status.kind === 'checking') {
-    return <Message text="Starting Sprinter…" />;
+    return <Message text={t('app.starting')} />;
   }
   if (auth.codes !== null && status.kind === 'signed-in') {
     return (
@@ -318,7 +319,7 @@ function SignedInApp(
   });
 
   if (state.kind === 'loading') {
-    return <Message text="Starting Sprinter…" />;
+    return <Message text={t('app.starting')} />;
   }
   if (state.kind === 'error') {
     return <Message text={state.message} alert />;
@@ -330,20 +331,25 @@ function SignedInApp(
       <div className={live ? 'shell shell-live' : 'shell'}>
         {!live && (
           <header className="app-header">
-            <h1>Sprinter</h1>
+            <h1>{t('app.name')}</h1>
             {props.user !== null && (
               <p className="whoami" data-testid="whoami">
-                Signed in as <strong>{props.user.username}</strong>
-                {props.user.role === 'admin' ? ' (admin)' : ''}
+                <Trans
+                  k={props.user.role === 'admin' ? 'app.signedInAsAdmin' : 'app.signedInAs'}
+                  params={{ username: <strong>{props.user.username}</strong> }}
+                />
               </p>
             )}
             <DataAge app={app} now={now()} />
-            {updateReady && (
-              <button type="button" className="button subtle update" onClick={updates.apply}>
-                New version ready: reload
-              </button>
-            )}
           </header>
+        )}
+        {!live && updateReady && (
+          <div className="update-banner" role="status">
+            <p>{t('app.updateReady')}</p>
+            <button type="button" className="button primary" onClick={updates.apply}>
+              {t('app.updateReload')}
+            </button>
+          </div>
         )}
         <main id="main" className={live ? 'main main-live' : 'main'}>
           <Screen route={route} updateReady={updateReady} onUpdate={updates.apply} />

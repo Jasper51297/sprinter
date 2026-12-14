@@ -31,6 +31,7 @@ import type {
   SignUpResult,
   SignUpView,
 } from '@sprinter/contracts';
+import { t } from '../i18n/index.ts';
 import { LINK_TOKEN } from '../link.ts';
 import type { AccountApi, AdminApi } from './api.ts';
 import { ApiFailure, type Http } from './http.ts';
@@ -42,7 +43,7 @@ const PUBLIC_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 function idPath(prefix: string, id: string, suffix = ''): string {
   if (!PUBLIC_ID.test(id)) {
-    throw new ApiFailure('not-found', 'This is no longer on your Sprinter server.');
+    throw new ApiFailure('not-found', () => t('error.notFound'));
   }
   return `${prefix}/${encodeURIComponent(id)}${suffix}`;
 }

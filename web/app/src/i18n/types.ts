@@ -33,3 +33,18 @@ export type Translation<D> = { readonly [K in keyof D]: D[K] extends Plural ? Pl
 
 /** True when two unions hold the same members. */
 export type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+/**
+ * The keys whose message (or a plural form of it) is typed `string` instead of its literal text,
+ * as `'a' + 'b'` is: its placeholders would escape every check. Each message must be one
+ * string literal.
+ */
+export type WidenedKeys<D> = {
+  [K in keyof D]: D[K] extends Plural
+    ? string extends D[K]['one'] | D[K]['other']
+      ? K
+      : never
+    : string extends D[K]
+      ? K
+      : never;
+}[keyof D];

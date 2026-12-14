@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from './http.ts';
-import { TAP_AGAIN_TEXT, watchSession, withStepUp } from './session.ts';
+import { tapAgainText, watchSession, withStepUp } from './session.ts';
 
 const signedOut = new ApiFailure('signed-out', 'You are signed out.', 401, 'signed-out');
 const stepUpNeeded = new ApiFailure('step-up-required', 'Confirm.', 403, 'step-up-required');
@@ -55,7 +55,7 @@ describe('withStepUp', () => {
     const call = vi.fn(async () => Promise.reject(stepUpNeeded));
     const stepUp = vi.fn(async () => undefined);
     const api = withStepUp({ call }, stepUp, ACTIONS, new Set(['call']));
-    await expect(api.call()).rejects.toMatchObject({ kind: 'tap-again', message: TAP_AGAIN_TEXT });
+    await expect(api.call()).rejects.toMatchObject({ kind: 'tap-again', message: tapAgainText() });
     expect(call).toHaveBeenCalledTimes(1);
     expect(stepUp).toHaveBeenCalledTimes(1);
   });

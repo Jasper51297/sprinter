@@ -16,12 +16,14 @@
  *   server again. Every tab also asks again whenever it becomes visible.
  * - Step-up: a request that needs a fresh passkey check asks for one in a dialog that names the
  *   action (a tap starts the browser's passkey dialog, which some browsers allow only right
- *   after a tap). Requests that need it at the same time share one dialog. Waiting requests are
+ *   after a tap). Actions are message keys (`auth.action.*`), written in the active language
+ *   when the dialog is drawn (`stepUpActionText`). Requests that need it at the same time share one dialog. Waiting requests are
  *   dropped after `STEP_UP_WAIT_MS`, and when the signed-in screens close.
  */
 import type { AccountView, AuthState, SignUpResult } from '@sprinter/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, failureText, type FailureKind } from './engine/http.ts';
+import { t, type Key } from './i18n/index.ts';
 
 export type AuthStatus =
   | { readonly kind: 'checking' }
@@ -59,21 +61,32 @@ export function broadcastAuthChannel(name = 'sprinter-auth'): AuthChannel {
   };
 }
 
+/**
+ * A note for the sign-in screen: a text, or a function that writes it in the active language
+ * when it is drawn (`noticeText`).
+ */
+export type Notice = string | (() => string);
+
+/** The notice as text, in the active language. */
+export function noticeText(notice: Notice): string {
+  return typeof notice === 'function' ? notice() : notice;
+}
+
 export interface Auth {
   readonly status: AuthStatus;
   /** Recovery codes to show once, until `codesSaved()`; null when there are none. */
   readonly codes: readonly string[] | null;
   /** A note for the sign-in screen ("You were signed out."); null for none. */
-  readonly notice: string | null;
+  readonly notice: Notice | null;
   /** Ask the server again; `notice` is shown on the sign-in screen. */
-  refresh(notice?: string): Promise<void>;
+  refresh(notice?: Notice): Promise<void>;
   /** Use the server's answer to sign-in, recovery or step-up. */
   accept(state: AuthState): void;
   /** Use the answer to sign-up or the claim: signed in, with recovery codes to show once. */
   acceptNew(result: SignUpResult): void;
   codesSaved(): void;
   /** A request found the session ended (or it was ended here): back to the sign-in screen. */
-  signedOut(notice?: string): void;
+  signedOut(notice?: Notice): void;
   /** The session now belongs to another account (a new full session after recovery, or
    * another tab's change): ask the server again and tell the other tabs. */
   changed(): Promise<void>;
@@ -96,12 +109,13 @@ function whoOf(status: AuthStatus): string {
     : '';
 }
 
-export const SIGNED_OUT_NOTICE = 'You were signed out. Sign in again.';
+/** The default note after the session ended by itself. */
+export const signedOutNotice = (): string => t('auth.signedOutNotice');
 
 export function useAuth(ask: () => Promise<AuthState>, channel: AuthChannel = NO_CHANNEL): Auth {
   const [status, setStatus] = useState<AuthStatus>({ kind: 'checking' });
   const [codes, setCodes] = useState<readonly string[] | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   /** Counts questions and answers, so an older answer never overwrites a newer one. */
   const generation = useRef(0);
   const current = useRef<AuthStatus>(status);
@@ -147,9 +161,9 @@ export function useAuth(ask: () => Promise<AuthState>, channel: AuthChannel = NO
   }, [ask]);
 
   const refresh = useCallback(
-    (text?: string): Promise<void> => {
+    (text?: Notice): Promise<void> => {
       if (text !== undefined) {
-        setNotice(text);
+        setNotice(() => text);
       }
       return askServer();
     },
@@ -196,8 +210,8 @@ export function useAuth(ask: () => Promise<AuthState>, channel: AuthChannel = NO
   );
 
   const signedOut = useCallback(
-    (text: string = SIGNED_OUT_NOTICE) => {
-      setNotice(text);
+    (text: Notice = signedOutNotice) => {
+      setNotice(() => text);
       setCodes(null);
       setStatus((s) =>
         s.kind === 'signed-in' || s.kind === 'recovery' || s.kind === 'unreachable'
@@ -233,32 +247,50 @@ export function useAuth(ask: () => Promise<AuthState>, channel: AuthChannel = NO
 /** How long a request waits for the passkey check before it is dropped. */
 export const STEP_UP_WAIT_MS = 3 * 60_000;
 
-export const STEP_UP_CANCELLED_TEXT = 'It needs a check with your passkey first.';
-export const STEP_UP_EXPIRED_TEXT = 'The passkey check was not confirmed in time. Try again.';
-export const STEP_UP_CLOSED_TEXT = 'The passkey check was closed.';
+export const stepUpCancelledText = (): string => t('auth.stepUp.cancelled');
+export const stepUpExpiredText = (): string => t('auth.stepUp.expired');
+export const stepUpClosedText = (): string => t('auth.stepUp.closed');
 
-/** What each account and admin request is for, as the step-up dialog names it. */
-export const ACCOUNT_ACTIONS: Readonly<Record<string, string>> = {
-  addPasskey: 'add a passkey',
-  removePasskey: 'remove a passkey',
-  newRecoveryCodes: 'make new recovery codes',
-  deleteAccount: 'delete your account',
-};
-export const ADMIN_ACTIONS: Readonly<Record<string, string>> = {
-  accounts: 'show the accounts',
-  setDisabled: 'disable or enable an account',
-  setRole: 'change who is an admin',
-  deleteAccount: 'delete an account',
-  recoveryLink: 'create a recovery link',
-  invite: 'create an invite link',
-  links: 'show the links',
-  revokeLink: 'revoke a link',
-  signUpSettings: 'show the sign-up settings',
-  setSignUpSettings: 'change the sign-up settings',
-  audit: 'show the audit log',
-};
+/** What each account and admin request is for, as the step-up dialog names it (message keys). */
+export const ACCOUNT_ACTIONS = {
+  addPasskey: 'auth.action.addPasskey',
+  removePasskey: 'auth.action.removePasskey',
+  newRecoveryCodes: 'auth.action.newRecoveryCodes',
+  deleteAccount: 'auth.action.deleteOwnAccount',
+} as const satisfies Readonly<Record<string, Key>>;
+export const ADMIN_ACTIONS = {
+  accounts: 'auth.action.accounts',
+  setDisabled: 'auth.action.setDisabled',
+  setRole: 'auth.action.setRole',
+  deleteAccount: 'auth.action.deleteAccount',
+  recoveryLink: 'auth.action.recoveryLink',
+  invite: 'auth.action.invite',
+  links: 'auth.action.links',
+  revokeLink: 'auth.action.revokeLink',
+  signUpSettings: 'auth.action.signUpSettings',
+  setSignUpSettings: 'auth.action.setSignUpSettings',
+  audit: 'auth.action.audit',
+} as const satisfies Readonly<Record<string, Key>>;
 
-/** The step-up the dialog shows: the actions waiting for it. */
+type ActionKey =
+  | (typeof ACCOUNT_ACTIONS)[keyof typeof ACCOUNT_ACTIONS]
+  | (typeof ADMIN_ACTIONS)[keyof typeof ADMIN_ACTIONS]
+  | 'auth.action.goOn';
+
+const ACTION_KEYS: ReadonlySet<string> = new Set<ActionKey>([
+  ...Object.values(ACCOUNT_ACTIONS),
+  ...Object.values(ADMIN_ACTIONS),
+  'auth.action.goOn',
+]);
+
+const isActionKey = (action: string): action is ActionKey => ACTION_KEYS.has(action);
+
+/** A waiting action in the active language ("add a passkey"); any other text as it is. */
+export function stepUpActionText(action: string): string {
+  return isActionKey(action) ? t(action) : action;
+}
+
+/** The step-up the dialog shows: the actions waiting for it (message keys, or texts). */
 export interface StepUpRequest {
   readonly actions: readonly string[];
 }
@@ -314,7 +346,7 @@ export function useStepUpPrompt(waitMs: number = STEP_UP_WAIT_MS): {
         reject = rej;
       });
       const timer = setTimeout(() => {
-        settle(new ApiFailure('refused', STEP_UP_EXPIRED_TEXT));
+        settle(new ApiFailure('refused', stepUpExpiredText));
         setRequest(null);
       }, waitMs);
       waiting.current = { promise, resolve, reject, actions: [action], timer };
@@ -325,7 +357,7 @@ export function useStepUpPrompt(waitMs: number = STEP_UP_WAIT_MS): {
   );
 
   // The signed-in screens close (signed out, another account): nothing waits any more.
-  useEffect(() => () => settle(new ApiFailure('refused', STEP_UP_CLOSED_TEXT)), [settle]);
+  useEffect(() => () => settle(new ApiFailure('refused', stepUpClosedText)), [settle]);
 
   const done = useCallback(() => {
     settle(null);
@@ -333,7 +365,7 @@ export function useStepUpPrompt(waitMs: number = STEP_UP_WAIT_MS): {
   }, [settle]);
 
   const cancel = useCallback(() => {
-    settle(new ApiFailure('refused', STEP_UP_CANCELLED_TEXT));
+    settle(new ApiFailure('refused', stepUpCancelledText));
     setRequest(null);
   }, [settle]);
 

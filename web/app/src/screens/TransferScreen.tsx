@@ -8,14 +8,14 @@ import {
   boardsAfterWhistle,
   breakdownRows,
   driverText,
-  ESTIMATE_LABEL,
+  estimateLabel,
   kmh,
   platformLabel,
   riskText,
-  SAFETY_FLAG_LABEL,
-  SEGMENT_LABEL,
+  safetyFlagText,
+  segmentText,
   stationName,
-  WHISTLE_WARNING,
+  whistleWarning,
 } from '../domain/present.ts';
 import {
   formatClock,
@@ -23,9 +23,25 @@ import {
   formatSignedMinutes,
   formatSignedSeconds,
 } from '../domain/time.ts';
+import { formatFixed, t } from '../i18n/index.ts';
 import { href, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
 import { NotFound } from './ItineraryScreen.tsx';
+
+/** 'Next safe option arrives 09:57 (+15 min vs this plan, +5 min vs the official option).' */
+function fallbackText(arrival: number, vsPlanS: number | null, vsBaselineS: number | null): string {
+  const time = formatClock(arrival);
+  const plan = vsPlanS === null ? null : formatSignedMinutes(vsPlanS);
+  const base = vsBaselineS === null ? null : formatSignedMinutes(Math.max(0, vsBaselineS));
+  if (plan !== null) {
+    return base === null
+      ? t('results.fallbackArrivesPlan', { time, plan })
+      : t('results.fallbackArrivesPlanBase', { time, plan, base });
+  }
+  return base === null
+    ? t('results.fallbackArrives', { time })
+    : t('results.fallbackArrivesBase', { time, base });
+}
 
 export function TransferScreen(props: {
   readonly group: Group;
@@ -38,9 +54,9 @@ export function TransferScreen(props: {
   if (it === null || app.search === null || leg === undefined || leg.kind !== 'transfer') {
     return <NotFound />;
   }
-  const t: TransferLeg = leg;
+  const tr: TransferLeg = leg;
   const { lookup, query } = app.search;
-  const n = t.needed;
+  const n = tr.needed;
   const flags = n.safetyFlags;
   // A search saved by an earlier app version has no `learned`.
   const rows = breakdownRows(n.breakdown, n.learned ?? null);
@@ -48,68 +64,73 @@ export function TransferScreen(props: {
   const segments = n.path.segments;
   return (
     <section className="screen transfer-screen" aria-labelledby="tr-title">
-      <h2 id="tr-title">Change at {stationName(lookup, t.complexIdx)}</h2>
+      <h2 id="tr-title">
+        {t('results.changeAt', { station: stationName(lookup, tr.complexIdx) })}
+      </h2>
       <p className="platform-pair">
-        {platformLabel(lookup, t.from.plannedIdx)} → {platformLabel(lookup, t.to.plannedIdx)}
+        {platformLabel(lookup, tr.from.plannedIdx)} → {platformLabel(lookup, tr.to.plannedIdx)}
       </p>
-      {it.kind === 'aggressive' && <p className="estimate-label">{ESTIMATE_LABEL}</p>}
-      {boardsAfterWhistle(t) && (
+      {it.kind === 'aggressive' && <p className="estimate-label">{estimateLabel()}</p>}
+      {boardsAfterWhistle(tr) && (
         <p className="whistle-warning" role="note">
-          {WHISTLE_WARNING}
+          {whistleWarning()}
         </p>
       )}
 
       {flags.length > 0 && (
         <section className="safety" aria-labelledby="safety-title">
-          <h3 id="safety-title">Safety warning</h3>
+          <h3 id="safety-title">{t('results.safetyTitle')}</h3>
           <ul>
             {flags.map((f) => (
-              <li key={f}>{SAFETY_FLAG_LABEL[f]}</li>
+              <li key={f}>{safetyFlagText(f)}</li>
             ))}
           </ul>
-          <p>Sprinter only warns: your pace is not changed here. Never run where it is unsafe.</p>
+          <p>{t('results.safetyNote')}</p>
         </section>
       )}
 
       <dl className="facts key-facts">
         <div>
-          <dt>Available</dt>
-          <dd>{formatDuration(t.availableS)}</dd>
+          <dt>{t('results.available')}</dt>
+          <dd>{formatDuration(tr.availableS)}</dd>
         </div>
         <div>
-          <dt>You need</dt>
-          <dd>{Math.round(n.seconds)} s</dd>
+          <dt>{t('results.youNeed')}</dt>
+          <dd>{t('time.seconds', { n: Math.round(n.seconds) })}</dd>
         </div>
         <div>
-          <dt>Slack</dt>
-          <dd>{formatSignedSeconds(t.slackS)}</dd>
+          <dt>{t('results.slack')}</dt>
+          <dd>{formatSignedSeconds(tr.slackS)}</dd>
         </div>
         <div>
-          <dt>Required pace</dt>
+          <dt>{t('results.requiredPace')}</dt>
           <dd>
-            {t.requiredPaceMps === null
-              ? 'not meaningful here'
-              : `${t.requiredPaceMps.toFixed(1)} m/s (${kmh(t.requiredPaceMps)})`}
+            {tr.requiredPaceMps === null
+              ? t('results.paceNotMeaningful')
+              : t('results.paceValue', {
+                  mps: formatFixed(tr.requiredPaceMps, 1),
+                  kmh: kmh(tr.requiredPaceMps),
+                })}
           </dd>
         </div>
-        {t.tight && (
+        {tr.tight && (
           <div>
-            <dt>Chance</dt>
-            <dd>{riskText(t.risk)}</dd>
+            <dt>{t('results.chance')}</dt>
+            <dd>{riskText(tr.risk)}</dd>
           </div>
         )}
         <div>
-          <dt>Official change time</dt>
+          <dt>{t('results.officialChangeTime')}</dt>
           <dd>
-            {t.conservativeNeededS === null
-              ? 'Change not allowed by official rules'
-              : formatDuration(t.conservativeNeededS)}
+            {tr.conservativeNeededS === null
+              ? t('results.changeNotAllowed')
+              : formatDuration(tr.conservativeNeededS)}
           </dd>
         </div>
       </dl>
 
       <section aria-labelledby="breakdown-title">
-        <h3 id="breakdown-title">Where the time goes</h3>
+        <h3 id="breakdown-title">{t('results.breakdownTitle')}</h3>
         <table className="breakdown">
           <tbody>
             {rows.map((r) => (
@@ -118,47 +139,48 @@ export function TransferScreen(props: {
                   {r.label}
                   {r.note !== undefined && <span className="sub"> ({r.note})</span>}
                 </th>
-                <td>{Math.round(r.seconds)} s</td>
+                <td>{t('time.seconds', { n: Math.round(r.seconds) })}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row">Total you need</th>
-              <td>{Math.round(n.seconds)} s</td>
+              <th scope="row">{t('results.totalNeeded')}</th>
+              <td>{t('time.seconds', { n: Math.round(n.seconds) })}</td>
             </tr>
             <tr>
-              <th scope="row">Uncertainty (1 σ)</th>
-              <td>±{Math.round(n.sigmaS)} s</td>
+              <th scope="row">{t('results.uncertainty')}</th>
+              <td>{t('results.plusMinusSeconds', { n: Math.round(n.sigmaS) })}</td>
             </tr>
           </tfoot>
         </table>
       </section>
 
       <section aria-labelledby="path-title">
-        <h3 id="path-title">The way</h3>
+        <h3 id="path-title">{t('results.pathTitle')}</h3>
         <p className="sub">
           {n.geometry === 'heuristic'
-            ? 'Estimated: no station map for this pair.'
+            ? t('results.geometryHeuristic')
             : n.geometry === 'osm+manual'
-              ? 'From OpenStreetMap, checked by hand.'
-              : 'From OpenStreetMap.'}
+              ? t('results.geometryManual')
+              : t('results.geometryOsm')}
         </p>
         {segments.length > 0 ? (
           <ol className="segments">
             {segments.map((s, i) => (
               <li key={i} className={s.safety_flags.length > 0 ? 'flagged' : undefined}>
-                <strong>{SEGMENT_LABEL[s.kind] ?? s.kind}</strong>
+                <strong>{segmentText(s.kind)}</strong>
                 {s.label !== null && <span> {s.label}</span>}
                 <span className="sub">
                   {' '}
-                  · {Math.round(s.length_m)} m
-                  {s.rise_m !== 0 && ` · ${s.rise_m > 0 ? 'up' : 'down'} ${Math.abs(s.rise_m)} m`}
+                  · {t('results.meters', { m: Math.round(s.length_m) })}
+                  {s.rise_m !== 0 &&
+                    ` · ${t(s.rise_m > 0 ? 'results.up' : 'results.down', { m: Math.abs(s.rise_m) })}`}
                 </span>
                 {s.safety_flags.length > 0 && (
                   <span className="flag-inline">
                     {' '}
-                    ({s.safety_flags.map((f) => SAFETY_FLAG_LABEL[f]).join(', ')})
+                    ({s.safety_flags.map(safetyFlagText).join(', ')})
                   </span>
                 )}
               </li>
@@ -166,63 +188,71 @@ export function TransferScreen(props: {
           </ol>
         ) : (
           <p>
-            About {Math.round(n.path.horizontal_m)} m on foot, {n.path.stairs_down_rise_m} m of
-            stairs down and {n.path.stairs_up_rise_m} m up
-            {n.path.lifts > 0 ? `, ${n.path.lifts} lift ride(s)` : ''}.
+            {n.path.lifts > 0
+              ? t('results.pathSummaryLifts', {
+                  walk: Math.round(n.path.horizontal_m),
+                  down: n.path.stairs_down_rise_m,
+                  up: n.path.stairs_up_rise_m,
+                  count: n.path.lifts,
+                })
+              : t('results.pathSummary', {
+                  walk: Math.round(n.path.horizontal_m),
+                  down: n.path.stairs_down_rise_m,
+                  up: n.path.stairs_up_rise_m,
+                })}
           </p>
         )}
       </section>
 
-      {t.tight && (
+      {tr.tight && (
         <section aria-labelledby="risk-title">
-          <h3 id="risk-title">What the chance depends on</h3>
+          <h3 id="risk-title">{t('results.riskTitle')}</h3>
           <ul>
-            {t.risk.drivers.map((d, i) => (
+            {tr.risk.drivers.map((d, i) => (
               <li key={i}>{driverText(d)}</li>
             ))}
           </ul>
         </section>
       )}
 
-      {t.fallback !== null && (
+      {tr.fallback !== null && (
         <section aria-labelledby="fb-title">
-          <h3 id="fb-title">If you miss it</h3>
-          {t.fallback.arrival === null ? (
-            <p>No fallback found today.</p>
+          <h3 id="fb-title">{t('results.fallbackTitle')}</h3>
+          {tr.fallback.arrival === null ? (
+            <p>{t('results.noFallback')}</p>
           ) : (
             <p>
-              Next safe option arrives {formatClock(t.fallback.arrival)}
-              {t.fallback.costVsPlanS !== null &&
-                ` (${formatSignedMinutes(t.fallback.costVsPlanS)} vs this plan`}
-              {t.fallback.costVsBaselineS !== null &&
-                `, ${formatSignedMinutes(Math.max(0, t.fallback.costVsBaselineS))} vs the official option`}
-              {t.fallback.costVsPlanS !== null && ')'}.
+              {fallbackText(
+                tr.fallback.arrival,
+                tr.fallback.costVsPlanS,
+                tr.fallback.costVsBaselineS,
+              )}
             </p>
           )}
         </section>
       )}
 
       <section aria-labelledby="as-title">
-        <h3 id="as-title">Assumptions</h3>
+        <h3 id="as-title">{t('results.assumptionsTitle')}</h3>
         <ul>
           {n.assumptions.map((a, i) => (
             <li key={i}>{a}</li>
           ))}
         </ul>
-        <p className="sub">Profile: {query.profile.label}.</p>
+        <p className="sub">{t('results.profile', { profile: query.profile.label })}</p>
       </section>
 
       <div className="bottom-actions">
-        {t.tight && (
+        {tr.tight && (
           <a
             className="button primary"
             href={href({ name: 'live', group: props.group, index: props.index, leg: props.leg })}
           >
-            Live mode
+            {t('results.liveMode')}
           </a>
         )}
         <OutcomeLogger
-          leg={t}
+          leg={tr}
           lookup={lookup}
           profileId={query.profile.id}
           inboundArrival={inbound?.kind === 'ride' ? inbound.arrival : null}

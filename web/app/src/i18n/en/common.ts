@@ -23,9 +23,11 @@ export const common = {
   'app.signedInAs': 'Signed in as {username}',
   'app.signedInAsAdmin': 'Signed in as {username} (admin)',
   'app.noStorage':
-    'Sprinter cannot store data in this browser (private mode?). It needs local storage for your ' +
-    'latest search.',
+    'Sprinter cannot store data in this browser (private mode?). It needs local storage for your latest search.',
   'app.storageFailed': 'Sprinter could not open its storage on this phone.',
+  'app.signedOutDone': 'Signed out.',
+  'app.accountDeleted': 'Your account and all its data were deleted.',
+  'app.profileNotChanged': 'Profile not changed: {reason}',
   'app.crashed': 'Something went wrong in the app. Reload to try again.',
   'app.reload': 'Reload',
   'app.updateReady': 'A new version of Sprinter is ready.',
@@ -38,8 +40,7 @@ export const common = {
   'nav.profiles': 'Profiles',
   'nav.settings': 'Settings',
   'footer.data':
-    'Timetables: GTFS-NL by OVapi from NDOV Loket data (CC0). Delay history: {rdt} (CC BY 4.0). ' +
-    'Station maps: © {osm} (ODbL).',
+    'Timetables: GTFS-NL by OVapi from NDOV Loket data (CC0). Delay history: {rdt} (CC BY 4.0). Station maps: © {osm} (ODbL).',
   'footer.osm': 'OpenStreetMap contributors',
   'footer.estimates': "Sprinter's transfer estimates are its own, not NS information.",
   'header.dataset': '{name}: {age}',
@@ -66,14 +67,12 @@ export const common = {
   'error.proxy': 'No connection to your Sprinter server. The proxy in front of it got no answer.',
   'error.signedOut': 'You are signed out. Sign in again.',
   'error.accountChanged':
-    'Another tab or window changed the account this browser is signed in with. Sprinter ' +
-    'switches to it.',
+    'Another tab or window changed the account this browser is signed in with. Sprinter switches to it.',
   'error.retryLater': 'later',
   'error.retrySeconds': 'in {n} s',
   'error.retryMinutes': 'in {n} min',
   'error.noData':
-    'Your Sprinter server has no timetable yet. Its worker builds one when it first starts; ' +
-    'try again in a few minutes.',
+    'Your Sprinter server has no timetable yet. Its worker builds one when it first starts; try again in a few minutes.',
   'error.warmingUp':
     'Your Sprinter server is starting its routing engine. Try again in a few seconds.',
   'error.busy': 'Your Sprinter server is busy. Try again in a moment.',
@@ -99,8 +98,7 @@ export const common = {
   'error.lastPasskey': 'This is your only passkey: add another one before removing it.',
   'error.confirmationMismatch': 'Type your username exactly as it is to confirm.',
   'error.crossOrigin':
-    'Your Sprinter server refused this request: the app is open at an address the server ' +
-    'does not expect (SPRINTER_PUBLIC_ORIGIN).',
+    'Your Sprinter server refused this request: the app is open at an address the server does not expect (SPRINTER_PUBLIC_ORIGIN).',
   'error.refusedThis': 'Your Sprinter server refused this.',
   'error.refusedRequest': 'Your Sprinter server refused this request.',
   'error.refusedDetail': 'Your Sprinter server refused the request: {detail}.',

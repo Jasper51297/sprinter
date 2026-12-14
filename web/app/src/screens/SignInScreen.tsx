@@ -27,16 +27,18 @@ import {
   type ProfileId,
 } from '@sprinter/contracts';
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import type { Auth } from '../auth.tsx';
+import { noticeText, type Auth } from '../auth.tsx';
 import type { AccountApi } from '../engine/api.ts';
 import { ApiFailure, failureText } from '../engine/http.ts';
-import { UNSUPPORTED_TEXT } from '../engine/passkey.ts';
+import { unsupportedText } from '../engine/passkey.ts';
 import {
   DEFAULT_PROFILES,
   isProfileId,
   PROFILE_ORDER,
   sanitizeProfiles,
 } from '../domain/profiles.ts';
+import { t } from '../i18n/index.ts';
+import { Trans } from '../i18n/react.tsx';
 import type { LinkCapture, LinkToken } from '../link.ts';
 import { href, navigate, type Route } from '../routes.ts';
 import { useApp } from '../state.tsx';
@@ -73,12 +75,12 @@ export function reservedUsername(username: string): boolean {
 function accountProblems(username: string, label: string): string[] {
   const problems: string[] = [];
   if (!USERNAME.test(username)) {
-    problems.push('A username has 3–24 letters, digits, - or _.');
+    problems.push(t('auth.usernameRule'));
   } else if (reservedUsername(username)) {
-    problems.push('This username is not available (it is reserved). Choose another.');
+    problems.push(t('auth.usernameReserved'));
   }
   if (label !== '' && !LABEL.test(label)) {
-    problems.push('A passkey name has at most 60 characters.');
+    problems.push(t('auth.passkeyNameTooLong'));
   }
   return problems;
 }
@@ -87,12 +89,12 @@ function Shell(props: { readonly children: ReactNode }) {
   return (
     <div className="shell">
       <header className="app-header">
-        <h1>Sprinter</h1>
+        <h1>{t('app.name')}</h1>
       </header>
       <main id="main" className="main">
         {props.children}
         <p className="sub">
-          <a href={href({ name: 'privacy' })}>Privacy notice</a>
+          <a href={href({ name: 'privacy' })}>{t('auth.privacyLink')}</a>
         </p>
       </main>
     </div>
@@ -138,11 +140,8 @@ function UsernameField(props: {
 }) {
   return (
     <HelpedField
-      label="Username"
-      help={
-        '3–24 letters, digits, - or _. No e-mail address or real name: the admin of this ' +
-        'server can see your username, other people cannot.'
-      }
+      label={t('auth.username')}
+      help={t('auth.usernameHelp')}
       input={({ id, describedBy }) => (
         <input
           id={id}
@@ -166,13 +165,13 @@ function PasskeyNameField(props: {
 }) {
   return (
     <label className="field">
-      <span>Passkey name (optional)</span>
+      <span>{t('auth.passkeyName')}</span>
       <input
         name="passkey-name"
         autoComplete="off"
         maxLength={60}
         value={props.value}
-        placeholder="For example: iPhone"
+        placeholder={t('auth.passkeyNamePlaceholder')}
         onChange={(e) => props.onChange(e.target.value)}
       />
     </label>
@@ -187,7 +186,7 @@ function PrivacyConsent(props: {
   return (
     <>
       <details className="privacy-details">
-        <summary>Read the privacy notice</summary>
+        <summary>{t('auth.readPrivacy')}</summary>
         <PrivacyNotice retention={props.state} />
       </details>
       <label className="field checkbox">
@@ -196,7 +195,7 @@ function PrivacyConsent(props: {
           checked={props.checked}
           onChange={(e) => props.onChange(e.target.checked)}
         />
-        <span>I have read the privacy notice and accept it</span>
+        <span>{t('auth.acceptPrivacy')}</span>
       </label>
     </>
   );
@@ -205,7 +204,7 @@ function PrivacyConsent(props: {
 function NoPasskeys(props: { readonly supported: boolean }) {
   return props.supported ? null : (
     <p className="error" role="alert">
-      {UNSUPPORTED_TEXT}
+      {unsupportedText()}
     </p>
   );
 }
@@ -216,10 +215,10 @@ export function SignedOutScreens(props: SignedOutProps) {
     return (
       <Shell>
         <section className="screen privacy-screen" aria-labelledby="privacy-title">
-          <h2 id="privacy-title">Privacy notice</h2>
+          <h2 id="privacy-title">{t('privacy.title')}</h2>
           <PrivacyNotice retention={props.state} />
           <a className="button subtle" href={href({ name: 'search' })}>
-            Back
+            {t('auth.back')}
           </a>
         </section>
       </Shell>
@@ -247,38 +246,31 @@ export function SignedOutScreens(props: SignedOutProps) {
 function SignIn(props: SignedOutProps) {
   const { auth, state, account } = props;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const signIn = async (): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
       auth.accept(await account.signIn());
     } catch (e) {
-      setError(failureText(e));
+      setError(e);
       setBusy(false);
     }
   };
   const noAdmin = state.signUp === 'unavailable';
   return (
     <section className="screen sign-in" aria-labelledby="sign-in-title">
-      <h2 id="sign-in-title">Sign in</h2>
+      <h2 id="sign-in-title">{t('auth.signIn.title')}</h2>
       {auth.notice !== null && (
         <p className="note" role="status">
-          {auth.notice}
+          {noticeText(auth.notice)}
         </p>
       )}
       {noAdmin ? (
-        <p>
-          This Sprinter server has no admin account yet, and no device token is set up to create one
-          (SPRINTER_DEVICE_TOKEN_SHA256 on the server). Nobody can sign up until then.
-        </p>
+        <p>{t('auth.signIn.noAdmin')}</p>
       ) : (
         <>
-          <p>
-            Sprinter plans tight train and metro connections, shown as bets. Sign in with the
-            passkey you made when you created your account (Face ID, fingerprint or your screen
-            lock).
-          </p>
+          <p>{t('auth.signIn.intro')}</p>
           <NoPasskeys supported={props.passkeysSupported} />
           <button
             type="button"
@@ -286,11 +278,11 @@ function SignIn(props: SignedOutProps) {
             disabled={busy}
             onClick={() => void signIn()}
           >
-            {busy ? 'Waiting for your passkey…' : 'Sign in with a passkey'}
+            {busy ? t('auth.waitingForPasskey') : t('auth.signIn.button')}
           </button>
           {error !== null && (
             <p className="error" role="alert">
-              {error}
+              {failureText(error)}
             </p>
           )}
           <ul className="link-list">
@@ -298,13 +290,13 @@ function SignIn(props: SignedOutProps) {
               <li>
                 <a href={href({ name: 'signup' })}>
                   {state.signUp === 'open'
-                    ? 'Create an account'
-                    : 'Create an account (with an invite link)'}
+                    ? t('auth.signIn.createAccount')
+                    : t('auth.signIn.createAccountInvite')}
                 </a>
               </li>
             )}
             <li>
-              <a href={href({ name: 'recover' })}>Lost your passkey? Recover your account</a>
+              <a href={href({ name: 'recover' })}>{t('auth.signIn.lostPasskey')}</a>
             </li>
           </ul>
         </>
@@ -330,7 +322,7 @@ function SignUp(props: SignedOutProps) {
     const name = username.trim();
     const found = accountProblems(name, label.trim());
     if (!accepted) {
-      found.push('Accept the privacy notice to create an account.');
+      found.push(t('auth.signUp.acceptPrivacy'));
     }
     setProblems(found);
     if (found.length > 0) {
@@ -349,18 +341,14 @@ function SignUp(props: SignedOutProps) {
 
   const back = (
     <a className="button subtle" href={href({ name: 'search' })}>
-      Back to sign-in
+      {t('auth.backToSignIn')}
     </a>
   );
   if (state.signUp === 'closed' || state.signUp === 'unavailable') {
     return (
       <section className="screen sign-up" aria-labelledby="sign-up-title">
-        <h2 id="sign-up-title">Create an account</h2>
-        <p>
-          {state.signUp === 'closed'
-            ? 'Sign-up is closed on this Sprinter server.'
-            : 'Sign-up opens once this Sprinter server has its admin account.'}
-        </p>
+        <h2 id="sign-up-title">{t('auth.signUp.title')}</h2>
+        <p>{state.signUp === 'closed' ? t('auth.signUp.closed') : t('auth.signUp.unavailable')}</p>
         {back}
       </section>
     );
@@ -368,10 +356,8 @@ function SignUp(props: SignedOutProps) {
   if (link !== null && invite === null) {
     return (
       <section className="screen sign-up" aria-labelledby="sign-up-title">
-        <h2 id="sign-up-title">Create an account</h2>
-        <p role="alert">
-          This invite link is incomplete. Copy the whole link from the message you were sent.
-        </p>
+        <h2 id="sign-up-title">{t('auth.signUp.title')}</h2>
+        <p role="alert">{t('auth.signUp.inviteIncomplete')}</p>
         {back}
       </section>
     );
@@ -379,23 +365,17 @@ function SignUp(props: SignedOutProps) {
   if (state.signUp === 'invite' && invite === null) {
     return (
       <section className="screen sign-up" aria-labelledby="sign-up-title">
-        <h2 id="sign-up-title">Create an account</h2>
-        <p>
-          Sign-up on this Sprinter server needs an invite link from its admin. Open the link you
-          were sent.
-        </p>
+        <h2 id="sign-up-title">{t('auth.signUp.title')}</h2>
+        <p>{t('auth.signUp.inviteNeeded')}</p>
         {back}
       </section>
     );
   }
   return (
     <section className="screen sign-up" aria-labelledby="sign-up-title">
-      <h2 id="sign-up-title">Create an account</h2>
-      {invite !== null && <p className="note">You were invited: this link works once.</p>}
-      <p className="sub">
-        Your account gets a passkey on this device instead of a password, and 8 recovery codes in
-        case you lose it.
-      </p>
+      <h2 id="sign-up-title">{t('auth.signUp.title')}</h2>
+      {invite !== null && <p className="note">{t('auth.signUp.invited')}</p>}
+      <p className="sub">{t('auth.signUp.intro')}</p>
       <NoPasskeys supported={props.passkeysSupported} />
       <form onSubmit={(e) => void submit(e)} noValidate>
         <UsernameField value={username} onChange={setUsername} />
@@ -403,7 +383,7 @@ function SignUp(props: SignedOutProps) {
         <PrivacyConsent state={state} checked={accepted} onChange={setAccepted} />
         <Problems items={problems} />
         <button type="submit" className="button primary" disabled={busy}>
-          {busy ? 'Waiting for your passkey…' : 'Create account with a passkey'}
+          {busy ? t('auth.waitingForPasskey') : t('auth.signUp.button')}
         </button>
       </form>
       {back}
@@ -422,7 +402,7 @@ function Recover(props: SignedOutProps) {
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
-  const run = async (call: () => Promise<AuthState>, refused: string): Promise<void> => {
+  const run = async (call: () => Promise<AuthState>, refused: () => string): Promise<void> => {
     setBusy(true);
     setProblems([]);
     try {
@@ -431,7 +411,7 @@ function Recover(props: SignedOutProps) {
       auth.accept(state);
     } catch (err) {
       const text =
-        err instanceof ApiFailure && err.code === 'recovery-failed' ? refused : failureText(err);
+        err instanceof ApiFailure && err.code === 'recovery-failed' ? refused() : failureText(err);
       setProblems([text]);
       setBusy(false);
     }
@@ -442,40 +422,28 @@ function Recover(props: SignedOutProps) {
     const name = username.trim();
     const found: string[] = [];
     if (!USERNAME.test(name)) {
-      found.push('A username has 3–24 letters, digits, - or _.');
+      found.push(t('auth.usernameRule'));
     }
     if (!CODE.test(code.trim())) {
-      found.push('Type one of your recovery codes.');
+      found.push(t('auth.recover.typeCode'));
     }
     setProblems(found);
     if (found.length === 0) {
       void run(
         () => account.recover(name, code.trim()),
-        'This username and recovery code do not match.',
+        () => t('auth.recover.codeMismatch'),
       );
     }
   };
 
   return (
     <section className="screen recover" aria-labelledby="recover-title">
-      <h2 id="recover-title">Recover your account</h2>
-      <p className="sub">
-        Recovery lets you add a new passkey, nothing else, within 15 minutes. Adding it signs out
-        every other session of your account.
-      </p>
-      {link !== null && token === null && (
-        <p role="alert">
-          This recovery link is incomplete. Copy the whole link from the message you were sent, or
-          use a recovery code.
-        </p>
-      )}
+      <h2 id="recover-title">{t('auth.recover.title')}</h2>
+      <p className="sub">{t('auth.recover.intro')}</p>
+      {link !== null && token === null && <p role="alert">{t('auth.recover.linkIncomplete')}</p>}
       {token !== null ? (
         <>
-          <p>
-            You opened a recovery link. It works once, and lets whoever uses it add a passkey to the
-            account it was made for. The next screen names that account: use the link only if it is
-            yours.
-          </p>
+          <p>{t('auth.recover.linkOpened')}</p>
           <button
             type="button"
             className="button primary"
@@ -483,11 +451,11 @@ function Recover(props: SignedOutProps) {
             onClick={() =>
               void run(
                 () => account.recoverWithLink(token),
-                'This recovery link does not work: it was used, has expired or is unknown.',
+                () => t('auth.recover.linkRefused'),
               )
             }
           >
-            Use this recovery link
+            {t('auth.recover.useLink')}
           </button>
           <Problems items={problems} />
         </>
@@ -495,8 +463,8 @@ function Recover(props: SignedOutProps) {
         <form onSubmit={submitCode} noValidate>
           <UsernameField value={username} onChange={setUsername} />
           <HelpedField
-            label="Recovery code"
-            help="Each code works once."
+            label={t('auth.recover.code')}
+            help={t('auth.recover.codeHelp')}
             input={({ id, describedBy }) => (
               <input
                 id={id}
@@ -513,13 +481,13 @@ function Recover(props: SignedOutProps) {
           />
           <Problems items={problems} />
           <button type="submit" className="button primary" disabled={busy}>
-            Recover
+            {t('auth.recover.button')}
           </button>
         </form>
       )}
-      <p className="sub">No codes left? Ask the admin of this server for a recovery link.</p>
+      <p className="sub">{t('auth.recover.noCodes')}</p>
       <a className="button subtle" href={href({ name: 'search' })}>
-        Back to sign-in
+        {t('auth.backToSignIn')}
       </a>
     </section>
   );
@@ -614,10 +582,10 @@ function Claim(props: SignedOutProps) {
     const token = phone.token !== null && !typeOwn ? phone.token : typedToken.trim();
     const found = accountProblems(name, label.trim());
     if (!DEVICE_TOKEN.test(token)) {
-      found.push('That does not look like a device token (16–256 letters, digits or -._~+/=).');
+      found.push(t('auth.claim.tokenInvalid'));
     }
     if (!accepted) {
-      found.push('Accept the privacy notice to create the account.');
+      found.push(t('auth.claim.acceptPrivacy'));
     }
     setProblems(found);
     if (found.length > 0) {
@@ -644,7 +612,7 @@ function Claim(props: SignedOutProps) {
     } catch (err) {
       if (err instanceof ApiFailure && err.code === 'claim-unavailable') {
         // Someone else claimed it meanwhile: back to the sign-in screen, with the reason.
-        void auth.refresh(failureText(err));
+        void auth.refresh(() => failureText(err));
         return;
       }
       setProblems([failureText(err)]);
@@ -654,34 +622,24 @@ function Claim(props: SignedOutProps) {
 
   return (
     <section className="screen claim" aria-labelledby="claim-title">
-      <h2 id="claim-title">Create your admin account</h2>
-      <p>
-        This Sprinter server has no admin account yet. The first account is created with the
-        server&apos;s device token and becomes its admin: it decides who may sign up. It also gets
-        the outcomes and the learning setting the server already holds.
-      </p>
+      <h2 id="claim-title">{t('auth.claim.title')}</h2>
+      <p>{t('auth.claim.intro')}</p>
       <NoPasskeys supported={props.passkeysSupported} />
       {phone === null ? (
-        <p role="status">Looking for a device token on this phone…</p>
+        <p role="status">{t('auth.claim.looking')}</p>
       ) : (
         <form onSubmit={(e) => void submit(e)} noValidate>
           {phone.token !== null && !typeOwn ? (
             <div className="note">
-              <p>
-                This phone holds the device token of the earlier Sprinter app. It is used for this,
-                then deleted from the phone.
-              </p>
+              <p>{t('auth.claim.phoneToken')}</p>
               <button type="button" className="button subtle" onClick={() => setTypeOwn(true)}>
-                Use a different token
+                {t('auth.claim.otherToken')}
               </button>
             </div>
           ) : (
             <HelpedField
-              label="Device token"
-              help={
-                'The token whose SHA-256 is SPRINTER_DEVICE_TOKEN_SHA256 on the server. It is ' +
-                'not stored on this phone.'
-              }
+              label={t('auth.claim.token')}
+              help={t('auth.claim.tokenHelp')}
               input={({ id, describedBy }) => (
                 <input
                   id={id}
@@ -699,8 +657,9 @@ function Claim(props: SignedOutProps) {
           )}
           {phone.profiles.length > 0 && (
             <p className="sub">
-              Your edited profiles on this phone ({phone.profiles.map((p) => p.label).join(', ')})
-              go with the account.
+              {t('auth.claim.profiles', {
+                profiles: phone.profiles.map((p) => p.label).join(', '),
+              })}
             </p>
           )}
           <UsernameField value={username} onChange={setUsername} autoComplete="off" />
@@ -708,7 +667,7 @@ function Claim(props: SignedOutProps) {
           <PrivacyConsent state={state} checked={accepted} onChange={setAccepted} />
           <Problems items={problems} />
           <button type="submit" className="button primary" disabled={busy}>
-            {busy ? 'Waiting for your passkey…' : 'Create admin account with a passkey'}
+            {busy ? t('auth.waitingForPasskey') : t('auth.claim.button')}
           </button>
         </form>
       )}
@@ -734,7 +693,7 @@ export function RecoveryPasskeyScreen(props: {
     e.preventDefault();
     const name = label.trim();
     if (name !== '' && !LABEL.test(name)) {
-      setProblems(['A passkey name has at most 60 characters.']);
+      setProblems([t('auth.passkeyNameTooLong')]);
       return;
     }
     setBusy(true);
@@ -757,39 +716,36 @@ export function RecoveryPasskeyScreen(props: {
       // A recovery session ends by itself after 15 minutes.
     }
     navigate({ name: 'search' });
-    auth.signedOut('Recovery cancelled.');
+    auth.signedOut(() => t('auth.recovery.cancelled'));
   };
 
   return (
     <Shell>
       <section className="screen recovery-passkey" aria-labelledby="recovery-passkey-title">
-        <h2 id="recovery-passkey-title">Add a new passkey</h2>
+        <h2 id="recovery-passkey-title">{t('auth.recovery.title')}</h2>
         <div className="note recovering" role="status">
           <p>
-            Recovering the account <strong>{props.username}</strong>.
+            <Trans
+              k="auth.recovery.recovering"
+              params={{ username: <strong>{props.username}</strong> }}
+            />
           </p>
-          <p>
-            Not yours? Cancel: a passkey added here signs you in to that account, and everything you
-            log goes into it.
-          </p>
+          <p>{t('auth.recovery.notYours')}</p>
           <button type="button" className="button subtle" onClick={() => void cancel()}>
-            Not my account: cancel
+            {t('auth.recovery.notMine')}
           </button>
         </div>
-        <p>
-          Add a new passkey on this device to get back into the account. This signs out every other
-          session of the account. You have 15 minutes.
-        </p>
+        <p>{t('auth.recovery.intro')}</p>
         <NoPasskeys supported={props.passkeysSupported} />
         <form onSubmit={(e) => void add(e)} noValidate>
           <PasskeyNameField value={label} onChange={setLabel} />
           <Problems items={problems} />
           <button type="submit" className="button primary" disabled={busy}>
-            {busy ? 'Waiting for your passkey…' : 'Add passkey'}
+            {busy ? t('auth.waitingForPasskey') : t('auth.recovery.add')}
           </button>
         </form>
         <button type="button" className="button subtle" onClick={() => void cancel()}>
-          Cancel and sign out
+          {t('auth.recovery.cancelSignOut')}
         </button>
       </section>
     </Shell>
@@ -803,14 +759,14 @@ export function LinkWhileSignedIn() {
   const app = useApp();
   return (
     <section className="screen" aria-labelledby="link-title">
-      <h2 id="link-title">You are signed in</h2>
+      <h2 id="link-title">{t('auth.link.title')}</h2>
       <p>
         {app.user === null
-          ? 'Sign-up and recovery are for people who are not signed in.'
-          : `You are signed in as ${app.user.username}. Sign-up and recovery links are for people who are not signed in.`}
+          ? t('auth.link.anonymous')
+          : t('auth.link.signedIn', { username: app.user.username })}
       </p>
       <a className="button subtle" href={href({ name: 'search' })}>
-        Go to search
+        {t('auth.link.toSearch')}
       </a>
     </section>
   );

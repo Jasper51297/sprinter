@@ -3,6 +3,7 @@
  * (`search.`, `results.`, …); each namespace lives in `en/<namespace>.ts`. English is the
  * reference: `nl.ts` must have the same keys and placeholders.
  */
+import type { WidenedKeys } from './types.ts';
 import { account } from './en/account.ts';
 import { admin } from './en/admin.ts';
 import { auth } from './en/auth.ts';
@@ -45,3 +46,8 @@ export const en = {
 } as const;
 
 export type Dictionary = typeof en;
+
+/** Does not compile, and names the keys, when a message is not one string literal. */
+export const LITERAL_MESSAGES: [WidenedKeys<Dictionary>] extends [never]
+  ? true
+  : { widened: WidenedKeys<Dictionary> } = true;

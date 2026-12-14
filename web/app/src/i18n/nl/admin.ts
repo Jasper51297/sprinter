@@ -2,4 +2,191 @@
 import type { Translation } from '../types.ts';
 import type { admin as en } from '../en/admin.ts';
 
-export const admin = {} as const satisfies Translation<typeof en>;
+export const admin = {
+  'admin.title': 'Beheer',
+  'admin.onlyAdmins': 'Alleen een beheerder van deze Sprinter-server kan dit scherm openen.',
+  'admin.intro':
+    'Alleen accountgegevens: uitkomsten en reizen blijven privé. Elke actie van een beheerder staat in het auditlogboek. Met een herstellink kan wie hem opent een toegangssleutel aan dat account toevoegen en ermee inloggen; de eigenaar van het account ziet dat bij zijn beveiligingsgebeurtenissen.',
+  'admin.loading': 'Laden…',
+  'admin.tryAgain': 'Opnieuw proberen',
+  'admin.cancel': 'Annuleren',
+  'admin.notDone': 'Niet gelukt: {reason}',
+  'admin.who.server': 'de server',
+  'admin.who.deleted': 'een verwijderd account',
+
+  'admin.newLink.label': 'Nieuwe link',
+  'admin.newLink.invite': 'Uitnodigingslink',
+  'admin.newLink.recovery': 'Herstellink',
+  'admin.newLink.once':
+    'Je ziet hem alleen nu. Stuur hem via een kanaal dat je vertrouwt; hij werkt één keer, tot {until}.',
+  'admin.newLink.unusable':
+    'De server stuurde een link die de app niet kan gebruiken. Maak een nieuwe.',
+  'admin.newLink.address': 'Adres van de link',
+  'admin.newLink.copy': 'Link kopiëren',
+  'admin.newLink.copied': 'Gekopieerd.',
+  'admin.newLink.copyRefused': 'Kopiëren mag hier niet: selecteer het adres en kopieer het zelf.',
+  'admin.newLink.done': 'Klaar',
+
+  'admin.confirm.disable.question':
+    '{username} uitschakelen? Het account wordt overal uitgelogd en kan pas weer inloggen als het is ingeschakeld.',
+  'admin.confirm.disable.yes': '{username} uitschakelen',
+  'admin.confirm.grant.question':
+    '{username} beheerder maken? Een beheerder beheert alle accounts, uitnodigings- en herstellinks en de instellingen voor nieuwe accounts, en kan elk account herstellen.',
+  'admin.confirm.grant.yes': '{username} beheerder maken',
+  'admin.confirm.revoke.question':
+    'Beheerdersrol van {username} afnemen? {username} houdt het account als gewone gebruiker.',
+  'admin.confirm.revoke.yes': 'Beheerdersrol van {username} afnemen',
+  'admin.confirm.recovery.question':
+    'Een herstellink maken voor {username}? Wie hem opent, kan een toegangssleutel toevoegen aan het account van {username} en ermee inloggen. {username} ziet dat bij de beveiligingsgebeurtenissen.',
+  'admin.confirm.recovery.yes': 'Herstellink maken',
+  'admin.confirm.delete.question':
+    '{username} en al zijn gegevens verwijderen? Dit kun je niet ongedaan maken.',
+  'admin.confirm.delete.yes': '{username} en al zijn gegevens verwijderen',
+
+  'admin.done.disabled': '{username} is uitgeschakeld en overal uitgelogd.',
+  'admin.done.enabled': '{username} is ingeschakeld.',
+  'admin.done.granted': '{username} is nu beheerder.',
+  'admin.done.revoked': '{username} is geen beheerder meer.',
+  'admin.done.recovery': 'Herstellink voor {username} gemaakt.',
+  'admin.done.deleted': '{username} en al zijn gegevens zijn verwijderd.',
+
+  'admin.accounts.title': 'Accounts',
+  'admin.accounts.count': {
+    one: '{count} account, nieuwste eerst.',
+    other: '{count} accounts, nieuwste eerst.',
+  },
+  'admin.accounts.details':
+    'Aangemaakt op {created} · laatst gebruikt op {lastUsed} · {outcomes} · {passkeys} · {sessions}',
+  'admin.accounts.outcomes': { one: '{count} uitkomst', other: '{count} uitkomsten' },
+  'admin.accounts.passkeys': { one: '{count} toegangssleutel', other: '{count} toegangssleutels' },
+  'admin.accounts.sessions': { one: '{count} sessie', other: '{count} sessies' },
+  'admin.tag.admin': 'beheerder',
+  'admin.tag.disabled': 'uitgeschakeld',
+  'admin.tag.you': 'jij',
+  'admin.accounts.enable': 'Inschakelen',
+  'admin.accounts.enableLabel': '{username} inschakelen',
+  'admin.accounts.disable': 'Uitschakelen',
+  'admin.accounts.disableLabel': '{username} uitschakelen',
+  'admin.accounts.makeAdmin': 'Beheerder maken',
+  'admin.accounts.makeAdminLabel': '{username} beheerder maken',
+  'admin.accounts.removeAdmin': 'Beheerdersrol afnemen',
+  'admin.accounts.removeAdminLabel': 'Beheerdersrol van {username} afnemen',
+  'admin.accounts.recovery': 'Herstellink',
+  'admin.accounts.recoveryLabel': 'Herstellink voor {username}',
+  'admin.accounts.delete': 'Verwijderen',
+  'admin.accounts.deleteLabel': '{username} verwijderen',
+
+  'admin.bulk.title': 'Accounts zonder uitkomsten',
+  'admin.bulk.about':
+    'Schakel in één keer de gebruikersaccounts uit die tussen twee datums zijn aangemaakt en nog geen uitkomst hebben vastgelegd, of verwijder ze (bijvoorbeeld na een golf nieuwe accounts). Beheerders vallen hier nooit onder.',
+  'admin.bulk.what': 'Wat moet er gebeuren?',
+  'admin.bulk.disableThem': 'Uitschakelen',
+  'admin.bulk.deleteThem': 'Verwijderen, met al hun gegevens',
+  'admin.bulk.from': 'Aangemaakt vanaf (datum)',
+  'admin.bulk.to': 'Aangemaakt tot en met (datum)',
+  'admin.bulk.badRange': 'De tweede datum moet op of na de eerste liggen.',
+  'admin.bulk.ask.disable': {
+    one: '{count} account uitschakelen?',
+    other: '{count} accounts uitschakelen?',
+  },
+  'admin.bulk.ask.delete': {
+    one: '{count} account verwijderen?',
+    other: '{count} accounts verwijderen?',
+  },
+  'admin.bulk.question.disable': {
+    one: '{count} gebruikersaccount zonder uitkomsten uitschakelen, aangemaakt van {from} tot en met {to}?',
+    other:
+      '{count} gebruikersaccounts zonder uitkomsten uitschakelen, aangemaakt van {from} tot en met {to}?',
+  },
+  'admin.bulk.question.delete': {
+    one: '{count} gebruikersaccount zonder uitkomsten verwijderen, aangemaakt van {from} tot en met {to}? Dit kun je niet ongedaan maken.',
+    other:
+      '{count} gebruikersaccounts zonder uitkomsten verwijderen, aangemaakt van {from} tot en met {to}? Dit kun je niet ongedaan maken.',
+  },
+  'admin.bulk.confirm.disable': {
+    one: '{count} account uitschakelen',
+    other: '{count} accounts uitschakelen',
+  },
+  'admin.bulk.confirm.delete': {
+    one: '{count} account verwijderen',
+    other: '{count} accounts verwijderen',
+  },
+  'admin.bulk.start.disable': {
+    one: '{count} account uitschakelen…',
+    other: '{count} accounts uitschakelen…',
+  },
+  'admin.bulk.start.delete': {
+    one: '{count} account verwijderen…',
+    other: '{count} accounts verwijderen…',
+  },
+  'admin.bulk.none': 'Geen accounts die hierbij passen',
+  'admin.bulk.done.disable': {
+    one: '{count} account uitgeschakeld.',
+    other: '{count} accounts uitgeschakeld.',
+  },
+  'admin.bulk.done.delete': {
+    one: '{count} account verwijderd.',
+    other: '{count} accounts verwijderd.',
+  },
+
+  'admin.links.title': 'Links',
+  'admin.links.validFor': 'Uitnodigingslink geldig voor',
+  'admin.links.days': { one: '{count} dag', other: '{count} dagen' },
+  'admin.links.createInvite': 'Uitnodigingslink maken',
+  'admin.links.inviteCreated': 'Uitnodigingslink gemaakt.',
+  'admin.links.none': 'Geen openstaande links.',
+  'admin.links.invite': 'Uitnodiging',
+  'admin.links.recoveryFor': 'Herstel voor {who}',
+  'admin.links.details': 'Gemaakt op {created} · geldig tot {until}',
+  'admin.links.detailsUsed': 'Gemaakt op {created} · geldig tot {until} · gebruikt op {used}',
+  'admin.links.revoke': 'Intrekken',
+  'admin.links.revoked': 'Link ingetrokken.',
+
+  'admin.signUp.title': 'Nieuwe accounts',
+  'admin.signUp.soFar': 'Nieuwe accounts tot nu toe',
+  'admin.signUp.accounts': 'Accounts',
+  'admin.signUp.ofAtMost': '{n} van maximaal {max}',
+  'admin.signUp.lastDay': 'Aangemaakt in de afgelopen 24 uur',
+  'admin.signUp.dailyHit': 'Daglimiet weigerde voor het laatst een nieuw account',
+  'admin.signUp.accountHit': 'Accountlimiet weigerde voor het laatst een nieuw account',
+  'admin.signUp.never': 'nooit',
+  'admin.signUp.who': 'Wie kan een account aanmaken',
+  'admin.signUp.mode.open': 'Iedereen met het adres',
+  'admin.signUp.mode.invite': 'Alleen met een uitnodigingslink',
+  'admin.signUp.mode.closed': 'Niemand',
+  'admin.signUp.cap.perAddressPerHour': 'Nieuwe accounts vanaf één adres per uur',
+  'admin.signUp.cap.perDay': 'Nieuwe accounts per dag, in totaal',
+  'admin.signUp.cap.maxAccounts': 'Maximaal aantal accounts',
+  'admin.signUp.capInvalid': '{label}: een geheel getal van 1 tot en met {max}.',
+  'admin.signUp.save': 'Instellingen voor nieuwe accounts opslaan',
+  'admin.signUp.saved': 'Instellingen voor nieuwe accounts opgeslagen.',
+  'admin.signUp.notSaved': 'Niet opgeslagen: {reason}',
+
+  'admin.audit.title': 'Auditlogboek',
+  'admin.audit.target': ': {target}',
+  'admin.audit.older': 'Oudere regels',
+  'admin.audit.accountClaimed': 'claimde het beheerdersaccount',
+  'admin.audit.accountCreated': 'maakte een account aan',
+  'admin.audit.accountDeleted': 'verwijderde een account',
+  'admin.audit.accountDeletedInactive': 'verwijderde een inactief account',
+  'admin.audit.accountDisabled': 'schakelde een account uit',
+  'admin.audit.accountEnabled': 'schakelde een account in',
+  'admin.audit.roleGranted': 'maakte een account beheerder',
+  'admin.audit.roleRevoked': 'nam een account de beheerdersrol af',
+  'admin.audit.passkeyAdded': 'voegde een toegangssleutel toe',
+  'admin.audit.passkeyRenamed': 'wijzigde de naam van een toegangssleutel',
+  'admin.audit.passkeyRemoved': 'verwijderde een toegangssleutel',
+  'admin.audit.sessionEnded': 'logde een sessie uit',
+  'admin.audit.sessionsEnded': 'logde de andere sessies uit',
+  'admin.audit.recoveryCodeUsed': 'gebruikte een herstelcode',
+  'admin.audit.recoveryLinkUsed': 'gebruikte een herstellink',
+  'admin.audit.recoveryCodesReplaced': 'maakte nieuwe herstelcodes',
+  'admin.audit.recoveryLinkCreated': 'maakte een herstellink',
+  'admin.audit.inviteLinkCreated': 'maakte een uitnodigingslink',
+  'admin.audit.linkRevoked': 'trok een link in',
+  'admin.audit.signUpChanged': 'wijzigde de instellingen voor nieuwe accounts',
+  'admin.audit.accountsListed': 'bekeek de accounts',
+  'admin.audit.linksListed': 'bekeek de links',
+  'admin.audit.auditRead': 'las het auditlogboek',
+  'admin.audit.signUpRead': 'bekeek de instellingen voor nieuwe accounts',
+} as const satisfies Translation<typeof en>;

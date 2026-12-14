@@ -15,13 +15,14 @@ import type {
   TransferEstimate,
 } from '@sprinter/contracts';
 import type { AppEngine } from './api.ts';
+import { t } from '../i18n/index.ts';
 import { ApiFailure, PLANNING_TIMEOUT_MS, type Http } from './http.ts';
 
 export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function badResponse(): ApiFailure {
-  return new ApiFailure('bad-response', 'Your Sprinter server sent an answer the app cannot read.');
+  return new ApiFailure('bad-response', () => t('error.badResponse'));
 }
 
 function isRealtime(v: unknown): boolean {

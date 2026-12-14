@@ -9,13 +9,30 @@ import { ProfileChips } from '../components/ProfileChips.tsx';
 import {
   ESCALATOR_SPEED,
   FLOOR_PERCENT,
+  fieldHelp,
+  fieldLabel,
   PROFILE_FIELDS,
+  profileLabel,
   validateProfile,
   type NumericProfileKey,
 } from '../domain/profiles.ts';
-import { MODE_LABEL } from '../domain/present.ts';
 import { failureText } from '../engine/http.ts';
+import { t, type Key } from '../i18n/index.ts';
+import { Trans } from '../i18n/react.tsx';
 import { useApp } from '../state.tsx';
+
+const MODE_KEY = {
+  rail: 'profiles.mode.rail',
+  metro: 'profiles.mode.metro',
+  tram: 'profiles.mode.tram',
+  bus: 'profiles.mode.bus',
+  ferry: 'profiles.mode.ferry',
+} as const satisfies Record<string, Key>;
+
+/** A mode's name in the active language ('Train'), or the mode as the server named it. */
+function modeName(mode: string): string {
+  return mode in MODE_KEY ? t(MODE_KEY[mode as keyof typeof MODE_KEY]) : mode;
+}
 
 type Draft = Record<NumericProfileKey | 'escalatorSpeed' | 'floorPercent', string> & {
   escalatorMode: MobilityProfile['escalator']['mode'];
@@ -76,9 +93,9 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
       setBusy(true);
       try {
         await app.saveProfile(next);
-        setMessage(`${props.profile.label} saved on your Sprinter server.`);
+        setMessage(t('profiles.saved', { profile: profileLabel(props.profile) }));
       } catch (err) {
-        setErrors([`Not saved: ${failureText(err)}`]);
+        setErrors([t('profiles.notSaved', { error: failureText(err) })]);
       } finally {
         setBusy(false);
       }
@@ -90,7 +107,7 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
       await app.resetProfile(props.profile.id);
       props.onReset();
     } catch (err) {
-      setErrors([`Not reset: ${failureText(err)}`]);
+      setErrors([t('profiles.notReset', { error: failureText(err) })]);
       setBusy(false);
     }
   };
@@ -101,9 +118,7 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
     <form className="profile-form" onSubmit={(e) => void save(e)} noValidate>
       {PROFILE_FIELDS.map((f) => (
         <label key={f.key} className="field">
-          <span>
-            {f.label} ({f.unit})
-          </span>
+          <span>{t('profiles.field.withUnit', { label: fieldLabel(f.key), unit: f.unit })}</span>
           <input
             type="number"
             inputMode="decimal"
@@ -113,25 +128,25 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
             value={draft[f.key]}
             onChange={(e) => set({ [f.key]: e.target.value })}
           />
-          <span className="sub">{f.help}</span>
+          <span className="sub">{fieldHelp(f.key)}</span>
         </label>
       ))}
       <label className="field">
-        <span>Escalators</span>
+        <span>{t('profiles.escalators')}</span>
         <select
           value={draft.escalatorMode}
           onChange={(e) =>
             set({ escalatorMode: e.target.value as MobilityProfile['escalator']['mode'] })
           }
         >
-          <option value="stand">Stand</option>
-          <option value="walk">Walk up/down</option>
-          <option value="run">Run up/down</option>
+          <option value="stand">{t('profiles.escalator.stand')}</option>
+          <option value="walk">{t('profiles.escalator.walk')}</option>
+          <option value="run">{t('profiles.escalator.run')}</option>
         </select>
       </label>
       {draft.escalatorMode !== 'stand' && (
         <label className="field">
-          <span>Your speed on top of the escalator (m/s)</span>
+          <span>{t('profiles.escalatorSpeed')}</span>
           <input
             type="number"
             inputMode="decimal"
@@ -149,11 +164,11 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
           checked={draft.floorOn}
           onChange={(e) => set({ floorOn: e.target.checked })}
         />
-        <span>Hide bets with a known chance below a floor</span>
+        <span>{t('profiles.floorOn')}</span>
       </label>
       {draft.floorOn && (
         <label className="field">
-          <span>Confidence floor (%)</span>
+          <span>{t('profiles.floor')}</span>
           <input
             type="number"
             inputMode="numeric"
@@ -171,13 +186,16 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
           checked={draft.respectWhistle}
           onChange={(e) => set({ respectWhistle: e.target.checked })}
         />
-        <span>Respect the NS whistle (no boarding in the last {whistleS} s before departure)</span>
+        <span>{t('profiles.whistle', { s: whistleS })}</span>
       </label>
       <p className="sub" id="whistle-help">
-        Off: Sprinter may suggest a change that only works by boarding after the whistle, always
-        with a warning. Official options and fallbacks always respect it.
+        {t('profiles.whistleHelp')}
         {leads.length > 0 &&
-          ` Doors close: ${leads.map(([mode, s]) => `${MODE_LABEL[mode as keyof typeof MODE_LABEL]} ${s} s`).join(', ')}.`}
+          ` ${t('profiles.doorsClose', {
+            list: leads
+              .map(([mode, s]) => t('profiles.doorLead', { mode: modeName(mode), s: s ?? '?' }))
+              .join(', '),
+          })}`}
       </p>
       {errors.length > 0 && (
         <ul className="error" role="alert">
@@ -193,7 +211,7 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
       )}
       <div className="bottom-actions">
         <button type="submit" className="button primary" disabled={busy}>
-          Save {props.profile.label}
+          {t('profiles.save', { profile: profileLabel(props.profile) })}
         </button>
         <button
           type="button"
@@ -201,7 +219,7 @@ function ProfileForm(props: { readonly profile: MobilityProfile; readonly onRese
           disabled={busy}
           onClick={() => void reset()}
         >
-          Reset to defaults
+          {t('profiles.reset')}
         </button>
       </div>
     </form>
@@ -218,17 +236,16 @@ export function ProfilesScreen() {
   const profile = app.profiles[editing];
   return (
     <section className="screen profiles-screen" aria-labelledby="profiles-title">
-      <h2 id="profiles-title">Profiles</h2>
+      <h2 id="profiles-title">{t('profiles.title')}</h2>
       <p className="sub">
-        Starting values; Sprinter learns from your logged outcomes. Your profiles are stored on your
-        Sprinter server with your account, so they follow you to another phone. Searches use{' '}
-        <strong>{app.profiles[app.activeProfileId].label}</strong>.
+        <Trans
+          k="profiles.intro"
+          params={{ profile: <strong>{profileLabel(app.profiles[app.activeProfileId])}</strong> }}
+        />
       </p>
       {!app.profilesLoaded && (
         <p role="status">
-          {app.server.error === null
-            ? 'Loading your profiles…'
-            : 'Your profiles could not be loaded: these are the defaults.'}
+          {app.server.error === null ? t('profiles.loading') : t('profiles.loadFailed')}
         </p>
       )}
       {app.profilesError !== null && (
@@ -240,7 +257,7 @@ export function ProfilesScreen() {
         profiles={app.profiles}
         value={editing}
         onChange={setPicked}
-        legend="Profile to edit"
+        legend={t('profiles.editLegend')}
         name="edit-profile"
       />
       {editing !== app.activeProfileId && (
@@ -249,7 +266,7 @@ export function ProfilesScreen() {
           className="button subtle"
           onClick={() => void app.setActiveProfile(editing)}
         >
-          Use {profile.label} for searches
+          {t('profiles.use', { profile: profileLabel(profile) })}
         </button>
       )}
       {app.profilesLoaded && (

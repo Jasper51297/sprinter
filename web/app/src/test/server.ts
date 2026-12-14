@@ -339,8 +339,7 @@ export const GOOD_CODE = 'abcd-efgh-ijkl';
 export const GOOD_LINK = 'L'.repeat(43);
 export const RECOVERY_CODES = Array.from({ length: 8 }, (_, i) => `code-${i}-${i}${i}${i}${i}`);
 
-const signedOut = (): ApiFailure =>
-  new ApiFailure('signed-out', signedOutText, 401, 'signed-out');
+const signedOut = (): ApiFailure => new ApiFailure('signed-out', signedOutText, 401, 'signed-out');
 const stepUpNeeded = (): ApiFailure =>
   new ApiFailure('step-up-required', 'Confirm with your passkey first.', 403, 'step-up-required');
 const refused = (code: NonNullable<ApiFailure['code']>, text: string, status = 403): ApiFailure =>

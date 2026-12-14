@@ -7,9 +7,10 @@
 import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
 import { failureText } from '../engine/http.ts';
-import { ESTIMATE_LABEL } from '../domain/present.ts';
+import { estimateLabel } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
 import { formatDateTime } from '../domain/time.ts';
+import { t } from '../i18n/index.ts';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
@@ -21,10 +22,10 @@ export function ResultsScreen() {
   if (view === null) {
     return (
       <section className="screen" aria-labelledby="results-title">
-        <h2 id="results-title">Results</h2>
-        <p>No search yet.</p>
+        <h2 id="results-title">{t('results.title')}</h2>
+        <p>{t('results.noSearch')}</p>
         <a className="button primary" href={href({ name: 'search' })}>
-          Plan a journey
+          {t('results.planJourney')}
         </a>
       </section>
     );
@@ -51,7 +52,10 @@ export function ResultsScreen() {
         {name(query.from)} → {name(query.to)}
       </h2>
       <p className="sub">
-        From {formatDateTime(query.departAfter)} · profile {query.profile.label}
+        {t('results.fromTime', {
+          time: formatDateTime(query.departAfter),
+          profile: query.profile.label,
+        })}
       </p>
       <p
         className={realtime.kind === 'live' ? 'note realtime-note' : 'note realtime-note planned'}
@@ -66,7 +70,7 @@ export function ResultsScreen() {
         disabled={refreshing}
         onClick={() => void refresh()}
       >
-        {refreshing ? 'Refreshing…' : 'Refresh'}
+        {refreshing ? t('results.refreshing') : t('results.refresh')}
       </button>
       {refreshError !== null && (
         <p className="error" role="alert">
@@ -75,10 +79,10 @@ export function ResultsScreen() {
       )}
 
       <section className="baseline-section" aria-labelledby="baseline-title">
-        <h3 id="baseline-title">Official-style options</h3>
-        <p className="sub">With NS change times: what an official planner would show.</p>
+        <h3 id="baseline-title">{t('results.baselineTitle')}</h3>
+        <p className="sub">{t('results.baselineIntro')}</p>
         {app.baseline.length === 0 ? (
-          <p>No official-style options in the next hour.</p>
+          <p>{t('results.noBaseline')}</p>
         ) : (
           <ol className="baseline-list">
             {app.baseline.map((it, i) => (
@@ -91,14 +95,11 @@ export function ResultsScreen() {
       </section>
 
       <section className="bets-section" aria-labelledby="bets-title">
-        <h3 id="bets-title">Sprinter bets</h3>
-        <p className="estimate-label">{ESTIMATE_LABEL}</p>
-        <p className="sub">
-          Tighter connections an official planner leaves out, best expected saving first. Options
-          whose chance is unknown are listed last.
-        </p>
+        <h3 id="bets-title">{t('results.betsTitle')}</h3>
+        <p className="estimate-label">{estimateLabel()}</p>
+        <p className="sub">{t('results.betsIntro')}</p>
         {app.ranked.length === 0 ? (
-          <p>No tighter connections for this profile.</p>
+          <p>{t('results.noBets')}</p>
         ) : (
           <ol className="bet-list">
             {app.ranked.map((it, i) => (

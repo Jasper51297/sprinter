@@ -206,9 +206,7 @@ describe('history import (through the server)', () => {
       records: [RECORD],
     });
     chooseFile(input, file);
-    expect(
-      await screen.findByText('Imported 1 record(s); 0 were already on your server.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Imported 1 record.')).toBeInTheDocument();
     expect(outcomes.imports).toEqual([file]);
     expect(await screen.findByText('Room to spare (20 s)')).toBeInTheDocument();
     // Imported records have no display names: the station name comes from the station list.

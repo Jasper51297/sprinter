@@ -9,18 +9,18 @@ import { StationPicker } from '../components/StationPicker.tsx';
 import { failureText } from '../engine/http.ts';
 import { isCovered, timetableCoverage } from '../domain/coverage.ts';
 import { parseLocalDateTime, toLocalDateTimeValue } from '../domain/time.ts';
+import { t } from '../i18n/index.ts';
 import { navigate } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
 /** What the server's routing engine is doing, when it is not ready to search right away. */
-const ENGINE_STATE_TEXT: Readonly<Record<StatusView['engineState'], string | null>> = {
+const ENGINE_STATE_TEXT = {
   ready: null,
-  'no-data':
-    'Your Sprinter server has no timetable yet. Its worker builds one when it first starts.',
-  loading: 'Your Sprinter server is loading its timetable; a search may take a little longer.',
-  'warming-up': 'Your Sprinter server is starting its routing engine; a search may take longer.',
-  failed: 'Your Sprinter server could not load its timetable. Check the server.',
-};
+  'no-data': 'search.engine.noData',
+  loading: 'search.engine.loading',
+  'warming-up': 'search.engine.warmingUp',
+  failed: 'search.engine.failed',
+} as const satisfies Readonly<Record<StatusView['engineState'], string | null>>;
 
 export function SearchScreen() {
   const app = useApp();
@@ -35,7 +35,8 @@ export function SearchScreen() {
   const [busy, setBusy] = useState(false);
   const serviceDates = status?.timetable.serviceDates ?? [];
   const coverage = timetableCoverage(serviceDates);
-  const engineNote = status === null ? null : ENGINE_STATE_TEXT[status.engineState];
+  const engineKey = status === null ? null : ENGINE_STATE_TEXT[status.engineState];
+  const engineNote = engineKey === null ? null : t(engineKey);
   // The station list arrives after the screen: pick up the last search's stations then.
   const shownFrom = from ?? byId(app.search?.query.from);
   const shownTo = to ?? byId(app.search?.query.to);
@@ -43,23 +44,23 @@ export function SearchScreen() {
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     if (shownFrom === null || shownTo === null) {
-      setError('Choose both stations.');
+      setError(t('search.chooseBoth'));
       return;
     }
     if (shownFrom.id === shownTo.id) {
-      setError('From and to are the same station.');
+      setError(t('search.sameStation'));
       return;
     }
     const departAfter = leaveNow ? app.now() : parseLocalDateTime(when);
     if (departAfter === null) {
-      setError('Enter a valid date and time.');
+      setError(t('search.invalidTime'));
       return;
     }
     if (coverage !== null && !isCovered(serviceDates, departAfter)) {
       setError(
         leaveNow
-          ? `The timetable on your server covers ${coverage.label} only. Its worker builds a new one every night: check the server.`
-          : `The timetable on your server covers ${coverage.label}. Choose a departure on one of those days.`,
+          ? t('search.outsideNow', { range: coverage.label })
+          : t('search.outsideChosen', { range: coverage.label }),
       );
       return;
     }
@@ -77,7 +78,7 @@ export function SearchScreen() {
 
   return (
     <section className="screen search-screen" aria-labelledby="search-title">
-      <h2 id="search-title">Plan a journey</h2>
+      <h2 id="search-title">{t('search.title')}</h2>
       {serverError !== null && (
         <div className="server-problem">
           <p className="error" role="alert">
@@ -89,16 +90,21 @@ export function SearchScreen() {
             disabled={loading}
             onClick={() => void app.refreshServer()}
           >
-            {loading ? 'Trying…' : 'Try again'}
+            {loading ? t('common.trying') : t('common.tryAgain')}
           </button>
         </div>
       )}
       {serverError === null && stations.length === 0 && loading && (
-        <p role="status">Loading stations from your Sprinter server…</p>
+        <p role="status">{t('search.loadingStations')}</p>
       )}
       {engineNote !== null && <p className="note">{engineNote}</p>}
       <form className="search-form" onSubmit={(e) => void submit(e)} noValidate>
-        <StationPicker label="From" stations={stations} value={shownFrom} onChange={setFrom} />
+        <StationPicker
+          label={t('search.from')}
+          stations={stations}
+          value={shownFrom}
+          onChange={setFrom}
+        />
         <button
           type="button"
           className="button subtle swap"
@@ -107,14 +113,19 @@ export function SearchScreen() {
             setTo(shownFrom);
           }}
         >
-          Swap from and to
+          {t('search.swap')}
         </button>
-        <StationPicker label="To" stations={stations} value={shownTo} onChange={setTo} />
+        <StationPicker
+          label={t('search.to')}
+          stations={stations}
+          value={shownTo}
+          onChange={setTo}
+        />
         <fieldset className="when">
-          <legend>When</legend>
+          <legend>{t('search.when')}</legend>
           <label className="radio">
             <input type="radio" name="when" checked={leaveNow} onChange={() => setLeaveNow(true)} />
-            Leave now
+            {t('search.leaveNow')}
           </label>
           <label className="radio">
             <input
@@ -123,11 +134,11 @@ export function SearchScreen() {
               checked={!leaveNow}
               onChange={() => setLeaveNow(false)}
             />
-            Leave at…
+            {t('search.leaveAt')}
           </label>
           {!leaveNow && (
             <label className="datetime">
-              Departure (Amsterdam time)
+              {t('search.departure')}
               <input
                 type="datetime-local"
                 value={when}
@@ -137,7 +148,9 @@ export function SearchScreen() {
               />
             </label>
           )}
-          {coverage !== null && <p className="sub">Timetable on your server: {coverage.label}.</p>}
+          {coverage !== null && (
+            <p className="sub">{t('search.coverage', { range: coverage.label })}</p>
+          )}
         </fieldset>
         <ProfileChips
           profiles={app.profiles}
@@ -156,7 +169,7 @@ export function SearchScreen() {
         )}
         <div className="bottom-actions">
           <button type="submit" className="button primary" disabled={busy}>
-            {busy ? 'Searching…' : 'Search'}
+            {busy ? t('search.searching') : t('search.go')}
           </button>
         </div>
       </form>

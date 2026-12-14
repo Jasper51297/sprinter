@@ -5,15 +5,18 @@
  * requests go on. "Cancel" ends them with a message instead.
  */
 import { useEffect, useRef, useState } from 'react';
+import { stepUpActionText } from '../auth.tsx';
 import { failureText } from '../engine/http.ts';
+import { t } from '../i18n/index.ts';
 
 export function StepUpDialog(props: {
+  /** The waiting actions: message keys (`auth.action.*`), or texts. */
   readonly actions: readonly string[];
   readonly confirm: () => Promise<void>;
   readonly onCancel: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     button.current?.focus();
@@ -24,7 +27,7 @@ export function StepUpDialog(props: {
     try {
       await props.confirm();
     } catch (e) {
-      setError(failureText(e));
+      setError(e);
       setBusy(false);
     }
   };
@@ -37,14 +40,15 @@ export function StepUpDialog(props: {
         aria-labelledby="step-up-title"
         aria-describedby="step-up-text"
       >
-        <h2 id="step-up-title">Confirm it is you</h2>
+        <h2 id="step-up-title">{t('auth.stepUp.title')}</h2>
         <p id="step-up-text">
-          To {props.actions.join(', and to ')}, Sprinter needs a fresh check with your passkey. It
-          stays valid for 5 minutes.
+          {t('auth.stepUp.text', {
+            actions: props.actions.map(stepUpActionText).join(t('auth.stepUp.and')),
+          })}
         </p>
         {error !== null && (
           <p className="error" role="alert">
-            {error}
+            {failureText(error)}
           </p>
         )}
         <div className="actions">
@@ -55,10 +59,10 @@ export function StepUpDialog(props: {
             disabled={busy}
             onClick={() => void confirm()}
           >
-            {busy ? 'Checking…' : 'Confirm with passkey'}
+            {busy ? t('auth.stepUp.checking') : t('auth.stepUp.confirm')}
           </button>
           <button type="button" className="button subtle" disabled={busy} onClick={props.onCancel}>
-            Cancel
+            {t('auth.stepUp.cancel')}
           </button>
         </div>
       </div>

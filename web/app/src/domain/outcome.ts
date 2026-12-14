@@ -25,17 +25,23 @@ import {
   type TransferRef,
 } from '@sprinter/contracts';
 import type { Epoch } from '../engine/api.ts';
+import { t, type Key } from '../i18n/index.ts';
 import type { LiveObservation } from './live.ts';
 import { PROFILE_ORDER } from './profiles.ts';
 import { platformLabel, stationName, tripLabel } from './present.ts';
 
 export const OUTCOMES: readonly Outcome[] = ['room', 'just', 'missed'];
 
-export const OUTCOME_LABEL: Readonly<Record<Outcome, string>> = {
-  room: 'Room to spare',
-  just: 'Just made it',
-  missed: 'Missed it',
-};
+const OUTCOME_KEY = {
+  room: 'history.outcome.room',
+  just: 'history.outcome.just',
+  missed: 'history.outcome.missed',
+} as const satisfies Record<Outcome, Key>;
+
+/** 'Room to spare', 'Just made it', 'Missed it', in the active language. */
+export function outcomeLabel(outcome: Outcome): string {
+  return t(OUTCOME_KEY[outcome]);
+}
 
 export const SPARE_LIMIT_S = OUTCOME_LIMITS.spareLimitS;
 

@@ -4,6 +4,7 @@
  * about the error is shown or logged: its message could hold server content.
  */
 import { Component, type ReactNode } from 'react';
+import { t } from '../i18n/index.ts';
 
 interface State {
   readonly failed: boolean;
@@ -23,9 +24,9 @@ export class ErrorBoundary extends Component<{ readonly children: ReactNode }, S
     return (
       <div className="shell">
         <main className="main">
-          <p role="alert">Something went wrong in the app. Reload to try again.</p>
+          <p role="alert">{t('app.crashed')}</p>
           <button type="button" className="button primary" onClick={() => window.location.reload()}>
-            Reload
+            {t('app.reload')}
           </button>
         </main>
       </div>

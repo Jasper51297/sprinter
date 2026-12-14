@@ -151,7 +151,7 @@ describe('search → results → transfer → outcome, on the server', () => {
       .spyOn(HTMLAnchorElement.prototype, 'click')
       .mockImplementation(() => undefined);
     await user.click(screen.getByRole('button', { name: 'Export JSON' }));
-    expect(await screen.findByText('Exported 1 record(s).')).toBeInTheDocument();
+    expect(await screen.findByText('Exported 1 record.')).toBeInTheDocument();
     expect(click).toHaveBeenCalled();
     const exported = JSON.parse(await created[0]!.text());
     expect(exported.format_version).toBe(1);
