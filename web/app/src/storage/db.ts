@@ -12,6 +12,12 @@
  * - `legacyOwner`: the id of the account that outcomes logged on this phone by an earlier app
  *   version go to (written by this phone's claim, or when an account's owner chooses to add
  *   them). Without it, no account gets them unasked.
+ * - `language`: the language chosen in Settings ('nl' or 'en'; absent or 'auto': the
+ *   device's). It belongs to the phone, not to an account.
+ * - `recentStations`: the stations of the latest searches (at most 8 ids) with the id of the
+ *   account they belong to, shown to that account only. Signing out removes them, like
+ *   `lastSearch`.
+ * - `installHint`: true once the iPhone "Add to Home Screen" hint was dismissed.
  *
  * The session itself is a cookie the app cannot read; nothing here is a credential except a
  * leftover device token.
@@ -34,7 +40,15 @@ interface SprinterSchema extends DBSchema {
   outcomes: { key: IDBValidKey; value: unknown };
 }
 
-export type KvKey = 'profiles' | 'activeProfile' | 'deviceToken' | 'lastSearch' | 'legacyOwner';
+export type KvKey =
+  | 'profiles'
+  | 'activeProfile'
+  | 'deviceToken'
+  | 'lastSearch'
+  | 'legacyOwner'
+  | 'language'
+  | 'recentStations'
+  | 'installHint';
 
 /** One record of the old `outcomes` store, with its key. */
 export interface LegacyEntry {

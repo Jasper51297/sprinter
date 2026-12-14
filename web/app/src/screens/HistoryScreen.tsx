@@ -9,7 +9,7 @@
 import { OUTCOME_LIMITS, type CalibrationView, type StoredOutcome } from '@sprinter/contracts';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { downloadJson } from '../download.ts';
-import { CALIBRATION_PENDING_TEXT, failureText } from '../engine/http.ts';
+import { calibrationPendingText, failureText } from '../engine/http.ts';
 import { useCalibrationView } from '../calibration-view.ts';
 import {
   correctionText,
@@ -153,7 +153,7 @@ function BeatTheModel(props: {
         </p>
       ) : view === null ? (
         <p role="status">
-          {props.pending ? `${CALIBRATION_PENDING_TEXT} This updates by itself.` : 'Loading…'}
+          {props.pending ? `${calibrationPendingText()} This updates by itself.` : 'Loading…'}
         </p>
       ) : (
         <>

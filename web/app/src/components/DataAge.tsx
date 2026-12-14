@@ -4,7 +4,7 @@
  */
 import type { DatasetStatus } from '@sprinter/contracts';
 import type { Epoch } from '../engine/api.ts';
-import { OFFLINE_TEXT } from '../engine/http.ts';
+import { offlineText } from '../engine/http.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge } from '../domain/time.ts';
 import { useOnline } from '../online.ts';
@@ -28,7 +28,7 @@ export function DataAge(props: { readonly app: AppValue; readonly now: Epoch }) 
     </p>
   );
   if (!online) {
-    return problem(OFFLINE_TEXT);
+    return problem(offlineText());
   }
   if (error !== null) {
     return problem(error);

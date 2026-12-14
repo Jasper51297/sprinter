@@ -10,7 +10,7 @@ import type {
 } from '@sprinter/contracts';
 import { useState } from 'react';
 import { useCalibrationView } from '../calibration-view.ts';
-import { CALIBRATION_PENDING_TEXT, failureText } from '../engine/http.ts';
+import { calibrationPendingText, failureText } from '../engine/http.ts';
 import { leftOutText, outcomesText, REFUSED_TEXT, speedLine } from '../domain/calibration.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge, formatDateTime } from '../domain/time.ts';
@@ -90,7 +90,7 @@ function Learning() {
   if (view === null) {
     return (
       <p role="status">
-        {pending ? `${CALIBRATION_PENDING_TEXT} This updates by itself.` : 'Loading…'}
+        {pending ? `${calibrationPendingText()} This updates by itself.` : 'Loading…'}
       </p>
     );
   }

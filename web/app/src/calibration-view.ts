@@ -9,7 +9,7 @@
 import type { CalibrationView } from '@sprinter/contracts';
 import { useEffect, useState } from 'react';
 import type { OutcomeLog } from './engine/api.ts';
-import { ApiFailure, CALIBRATION_PENDING_TEXT, failureText } from './engine/http.ts';
+import { ApiFailure, calibrationPendingText, failureText } from './engine/http.ts';
 
 export const FIRST_WAIT_MS = 2_000;
 export const MAX_WAIT_MS = 30_000;
@@ -58,7 +58,7 @@ export function useCalibrationView(outcomes: OutcomeLog, key: unknown): Calibrat
               return;
             }
             setPending(false);
-            setError(`${CALIBRATION_PENDING_TEXT} Look again in a minute.`);
+            setError(`${calibrationPendingText()} Look again in a minute.`);
             return;
           }
           setPending(false);

@@ -1,11 +1,15 @@
 /**
  * Time helpers. Everything inside Sprinter is UTC epoch seconds; Europe/Amsterdam exists only
- * for display and for turning what you type ("leave at 14:30") into an epoch (CLAUDE.md rule 1).
+ * for display and for turning what you pick ("leave at 14:30") into an epoch (CLAUDE.md rule 1).
+ * Dates, durations and ages are written in the active language (`i18n`), always in Amsterdam
+ * time.
  */
 import type { Epoch, Seconds } from '../engine/api.ts';
+import { getLocale, localeTag, t } from '../i18n/index.ts';
 
 export const TIME_ZONE = 'Europe/Amsterdam';
 
+// Reads the numeric wall-clock parts only, so its locale does not change what it returns.
 const partsFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: TIME_ZONE,
   year: 'numeric',
@@ -92,18 +96,48 @@ export function formatClock(epoch: Epoch): string {
   return `${pad(p.hour)}:${pad(p.minute)}`;
 }
 
-/** '11 Dec 14:30' in Amsterdam time. */
-export function formatDateTime(epoch: Epoch): string {
-  const p = amsterdamParts(epoch);
-  return `${p.day} ${MONTHS[p.month - 1] ?? ''} ${pad(p.hour)}:${pad(p.minute)}`;
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** An `Intl` date format in the active language, made once per language and `name`. */
+function dateFormat(name: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const id = `${getLocale()}|${name}`;
+  let format = formats.get(id);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(localeTag(), options);
+    formats.set(id, format);
+  }
+  return format;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '11 Dec 14:30' ('11 dec 14:30' in Dutch) in Amsterdam time. */
+export function formatDateTime(epoch: Epoch): string {
+  const day = dateFormat('day-month', { day: 'numeric', month: 'short', timeZone: TIME_ZONE });
+  return `${day.format(new Date(epoch * 1000))} ${formatClock(epoch)}`;
+}
 
-/** '11 Dec 2026': the Amsterdam calendar date. */
+/** '11 Dec 2026' ('11 dec 2026' in Dutch): the Amsterdam calendar date. */
 export function formatDay(epoch: Epoch): string {
-  const p = amsterdamParts(epoch);
-  return `${p.day} ${MONTHS[p.month - 1] ?? ''} ${p.year}`;
+  const day = dateFormat('date', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: TIME_ZONE,
+  });
+  return day.format(new Date(epoch * 1000));
+}
+
+/** 'Mon 14 Dec' ('ma 14 dec' in Dutch) for a calendar date 'YYYYMMDD'. */
+export function formatServiceDate(serviceDate: string): string {
+  const y = Number(serviceDate.slice(0, 4));
+  const m = Number(serviceDate.slice(4, 6));
+  const d = Number(serviceDate.slice(6, 8));
+  const day = dateFormat('weekday-day-month', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+  return day.format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
 /** A duration for people: '45 s', '9 min', '1 h 05 min'. Rounds to whole minutes from 1 min. */
@@ -111,28 +145,28 @@ export function formatDuration(seconds: Seconds): string {
   const sign = seconds < 0 ? '−' : '';
   const s = Math.abs(Math.round(seconds));
   if (s < 60) {
-    return `${sign}${s} s`;
+    return `${sign}${t('time.seconds', { n: s })}`;
   }
   const minutes = Math.round(s / 60);
   if (minutes < 60) {
-    return `${sign}${minutes} min`;
+    return `${sign}${t('time.minutes', { n: minutes })}`;
   }
-  return `${sign}${Math.floor(minutes / 60)} h ${pad(minutes % 60)} min`;
+  return `${sign}${t('time.hoursMinutes', { h: Math.floor(minutes / 60), mm: pad(minutes % 60) })}`;
 }
 
 /** Seconds with an explicit sign: '+34 s', '−6 s'. */
 export function formatSignedSeconds(seconds: Seconds): string {
   const s = Math.round(seconds);
-  return `${s < 0 ? '−' : '+'}${Math.abs(s)} s`;
+  return t('time.signedSeconds', { sign: s < 0 ? '−' : '+', n: Math.abs(s) });
 }
 
 /** Minutes with an explicit sign: '+9 min', '−22 min', '0 min'. */
 export function formatSignedMinutes(seconds: Seconds): string {
   const m = Math.round(seconds / 60);
   if (m === 0) {
-    return '0 min';
+    return t('time.minutes', { n: 0 });
   }
-  return `${m < 0 ? '−' : '+'}${Math.abs(m)} min`;
+  return t('time.signedMinutes', { sign: m < 0 ? '−' : '+', n: Math.abs(m) });
 }
 
 /** A countdown 'm:ss' (or '−m:ss' once passed). */
@@ -145,15 +179,15 @@ export function formatCountdown(seconds: Seconds): string {
 /** How old something is: 'just now', '5 min old', '3 h old', '2 days old'. */
 export function formatAge(ageS: Seconds): string {
   if (ageS < 60) {
-    return 'just now';
+    return t('time.justNow');
   }
   if (ageS < 3600) {
-    return `${Math.floor(ageS / 60)} min old`;
+    return t('time.minutesOld', { n: Math.floor(ageS / 60) });
   }
   if (ageS < 2 * 86400) {
-    return `${Math.floor(ageS / 3600)} h old`;
+    return t('time.hoursOld', { n: Math.floor(ageS / 3600) });
   }
-  return `${Math.floor(ageS / 86400)} days old`;
+  return t('time.daysOld', { count: Math.floor(ageS / 86400) });
 }
 
 /** Current time as epoch seconds. The only place the UI reads the clock. */

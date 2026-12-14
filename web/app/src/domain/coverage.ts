@@ -4,28 +4,14 @@
  * search screen shows the range and refuses a departure outside it.
  */
 import type { Epoch } from '../engine/api.ts';
-import { amsterdamDate } from './time.ts';
+import { amsterdamDate, formatServiceDate } from './time.ts';
 
 export interface Coverage {
-  /** 'Mon 14 Dec – Fri 18 Dec'. */
+  /** 'Mon 14 Dec – Fri 18 Dec' ('ma 14 dec – vr 18 dec'), in the active language. */
   readonly label: string;
   /** Bounds for `<input type="datetime-local">` (Amsterdam time). */
   readonly min: string;
   readonly max: string;
-}
-
-const DAY = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-});
-
-function dayLabel(serviceDate: string): string {
-  const y = Number(serviceDate.slice(0, 4));
-  const m = Number(serviceDate.slice(4, 6));
-  const d = Number(serviceDate.slice(6, 8));
-  return DAY.format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
 function inputDate(serviceDate: string): string {
@@ -40,7 +26,10 @@ export function timetableCoverage(serviceDates: readonly string[]): Coverage | n
   if (first === undefined || last === undefined) {
     return null;
   }
-  const label = first === last ? dayLabel(first) : `${dayLabel(first)} – ${dayLabel(last)}`;
+  const label =
+    first === last
+      ? formatServiceDate(first)
+      : `${formatServiceDate(first)} – ${formatServiceDate(last)}`;
   return { label, min: `${inputDate(first)}T00:00`, max: `${inputDate(last)}T23:59` };
 }
 

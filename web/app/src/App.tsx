@@ -44,6 +44,7 @@ import { StepUpDialog } from './components/StepUpDialog.tsx';
 import type { AccountApi, AdminApi, AppEngine, Epoch, OutcomeLog } from './engine/api.ts';
 import { watchSession, withStepUp, type SessionEvents } from './engine/session.ts';
 import { nowEpoch } from './domain/time.ts';
+import { useLocale } from './i18n/react.tsx';
 import { NO_LINKS, type LinkCapture } from './link.ts';
 import { useRoute, type Route } from './routes.ts';
 import { AccountScreen } from './screens/AccountScreen.tsx';
@@ -159,6 +160,8 @@ function Message(props: { readonly text: string; readonly alert?: boolean }) {
 }
 
 export function App(props: AppProps) {
+  // The whole app is drawn again when the language changes (Settings, or the device's).
+  useLocale();
   return (
     <ErrorBoundary>
       <Shell {...props} />

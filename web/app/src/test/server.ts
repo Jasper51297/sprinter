@@ -31,7 +31,7 @@ import {
   type TransferEstimate,
 } from '@sprinter/contracts';
 import type { AccountApi, AdminApi, AppEngine, ClaimProfiles, OutcomeLog } from '../engine/api.ts';
-import { ApiFailure, SIGNED_OUT_TEXT } from '../engine/http.ts';
+import { ApiFailure, signedOutText } from '../engine/http.ts';
 import { DEFAULT_PROFILES, PROFILE_ORDER, type ProfileSet } from '../domain/profiles.ts';
 import { SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS, TOKEN } from './fixtures.ts';
 
@@ -340,7 +340,7 @@ export const GOOD_LINK = 'L'.repeat(43);
 export const RECOVERY_CODES = Array.from({ length: 8 }, (_, i) => `code-${i}-${i}${i}${i}${i}`);
 
 const signedOut = (): ApiFailure =>
-  new ApiFailure('signed-out', SIGNED_OUT_TEXT, 401, 'signed-out');
+  new ApiFailure('signed-out', signedOutText, 401, 'signed-out');
 const stepUpNeeded = (): ApiFailure =>
   new ApiFailure('step-up-required', 'Confirm with your passkey first.', 403, 'step-up-required');
 const refused = (code: NonNullable<ApiFailure['code']>, text: string, status = 403): ApiFailure =>
