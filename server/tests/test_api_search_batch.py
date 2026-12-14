@@ -1,0 +1,435 @@
+"""The search and comfort batch on the server: arrive-by searches (decision D24), station options
+with positions, other names and the nearest-station flag (D26), favourites (D25), the
+onboarding setting, the database's schema 4, and the Permissions-Policy header."""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import closing
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from api_helpers import (
+    AUTH,
+    FIXTURE_GTFS,
+    install_delay_model,
+    install_snapshot,
+    make_account,
+    running_app,
+    services,
+    use_session,
+)
+from sprinter_api.engine_host import _station_aliases
+from sprinter_api.limits import Limits, LimitSettings
+from sprinter_api.outcomes import SCHEMA_VERSION, OutcomeStore, backup_path
+from sprinter_api.views import station_options
+from sprinter_contracts.account import AccountSettings, FavouritesView
+from sprinter_contracts.aliases import StationAliases, load_station_aliases
+from sprinter_contracts.modes import load_mode_config
+from sprinter_contracts.search import SearchView, StationOption
+from sprinter_data.snapshot.build import ensure_snapshot
+from sprinter_data.verify.load import load_snapshot
+from sprinter_engine.testing import network
+from sprinter_engine.types import Complex
+
+REPO = Path(__file__).resolve().parents[2]
+ALIASES = REPO / "config/station-aliases.yaml"
+MONDAY_0900 = 1797235200  # 2026-12-14 09:00 Europe/Amsterdam
+
+
+@pytest.fixture(scope="session")
+def fixture_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("fixture") / "tt2027_20261214"
+    ensure_snapshot(FIXTURE_GTFS, out, load_mode_config(REPO / "config/modes.yaml"))
+    return out
+
+
+@pytest.fixture
+def fixture_dir(tmp_path: Path, fixture_snapshot: Path) -> Path:
+    install_snapshot(tmp_path, fixture_snapshot, "tt2027_20261214")
+    install_delay_model(tmp_path)
+    return tmp_path
+
+
+def ids_by_code(fixture_snapshot: Path) -> dict[str, str]:
+    snap = load_snapshot(fixture_snapshot)
+    return {c.iff_code.lower(): c.id for c in snap.complexes if c.iff_code}
+
+
+# ---- arrive by ---------------------------------------------------------------------------------
+
+
+def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
+    fixture_dir: Path, fixture_snapshot: Path
+) -> None:
+    ids = ids_by_code(fixture_snapshot)
+    body = {"from": ids["sdm"], "to": ids["ut"], "arriveBy": MONDAY_0900, "profileId": "running"}
+    with running_app(fixture_dir) as (client, _):
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert r.status_code == 200, r.text
+        SearchView.model_validate_json(r.content)
+        view = r.json()
+        assert (view["timeMode"], view["deadline"]) == ("arrive-by", MONDAY_0900)
+        query = view["query"]
+        assert (query["departAfter"], query["arriveBy"], query["windowS"]) == (
+            None,
+            MONDAY_0900,
+            3 * 3600,
+        )
+        baseline = view["result"]["baseline"]
+        assert baseline and all(it["arrival"] <= MONDAY_0900 for it in baseline)
+        latest = max(it["departure"] for it in baseline)
+        for it in view["result"]["aggressive"]:
+            assert it["arrival"] <= MONDAY_0900 and it["departure"] > latest
+            assert it["savingS"] == it["departure"] - latest
+            bet = it["bet"]
+            assert bet["lateIfMissedS"] is None or isinstance(bet["lateIfMissedS"], int | float)
+        depart = client.post(
+            "/api/search",
+            json={**body, "arriveBy": None, "departAfter": MONDAY_0900 - 3600},
+            headers=AUTH,
+        ).json()
+        assert (depart["timeMode"], depart["deadline"], depart["query"]["windowS"]) == (
+            "depart-after",
+            None,
+            3600,
+        )
+        for it in depart["result"]["aggressive"]:
+            assert it["bet"] is None or it["bet"]["lateIfMissedS"] is None
+        narrow = client.post("/api/search", json={**body, "windowS": 1800}, headers=AUTH)
+        assert narrow.json()["query"]["windowS"] == 1800
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        {},
+        {"departAfter": MONDAY_0900, "arriveBy": MONDAY_0900},
+        {"departAfter": None, "arriveBy": None},
+    ],
+)
+def test_a_search_names_exactly_one_of_depart_after_and_arrive_by(
+    fixture_dir: Path, fixture_snapshot: Path, times: dict[str, Any]
+) -> None:
+    ids = ids_by_code(fixture_snapshot)
+    body = {"from": ids["sdm"], "to": ids["ut"], "profileId": "running", **times}
+    with running_app(fixture_dir) as (client, _):
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (422, "invalid-request")
+        assert str(MONDAY_0900) not in r.text
+
+
+def test_a_search_from_a_station_to_itself_is_refused(
+    fixture_dir: Path, fixture_snapshot: Path
+) -> None:
+    ids = ids_by_code(fixture_snapshot)
+    body = {"from": ids["ut"], "to": ids["ut"], "arriveBy": MONDAY_0900, "profileId": "running"}
+    with running_app(fixture_dir) as (client, _):
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (422, "invalid-request")
+
+
+# ---- station options ---------------------------------------------------------------------------
+
+
+def test_station_options_carry_positions_aliases_and_the_nearest_flag(
+    fixture_dir: Path, fixture_snapshot: Path
+) -> None:
+    with running_app(fixture_dir) as (client, _):
+        r = client.get("/api/station-options", headers=AUTH)
+        assert r.status_code == 200
+        listed = {o["id"]: StationOption.model_validate(o) for o in r.json()}
+    snap = load_snapshot(fixture_snapshot)
+    by_code = {o.code: o for o in listed.values() if o.code}
+    ht = by_code["ht"]
+    assert ht.name == "'s-Hertogenbosch" and "Den Bosch" in ht.aliases
+    assert "Amsterdam CS" in by_code["asd"].aliases and by_code["sdm"].aliases == []
+    complex_ = next(c for c in snap.complexes if c.iff_code == "ht")
+    assert (ht.lat, ht.lon) == (round(complex_.lat, 5), round(complex_.lon, 5))
+    assert ht.nearest_excluded is False
+    for option in listed.values():
+        if option.lat is not None and option.lon is not None:
+            assert round(option.lat, 5) == option.lat and round(option.lon, 5) == option.lon
+    unnamed = [o for o in listed.values() if o.name == "Onbekend"]
+    assert unnamed and all(o.nearest_excluded and o.lat is not None for o in unnamed)
+    abroad = [o for o in listed.values() if o.lat is None]
+    assert abroad and all(o.nearest_excluded and o.lon is None for o in abroad)
+
+
+def test_station_options_without_a_position_or_name_and_with_aliases_by_code() -> None:
+    net = (
+        network()
+        .station("a", "Onbekend", ["1"])
+        .station("b", "Bergen", ["1"], iff_code="BGN")
+        .station("c", "Cuijk", ["1"])
+        .build()
+    )
+    snap = net.snapshot
+    placed = replace(
+        snap,
+        complexes=(
+            replace(snap.complexes[0], lat=51.9, lon=4.1),
+            replace(snap.complexes[1], lat=52.123456, lon=4.987654),
+            replace(snap.complexes[2], lat=0.0, lon=0.0),
+        ),
+    )
+    options = {o["id"]: o for o in station_options(placed, {"bgn": ["Berg"], "zz": ["x"]})}
+    assert options["stoparea:a"]["nearestExcluded"] is True  # no real name
+    assert options["stoparea:b"] == {
+        "id": "stoparea:b",
+        "name": "Bergen",
+        "code": "BGN",
+        "lat": 52.12346,
+        "lon": 4.98765,
+        "aliases": ["Berg"],
+        "nearestExcluded": False,
+    }
+    assert (options["stoparea:c"]["lat"], options["stoparea:c"]["nearestExcluded"]) == (None, True)
+    assert all(o["aliases"] == [] for o in station_options(placed) if o["id"] != "stoparea:b")
+    nan = replace(placed, complexes=(replace(placed.complexes[1], lat=float("nan")),))
+    assert station_options(nan)[0]["lat"] is None
+
+
+def test_the_alias_file_is_valid_and_names_stations_the_fixture_has(
+    fixture_snapshot: Path,
+) -> None:
+    aliases = load_station_aliases(ALIASES)
+    codes = {c.iff_code.lower() for c in load_snapshot(fixture_snapshot).complexes if c.iff_code}
+    assert set(aliases.aliases) <= codes
+    assert "Den Bosch" in aliases.aliases["ht"]
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [
+        {"ut": []},
+        {"UT": ["Utrecht CS"]},
+        {"ut": ["Utrecht CS", "utrecht cs"]},
+        {"ut": [" Utrecht CS"]},
+        {"ut": ["Utrecht‮CS"]},
+        {"ut": ["x" * 61]},
+        {"ut": [f"name {i}" for i in range(11)]},
+    ],
+)
+def test_the_alias_contract_refuses_bad_entries(aliases: dict[str, list[str]]) -> None:
+    with pytest.raises(ValueError):
+        StationAliases.model_validate({"format_version": 1, "aliases": aliases})
+
+
+def test_an_alias_file_that_cannot_be_read_gives_no_aliases(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    broken = tmp_path / "station-aliases.yaml"
+    broken.write_text("format_version: 1\naliases:\n  ut: notalist\n", encoding="utf-8")
+    assert _station_aliases(broken) == {}
+    assert "station aliases not loaded (ValidationError)" in caplog.text
+    unparsable = tmp_path / "unparsable.yaml"
+    unparsable.write_text("aliases: [\n", encoding="utf-8")
+    assert _station_aliases(unparsable) == {}
+    assert _station_aliases(tmp_path / "missing.yaml") == {}
+    assert _station_aliases(None) == {}
+    assert _station_aliases(ALIASES)["ht"] == ["Den Bosch"]
+
+
+# ---- favourites --------------------------------------------------------------------------------
+
+
+def fav(frm: str, to: str, label: str | None = None) -> dict[str, Any]:
+    out: dict[str, Any] = {"fromId": frm, "toId": to}
+    if label is not None:
+        out["label"] = label
+    return out
+
+
+def test_favourites_are_stored_in_order_per_account_and_flag_unknown_stations(
+    fixture_dir: Path, fixture_snapshot: Path
+) -> None:
+    ids = ids_by_code(fixture_snapshot)
+    with running_app(fixture_dir) as (client, _):
+        assert client.get("/api/favourites", headers=AUTH).json() == {"favourites": []}
+        items = [
+            fav(ids["sdm"], ids["ut"], "Werk"),
+            fav(ids["ut"], ids["sdm"]),
+            fav("stoparea:gone", ids["ut"], "Oud"),
+        ]
+        r = client.put("/api/favourites", json={"favourites": items}, headers=AUTH)
+        assert r.status_code == 200, r.text
+        FavouritesView.model_validate_json(r.content)
+        got = client.get("/api/favourites", headers=AUTH).json()["favourites"]
+        assert [(f["fromId"], f["toId"], f.get("label")) for f in got] == [
+            (ids["sdm"], ids["ut"], "Werk"),
+            (ids["ut"], ids["sdm"], None),
+            ("stoparea:gone", ids["ut"], "Oud"),
+        ]
+        assert [f["available"] for f in got] == [True, True, False]
+        assert r.json() == {"favourites": got}
+        # Another account sees none of them, and its own list leaves the first one's alone.
+        _, other = make_account(client, "other")
+        own = client.cookies.get("__Host-sprinter")
+        use_session(client, other)
+        assert client.get("/api/favourites", headers=AUTH).json() == {"favourites": []}
+        assert (
+            client.put(
+                "/api/favourites", json={"favourites": [fav(ids["asd"], ids["ut"])]}, headers=AUTH
+            ).status_code
+            == 200
+        )
+        use_session(client, own)
+        assert len(client.get("/api/favourites", headers=AUTH).json()["favourites"]) == 3
+        # The list is replaced as a whole; an empty list clears it.
+        client.put("/api/favourites", json={"favourites": items[1:2]}, headers=AUTH)
+        assert len(client.get("/api/favourites", headers=AUTH).json()["favourites"]) == 1
+        client.put("/api/favourites", json={"favourites": []}, headers=AUTH)
+        assert client.get("/api/favourites", headers=AUTH).json() == {"favourites": []}
+
+
+def test_favourites_without_a_timetable_are_unavailable(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        items = [fav("stoparea:a", "stoparea:b")]
+        r = client.put("/api/favourites", json={"favourites": items}, headers=AUTH)
+        assert r.json()["favourites"][0]["available"] is False
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        [fav(f"stoparea:{i}", "stoparea:x") for i in range(21)],  # more than 20
+        [fav("stoparea:a", "stoparea:a")],  # one station
+        [fav("stoparea:a", "stoparea:b"), fav("stoparea:a", "stoparea:b", "again")],
+        [fav("stoparea:a", "stoparea:b", "x" * 41)],
+        [fav("stoparea:a", "stoparea:b", "")],
+        [fav("stoparea:a", "stoparea:b", " Werk")],
+        [fav("stoparea:a", "stoparea:b", "We\nrk")],
+        [fav("stoparea:a", "stoparea:b", "Werk‮")],  # a bidirectional override
+        [fav("stoparea:a", "stoparea:b", "Wer​k")],  # a zero-width space
+        [fav("stoparea a", "stoparea:b")],
+        [fav("stoparea:a" + "x" * 100, "stoparea:b")],
+        [{"fromId": "stoparea:a", "toId": "stoparea:b", "extra": 1}],
+        [{"fromId": 1, "toId": "stoparea:b"}],
+    ],
+)
+def test_favourites_are_validated(tmp_path: Path, items: list[dict[str, Any]]) -> None:
+    with running_app(tmp_path) as (client, _):
+        r = client.put("/api/favourites", json={"favourites": items}, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (422, "invalid-request")
+        assert client.get("/api/favourites", headers=AUTH).json() == {"favourites": []}
+
+
+def test_twenty_favourites_with_long_labels_fit_the_body_limit(tmp_path: Path) -> None:
+    items = [
+        fav(f"stoparea:{i:02d}" + "x" * 80, "stoparea:to" + "y" * 80, "é" * 40) for i in range(20)
+    ]
+    with running_app(tmp_path) as (client, _):
+        r = client.put("/api/favourites", json={"favourites": items}, headers=AUTH)
+        assert r.status_code == 200, r.text
+        assert len(r.json()["favourites"]) == 20
+
+
+def test_favourites_and_settings_count_as_writes(tmp_path: Path) -> None:
+    limits = Limits.build(LimitSettings(writes_per_account_minute=3))
+    with running_app(tmp_path, limits=limits) as (client, _):
+        body = {"favourites": [fav("stoparea:a", "stoparea:b")]}
+        for _ in range(2):
+            assert client.put("/api/favourites", json=body, headers=AUTH).status_code == 200
+        assert (
+            client.put("/api/account/settings", json={"onboarded": True}, headers=AUTH).status_code
+            == 200
+        )
+        r = client.put("/api/favourites", json=body, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
+        r = client.put("/api/account/settings", json={"onboarded": False}, headers=AUTH)
+        assert r.status_code == 429
+        assert client.get("/api/favourites", headers=AUTH).status_code == 200  # reads still work
+
+
+def test_stored_favourites_the_contract_refuses_read_as_none(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        aid = services(client).accounts.account_by_username("tester")
+        assert aid is not None
+        services(client).outcomes.run(
+            lambda db: db.execute(
+                "INSERT INTO favourites (account_id, items) VALUES (?, ?)", (aid.id, "[{}]")
+            )
+        )
+        assert client.get("/api/favourites", headers=AUTH).json() == {"favourites": []}
+
+
+# ---- onboarding --------------------------------------------------------------------------------
+
+
+def test_the_onboarding_setting_is_per_account(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        assert client.get("/api/account/settings", headers=AUTH).json() == {"onboarded": False}
+        r = client.put("/api/account/settings", json={"onboarded": True}, headers=AUTH)
+        assert r.status_code == 200 and r.json() == {"onboarded": True}
+        AccountSettings.model_validate_json(r.content)
+        assert client.get("/api/account/settings", headers=AUTH).json() == {"onboarded": True}
+        _, other = make_account(client, "other")
+        use_session(client, other)
+        assert client.get("/api/account/settings", headers=AUTH).json() == {"onboarded": False}
+        for bad in ({"onboarded": "true"}, {"onboarded": 1}, {}, {"onboarded": True, "x": 1}):
+            r = client.put("/api/account/settings", json=bad, headers=AUTH)
+            assert (r.status_code, r.json()["code"]) == (422, "invalid-request")
+
+
+def test_routes_need_a_session(tmp_path: Path) -> None:
+    with running_app(tmp_path, signed_in=False) as (client, _):
+        for method, path in (
+            ("GET", "/api/favourites"),
+            ("PUT", "/api/favourites"),
+            ("GET", "/api/account/settings"),
+            ("PUT", "/api/account/settings"),
+        ):
+            r = client.request(method, path, json={}, headers=AUTH)
+            assert (r.status_code, r.json()["code"]) == (401, "signed-out")
+
+
+# ---- the database --------------------------------------------------------------------------------
+
+
+def test_a_schema_3_database_is_backed_up_and_gains_favourites_and_onboarded(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "sprinter.db"
+    store = OutcomeStore(path)
+    store.run(lambda db: db.execute("SELECT 1"))
+    store.close()
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("DROP TABLE favourites")
+        conn.execute("ALTER TABLE accounts DROP COLUMN onboarded")
+        conn.execute("PRAGMA user_version = 3")
+        conn.commit()
+    assert SCHEMA_VERSION == 4
+    reopened = OutcomeStore(path)
+    reopened.run(lambda db: db.execute("SELECT 1"))
+    reopened.close()
+    assert backup_path(path, 3).is_file()
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(accounts)")}
+        assert "onboarded" in columns
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
+        assert "favourites" in tables
+    with closing(sqlite3.connect(backup_path(path, 3))) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+
+
+# ---- headers -----------------------------------------------------------------------------------
+
+
+def test_the_app_may_ask_for_the_position_on_its_own_pages_only(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        for path in ("/healthz", "/api/favourites"):
+            policy = client.get(path, headers=AUTH).headers["Permissions-Policy"]
+            assert "geolocation=(self)" in policy.split(", ")
+            assert "camera=()" in policy and "microphone=()" in policy
+
+
+def test_station_option_model_accepts_what_the_view_writes() -> None:
+    snap = network().station("a", "A", ["1"]).build().snapshot
+    complex_ = Complex("stoparea:a", "A", 52.0, 5.0, "a", None)
+    for option in station_options(replace(snap, complexes=(complex_,))):
+        StationOption.model_validate(option)

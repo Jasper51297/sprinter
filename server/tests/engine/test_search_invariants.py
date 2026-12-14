@@ -384,6 +384,10 @@ def test_flags_a_baseline_change_that_only_the_official_rules_allow_for_this_pro
         "allowed by an NS-designated connection, but your profile needs 225 s for the 120 s "
         "available" in leg.risk.drivers[0].detail
     )
+    assert (leg.risk.drivers[0].code, leg.risk.drivers[0].params) == (
+        "official-only.designated",
+        {"personalS": 225, "availableS": 120},
+    )
 
 
 # -- a journey leaving inside the window is never lost to one leaving after it -----

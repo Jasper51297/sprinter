@@ -12,6 +12,7 @@ body is stopped at the limit too.
 | ``POST /api/outcomes/import`` | 26 MiB |
 | the passkey ``…/finish`` routes (a credential with its attestation) | 16 KiB |
 | ``PUT /api/profiles`` | 8 KiB |
+| ``PUT /api/favourites`` | 16 KiB |
 | any other request | 4 KiB |
 
 The import limit holds an export of ``MAX_RECORDS`` (20,000) records of the largest size the
@@ -82,6 +83,7 @@ pauses for an hour (an admin's recovery link still works)."""
 _OUTCOME_ITEM = re.compile(r"^/api/outcomes/[^/]+$")
 PASSKEY_BODY_BYTES = 16 * 1024
 PROFILES_BODY_BYTES = 8 * 1024
+FAVOURITES_BODY_BYTES = 16 * 1024
 
 _POST_LIMITS = {
     "/api/search": ROUTING_BODY_BYTES,
@@ -104,6 +106,8 @@ def body_limit(method: str, path: str) -> int:
         return OUTCOME_BODY_BYTES
     if method == "PUT" and path == "/api/profiles":
         return PROFILES_BODY_BYTES
+    if method == "PUT" and path == "/api/favourites":
+        return FAVOURITES_BODY_BYTES
     return DEFAULT_BODY_BYTES
 
 

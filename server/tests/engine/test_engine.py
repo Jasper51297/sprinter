@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from sprinter_contracts.delay_model import DelayModel
-from sprinter_engine.engine import SprinterEngine, bet_of, create_engine, rank
+from sprinter_engine.engine import SprinterEngine, _official_only, bet_of, create_engine, rank
 from sprinter_engine.lru import PROFILE_CACHE_SIZE
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.risk import create_risk_model
@@ -18,19 +18,23 @@ from sprinter_engine.serialize import to_json
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, NetworkBuilder
 from sprinter_engine.transfer import TransferModels, create_transfer_models, validate
+from sprinter_engine.transfer.rules import describe_rule
 from sprinter_engine.types import (
     Bet,
     CalibrationState,
+    ChangeRule,
     ExpectedTransfer,
     Fallback,
     Itinerary,
     PersonalCalibration,
     Query,
     Risk,
+    TransferBreakdown,
+    TransferEstimate,
     TransferLeg,
 )
 
-from .helpers import close
+from .helpers import close, path
 
 RUNNING = DEFAULT_PROFILES["running"]
 HEURISTIC_RUNNING_S = 8 + 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55 + 3
@@ -553,6 +557,19 @@ def test_gives_the_time_breakdown_when_infeasible() -> None:
 def test_says_when_the_inbound_train_cannot_be_reached_in_the_window() -> None:
     d = ENGINE.explain_transfer(query(NET, "a", "b", "08:00"), expected(NET, "hub", "IC 1", "IC 2"))
     assert d.kind == "outside-window" and "train 1" in (d.detail or "")
+    trip = NET.snapshot.trips[NET.trip_idx("IC 1")]
+    assert (d.code, d.params) == (
+        "outside-window.inbound-unreachable",
+        {
+            "trainNumber": "1",
+            "tripId": trip.id,
+            "complexId": "stoparea:hub",
+            "stationName": "Hub",
+            "arrival": NET.time("08:03"),
+            "windowStart": NET.time("08:00"),
+            "windowEnd": NET.time("09:00"),
+        },
+    )
 
 
 def test_says_how_many_transfers_it_would_need() -> None:
@@ -641,6 +658,10 @@ def test_reports_no_legal_path_when_the_models_have_none(monkeypatch: pytest.Mon
         replace(Q, profile=DEFAULT_PROFILES["relaxed"]), expected(NET, "hub", "IC 1", "IC 2")
     )
     assert d.kind == "no-path" and "no legal walking path" in (d.detail or "")
+    assert (d.code, d.params) == (
+        "no-path.no-walking-path",
+        {"complexId": "stoparea:hub", "stationName": "Hub"},
+    )
 
 
 def test_says_when_the_destination_cannot_be_reached_after_the_onward_train() -> None:
@@ -649,14 +670,23 @@ def test_says_when_the_destination_cannot_be_reached_after_the_onward_train() ->
         query(dead, "a", "b", "07:59"), expected(dead, "hub", "IC 1", "IC 6")
     )
     assert d.kind == "outside-window" and "destination" in (d.detail or "")
+    assert d.code == "outside-window.destination-unreachable"
+    assert d.params == {
+        "trainNumber": "6",
+        "tripId": dead.snapshot.trips[dead.trip_idx("IC 6")].id,
+        "transfers": 7,
+    }
 
 
 def test_reports_stations_calls_and_boarding_rules_that_make_it_impossible() -> None:
     e = expected(NET, "hub", "IC 1", "IC 2")
     zz = ENGINE.explain_transfer(Q, replace(e, complex_id="stoparea:zz"))
     assert zz.kind == "no-path" and "stoparea:zz" in (zz.detail or "")
+    assert (zz.code, zz.params) == ("no-path.unknown-station", {"complexId": "stoparea:zz"})
     c = ENGINE.explain_transfer(Q, expected(NET, "c", "IC 1", "IC 2"))
     assert c.kind == "no-path" and "does not call" in (c.detail or "")
+    assert c.code == "no-path.does-not-call" and c.params is not None
+    assert (c.params["trainNumber"], c.params["stationName"]) == ("2", "C")
     ev = NET.snapshot.events
     ic1_hub = NET.snapshot.trips[NET.trip_idx("IC 1")].first_event + 1
     ic2_hub = NET.snapshot.trips[NET.trip_idx("IC 2")].first_event
@@ -665,12 +695,14 @@ def test_reports_stations_calls_and_boarding_rules_that_make_it_impossible() -> 
     no_alight = replace(NET.snapshot, events=replace(ev, drop_off=drop))
     d1 = engine_for(NET, snapshot=no_alight).explain_transfer(Q, e)
     assert d1.kind == "no-path" and "does not let passengers off" in (d1.detail or "")
+    assert d1.code == "no-path.no-alighting"
     pick = ev.pickup.copy()
     pick[ic2_hub] = 1
     blocked = engine_for(NET, snapshot=replace(NET.snapshot, events=replace(ev, pickup=pick)))
     assert blocked.search(Q).aggressive == ()
     d2 = blocked.explain_transfer(Q, e)
     assert d2.kind == "no-path" and "does not take passengers" in (d2.detail or "")
+    assert d2.code == "no-path.no-boarding"
 
 
 # -- overnight and across service dates -------------------------------------------------------
@@ -718,3 +750,27 @@ def test_fallback_from_returns_none_when_nothing_or_wrong_input() -> None:
     assert ENGINE.fallback_from("stoparea:hub", "zz", t, "stoparea:b", []) is None
     assert ENGINE.fallback_from("stoparea:hub", "a-1", t, "stoparea:b", []) is None
     assert ENGINE.fallback_from("stoparea:hub", "hub-5", t, "stoparea:zz", []) is None
+
+
+def test_the_official_only_driver_says_when_your_model_has_no_path() -> None:
+    """Decision D27: each wording of the official-only driver has its own code."""
+
+    def official(rule_type: int, seconds: float) -> TransferEstimate:
+        why = describe_rule(ChangeRule(0, 1, 0, 1, rule_type, None), seconds)  # type: ignore[arg-type]
+        return TransferEstimate(
+            seconds, 30, TransferBreakdown(0, 0, 0, 0, 0, 0, seconds, 0), path(), "osm", (why,), ()
+        )
+
+    designated = _official_only(official(0, 0), None, 120)
+    assert (designated.kind, designated.code, designated.params) == (
+        "official-only",
+        "official-only.designated-no-path",
+        {},
+    )
+    assert (
+        designated.detail
+        == "allowed by an NS-designated connection; your model has no walking path"
+    )
+    change = _official_only(official(2, 179.6), None, 185)
+    assert (change.code, change.params) == ("official-only.change-time-no-path", {"officialS": 180})
+    assert change.detail == "meets NS's change time (180 s); your model has no walking path"

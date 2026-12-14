@@ -126,8 +126,14 @@ def test_json_both_ways() -> None:
     ("diagnosis", "shape"),
     [
         (TransferDiagnosis("trip-not-in-snapshot", trip_id="t"), {"tripId": "t"}),
-        (TransferDiagnosis("outside-window", detail="d"), {"detail": "d"}),
-        (TransferDiagnosis("no-path", detail="d"), {"detail": "d"}),
+        (
+            TransferDiagnosis("outside-window", detail="d", code="c", params={"n": 1}),
+            {"detail": "d", "code": "c", "params": {"n": 1}},
+        ),
+        (
+            TransferDiagnosis("no-path", detail="d", code="c", params={}),
+            {"detail": "d", "code": "c", "params": {}},
+        ),
         (TransferDiagnosis("max-transfers", needed_transfers=3), {"needed": 3}),
         (
             TransferDiagnosis("infeasible", available_s=5, needed=None),

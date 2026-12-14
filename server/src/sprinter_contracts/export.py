@@ -4,8 +4,8 @@ Outputs (all deterministic and committed; ``--check``, run by ``make codegen-che
 ``make check``, fails when one is out of date):
 - ``contracts/schema/contracts.schema.json``: the data-file and API models in one schema; the
   TypeScript types in ``web/contracts/src/generated/contracts.ts`` are generated from it.
-- ``contracts/schema/{golden-case,negative-case,mode-config}.schema.json``: for editor
-  validation of the hand-written YAML files (yaml-language-server).
+- ``contracts/schema/{golden-case,negative-case,mode-config,station-aliases}.schema.json``: for
+  editor validation of the hand-written YAML files (yaml-language-server).
 
 Usage: uv run python -m sprinter_contracts.export [--check]
 """
@@ -25,6 +25,7 @@ from pydantic_core import CoreSchema
 from .account import (
     AccountEventsPage,
     AccountExport,
+    AccountSettings,
     ActiveProfile,
     AdminAccountList,
     AuditPage,
@@ -35,6 +36,8 @@ from .account import (
     ClaimStart,
     DeleteAccount,
     DisabledUpdate,
+    FavouritesUpdate,
+    FavouritesView,
     InviteCreate,
     LinkCreated,
     LinkList,
@@ -54,6 +57,7 @@ from .account import (
     SignUpStart,
     SignUpView,
 )
+from .aliases import StationAliases
 from .baseline import BaselineRecording
 from .calibration import CalibrationSettings, CalibrationView
 from .cases import GoldenCase, NegativeCase, ResolvedCaseSet
@@ -120,6 +124,9 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (ProfilesView, "serialization"),
     (ProfilesUpdate, "validation"),
     (ActiveProfile, "validation"),
+    (FavouritesView, "serialization"),
+    (FavouritesUpdate, "validation"),
+    (AccountSettings, "validation"),
     # Holds outcome records: the one (validation) shape the outcome log uses everywhere.
     (AccountExport, "validation"),
     (AdminAccountList, "serialization"),
@@ -141,6 +148,7 @@ AUTHORING_MODELS: dict[str, type[BaseModel]] = {
     "golden-case": GoldenCase,
     "negative-case": NegativeCase,
     "mode-config": ModeConfig,
+    "station-aliases": StationAliases,
 }
 
 

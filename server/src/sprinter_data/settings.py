@@ -95,6 +95,7 @@ class DataPaths:
         self.database = data_dir / "sprinter.db"  # the outcome log (sprinter_api/outcomes.py)
         self.stations = stations_dir if stations_dir is not None else data_dir / "stations"
         self.modes = REPO_ROOT / "config" / "modes.yaml"
+        self.station_aliases = REPO_ROOT / "config" / "station-aliases.yaml"
 
 
 def env_file_path() -> Path:

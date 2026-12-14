@@ -83,7 +83,10 @@ def test_health_needs_no_token_and_has_security_headers(client: TestClient) -> N
     assert "frame-ancestors 'none'" in CSP
     assert r.headers["X-Content-Type-Options"] == "nosniff"
     assert r.headers["Referrer-Policy"] == "no-referrer"
-    assert "geolocation=()" in r.headers["Permissions-Policy"]  # the app never asks for location
+    # Decision D26: only the app's own pages may ask for the position, which stays on the phone.
+    assert r.headers["Permissions-Policy"] == (
+        "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
+    )
     assert "access-control-allow-origin" not in r.headers
 
 

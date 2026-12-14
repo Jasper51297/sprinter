@@ -21,15 +21,16 @@ is stored now.
 ``account_id`` is ``UNCLAIMED`` (the empty string) for rows written before accounts existed;
 the claim of the first admin account gives them to that account (``accounts/store.py``). The
 account tables (``accounts``, ``passkeys``, ``sessions``, ``recovery_codes``, ``links``,
-``audit``, ``profiles``, ``server_settings``) are described in ``accounts/store.py``, which
-reaches the connection through ``run`` and ``transaction``.
+``audit``, ``profiles``, ``favourites``, ``server_settings``) are described in
+``accounts/store.py``, which reaches the connection through ``run`` and ``transaction``.
 
-``PRAGMA user_version`` holds the schema version (``SCHEMA_VERSION``). Every schema statement
-is ``CREATE … IF NOT EXISTS``, so an older database gets the missing tables on first use; an
-``outcomes`` or ``settings`` table without ``account_id`` (schema 1 and 2) is rebuilt with it,
-its rows unclaimed. A database with a newer version than this code knows is refused rather than
-changed. Foreign keys are on: deleting an account deletes its passkeys, sessions, recovery codes,
-links and profiles with it.
+``PRAGMA user_version`` holds the schema version (``SCHEMA_VERSION``, 4). Every schema
+statement is ``CREATE … IF NOT EXISTS``, so an older database gets the missing tables on first
+use, and missing columns are added (``_ADDED_COLUMNS``); an ``outcomes`` or ``settings`` table
+without ``account_id`` (schema 1 and 2) is rebuilt with it, its rows unclaimed. Schema 4 adds
+the ``favourites`` table and ``accounts.onboarded``. A database with a newer version than this
+code knows is refused rather than changed. Foreign keys are on: deleting an account deletes its
+passkeys, sessions, recovery codes, links, profiles and favourites with it.
 
 **Backup before a migration** (``backup_before_migration``, for any older schema version). The
 database is copied next to it as ``sprinter.schema<old version>.db`` (mode 0600): to a temporary
@@ -83,7 +84,7 @@ from sprinter_contracts.outcome import (
     StoredOutcome,
 )
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_STORED = MAX_RECORDS
 UNCLAIMED = ""
 """``account_id`` of rows from before accounts existed, until the first admin claims them."""
@@ -124,7 +125,8 @@ _SCHEMA = (
     " privacy_accepted INTEGER NOT NULL,"
     " active_profile TEXT NOT NULL,"
     " outcome_count INTEGER NOT NULL DEFAULT 0,"
-    " log_version INTEGER NOT NULL DEFAULT 0"
+    " log_version INTEGER NOT NULL DEFAULT 0,"
+    " onboarded INTEGER NOT NULL DEFAULT 0 CHECK (onboarded IN (0, 1))"
     ")",
     "CREATE TABLE IF NOT EXISTS passkeys ("
     " id TEXT PRIMARY KEY NOT NULL,"
@@ -180,6 +182,10 @@ _SCHEMA = (
     " profile TEXT NOT NULL,"
     " PRIMARY KEY (account_id, profile_id)"
     ")",
+    "CREATE TABLE IF NOT EXISTS favourites ("
+    " account_id TEXT PRIMARY KEY NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,"
+    " items TEXT NOT NULL"
+    ")",
 )
 
 
@@ -196,11 +202,13 @@ def _columns(conn: sqlite3.Connection, table: str) -> set[str] | None:
 _ADDED_COLUMNS = (
     ("accounts", "outcome_count", "INTEGER NOT NULL DEFAULT 0"),
     ("accounts", "log_version", "INTEGER NOT NULL DEFAULT 0"),
+    ("accounts", "onboarded", "INTEGER NOT NULL DEFAULT 0 CHECK (onboarded IN (0, 1))"),
     ("sessions", "passkey_id", "TEXT REFERENCES passkeys (id) ON DELETE CASCADE"),
     ("fits", "view", "TEXT"),
     ("fits", "log_version", "INTEGER"),
 )
-"""Columns a schema 3 file may lack (``_add_missing_columns`` adds them)."""
+"""Columns a file of an older schema may lack (``_add_missing_columns`` adds them; schema 4
+added ``accounts.onboarded``)."""
 
 
 def _add_missing_columns(conn: sqlite3.Connection) -> None:

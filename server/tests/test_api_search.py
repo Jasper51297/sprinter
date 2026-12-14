@@ -546,7 +546,9 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         assert loaded is not None
         original = loaded.engine.search
 
-        def fails_with_overlay(query: Query, overlay: RealtimeOverlay | None = None) -> Any:
+        def fails_with_overlay(
+            query: Query, overlay: RealtimeOverlay | None = None, now: int | None = None
+        ) -> Any:
             if overlay is not None:
                 raise RuntimeError("bad live data")
             return original(query)
@@ -557,7 +559,9 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         assert r.json()["realtime"] == {"kind": "planned", "reason": "unavailable"}
         assert r.json()["result"] == planned["result"]
 
-        def always_fails(query: Query, overlay: RealtimeOverlay | None = None) -> Any:
+        def always_fails(
+            query: Query, overlay: RealtimeOverlay | None = None, now: int | None = None
+        ) -> Any:
             raise KeyError("stoparea:secret-station")
 
         monkeypatch.setattr(loaded.engine, "search", always_fails)

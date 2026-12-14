@@ -13,6 +13,7 @@ as ``breakdown.reserve``. The path reported is the physical path the personal mo
 from __future__ import annotations
 
 from ..types import (
+    Assumption,
     CalibrationState,
     Mode,
     TimetableSnapshot,
@@ -99,7 +100,7 @@ class ConservativeModel:
 
 
 def _conservative_estimate(
-    selected: SelectedPath, seconds: float, why: str, sigma: float
+    selected: SelectedPath, seconds: float, why: Assumption, sigma: float
 ) -> TransferEstimate:
     return TransferEstimate(
         seconds=seconds,

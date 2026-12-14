@@ -1,6 +1,7 @@
 """Property tests over *lines* (several trains per platform sequence): random line networks with
 train-specific rules, calibration that changes at the 09:00 peak boundary, realtime overlays and
-both whistle settings, inside the query window and after it; trains of one line leaving just
+both whistle settings, inside the query window and after it, also asked as arrive-by queries
+(decision D24, against the reference); trains of one line leaving just
 after the window with rules where they meet an onward line; and two trains of one line around
 09:00 with time-of-day calibration."""
 
@@ -29,6 +30,8 @@ from sprinter_engine.types import (
     TransferContext,
     TransferLeg,
 )
+
+from .helpers import check_arrive_by
 
 STATIONS = 5
 DAY = 86400
@@ -347,6 +350,15 @@ def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, 
         for leg in it.legs:
             if isinstance(leg, TransferLeg):
                 assert leg.needed.seconds <= leg.available_s + 1e-9
+    # Arrive by (decision D24), with a deadline at an arrival pass 2 finds in the window, where
+    # possible of a journey leaving later than every pass-1 journey arriving by then.
+    in_window = [j for j in plan.pass2 if j.dep <= window_end]
+    later = [j for j in in_window if not any(b.arr <= j.arr and b.dep >= j.dep for b in plan.pass1)]
+    arrivals = sorted({int(j.arr) for j in (later or in_window)})
+    if arrivals:
+        deadline = arrivals[c["start"] % len(arrivals)]
+        by = replace(query, depart_after=None, arrive_by=deadline, window_s=c["window"] + 1800)
+        check_arrive_by(engine, models, snap, by, overlay)
 
 
 @settings(max_examples=1500, deadline=None, suppress_health_check=[HealthCheck.too_slow])

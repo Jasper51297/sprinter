@@ -102,3 +102,16 @@ def pareto_front(points: Front) -> Front:
         if not any(q != p and q[0] >= p[0] and q[1] <= p[1] and q[2] <= p[2] for q in unique)
     ]
     return sorted(kept)
+
+
+def deadline_points(points: Front, deadline: float) -> Front:
+    """Arrive by (decision D24): of the points arriving by ``deadline``, those that no other
+    beats by leaving no earlier with no more rides (of equal ones, the earliest arrival). Given
+    the Pareto front of ``reference_front``, this is per number of rides the latest departure
+    arriving in time, when fewer rides do not leave as late."""
+    in_time = list(dict.fromkeys(p for p in points if p[1] <= deadline))
+
+    def beats(q: tuple[float, float, int], p: tuple[float, float, int]) -> bool:
+        return q[0] >= p[0] and q[2] <= p[2] and (q[0] > p[0] or q[2] < p[2] or q[1] < p[1])
+
+    return sorted(p for p in in_time if not any(beats(q, p) for q in in_time))

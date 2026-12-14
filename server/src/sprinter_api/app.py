@@ -1,17 +1,20 @@
 """Sprinter HTTP API (FastAPI). Internet-facing behind Nginx Proxy Manager; see docs/security.md.
 
-Accounts (decisions D17–D20): sign-up, sign-in with passkeys, recovery, the claim of the first
-admin account, step-up, the account's own passkeys, sessions, recovery codes, export and
-deletion, its profiles, and the admin routes are described in ``accounts/routes.py`` and
-``accounts/admin.py``. Every other ``/api`` route needs a full session (not recovery-only) and
-works on the signed-in account's data only:
+Accounts (decisions D17–D20, D25): sign-up, sign-in with passkeys, recovery, the claim of the
+first admin account, step-up, the account's own passkeys, sessions, recovery codes, settings,
+export and deletion, its profiles and favourites, and the admin routes are described in
+``accounts/routes.py`` and ``accounts/admin.py``. Every other ``/api`` route needs a full
+session (not recovery-only) and works on the signed-in account's data only:
 
 - ``POST /api/search``: ``SearchRequest`` -> ``SearchView``, planned with the account's stored
-  profile ``profileId`` and its calibration.
+  profile ``profileId`` and its calibration: leaving after ``departAfter`` or arriving by
+  ``arriveBy`` (decision D24).
 - ``POST /api/reestimate``: ``ReestimateRequest`` -> ``TransferEstimate`` or ``null``.
 - ``GET  /api/status``: ``StatusView`` (data ages, service dates, realtime, engine state, the
   account's calibration).
-- ``GET  /api/station-options``: ``StationOption[]`` for the station picker.
+- ``GET  /api/station-options``: ``StationOption[]`` for the station picker, with each station's
+  position, other names (``config/station-aliases.yaml``) and whether the app must never offer
+  it as the nearest station (decision D26: the app works the nearest one out on the phone).
 - ``GET/POST /api/outcomes``, ``PATCH/DELETE /api/outcomes/{id}``, ``GET /api/outcomes/export``,
   ``POST /api/outcomes/import``: the account's outcome log (``StoredOutcome``,
   ``OutcomeExport``). An id the account does not have answers 404. ``GET /api/outcomes`` answers
@@ -85,7 +88,7 @@ from sprinter_data.settings import Settings, load_settings
 from .accounts.admin import admin_router
 from .accounts.cleanup import CLEANUP_EVERY_S, run_cleanup
 from .accounts.passkeys import Ceremonies, SignedCeremonies
-from .accounts.routes import account_router, auth_router, profiles_router
+from .accounts.routes import account_router, auth_router, favourites_router, profiles_router
 from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
 from .calibration import read_settings, write_settings
@@ -125,6 +128,8 @@ REQUEST_MODELS = (
     account_contracts.DeleteAccount,
     account_contracts.ProfilesUpdate,
     account_contracts.ActiveProfile,
+    account_contracts.FavouritesUpdate,
+    account_contracts.AccountSettings,
     account_contracts.RoleUpdate,
     account_contracts.DisabledUpdate,
     account_contracts.InviteCreate,
@@ -161,7 +166,8 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
-    "Permissions-Policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+    # Decision D26: the app's own pages may ask for the position (it never leaves the phone).
+    "Permissions-Policy": "geolocation=(self), camera=(), microphone=(), payment=(), usb=()",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
@@ -514,7 +520,14 @@ def create_app(
             raise HTTPException(504, "NS did not answer") from None
         return LiveResponse(trains=trains)
 
-    routers = [auth_router(), account_router(), profiles_router(), admin_router(), api]
+    routers = [
+        auth_router(),
+        account_router(),
+        profiles_router(),
+        favourites_router(),
+        admin_router(),
+        api,
+    ]
     for router in routers:
         app.include_router(router)
 

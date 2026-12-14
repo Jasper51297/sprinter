@@ -346,3 +346,56 @@ def test_copes_with_a_station_without_ns_code_and_an_unknown_trip() -> None:
     no_code = replace(SNAP, complexes=tuple(replace(c, iff_code=None) for c in SNAP.complexes))
     assert create_risk_model(no_code, ON_TIME).assess(inp()).p_make is not None
     assert create_risk_model(SNAP, ON_TIME).assess(inp(inbound_trip_idx=-1)).p_make is not None
+
+
+def test_every_driver_carries_a_code_and_the_numbers_of_its_text() -> None:
+    """Decision D27: the code is the kind (or kind.variant), and the parameters hold the numbers
+    the English sentence shows."""
+    rm = create_risk_model(SNAP, ON_TIME)
+    pair = {
+        "from_platform_idx": NET.platform_idx("rtd", "6"),
+        "to_platform_idx": NET.platform_idx("rtd", "14"),
+    }
+
+    def codes(risk: Any) -> dict[str, tuple[dict[str, Any], str]]:
+        return {d.code: (d.params, d.detail) for d in risk.drivers}
+
+    history = codes(rm.assess(inp(**pair)))
+    params, detail = history["inbound-delay.history"]
+    assert params == {"level": "station_bucket", "samples": 100}
+    assert detail == "inbound arrival delay (history: station bucket, n = 100)"
+    assert history["model-uncertainty"] == (
+        {"sigmaS": 10, "geometry": "osm"},
+        "transfer time ± 10 s (osm geometry)",
+    )
+    assert history["platform-change-likely"] == (
+        {"percent": 30},
+        "30% of arrivals here use another platform than planned",
+    )
+    assert history["platform-not-confirmed"][0] == {}
+    assert history["official-change-not-allowed"][0] == {}
+    timed = codes(rm.assess(inp(**pair, onward_trip_idx=NET.trip_idx("X"))))
+    assert timed["onward-may-wait"][0] == {}
+    live = codes(rm.assess(inp(live=LiveInput(90.4, 61.6))))
+    assert live["realtime-stale"] == ({"ageS": 62}, "realtime data is 62 s old")
+    fresh = codes(rm.assess(inp(live=LiveInput(90.4, 30))))
+    assert fresh["inbound-delay.realtime"] == (
+        {"delayS": 90},
+        "inbound running 90 s late (realtime)",
+    )
+    assert "no-delay-history.no-model" in codes(create_risk_model(SNAP).assess(inp()))
+    metro = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("MET 7"))))
+    assert "no-delay-history.metro" in metro
+    assert "no-delay-history.no-entry" in codes(create_risk_model(SNAP, model([])).assess(inp()))
+    heuristic = inp(needed=estimate(geometry="heuristic", sigma_s=30), **pair)
+    assert "heuristic-geometry.no-outcomes" in codes(rm.assess(heuristic))
+    faded = CalibrationState(
+        pairs={"stoparea:rtd|rtd-6|rtd-14|weekend": PairCalibrationEntry(0, 10, 0.4)}
+    )
+    few = codes(create_risk_model(SNAP, ON_TIME, faded).assess(heuristic))
+    assert "heuristic-geometry.few-outcomes" in few
+    lift = estimate(path=path(horizontal_m=120, lifts=1))
+    assert codes(rm.assess(inp(needed=lift)))["lift-required"][0] == {}
+    for risk in (rm.assess(inp(**pair)), rm.assess(inp(live=LiveInput(90, 30)))):
+        for d in risk.drivers:
+            assert d.code == d.kind or d.code.startswith(f"{d.kind}.")

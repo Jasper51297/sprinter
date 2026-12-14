@@ -4,7 +4,19 @@ export * from './generated/contracts.ts';
 export { DEFAULT_PROFILES, PROFILE_ORDER } from './generated/profiles.ts';
 export {
   ACCOUNT_LIMITS,
+  FAVOURITE_LIMITS,
   OUTCOME_LIMITS,
   PROFILE_LIMITS,
   SEARCH_LIMITS,
 } from './generated/limits.ts';
+export {
+  ASSUMPTION_PARAMS,
+  DIAGNOSIS_PARAMS,
+  RISK_DRIVER_PARAMS,
+  type AssumptionCode,
+  type AssumptionParamName,
+  type DiagnosisCode,
+  type DiagnosisParamName,
+  type RiskDriverCode,
+  type RiskDriverParamName,
+} from './generated/texts.ts';

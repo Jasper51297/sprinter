@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from typing import Any
 
@@ -68,6 +69,10 @@ def test_offers_boarding_after_the_whistle_when_off_flagged_and_with_a_probabili
     assert leg.needed.breakdown.door_lead == 0
     assert leg.slack_s < 20
     assert kinds(leg)[0] == "boards-after-whistle"
+    driver = leg.risk.drivers[0]
+    into = math.ceil(20 - leg.slack_s)
+    assert (driver.code, driver.params) == ("boards-after-whistle", {"intoS": into, "leadS": 20})
+    assert driver.detail.startswith(f"boarding {into} s into the last 20 s before departure")
     assert leg.risk.p_make is not None
     bet = off.aggressive[0].bet
     assert bet is not None and bet.expected_saving_s is not None
