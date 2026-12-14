@@ -22,7 +22,7 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
 | Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), mobility profile, max transfers |
-| Clock (optional) | Per search, `now`: the caller's time, used only for the age of realtime data in an arrive-by query (see "Arrive by") |
+| Clock (optional) | Per search, `now`: the caller's time, for an arrive-by query only: no departure before it is searched, and realtime data is as old as its distance to the window's start (see "Arrive by") |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
 **aggressive** options (only the ones the official planner would *not* show). Every aggressive
@@ -298,29 +298,43 @@ Every transfer in every itinerary carries:
 ## Arrive by (`engine`, decision D24)
 
 A query names either `depart_after` or `arrive_by`; a `Query` with both or neither raises
-`ValueError`. In an arrive-by query `window_s` is how far before the deadline departures are
-considered (the API's default is three hours, `DEFAULT_ARRIVE_BY_WINDOW_S` in
-`sprinter_contracts/search.py`); `Query.window_start` and `window_end` give the range in both
-kinds of query.
+`ValueError`. In an arrive-by query `window_s` is how many seconds of departures are considered
+(the API's default is three hours, `DEFAULT_ARRIVE_BY_WINDOW_S` in
+`sprinter_contracts/search.py`).
 
-1. **The search.** Both passes run the range search above over the origin's departures from
-   `deadline − window_s` to the deadline. No train leaving after the deadline is boarded (the
-   search's `board_until` is the deadline itself), and there is no run after the window: nothing
-   leaving after the deadline can arrive by it, and the reference of every bet (step 3) leaves
-   inside the window. Journeys arriving after the deadline are dropped.
-2. **The baseline.** Of the pass-1 journeys arriving by the deadline, a journey is kept unless
+1. **The window.** No journey from the origin to the destination takes less than the shortest
+   ride between them (`search/bounds`): a shortest path over the complexes, each edge the
+   shortest ride between two consecutive stops of any trip in the timetable searched (planned,
+   or with realtime times), changes and dwell times left out. Nothing leaving after `deadline −
+   shortest ride` can arrive in time, so the window ends there and holds the `window_s` seconds
+   before it; a journey longer than the window is found. When the caller passes `now`, the
+   window starts no earlier than `now`: a train that has left is neither an option nor the
+   reference of a bet. The edges are computed once per timetable (about 25 ms on the fixture
+   snapshot, 65 ms on five days) and kept with it; the shortest path takes under 1 ms.
+   `SearchResult.window` gives the window searched. When no departure can arrive in time the
+   window is null and `arrive_by_empty` says why: `past` (the window would end before `now`:
+   no train arrives by then any more) or `unreachable` (no rides connect the two stations). A
+   window that holds departures but no journey in time leaves both as they are, with empty
+   lists.
+2. **The search.** Both passes run the range search above over the origin's departures in the
+   window. No train leaving after the deadline is boarded (the search's `board_until` is the
+   deadline itself), and there is no run after the window: nothing leaving after the window can
+   arrive by the deadline, and the reference of every bet (step 4) leaves inside the window.
+   Journeys arriving after the deadline are dropped.
+3. **The baseline.** Of the pass-1 journeys arriving by the deadline, a journey is kept unless
    another leaves no earlier with no more transfers; of journeys equal on both, the one arriving
    first (`deadline_front` in `search/journey`). So for each number of transfers the baseline
    holds the latest departure that arrives in time, when no journey with fewer transfers leaves
    as late. The latest of them is the **latest official option**.
-3. **The bets.** The same front of the pass-2 journeys arriving in time, with the slack band as a
-   third criterion (a journey leaving a little earlier with more slack is kept), gives the
+4. **The bets.** The same front of the pass-2 journeys arriving in time, with the slack band as a
+   third criterion (a journey leaving a little earlier with more slack is kept, as depart-after's
+   pass-2 front keeps "the 08:05 with 15 s spare, or the 08:20 with 3 minutes spare"), gives the
    candidates. A candidate is an aggressive option when it has a tight transfer and leaves
    *later* than the latest official option (decision M12 mirrored: a bet that does not let you
    leave later is not shown). An official journey that beat it would leave later than the latest
    official option, so no pass-1 check is needed. Without an official option in time every
    candidate with a tight transfer is shown.
-4. **Saving and bet.** `savingS` and the bet's `savingIfMadeS` are the departure minus the latest
+5. **Saving and bet.** `savingS` and the bet's `savingIfMadeS` are the departure minus the latest
    official option's departure: how much later you can leave. Fallbacks are the same as for a
    depart-after query. The bet adds `lateIfMissedS`: the latest fallback arrival minus the
    deadline (0 or less: still in time; null when a fallback is missing). `freeBet` means every
@@ -330,14 +344,14 @@ kinds of query.
    Without an official option in time there is no saving: `savingS`, `savingIfMadeS`,
    `expectedSavingS` and the cost are null, and the bet still gives the chance, `lateIfMissedS`
    and `freeBet`.
-5. **Free bets are rare.** Missing the one tight change of a bet and taking its fallback is
+6. **Free bets are rare.** Missing the one tight change of a bet and taking its fallback is
    itself an official journey that leaves as late as the bet. When that journey arrives in time,
    it is an official option leaving as late, so the bet is not shown. A free bet appears only
    when that journey is not an official option within the query's limits: it needs more
    transfers than the query allows, or the bet has more than one tight change.
-6. **Realtime age.** The engine reads no clock. A depart-after query measures the age of
-   realtime data against `depart_after`; an arrive-by query against the later of `now` (when the
-   caller passes it; the API does) and the window's start.
+7. **Realtime age.** The engine reads no clock. A depart-after query measures the age of
+   realtime data against `depart_after`; an arrive-by query against the window's start, which is
+   no earlier than `now` when the caller passes it (the API does).
 
 `explain_transfer` takes depart-after queries only (`ValueError` otherwise).
 
@@ -363,7 +377,7 @@ kinds of query.
 - **Live mode:** only when the realtime update covers the inbound arrival at this stop (a delay
   given there or earlier on the trip) and is at most 60 s old (decision M9). The age is measured
   against the query's "depart after" time, because the engine has no clock; in an arrive-by query
-  against the later of the caller's `now` and the window's start. The available time
+  against the start of its departure window, which is no earlier than the caller's `now`. The available time
   already uses realtime times, so the delay is inside the slack, and the chance is
   Φ(slack / √(σ² + 30²)). Older data falls back to history and is flagged `realtime-stale`; a
   platform code that could not be resolved keeps `platform-not-confirmed`. Live risk also needs
@@ -470,8 +484,11 @@ searches with the same pass-2 rules:
     where they happen;
   - the fast path of each transfer model equals its full estimate (300 networks);
   - arrive by (1,000 networks, the deadline mostly at the arrival of a journey only pass 2
-    finds; `check_arrive_by` in `tests/engine/helpers.py`): the baseline is exactly the
-    reference's latest departure arriving in time per number of rides; every bet arrives in
+    finds, the caller's clock in a third of them, a delay model and one logged outcome per
+    platform pair so that rail chances are known; `check_arrive_by` in
+    `tests/engine/helpers.py`): nothing leaving after the window (or, without a window, from
+    `now` on) arrives in time; the baseline is exactly the reference's latest departure arriving
+    in time per number of rides; every bet arrives in
     time, leaves later than the latest official option, and has its saving, chance, lateness if
     missed, free-bet flag, cost and expected saving as defined; and every best pass-2 departure
     in time that leaves later than the official option is matched by a bet leaving no earlier
@@ -494,14 +511,18 @@ searches with the same pass-2 rules:
 - **`make verify`** runs the golden and negative cases on the frozen fixture timetables
   (`docs/verification.md`).
 - **Arrive by** (`test_arrive_by.py`): the baseline and the bets on small networks, the bet
-  formula, and the edges: no train in time, a journey arriving exactly at the deadline, the
-  window's first second, a deadline after midnight with trips over 24:00 and of the next service
-  date, both DST days (the window counts elapsed seconds), origin = destination, and the age of
-  realtime data.
+  formula, the "leaves later" rule and band variants, and the edges: no train in time, a journey
+  arriving exactly at the deadline, the window's first second, a journey longer than the window,
+  departures before `now`, `past` and `unreachable`, a deadline after midnight with trips over
+  24:00 and of the next service date, both DST days (the window counts elapsed seconds),
+  origin = destination, and the age of realtime data. A property (300 networks) checks that the
+  shortest ride never exceeds any journey of the exhaustive reference.
 - **Benchmark.** `make bench` times ten one-hour, four-transfer queries (Monday 14 December 2026
   08:00, Running profile) and five arrive-by queries (arrive by 10:00 that day, three-hour window,
-  four transfers) on the fixture snapshot `tt2027_20261214` with `data/stations` and the delay
-  model, five runs each. It prints the times and enforces no limit.
+  four transfers) and two long arrive-by journeys (Maastricht → Groningen and Vlissingen →
+  Delfzijl, arrive by 18:00, Sprint profile, five transfers) on the fixture snapshot
+  `tt2027_20261214` with `data/stations` and the delay model, five runs each. It prints the
+  times and enforces no limit.
 
 ## The code (`server/src/sprinter_engine`)
 
@@ -582,7 +603,8 @@ outcome log (decision D19).
   `sprinter_contracts.yamlio` and checked by the `StationAliases` contract; a file that cannot be
   read gives none and a warning in the log), and `nearestExcluded` for a station without a
   position or named "Onbekend" (RET metro stop areas). The app works out the nearest station on
-  the phone (decision D26). `POST
+  the phone (decision D26). The list is gzipped once per timetable as well and sent that way to
+  a client that accepts gzip (`Vary: Accept-Encoding`); it counts against the account's reads. `POST
   /api/reestimate` answers the personal model's `TransferEstimate` for one transfer to a newly
   assigned platform code (or `null`); it carries the `snapshotId` of the search its indices
   come from, and the API answers 409 when the engine in service has another. A request names a
@@ -700,6 +722,7 @@ outcome log (decision D19).
   | Fixture (2 days) | 68 ms | 100 ms |
   | 5 days (`SPRINTER_BENCH_SNAPSHOT=dir`) | 72 ms | 101 ms |
 
-  The five arrive-by queries on the fixture: median 35 ms, slowest 42 ms (Amsterdam Centraal →
-  Eindhoven Centraal). They search three hours of departures but board nothing after the
-  deadline and have no run after the window.
+  The five arrive-by queries on the fixture: median 49 ms, slowest 56 ms (Amsterdam Centraal →
+  Eindhoven Centraal), each searching three hours of departures that can still arrive in time;
+  the two long ones (Maastricht → Groningen, Vlissingen → Delfzijl, Sprint profile, five
+  transfers): 39 and 40 ms. On five days: median 50 ms, slowest 59 ms; long ones 40 and 37 ms.
