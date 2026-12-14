@@ -444,7 +444,8 @@ class SignUpView(ApiContract):
 
 class BulkAction(ApiContract):
     """``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in
-    ``[createdFrom, createdTo)`` that have no outcomes (admins are never touched)."""
+    ``[createdFrom, createdTo)`` that are unused: no outcomes, no favourites, and the first-run
+    walkthrough not finished (admins are never touched)."""
 
     action: Literal["disable", "delete"]
     created_from: Epoch

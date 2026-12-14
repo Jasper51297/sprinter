@@ -4,6 +4,7 @@ onboarding setting, the database's schema 4, and the Permissions-Policy header."
 
 from __future__ import annotations
 
+import gzip
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
@@ -11,10 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from api_helpers import (
     AUTH,
     FIXTURE_GTFS,
+    account_id,
     install_delay_model,
     install_snapshot,
     make_account,
@@ -22,14 +25,16 @@ from api_helpers import (
     services,
     use_session,
 )
+from sprinter_api.app import accepts_gzip
 from sprinter_api.engine_host import _station_aliases
 from sprinter_api.limits import Limits, LimitSettings
 from sprinter_api.outcomes import SCHEMA_VERSION, OutcomeStore, backup_path
 from sprinter_api.views import station_options
-from sprinter_contracts.account import AccountSettings, FavouritesView
+from sprinter_contracts.account import AccountExport, AccountSettings, Favourite, FavouritesView
 from sprinter_contracts.aliases import StationAliases, load_station_aliases
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.search import SearchView, StationOption
+from sprinter_contracts.yamlio import load_yaml
 from sprinter_data.snapshot.build import ensure_snapshot
 from sprinter_data.verify.load import load_snapshot
 from sprinter_engine.testing import network
@@ -38,6 +43,7 @@ from sprinter_engine.types import Complex
 REPO = Path(__file__).resolve().parents[2]
 ALIASES = REPO / "config/station-aliases.yaml"
 MONDAY_0900 = 1797235200  # 2026-12-14 09:00 Europe/Amsterdam
+EARLY = MONDAY_0900 - 5 * 3600  # 04:00: a server clock before every departure searched
 
 
 @pytest.fixture(scope="session")
@@ -67,12 +73,15 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
 ) -> None:
     ids = ids_by_code(fixture_snapshot)
     body = {"from": ids["sdm"], "to": ids["ut"], "arriveBy": MONDAY_0900, "profileId": "running"}
-    with running_app(fixture_dir) as (client, _):
+    with running_app(fixture_dir, clock=lambda: EARLY) as (client, _):
         r = client.post("/api/search", json=body, headers=AUTH)
         assert r.status_code == 200, r.text
         SearchView.model_validate_json(r.content)
         view = r.json()
         assert (view["timeMode"], view["deadline"]) == ("arrive-by", MONDAY_0900)
+        window = view["result"]["window"]
+        assert window["end"] - window["start"] == 3 * 3600 and window["end"] < MONDAY_0900
+        assert view["result"]["arriveByEmpty"] is None
         query = view["query"]
         assert (query["departAfter"], query["arriveBy"], query["windowS"]) == (
             None,
@@ -92,6 +101,8 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
             json={**body, "arriveBy": None, "departAfter": MONDAY_0900 - 3600},
             headers=AUTH,
         ).json()
+        assert depart["result"]["window"] == {"start": MONDAY_0900 - 3600, "end": MONDAY_0900}
+        assert depart["result"]["arriveByEmpty"] is None
         assert (depart["timeMode"], depart["deadline"], depart["query"]["windowS"]) == (
             "depart-after",
             None,
@@ -101,6 +112,46 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
             assert it["bet"] is None or it["bet"]["lateIfMissedS"] is None
         narrow = client.post("/api/search", json={**body, "windowS": 1800}, headers=AUTH)
         assert narrow.json()["query"]["windowS"] == 1800
+
+
+def test_arrive_by_uses_the_servers_clock_and_says_when_it_is_too_late(
+    fixture_dir: Path, fixture_snapshot: Path
+) -> None:
+    """Decision D24: departures before the server's clock are not offered; when nothing leaving
+    from now on can arrive by the deadline, the result is empty with arriveByEmpty 'past'."""
+    ids = ids_by_code(fixture_snapshot)
+    body = {"from": ids["sdm"], "to": ids["ut"], "arriveBy": MONDAY_0900, "profileId": "running"}
+    at_0800 = MONDAY_0900 - 3600
+    with running_app(fixture_dir, clock=lambda: at_0800) as (client, _):
+        result = client.post("/api/search", json=body, headers=AUTH).json()["result"]
+        assert result["window"]["start"] == at_0800
+        shown = result["baseline"] + result["aggressive"]
+        assert shown and all(it["departure"] >= at_0800 for it in shown)
+    with running_app(fixture_dir, clock=lambda: MONDAY_0900 - 600) as (client, _):
+        r = client.post("/api/search", json=body, headers=AUTH)
+        assert r.status_code == 200
+        result = r.json()["result"]
+        assert (result["baseline"], result["aggressive"], result["window"]) == ([], [], None)
+        assert result["arriveByEmpty"] == "past"
+
+
+def test_arrive_by_finds_a_journey_longer_than_the_window(
+    fixture_dir: Path, fixture_snapshot: Path
+) -> None:
+    """Maastricht → Groningen takes over 4 h: with the default 3 h window it is found, the window
+    ending the shortest possible ride before the deadline."""
+    ids = ids_by_code(fixture_snapshot)
+    body = {
+        "from": ids["mt"],
+        "to": ids["gn"],
+        "arriveBy": MONDAY_0900 + 9 * 3600,
+        "profileId": "sprint",
+        "maxTransfers": 5,
+    }
+    with running_app(fixture_dir, clock=lambda: EARLY) as (client, _):
+        result = client.post("/api/search", json=body, headers=AUTH).json()["result"]
+        assert result["baseline"]
+        assert all(it["arrival"] - it["departure"] > 4 * 3600 for it in result["baseline"])
 
 
 @pytest.mark.parametrize(
@@ -209,7 +260,7 @@ def test_the_alias_file_is_valid_and_names_stations_the_fixture_has(
         {"UT": ["Utrecht CS"]},
         {"ut": ["Utrecht CS", "utrecht cs"]},
         {"ut": [" Utrecht CS"]},
-        {"ut": ["Utrecht‮CS"]},
+        {"ut": ["Utrecht\u202eCS"]},
         {"ut": ["x" * 61]},
         {"ut": [f"name {i}" for i in range(11)]},
     ],
@@ -303,8 +354,17 @@ def test_favourites_without_a_timetable_are_unavailable(tmp_path: Path) -> None:
         [fav("stoparea:a", "stoparea:b", "")],
         [fav("stoparea:a", "stoparea:b", " Werk")],
         [fav("stoparea:a", "stoparea:b", "We\nrk")],
-        [fav("stoparea:a", "stoparea:b", "Werk‮")],  # a bidirectional override
-        [fav("stoparea:a", "stoparea:b", "Wer​k")],  # a zero-width space
+        [fav("stoparea:a", "stoparea:b", "Werk\u202e")],  # a bidirectional override
+        [fav("stoparea:a", "stoparea:b", "Wer\u200bk")],  # a zero-width space
+        [fav("stoparea:a", "stoparea:b", "W\u200dk")],  # a zero-width joiner
+        [fav("stoparea:a", "stoparea:b", "Werk\ue000")],  # private use
+        [fav("stoparea:a", "stoparea:b", "Werk\u0378")],  # unassigned
+        [fav("stoparea:a", "stoparea:b", "Werk\ufdd0")],  # a noncharacter
+        [fav("stoparea:a", "stoparea:b", "\u3164")],  # the Hangul filler, alone
+        [fav("stoparea:a", "stoparea:b", "Werk\u2800")],  # the blank Braille pattern
+        [fav("stoparea:a", "stoparea:b", "Werk\u115f")],
+        [fav("stoparea:a", "stoparea:b", "Werk\uffa0")],
+        [fav("stoparea:a", "stoparea:b", "We\u0301\u0301\u0301rk")],  # three marks on one e
         [fav("stoparea a", "stoparea:b")],
         [fav("stoparea:a" + "x" * 100, "stoparea:b")],
         [{"fromId": "stoparea:a", "toId": "stoparea:b", "extra": 1}],
@@ -433,3 +493,118 @@ def test_station_option_model_accepts_what_the_view_writes() -> None:
     complex_ = Complex("stoparea:a", "A", 52.0, 5.0, "a", None)
     for option in station_options(replace(snap, complexes=(complex_,))):
         StationOption.model_validate(option)
+
+
+def test_labels_may_hold_accents_and_up_to_two_marks_per_letter(tmp_path: Path) -> None:
+    labels = ["Café", "Cafe\u0301", "Ve\u0301\u0302n", "Ελλάδα", "Thuis \U0001f3e0", "Werk – Zuid"]
+    items = [fav(f"stoparea:{i}", "stoparea:x", label) for i, label in enumerate(labels)]
+    with running_app(tmp_path) as (client, _):
+        r = client.put("/api/favourites", json={"favourites": items}, headers=AUTH)
+        assert r.status_code == 200, r.text
+        assert [f["label"] for f in r.json()["favourites"]] == labels
+
+
+def test_the_export_holds_only_the_accounts_own_favourites(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        mine = {"favourites": [fav("stoparea:a", "stoparea:b", "Mine")]}
+        assert client.put("/api/favourites", json=mine, headers=AUTH).status_code == 200
+        _, other = make_account(client, "other")
+        use_session(client, other)
+        theirs = {"favourites": [fav("stoparea:c", "stoparea:d", "Theirs")]}
+        assert client.put("/api/favourites", json=theirs, headers=AUTH).status_code == 200
+        body = client.get("/api/account/export").content
+        export = AccountExport.model_validate_json(body)
+        assert [f.label for f in export.favourites] == ["Theirs"]
+        assert b"Mine" not in body
+
+
+def test_deleting_an_account_deletes_its_favourites_and_settings(tmp_path: Path) -> None:
+    with running_app(tmp_path) as (client, _):
+        svc = services(client)
+        gone, _ = make_account(client, "gone")
+        kept, _ = make_account(client, "kept")
+        for who in (gone, kept):
+            svc.accounts.put_favourites(
+                who.id, [Favourite(from_id="stoparea:a", to_id="stoparea:b")]
+            )
+            svc.accounts.put_settings(who.id, AccountSettings(onboarded=True))
+        assert svc.accounts.delete_account(None, gone.id, svc.now())
+        assert svc.accounts.row_counts(gone.id)["favourites"] == 0
+        assert svc.accounts.row_counts(kept.id)["favourites"] == 1
+        assert svc.accounts.settings(kept.id).onboarded is True
+
+
+def test_an_account_with_favourites_or_the_walkthrough_seen_is_not_unused(tmp_path: Path) -> None:
+    """The admin's bulk action takes only unused accounts: no outcomes, no favourites, the
+    first-run walkthrough not finished."""
+    with running_app(tmp_path) as (client, _):
+        svc = services(client)
+        admin = account_id(client)
+        plain, _ = make_account(client, "plain")
+        keeps, _ = make_account(client, "keeps")
+        seen, _ = make_account(client, "seen")
+        svc.accounts.put_favourites(keeps.id, [Favourite(from_id="stoparea:a", to_id="stoparea:b")])
+        svc.accounts.put_settings(seen.id, AccountSettings(onboarded=True))
+        assert svc.accounts.bulk(admin, "disable", 0, 2**40, svc.now()) == [plain.id]
+        assert svc.accounts.bulk(admin, "delete", 0, 2**40, svc.now()) == [plain.id]
+        svc.accounts.put_favourites(keeps.id, [])  # an emptied list is no favourites
+        assert svc.accounts.row_counts(keeps.id)["favourites"] == 0
+        assert svc.accounts.bulk(admin, "delete", 0, 2**40, svc.now()) == [keeps.id]
+        assert svc.accounts.account(seen.id) is not None
+
+
+def test_reading_favourites_settings_and_station_options_counts_as_reads(
+    fixture_dir: Path,
+) -> None:
+    limits = Limits.build(LimitSettings(reads_per_account_minute=3))
+    paths = ("/api/favourites", "/api/account/settings", "/api/station-options")
+    with running_app(fixture_dir, limits=limits) as (client, _):
+        for path in paths:
+            assert client.get(path, headers=AUTH).status_code == 200
+        for path in paths:
+            r = client.get(path, headers=AUTH)
+            assert (r.status_code, r.json()["code"]) == (429, "rate-limited")
+
+
+def test_station_options_are_gzipped_once_and_sent_as_they_are(fixture_dir: Path) -> None:
+    with running_app(fixture_dir) as (client, host):
+        loaded = host.loaded()
+        assert loaded is not None
+        assert gzip.decompress(loaded.station_options_gzip) == loaded.station_options
+        r = client.get("/api/station-options", headers={**AUTH, "Accept-Encoding": "gzip"})
+        assert r.headers["content-encoding"] == "gzip"
+        assert "Accept-Encoding" in r.headers["vary"]
+        assert r.content == loaded.station_options  # httpx decodes it
+        assert int(r.headers["content-length"]) == len(loaded.station_options_gzip)
+        plain = client.get("/api/station-options", headers={**AUTH, "Accept-Encoding": "identity"})
+        assert "content-encoding" not in plain.headers
+        assert plain.content == loaded.station_options
+        assert "Accept-Encoding" in plain.headers["vary"]
+        assert plain.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    ("header", "gzipped"),
+    [
+        ("gzip", True),
+        ("gzip, deflate, br", True),
+        ("br;q=1.0, gzip;q=0.5", True),
+        ("*", True),
+        ("GZIP", True),
+        ("gzip;q=0", False),
+        ("identity", False),
+        ("", False),
+        ("gzip;q=nonsense", False),
+        ("deflate, *;q=0", False),
+    ],
+)
+def test_accept_encoding_is_read_with_its_weights(header: str, gzipped: bool) -> None:
+    assert accepts_gzip(header) is gzipped
+
+
+def test_duplicate_keys_and_deep_nesting_in_yaml(tmp_path: Path) -> None:
+    with pytest.raises(yaml.YAMLError, match="found the key 'ut' twice"):
+        load_yaml("aliases:\n  ut: [a]\n  ut: [b]\n")
+    deep = tmp_path / "deep.yaml"
+    deep.write_text("aliases:\n  ut: " + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8")
+    assert _station_aliases(deep) == {}

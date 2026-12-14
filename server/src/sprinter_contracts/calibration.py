@@ -17,12 +17,9 @@ from typing import Literal
 
 from pydantic import Field, StrictBool
 
-from .common import ApiContract, Epoch, Mode, ProfileId
+from .common import ApiContract, Epoch, Mode, ProfileId, TimeBucket
 from .search import StrictEpoch
 
-TimeBucket = Literal["weekday-peak", "weekday-offpeak", "weekend"]
-"""The engine's time-of-day bucket: weekday 06:30–09:00 and 16:00–18:30 (Europe/Amsterdam) are
-peak, the rest of the weekday off-peak, Saturday and Sunday weekend."""
 LeftOutReason = Literal[
     "before-reset",
     "no-profile-estimate",

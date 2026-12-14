@@ -76,6 +76,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gzip
 import json
 import logging
 import re
@@ -89,7 +90,6 @@ from pathlib import Path
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
-import yaml
 from starlette.concurrency import run_in_threadpool
 
 from sprinter_contracts.aliases import load_station_aliases
@@ -261,6 +261,8 @@ class Loaded:
     has_station_maps: bool
     delay_model: DelayModel | None
     station_options: bytes
+    station_options_gzip: bytes
+    """``station_options`` gzipped once (level 9) when the timetable is loaded."""
     platform_by_code: dict[tuple[int, str], int] = field(repr=False)
     """(complex index, lower-case platform code) → the first such platform."""
     stations: Mapping[str, StationArtefact] = field(repr=False)
@@ -422,7 +424,7 @@ def _station_aliases(path: Path | None) -> dict[str, list[str]]:
         return {}
     try:
         return load_station_aliases(path).aliases
-    except (OSError, ValueError, yaml.YAMLError) as exc:
+    except Exception as exc:  # any failure (also RecursionError): no aliases, never no engine
         log.warning("station aliases not loaded (%s): none offered", type(exc).__name__)
         return {}
 
@@ -441,6 +443,7 @@ def build_loaded(
     models, engine = _engine_for(
         snapshot, stations, delay, create_transfer_models(snapshot, stations), None, timetables
     )
+    options = dumps(station_options(snapshot, _station_aliases(aliases)))
     by_code: dict[tuple[int, str], int] = {}
     for i, p in enumerate(snapshot.platforms):
         if p.code is not None:
@@ -453,7 +456,8 @@ def build_loaded(
         models=models,
         has_station_maps=bool(stations),
         delay_model=delay,
-        station_options=dumps(station_options(snapshot, _station_aliases(aliases))),
+        station_options=options,
+        station_options_gzip=gzip.compress(options, compresslevel=9, mtime=0),
         platform_by_code=by_code,
         stations=stations,
         timetables=timetables,

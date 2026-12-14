@@ -174,6 +174,21 @@ SECURITY_HEADERS = {
 }
 
 
+def accepts_gzip(accept_encoding: str) -> bool:
+    """Whether an ``Accept-Encoding`` value accepts gzip (``gzip`` or ``*``, not with q=0)."""
+    for part in accept_encoding.split(","):
+        name, _, params = part.strip().partition(";")
+        if name.strip().lower() not in ("gzip", "*"):
+            continue
+        q = params.strip().lower().removeprefix("q=").strip() if params else "1"
+        try:
+            if float(q) > 0:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def sign_up_defaults(settings: Settings) -> SignUpSettings:
     return SignUpSettings(
         mode=settings.sprinter_sign_up_mode,
@@ -385,11 +400,20 @@ def create_app(
         return JSONResponse(host.status(current.account.id))
 
     @api.get("/station-options")
-    def station_options(current: Account) -> Response:
+    def station_options(request: Request, current: Account) -> Response:
+        """Gzipped once per timetable; sent as is to a client that accepts gzip."""
+        limited(svc.limits.read_account.hit(current.account.id))
         loaded = host.loaded()
         if loaded is None:
             raise host.unavailable()
-        return json_bytes(loaded.station_options)
+        vary = {"Vary": "Accept-Encoding"}
+        if accepts_gzip(request.headers.get("accept-encoding", "")):
+            return Response(
+                loaded.station_options_gzip,
+                media_type="application/json",
+                headers={**vary, "Content-Encoding": "gzip"},
+            )
+        return Response(loaded.station_options, media_type="application/json", headers=vary)
 
     # ---- the account's outcome log (decisions D16, D19) -------------------------------------
 

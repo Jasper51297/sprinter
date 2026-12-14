@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 from enum import StrEnum
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
@@ -22,6 +22,11 @@ class Contract(BaseModel):
         # Python always writes defaulted fields, so readers may rely on them being present.
         json_schema_serialization_defaults_required=True,
     )
+
+
+TimeBucket = Literal["weekday-peak", "weekday-offpeak", "weekend"]
+"""The engine's time-of-day bucket: weekday 06:30–09:00 and 16:00–18:30 (Europe/Amsterdam) are
+peak, the rest of the weekday off-peak, Saturday and Sunday weekend."""
 
 
 class ApiContract(Contract):
@@ -80,18 +85,30 @@ class Outcome(StrEnum):
     MISSED = "missed"
 
 
-_NOT_PLAIN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
+_NOT_PLAIN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 """Unicode categories refused in a short text: control and format characters (bidirectional
-overrides and zero-width characters among them), surrogates, line and paragraph separators."""
+overrides and zero-width characters, the zero-width joiner among them), surrogates, private use,
+unassigned code points (noncharacters among them), line and paragraph separators."""
+_INVISIBLE = frozenset("\u115f\u1160\u2800\u3164\uffa0")
+"""Letters and symbols that show nothing: the Hangul fillers and the blank Braille pattern."""
+MAX_MARKS = 2
+"""Combining marks after one base character (more stack into unreadable text)."""
 
 
 def plain_text(value: str) -> str:
-    """A one-line text as people type it: not blank, no surrounding spaces, and no control or
-    format characters."""
+    """A one-line text as people type it: not blank, no surrounding spaces, no control, format,
+    private-use or unassigned characters, no invisible fillers, and at most ``MAX_MARKS``
+    combining marks in a row. Lengths count code points."""
     if value != value.strip() or not value:
         raise ValueError("no leading or trailing spaces, and not blank")
-    if any(unicodedata.category(ch) in _NOT_PLAIN for ch in value):
-        raise ValueError("no control or format characters")
+    marks = 0
+    for ch in value:
+        category = unicodedata.category(ch)
+        if category in _NOT_PLAIN or ch in _INVISIBLE:
+            raise ValueError("no control, format, private-use, unassigned or invisible characters")
+        marks = marks + 1 if category.startswith("M") else 0
+        if marks > MAX_MARKS:
+            raise ValueError(f"at most {MAX_MARKS} combining marks on one character")
     return value
 
 

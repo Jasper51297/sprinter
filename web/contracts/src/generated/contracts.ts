@@ -755,6 +755,7 @@ export interface AssumptionLearnedSpeedAndPair {
  * via the `definition` "AssumptionLearnedSpeedAndPairParams".
  */
 export interface AssumptionLearnedSpeedAndPairParams {
+  bucket: 'weekday-peak' | 'weekday-offpeak' | 'weekend';
   pairCorrectionS: number;
   pairOutcomes: number;
   speedFactor: number;
@@ -1006,7 +1007,8 @@ export interface Bet {
 }
 /**
  * ``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in
- * ``[createdFrom, createdTo)`` that have no outcomes (admins are never touched).
+ * ``[createdFrom, createdTo)`` that are unused: no outcomes, no favourites, and the first-run
+ * walkthrough not finished (admins are never touched).
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "BulkAction".
@@ -1323,6 +1325,22 @@ export interface DelayModel {
  */
 export interface DeleteAccount {
   confirmUsername: string;
+}
+/**
+ * The departures from the origin a search considered (both ends included).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DepartureWindow".
+ */
+export interface DepartureWindow {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  end: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  start: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1841,6 +1859,7 @@ export interface RiskDriverInboundDelayHistory {
  * via the `definition` "RiskDriverInboundDelayHistoryParams".
  */
 export interface RiskDriverInboundDelayHistoryParams {
+  bucket: ('weekday-peak' | 'weekday-offpeak' | 'weekend') | null;
   level: DelayLevel;
   samples: number;
 }
@@ -2691,8 +2710,16 @@ export interface SearchResult {
    * Only the options an official planner would not show.
    */
   aggressive: Itinerary[];
+  /**
+   * Arriving by, when no departure can arrive by the deadline: 'past', nothing leaving now or later can (no train arrives by then any more); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when the search simply found nothing in the window (decision D24).
+   */
+  arriveByEmpty: ('past' | 'unreachable') | null;
   baseline: Itinerary[];
   diagnostics: SearchDiagnostics;
+  /**
+   * Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty) and from a station to itself.
+   */
+  window: DepartureWindow | null;
 }
 /**
  * ``POST /api/search``: the query as planned, the result, names, realtime and calibration

@@ -41,15 +41,15 @@ Account (``/api/account``; a session):
 - ``POST /delete`` (step-up, ``DeleteAccount`` naming the username): hard delete (204); 409
   ``last-admin`` for the last enabled admin.
 - ``GET``/``PUT /settings``: ``AccountSettings`` (whether the first-run walkthrough was seen);
-  ``PUT`` replaces them and counts as a write.
+  ``GET`` counts as a read, ``PUT`` replaces them and counts as a write.
 
 Profiles (``/api/profiles``; a full session): ``GET``, ``PUT`` (``ProfilesUpdate``) and ``PUT
 /active`` (``ActiveProfile``), each answering ``ProfilesView``.
 
 Favourites (``/api/favourites``; a full session; decision D25): ``GET`` and ``PUT``
 (``FavouritesUpdate``, the whole ordered list), each answering ``FavouritesView``, which marks a
-favourite whose station the timetable in service does not have as unavailable. ``PUT`` counts as
-a write.
+favourite whose station the timetable in service does not have as unavailable. ``GET`` counts as
+a read, ``PUT`` as a write.
 
 Every route answers in the threadpool. Passkey and recovery failures are logged by class
 only; usernames, codes, tokens and credentials are never logged.
@@ -781,6 +781,7 @@ def account_router() -> APIRouter:
     @router.get("/settings")
     def settings(request: Request, current: Annotated[Session, Depends(full_session)]) -> Response:
         svc = services(request)
+        _limited(svc.limits.read_account.hit(current.account.id))
         return json_response(store_call(svc.accounts.settings, current.account.id))
 
     @router.put("/settings")
@@ -836,6 +837,7 @@ def favourites_router() -> APIRouter:
         request: Request, current: Annotated[Session, Depends(full_session)]
     ) -> Response:
         svc = services(request)
+        _limited(svc.limits.read_account.hit(current.account.id))
         items = store_call(svc.accounts.favourites, current.account.id)
         return json_response(favourites_view(svc, items))
 

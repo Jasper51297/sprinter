@@ -99,7 +99,10 @@ def test_the_engine_writes_exactly_the_listed_codes() -> None:
     in_source = _codes_in_source()
     assert in_source - CATALOGUE == set(), "codes the contract does not list"
     assert CATALOGUE - in_source == set(), "listed codes the engine never writes"
-    assert not set(RISK_DRIVER_CODES) & set(ASSUMPTION_CODES) & set(DIAGNOSIS_CODES)
+    families = (set(RISK_DRIVER_CODES), set(ASSUMPTION_CODES), set(DIAGNOSIS_CODES))
+    for i, first in enumerate(families):
+        for second in families[i + 1 :]:
+            assert not first & second, "a code in two families"
 
 
 @pytest.fixture(scope="module")

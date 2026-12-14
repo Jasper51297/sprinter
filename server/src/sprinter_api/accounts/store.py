@@ -408,11 +408,18 @@ def _delete_settings_of(db: sqlite3.Connection, *, account_id: str) -> None:
     db.execute("DELETE FROM settings WHERE account_id = ?", (account_id,))
 
 
+_UNUSED = (
+    "a.role = 'user' AND a.outcome_count = 0 AND a.onboarded = 0 "
+    "AND NOT EXISTS (SELECT 1 FROM favourites f WHERE f.account_id = a.id)"
+)
+"""A user account (not an admin) without outcomes or favourites that never finished the
+first-run walkthrough: what the admin's bulk action may disable or delete."""
+
+
 def _unused_user(db: sqlite3.Connection, account_id: str) -> bool:
-    """A user account (not an admin) without outcomes."""
     return (
         db.execute(
-            "SELECT 1 FROM accounts WHERE id = ? AND role = 'user' AND outcome_count = 0",
+            f"SELECT 1 FROM accounts a WHERE a.id = ? AND {_UNUSED}",  # noqa: S608 - fixed text
             (account_id,),
         ).fetchone()
         is not None
@@ -1256,11 +1263,15 @@ class AccountStore:
             return []
 
     def put_favourites(self, account_id: str, items: Sequence[Favourite]) -> None:
-        """Replaces the account's favourites (``AccountGone`` when it does not exist)."""
+        """Replaces the account's favourites; none deletes the row (``AccountGone`` when the
+        account does not exist)."""
         encoded = _FAVOURITES.dump_json(list(items), by_alias=True).decode()
 
         def write(db: sqlite3.Connection) -> None:
             _require_account(db, account_id)
+            if not items:
+                db.execute("DELETE FROM favourites WHERE account_id = ?", (account_id,))
+                return
             db.execute(
                 "INSERT INTO favourites (account_id, items) VALUES (?, ?) "
                 "ON CONFLICT (account_id) DO UPDATE SET items = excluded.items",
@@ -1324,7 +1335,7 @@ class AccountStore:
         self, actor: str, target_id: str, disabled: bool, now: int, *, unused_only: bool = False
     ) -> bool:
         """Disable (ending every session) or enable an account; False when there is none, or
-        with ``unused_only`` when it is not a user account without outcomes (checked in the same
+        with ``unused_only`` when it is not an unused user account (``_UNUSED``; checked in the same
         transaction)."""
 
         def write(db: sqlite3.Connection) -> bool:
@@ -1369,7 +1380,7 @@ class AccountStore:
         unused_only: bool = False,
     ) -> bool:
         """Hard delete of the account and every row it owns; False when there is none, or with
-        ``unused_only`` when it is not a user account without outcomes. The checks (the last
+        ``unused_only`` when it is not an unused user account (``_UNUSED``). The checks (the last
         enabled admin stays: 409 ``last-admin``), the account row with every row but its
         outcomes, and the audit entry go in one transaction, so a refused deletion changes
         nothing and nothing can be written for the account afterwards. Its outcomes then go
@@ -1415,17 +1426,18 @@ class AccountStore:
         created_to: int,
         now: int,
     ) -> list[str]:
-        """Disable or delete the user accounts created in ``[created_from, created_to)`` that
-        have no outcomes; never an admin. Each account is checked again in the transaction that
-        disables or deletes it, so one that logged its first outcome or became an admin
-        meanwhile is skipped. Each is audited; the ids are returned."""
+        """Disable or delete the unused user accounts (``_UNUSED``: no outcomes, no favourites,
+        the walkthrough not finished) created in ``[created_from, created_to)``; never an admin.
+        Each account is checked again in the transaction that disables or deletes it, so one
+        that logged its first outcome, saved a favourite or became an admin meanwhile is
+        skipped. Each is audited; the ids are returned."""
 
         def pick(db: sqlite3.Connection) -> list[str]:
             return [
                 str(r[0])
                 for r in db.execute(
-                    "SELECT id FROM accounts WHERE role = 'user' AND outcome_count = 0 "
-                    "AND created >= ? AND created < ? AND id != ? ORDER BY created, id",
+                    f"SELECT a.id FROM accounts a WHERE {_UNUSED} "  # noqa: S608 - fixed text
+                    "AND a.created >= ? AND a.created < ? AND a.id != ? ORDER BY a.created, a.id",
                     (created_from, created_to, actor),
                 ).fetchall()
             ]

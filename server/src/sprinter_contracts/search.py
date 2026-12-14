@@ -255,12 +255,31 @@ class SearchDiagnostics(ApiContract):
     boardings: int
 
 
+class DepartureWindow(ApiContract):
+    """The departures from the origin a search considered (both ends included)."""
+
+    start: Epoch
+    end: Epoch
+
+
 class SearchResult(ApiContract):
     baseline: list[Itinerary]
     aggressive: list[Itinerary] = Field(
         description="Only the options an official planner would not show."
     )
     diagnostics: SearchDiagnostics
+    window: DepartureWindow | None = Field(
+        description="Leaving after: departAfter to departAfter + windowS. Arriving by: windowS "
+        "seconds ending at the deadline minus the shortest travel time the timetable allows, "
+        "starting no earlier than the server's clock. Null when no departure can arrive in "
+        "time (arriveByEmpty) and from a station to itself."
+    )
+    arrive_by_empty: Literal["past", "unreachable"] | None = Field(
+        description="Arriving by, when no departure can arrive by the deadline: 'past', "
+        "nothing leaving now or later can (no train arrives by then any more); 'unreachable', "
+        "no rides in the timetable connect the two stations. Null otherwise, also when the "
+        "search simply found nothing in the window (decision D24)."
+    )
 
 
 # ---------------------------------------------------------------------------------------------
