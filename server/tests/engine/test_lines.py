@@ -350,8 +350,11 @@ def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, 
         for leg in it.legs:
             if isinstance(leg, TransferLeg):
                 assert leg.needed.seconds <= leg.available_s + 1e-9
-    # Arrive by (decision D24), with a deadline at an arrival pass 2 finds in the window.
-    arrivals = sorted({int(j.arr) for j in plan.pass2 if j.dep <= window_end})
+    # Arrive by (decision D24), with a deadline at an arrival pass 2 finds in the window, where
+    # possible of a journey leaving later than every pass-1 journey arriving by then.
+    in_window = [j for j in plan.pass2 if j.dep <= window_end]
+    later = [j for j in in_window if not any(b.arr <= j.arr and b.dep >= j.dep for b in plan.pass1)]
+    arrivals = sorted({int(j.arr) for j in (later or in_window)})
     if arrivals:
         deadline = arrivals[c["start"] % len(arrivals)]
         by = replace(query, depart_after=None, arrive_by=deadline, window_s=c["window"] + 1800)

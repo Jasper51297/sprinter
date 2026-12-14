@@ -42,17 +42,19 @@ HEURISTIC_SAME_PLATFORM = HeuristicRule(min_m=10, factor=1, down_m=0, up_m=0)
 HEURISTIC_RAIL_RAIL = HeuristicRule(min_m=150, factor=1.5, down_m=6, up_m=6)
 HEURISTIC_OTHER = HeuristicRule(min_m=200, factor=1.5, down_m=8, up_m=8)
 
+_NONE: MappingProxyType[str, int] = MappingProxyType({})
+
 BEST_DOOR_ASSUMPTION = Assumption(
     "best-door",
-    {},
+    _NONE,
     "assumes you are at the best door (the train's position along the platform is unknown)",
 )
 HEURISTIC_ASSUMPTION = Assumption(
-    "heuristic-geometry", {}, "estimated geometry: no station map for this platform pair"
+    "heuristic-geometry", _NONE, "estimated geometry: no station map for this platform pair"
 )
-LIFT_ASSUMPTION = Assumption("lift", {}, "uses a lift: no path with stairs or escalators exists")
+LIFT_ASSUMPTION = Assumption("lift", _NONE, "uses a lift: no path with stairs or escalators exists")
 GATES_ASSUMPTION = Assumption(
     "gates",
-    {"seconds": GATE_S},
+    MappingProxyType({"seconds": GATE_S}),
     f"includes {GATE_S} s to check out and in at the ticket gates (train ↔ metro)",
 )

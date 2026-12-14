@@ -14,6 +14,7 @@ Conventions:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -203,7 +204,8 @@ class TransferBreakdown:
 
 TextParam = int | float | str | None
 """A parameter of a coded text: a number, an epoch, an id, a train number or a name."""
-TextParams = dict[str, TextParam]
+TextParams = Mapping[str, TextParam]
+"""A coded text's parameters by name (read-only for the engine's shared constants)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -432,7 +434,8 @@ class Bet:
     the latest fallback arrives."""
 
     p_make: float | None
-    saving_if_made_s: float
+    saving_if_made_s: float | None
+    """None only in an arrive-by plan without an official journey arriving in time."""
     cost_if_missed_vs_baseline_s: float | None
     expected_saving_s: float | None
     free_bet: bool

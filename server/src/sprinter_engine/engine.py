@@ -54,6 +54,7 @@ from .types import (
     RiskInput,
     SearchDiagnostics,
     SearchResult,
+    TextParam,
     TextParams,
     TimetableSnapshot,
     TransferContext,
@@ -199,8 +200,12 @@ class SprinterEngine:
 
     # -- public API ---------------------------------------------------------------------------
 
-    def search(self, query: Query, overlay: RealtimeOverlay | None = None) -> SearchResult:
-        return self.plan(query, overlay).result
+    def search(
+        self, query: Query, overlay: RealtimeOverlay | None = None, now: Epoch | None = None
+    ) -> SearchResult:
+        """``now``: the caller's clock, for the age of realtime data in an arrive-by query (the
+        engine reads no clock)."""
+        return self.plan(query, overlay, now).result
 
     def fallback_from(
         self,
@@ -386,7 +391,9 @@ class SprinterEngine:
             found.extend(_found(after, tt))
         return found
 
-    def plan(self, query: Query, overlay: RealtimeOverlay | None = None) -> Plan:
+    def plan(
+        self, query: Query, overlay: RealtimeOverlay | None = None, now: Epoch | None = None
+    ) -> Plan:
         validate_profile(query.profile)
         tt = self.timetable(overlay)
         from_ = self._complex_of(query.from_)
@@ -453,7 +460,7 @@ class SprinterEngine:
 
             official = deadline_front([j for j in pass1 if in_time(j)], False)
             latest = official[0] if official else None
-            build = self._builder(tt, query, to, tuple(pass1), stats, latest=latest)
+            build = self._builder(tt, query, to, tuple(pass1), stats, latest=latest, now=now)
             baseline = sorted(
                 (build.itinerary(j, "baseline") for j in official),
                 key=lambda it: (it.departure, it.arrival, it.transfers),
@@ -561,14 +568,20 @@ class SprinterEngine:
         pass1: tuple[Journey, ...],
         stats: Stats,
         latest: Journey | None = None,
+        now: Epoch | None = None,
     ) -> Builder:
         """For an arrive-by ``query``, ``latest`` is the latest official journey arriving in
-        time (None when there is none), the reference of every bet."""
+        time (None when there is none), the reference of every bet. Realtime data is as old as
+        its ``as_of`` before the query's departure time; in an arrive-by query, before the later
+        of ``now`` (the caller's clock, when given) and the window's start."""
         snapshot = self.snapshot
         events = snapshot.events
         deadline = query.arrive_by
         fallbacks: dict[tuple[int, int], Journey | None] = {}
-        live_age_s = 0 if tt.overlay is None else max(0, query.window_start - tt.overlay.as_of)
+        asked_at = query.window_start
+        if deadline is not None and now is not None:
+            asked_at = max(asked_at, now)
+        live_age_s = 0 if tt.overlay is None else max(0, asked_at - tt.overlay.as_of)
         max_trips = max(1, query.max_transfers + 1)
         whistle_on = (
             query.profile
@@ -785,12 +798,15 @@ class SprinterEngine:
             trip = snapshot.trips[t]
             return f"trip {trip.id}" if trip.train_number is None else f"train {trip.train_number}"
 
-        def train(t: int) -> TextParams:
+        def train(t: int) -> dict[str, TextParam]:
             trip = snapshot.trips[t]
             return {"trainNumber": trip.train_number, "tripId": trip.id}
 
         station = snapshot.complexes[cx].name
-        at_station: TextParams = {"complexId": snapshot.complexes[cx].id, "stationName": station}
+        at_station: dict[str, TextParam] = {
+            "complexId": snapshot.complexes[cx].id,
+            "stationName": station,
+        }
         for t in (in_trip, out_trip):
             if tt.ev.trip_cancelled[t] == 1:
                 return _detail(
@@ -1002,7 +1018,7 @@ def _official_only(
 ) -> RiskDriver:
     """Why a change only the official rules allow is shown with unknown risk."""
     why = official.assumptions[0].code if official is not None and official.assumptions else ""
-    params: TextParams = {}
+    params: dict[str, TextParam] = {}
     if why in ("official.designated", "official.timed"):
         code = "official-only.designated"
         basis = "allowed by an NS-designated connection"
@@ -1083,21 +1099,21 @@ def bet_of(arrival: float, legs: list[TransferLeg], reference: float | None) -> 
 
 def deadline_bet_of(
     departure: float, legs: list[TransferLeg], latest: Journey | None, deadline: float
-) -> Bet | None:
+) -> Bet:
     """The bet of an aggressive itinerary in an arrive-by plan (decision D24): it leaves later
-    than ``latest``, the latest official journey arriving by ``deadline``; missing a transfer
-    may make you late. The expected saving is the later departure minus the expected lateness
-    past the deadline (docs/risk-model.md)."""
-    if latest is None:
-        return None
+    than ``latest``, the latest official journey arriving by ``deadline``, and missing a
+    transfer may make you late. The expected saving is the later departure minus the expected
+    lateness past the deadline (docs/risk-model.md). Without ``latest`` (no official journey
+    arrives in time) there is no saving, so no expected saving and no cost against it; the
+    chance and the lateness if missed are there all the same."""
     tight = [leg for leg in legs if _in_bet(leg)]
     ps = [leg.risk.p_make for leg in tight]
     fs = [None if leg.fallback is None else leg.fallback.arrival for leg in tight]
     p_make = _product([p for p in ps if p is not None]) if all(p is not None for p in ps) else None
     fallbacks = [f for f in fs if f is not None] if all(f is not None for f in fs) else None
-    saving = _num(departure - latest.dep)
+    saving = None if latest is None else _num(departure - latest.dep)
     expected: float | None = None
-    if p_make is not None and fallbacks is not None:
+    if saving is not None and p_make is not None and fallbacks is not None:
         reach: float = 1
         lateness: float = 0
         for leg, f in zip(tight, fallbacks, strict=True):
@@ -1110,7 +1126,7 @@ def deadline_bet_of(
         p_make=p_make,
         saving_if_made_s=saving,
         cost_if_missed_vs_baseline_s=None
-        if fallbacks is None
+        if fallbacks is None or latest is None
         else (max(f - latest.arr for f in fallbacks) if fallbacks else -math.inf),
         expected_saving_s=expected,
         free_bet=fallbacks is not None and all(f <= deadline for f in fallbacks),

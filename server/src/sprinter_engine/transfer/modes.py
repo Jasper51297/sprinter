@@ -6,7 +6,7 @@ import weakref
 
 from sprinter_contracts.modes import ModeConfig
 
-from ..types import Assumption, Complex, Mode, TextParams, TimetableSnapshot
+from ..types import Assumption, Complex, Mode, TextParam, TimetableSnapshot
 from .constants import GATE_S
 
 _TRIP_MODES: weakref.WeakKeyDictionary[TimetableSnapshot, tuple[Mode, ...]] = (
@@ -66,7 +66,7 @@ def describe_default_change(
     from ..jsmath import num_str
 
     seconds = default_change_s(modes, complex_, in_mode, out_mode)
-    params: TextParams = {"seconds": seconds}
+    params: dict[str, TextParam] = {"seconds": seconds}
     if in_mode != out_mode or not any(m.mode == in_mode for m in modes.modes):
         code = "official.default-between-modes"
         params |= {"fromMode": in_mode, "toMode": out_mode}
@@ -79,4 +79,6 @@ def describe_default_change(
         code = "official.default-for-mode"
         params |= {"mode": in_mode}
         source = f"default for {in_mode} without an official station time"
-    return Assumption(code, params, f"official NS-style change time: {num_str(seconds)} s ({source})")
+    return Assumption(
+        code, params, f"official NS-style change time: {num_str(seconds)} s ({source})"
+    )

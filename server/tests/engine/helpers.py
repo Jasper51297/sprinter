@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from typing import Any
 
@@ -137,9 +138,10 @@ def check_arrive_by(
 ) -> SearchResult:
     """Decision D24 against the exhaustive reference for an arrive-by ``query``: the baseline
     is, per number of rides, the latest departure arriving by the deadline; every bet arrives in
-    time, leaves later than the latest official option and has its saving, lateness if missed,
-    free-bet flag and cost as defined; and the latest departure any pass-2 journey arriving in
-    time makes is shown (profiles without a confidence floor). Returns the result."""
+    time, leaves later than the latest official option and has its saving, chance, lateness if
+    missed, free-bet flag, cost and expected saving as defined; and (profiles without a
+    confidence floor) for every best pass-2 departure in time that leaves later than the latest
+    official option, a bet leaves no earlier with no more rides. Returns the result."""
     deadline = query.arrive_by
     assert deadline is not None
     result = engine.search(query, overlay)
@@ -172,41 +174,57 @@ def check_arrive_by(
     baseline = sorted((it.departure, it.arrival, it.transfers + 1) for it in result.baseline)
     assert baseline == expected
     latest = max(expected, default=None)
-    best2 = max(
-        deadline_points(
-            reference_front(snap, ev, personal_or_official, o, d, start, deadline, rides),
-            deadline,
-        ),
-        default=None,
+    best2 = deadline_points(
+        reference_front(snap, ev, personal_or_official, o, d, start, deadline, rides), deadline
     )
     for it in result.aggressive:
         assert start <= it.departure <= deadline and it.arrival <= deadline
         assert it.transfers <= query.max_transfers
         legs = [leg for leg in it.legs if isinstance(leg, TransferLeg)]
         assert any(leg.tight for leg in legs)
-        if latest is None:
-            assert (it.saving_s, it.bet) == (None, None)
-            continue
-        assert it.departure > latest[0]
-        assert it.saving_s == it.departure - latest[0]
         bet = it.bet
-        assert bet is not None and bet.saving_if_made_s == it.saving_s
+        assert bet is not None
         in_bet = [
             leg
             for leg in legs
             if leg.tight or any(dr.kind == "official-only" for dr in leg.risk.drivers)
         ]
+        ps = [leg.risk.p_make for leg in in_bet]
+        if any(p is None for p in ps):
+            assert bet.p_make is None
+        else:
+            assert bet.p_make is not None
+            assert abs(bet.p_make - math.prod(p for p in ps if p is not None)) < 1e-12
         fallbacks = [None if leg.fallback is None else leg.fallback.arrival for leg in in_bet]
-        if any(f is None for f in fallbacks):
+        known = [f for f in fallbacks if f is not None]
+        if len(known) < len(fallbacks):
             assert (bet.late_if_missed_s, bet.free_bet) == (None, False)
         else:
-            arrivals = [f for f in fallbacks if f is not None]
-            assert bet.late_if_missed_s == max(arrivals) - deadline
-            assert bet.free_bet == all(f <= deadline for f in arrivals)
-            assert bet.cost_if_missed_vs_baseline_s == max(arrivals) - latest[1]
-    shown = [it.departure for it in (*result.baseline, *result.aggressive)]
-    if best2 is not None and profile.confidence_floor is None:
-        assert max(shown) == best2[0]
-    elif best2 is None:
-        assert not shown
+            assert bet.late_if_missed_s == max(known) - deadline
+            assert bet.free_bet == all(f <= deadline for f in known)
+        if latest is None:
+            assert (it.saving_s, bet.saving_if_made_s, bet.expected_saving_s) == (None, None, None)
+            assert bet.cost_if_missed_vs_baseline_s is None
+            continue
+        assert it.departure > latest[0]
+        assert it.saving_s == it.departure - latest[0] == bet.saving_if_made_s
+        if len(known) == len(fallbacks):
+            assert bet.cost_if_missed_vs_baseline_s == max(known) - latest[1]
+        if bet.p_make is None or len(known) < len(fallbacks):
+            assert bet.expected_saving_s is None
+        else:
+            reach, lateness = 1.0, 0.0
+            for leg, f in zip(in_bet, known, strict=True):
+                assert leg.risk.p_make is not None
+                lateness += reach * (1 - leg.risk.p_make) * max(0, f - deadline)
+                reach *= leg.risk.p_make
+            assert bet.expected_saving_s is not None
+            assert abs(bet.expected_saving_s - (it.saving_s - lateness)) < 1e-6
+    if profile.confidence_floor is None:
+        for dep, _, r in best2:
+            if latest is not None and dep <= latest[0]:
+                continue
+            assert any(it.departure >= dep and it.transfers + 1 <= r for it in result.aggressive)
+    if not best2:
+        assert (result.baseline, result.aggressive) == ((), ())
     return result

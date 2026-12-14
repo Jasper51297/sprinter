@@ -166,12 +166,33 @@ def test_a_journey_arriving_exactly_at_the_deadline_is_in_time() -> None:
     ]
 
 
-def test_without_an_official_option_in_time_a_bet_has_no_saving_and_no_bet() -> None:
-    """Deadline 08:44: no official change arrives in time with one transfer, but the direct
-    train does; at 08:39 nothing official does, and the bet is shown without a reference."""
-    net = hub().build()
-    assert engine_for(net).search(by(net, "a", "b", "08:44")).aggressive == ()
+def test_without_an_official_option_in_time_a_bet_has_no_saving_but_says_how_late() -> None:
+    """Nothing official arrives by 08:50: the bet is shown without a saving, with its chance and
+    its lateness if missed (IC 4 at 09:10); without any fallback the lateness is unknown."""
     early = (
+        network()
+        .station("a", "A", ["1"])
+        .station("hub", "Hub", ["5", "14"])
+        .station("b", "B", ["1"])
+        .trip("IC 1", [("a", "1", "08:00"), ("hub", "5", "08:04")])
+        .trip("IC 2", [("hub", "14", "08:06"), ("b", "1", "08:45")])
+        .trip("IC 4", [("hub", "14", "08:21"), ("b", "1", "09:10")])
+        .build()
+    )
+    result = engine_for(early).search(by(early, "a", "b", "08:50"))
+    assert result.baseline == ()
+    assert [(it.departure, it.saving_s) for it in result.aggressive] == [
+        (early.time("08:00"), None)
+    ]
+    bet = result.aggressive[0].bet
+    assert bet is not None
+    assert (bet.saving_if_made_s, bet.expected_saving_s, bet.cost_if_missed_vs_baseline_s) == (
+        None,
+        None,
+        None,
+    )
+    assert (bet.late_if_missed_s, bet.free_bet) == (20 * 60, False)
+    lone = (
         network()
         .station("a", "A", ["1"])
         .station("hub", "Hub", ["5", "14"])
@@ -180,13 +201,10 @@ def test_without_an_official_option_in_time_a_bet_has_no_saving_and_no_bet() -> 
         .trip("IC 2", [("hub", "14", "08:06"), ("b", "1", "08:45")])
         .build()
     )
-    result = engine_for(early).search(by(early, "a", "b", "08:50"))
-    assert result.baseline == ()
-    assert [(it.departure, it.saving_s, it.bet) for it in result.aggressive] == [
-        (early.time("08:00"), None, None)
-    ]
-    leg = transfers(result.aggressive[0])[0]
+    alone = engine_for(lone).search(by(lone, "a", "b", "08:50")).aggressive[0]
+    leg = transfers(alone)[0]
     assert leg.fallback is not None and leg.fallback.arrival is None
+    assert alone.bet is not None and alone.bet.late_if_missed_s is None
 
 
 def test_a_deadline_before_any_train_finds_nothing() -> None:
@@ -261,9 +279,9 @@ def test_an_origin_equal_to_the_destination_finds_nothing() -> None:
     assert (result.baseline, result.aggressive) == ((), ())
 
 
-def test_realtime_age_counts_from_the_start_of_the_window() -> None:
+def test_realtime_age_counts_from_the_callers_clock_or_the_window_start() -> None:
     """The engine has no clock: an arrive-by query measures the realtime data's age against the
-    first departure it considers (decision M9)."""
+    later of the caller's ``now`` and the first departure it considers (decision M9)."""
     hub_net = (
         network()
         .station("a", "A", ["1"])
@@ -277,7 +295,7 @@ def test_realtime_age_counts_from_the_start_of_the_window() -> None:
     query = by(hub_net, "a", "b", "08:45", window_s=3600)
     start = hub_net.time("07:45")
 
-    def risk(as_of: int) -> Risk:
+    def risk(as_of: int, now: int | None = None) -> Risk:
         overlay = overlay_of(
             [
                 {
@@ -288,11 +306,17 @@ def test_realtime_age_counts_from_the_start_of_the_window() -> None:
             ],
             as_of,
         )
-        result = engine_for(hub_net, delay_model=PUNCTUAL).search(query, overlay)
+        result = engine_for(hub_net, delay_model=PUNCTUAL).search(query, overlay, now)
         return transfers(result.aggressive[0])[0].risk
 
     assert "realtime-stale" not in [d.kind for d in risk(start - 60).drivers]
     assert "realtime-stale" in [d.kind for d in risk(start - 61).drivers]
+    # Asked at 07:50 with data from 07:49:30: fresh; with data from 07:48:59: stale.
+    asked = hub_net.time("07:50")
+    assert "realtime-stale" not in [d.kind for d in risk(asked - 30, asked).drivers]
+    assert "realtime-stale" in [d.kind for d in risk(asked - 61, asked).drivers]
+    # A clock before the window does not make older data fresh.
+    assert "realtime-stale" in [d.kind for d in risk(start - 61, start - 600).drivers]
 
 
 def test_a_query_names_exactly_one_of_depart_after_and_arrive_by() -> None:
@@ -382,4 +406,6 @@ def test_the_bet_formula() -> None:
         False,
         None,
     )
-    assert deadline_bet_of(1300, [leg(0.9, 5100)], None, 5200) is None
+    alone = deadline_bet_of(1300, [leg(0.9, 5300)], None, 5200)
+    assert (alone.saving_if_made_s, alone.expected_saving_s, alone.p_make) == (None, None, 0.9)
+    assert (alone.late_if_missed_s, alone.cost_if_missed_vs_baseline_s) == (100, None)

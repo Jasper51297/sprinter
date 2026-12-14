@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from sprinter_contracts.delay_model import DelayModel
-from sprinter_engine.engine import SprinterEngine, bet_of, create_engine, rank
+from sprinter_engine.engine import SprinterEngine, _official_only, bet_of, create_engine, rank
 from sprinter_engine.lru import PROFILE_CACHE_SIZE
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.risk import create_risk_model
@@ -18,19 +18,23 @@ from sprinter_engine.serialize import to_json
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, NetworkBuilder
 from sprinter_engine.transfer import TransferModels, create_transfer_models, validate
+from sprinter_engine.transfer.rules import describe_rule
 from sprinter_engine.types import (
     Bet,
     CalibrationState,
+    ChangeRule,
     ExpectedTransfer,
     Fallback,
     Itinerary,
     PersonalCalibration,
     Query,
     Risk,
+    TransferBreakdown,
+    TransferEstimate,
     TransferLeg,
 )
 
-from .helpers import close
+from .helpers import close, path
 
 RUNNING = DEFAULT_PROFILES["running"]
 HEURISTIC_RUNNING_S = 8 + 20 / 3.2 + 150 / 3.2 + 6 / 0.6 + 6 / 0.55 + 3
@@ -746,3 +750,27 @@ def test_fallback_from_returns_none_when_nothing_or_wrong_input() -> None:
     assert ENGINE.fallback_from("stoparea:hub", "zz", t, "stoparea:b", []) is None
     assert ENGINE.fallback_from("stoparea:hub", "a-1", t, "stoparea:b", []) is None
     assert ENGINE.fallback_from("stoparea:hub", "hub-5", t, "stoparea:zz", []) is None
+
+
+def test_the_official_only_driver_says_when_your_model_has_no_path() -> None:
+    """Decision D27: each wording of the official-only driver has its own code."""
+
+    def official(rule_type: int, seconds: float) -> TransferEstimate:
+        why = describe_rule(ChangeRule(0, 1, 0, 1, rule_type, None), seconds)  # type: ignore[arg-type]
+        return TransferEstimate(
+            seconds, 30, TransferBreakdown(0, 0, 0, 0, 0, 0, seconds, 0), path(), "osm", (why,), ()
+        )
+
+    designated = _official_only(official(0, 0), None, 120)
+    assert (designated.kind, designated.code, designated.params) == (
+        "official-only",
+        "official-only.designated-no-path",
+        {},
+    )
+    assert (
+        designated.detail
+        == "allowed by an NS-designated connection; your model has no walking path"
+    )
+    change = _official_only(official(2, 179.6), None, 185)
+    assert (change.code, change.params) == ("official-only.change-time-no-path", {"officialS": 180})
+    assert change.detail == "meets NS's change time (180 s); your model has no walking path"

@@ -23,7 +23,7 @@ from ..types import (
     CalibrationState,
     LearnedCorrection,
     Mode,
-    TextParams,
+    TextParam,
     TimetableSnapshot,
     TransferBreakdown,
     TransferContext,
@@ -74,7 +74,7 @@ def learned_assumption(learned: LearnedCorrection) -> Assumption:
     """The honesty line of a calibrated estimate (CLAUDE.md rule 8): what was learned, from how
     many of your outcomes."""
     speed = js_round(learned.speed_factor * 100) / 100
-    params: TextParams = {
+    params: dict[str, TextParam] = {
         "speedFactor": speed,
         "speedOutcomes": _outcome_count(learned.speed_outcomes),
     }
