@@ -149,6 +149,10 @@ def test_baseline_risk_does_not_depend_on_the_whistle_switch() -> None:
         risks[0][0].drivers[0].detail
         == "meets NS's change time (180 s), but your profile needs 190 s for the 185 s available"
     )
+    assert (risks[0][0].drivers[0].code, risks[0][0].drivers[0].params) == (
+        "official-only.change-time",
+        {"officialS": 180, "personalS": 190, "availableS": 185},
+    )
 
 
 def test_explain_reports_dominated_by_not_cannot_be_reached() -> None:

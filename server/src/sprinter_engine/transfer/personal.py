@@ -19,9 +19,11 @@ from ..jsmath import js_round, num_str
 from ..lru import Lru
 from ..time_ams import format_local_time, next_bucket_mark
 from ..types import (
+    Assumption,
     CalibrationState,
     LearnedCorrection,
     Mode,
+    TextParams,
     TimetableSnapshot,
     TransferBreakdown,
     TransferContext,
@@ -59,26 +61,36 @@ def sigma_s(selected: SelectedPath, calibration: PairCalibration) -> float:
     )
 
 
+def _outcome_count(n: float) -> float:
+    """An age-weighted count of outcomes as shown: one decimal below 10, whole from there."""
+    return js_round(n * 10) / 10 if n < 10 else js_round(n)
+
+
 def _outcomes(n: float) -> str:
-    """An age-weighted count of outcomes: one decimal below 10, whole numbers from there."""
-    return num_str(js_round(n * 10) / 10 if n < 10 else js_round(n))
+    return num_str(_outcome_count(n))
 
 
-def learned_assumption(learned: LearnedCorrection) -> str:
+def learned_assumption(learned: LearnedCorrection) -> Assumption:
     """The honesty line of a calibrated estimate (CLAUDE.md rule 8): what was learned, from how
     many of your outcomes."""
+    speed = js_round(learned.speed_factor * 100) / 100
+    params: TextParams = {
+        "speedFactor": speed,
+        "speedOutcomes": _outcome_count(learned.speed_outcomes),
+    }
     text = (
         "includes a correction learned from your logged outcomes: speed ×"
-        f"{num_str(js_round(learned.speed_factor * 100) / 100)} "
-        f"(from {_outcomes(learned.speed_outcomes)} outcomes)"
+        f"{num_str(speed)} (from {_outcomes(learned.speed_outcomes)} outcomes)"
     )
-    if learned.pair_outcomes > 0:
-        beta = js_round(learned.pair_correction_s)
-        text += (
-            f"; this platform pair at this time of day {'+' if beta >= 0 else '−'}"
-            f"{num_str(abs(beta))} s (from {_outcomes(learned.pair_outcomes)} outcomes)"
-        )
-    return text
+    if learned.pair_outcomes <= 0:
+        return Assumption("learned.speed", params, text)
+    beta = js_round(learned.pair_correction_s)
+    params |= {"pairCorrectionS": beta, "pairOutcomes": _outcome_count(learned.pair_outcomes)}
+    text += (
+        f"; this platform pair at this time of day {'+' if beta >= 0 else '−'}"
+        f"{num_str(abs(beta))} s (from {_outcomes(learned.pair_outcomes)} outcomes)"
+    )
+    return Assumption("learned.speed-and-pair", params, text)
 
 
 def calibration_for(
@@ -281,10 +293,15 @@ class PersonalModel:
         if learned is not None:
             assumptions.append(learned_assumption(learned))
         if p.wait_s > 0:
+            wait = js_round(p.wait_s)
+            until = ctx.at + p.wait_s
             assumptions.append(
-                f"includes {num_str(js_round(p.wait_s))} s waiting until "
-                f"{format_local_time(ctx.at + p.wait_s)}: "
-                "your logged walk here is quicker from then (counted in the correction)"
+                Assumption(
+                    "calibration-wait",
+                    {"waitS": wait, "until": until},
+                    f"includes {num_str(wait)} s waiting until {format_local_time(until)}: "
+                    "your logged walk here is quicker from then (counted in the correction)",
+                )
             )
         return TransferEstimate(
             seconds=p.seconds,

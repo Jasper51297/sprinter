@@ -201,6 +201,22 @@ class TransferBreakdown:
     calibration: float
 
 
+TextParam = int | float | str | None
+"""A parameter of a coded text: a number, an epoch, an id, a train number or a name."""
+TextParams = dict[str, TextParam]
+
+
+@dataclass(frozen=True, slots=True)
+class Assumption:
+    """An assumption of a transfer estimate (decision D27): a stable ``code`` with its
+    ``params``, and the English sentence (``text``). ``sprinter_contracts.texts`` lists every
+    code with its parameters."""
+
+    code: str
+    params: TextParams = field(hash=False)
+    text: str
+
+
 @dataclass(frozen=True, slots=True)
 class LearnedCorrection:
     """What calibration put into a personal estimate (its seconds are ``breakdown.calibration``)."""
@@ -222,7 +238,7 @@ class TransferEstimate:
     breakdown: TransferBreakdown
     path: PathFeatures
     geometry: str
-    assumptions: tuple[str, ...]
+    assumptions: tuple[Assumption, ...]
     safety_flags: tuple[str, ...]
     learned: LearnedCorrection | None = None
     """Set on personal estimates that calibration changed (None otherwise)."""
@@ -237,8 +253,14 @@ RiskBand = Literal["high", "medium", "low", "unknown"]
 
 @dataclass(frozen=True, slots=True)
 class RiskDriver:
+    """Why a risk is what it is (decision D27): its ``kind``, the English sentence
+    (``detail``), and a stable ``code`` (the kind, or the kind and a variant) with its
+    ``params``. ``sprinter_contracts.texts`` lists every code with its parameters."""
+
     kind: str
     detail: str
+    code: str
+    params: TextParams = field(hash=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,8 +486,9 @@ class TransferDiagnosis:
     matches or beats the best journey through the transfer and is not shown, which need not use
     the transfer itself), ``p_make`` and ``floor`` (below-confidence-floor: the bet's chance of
     making all its transfers and the profile's confidence floor), ``trip_id``
-    (trip-not-in-snapshot), ``detail`` (outside-window, no-path), ``needed_transfers``
-    (max-transfers), ``available_s`` and ``needed`` (infeasible)."""
+    (trip-not-in-snapshot), ``detail`` with its ``code`` and ``params`` (outside-window,
+    no-path; decision D27), ``needed_transfers`` (max-transfers), ``available_s`` and ``needed``
+    (infeasible)."""
 
     kind: Literal[
         "found",
@@ -488,3 +511,6 @@ class TransferDiagnosis:
     needed: TransferEstimate | None = None
     p_make: float | None = None
     floor: float | None = None
+    code: str | None = None
+    """The stable code of ``detail`` (``sprinter_contracts.texts``)."""
+    params: TextParams | None = field(default=None, hash=False)

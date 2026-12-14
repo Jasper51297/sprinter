@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ..jsmath import num_str
-from ..types import ChangeRule, TimetableSnapshot
+from ..types import Assumption, ChangeRule, TimetableSnapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,13 +107,23 @@ class ChangeRuleIndex:
         return NONE
 
 
-def describe_rule(rule: ChangeRule, seconds: float) -> str:
-    """Human-readable description of the rule that set a conservative change time."""
+def describe_rule(rule: ChangeRule, seconds: float) -> Assumption:
+    """The rule that set a conservative change time (the estimate's assumption)."""
     if rule.transfer_type == 0:
-        return (
+        return Assumption(
+            "official.designated",
+            {},
             "official NS-designated connection: allowed whenever the onward train has not left "
-            "(change rule type 0)"
+            "(change rule type 0)",
         )
     if rule.transfer_type == 1:
-        return "official timed connection: the onward train may wait (change rule type 1)"
-    return f"official minimum change time: {num_str(seconds)} s (change rule type 2)"
+        return Assumption(
+            "official.timed",
+            {},
+            "official timed connection: the onward train may wait (change rule type 1)",
+        )
+    return Assumption(
+        "official.minimum",
+        {"seconds": seconds},
+        f"official minimum change time: {num_str(seconds)} s (change rule type 2)",
+    )

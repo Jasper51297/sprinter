@@ -6,7 +6,7 @@ import weakref
 
 from sprinter_contracts.modes import ModeConfig
 
-from ..types import Complex, Mode, TimetableSnapshot
+from ..types import Assumption, Complex, Mode, TextParams, TimetableSnapshot
 from .constants import GATE_S
 
 _TRIP_MODES: weakref.WeakKeyDictionary[TimetableSnapshot, tuple[Mode, ...]] = (
@@ -61,15 +61,22 @@ def default_change_s(modes: ModeConfig, complex_: Complex, in_mode: Mode, out_mo
 
 def describe_default_change(
     modes: ModeConfig, complex_: Complex, in_mode: Mode, out_mode: Mode
-) -> str:
-    """Where ``default_change_s`` took its time from, in words (for the estimate's assumptions)."""
+) -> Assumption:
+    """Where ``default_change_s`` took its time from (the estimate's assumption)."""
     from ..jsmath import num_str
 
     seconds = default_change_s(modes, complex_, in_mode, out_mode)
+    params: TextParams = {"seconds": seconds}
     if in_mode != out_mode or not any(m.mode == in_mode for m in modes.modes):
+        code = "official.default-between-modes"
+        params |= {"fromMode": in_mode, "toMode": out_mode}
         source = f"change between {in_mode} and {out_mode}"
     elif in_mode == "rail" and complex_.standard_change_s is not None:
+        code = "official.station-time"
+        params |= {"complexId": complex_.id, "stationName": complex_.name}
         source = f"NS standard change time at {complex_.name}"
     else:
+        code = "official.default-for-mode"
+        params |= {"mode": in_mode}
         source = f"default for {in_mode} without an official station time"
-    return f"official NS-style change time: {num_str(seconds)} s ({source})"
+    return Assumption(code, params, f"official NS-style change time: {num_str(seconds)} s ({source})")

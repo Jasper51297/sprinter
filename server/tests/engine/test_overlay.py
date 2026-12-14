@@ -167,6 +167,10 @@ def test_drops_a_cancelled_onward_train_and_says_why() -> None:
     assert engine.search(q(net), overlay).aggressive == ()
     d = engine.explain_transfer(q(net), expected_transfer(net), overlay)
     assert (d.kind, d.detail) == ("no-path", "train 2 is cancelled (realtime)")
+    assert (d.code, d.params) == (
+        "no-path.cancelled",
+        {"trainNumber": "2", "tripId": trip_id(net, "IC 2")},
+    )
 
 
 def test_a_late_inbound_train_makes_the_change_infeasible() -> None:

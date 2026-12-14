@@ -553,6 +553,19 @@ def test_gives_the_time_breakdown_when_infeasible() -> None:
 def test_says_when_the_inbound_train_cannot_be_reached_in_the_window() -> None:
     d = ENGINE.explain_transfer(query(NET, "a", "b", "08:00"), expected(NET, "hub", "IC 1", "IC 2"))
     assert d.kind == "outside-window" and "train 1" in (d.detail or "")
+    trip = NET.snapshot.trips[NET.trip_idx("IC 1")]
+    assert (d.code, d.params) == (
+        "outside-window.inbound-unreachable",
+        {
+            "trainNumber": "1",
+            "tripId": trip.id,
+            "complexId": "stoparea:hub",
+            "stationName": "Hub",
+            "arrival": NET.time("08:03"),
+            "windowStart": NET.time("08:00"),
+            "windowEnd": NET.time("09:00"),
+        },
+    )
 
 
 def test_says_how_many_transfers_it_would_need() -> None:
@@ -641,6 +654,10 @@ def test_reports_no_legal_path_when_the_models_have_none(monkeypatch: pytest.Mon
         replace(Q, profile=DEFAULT_PROFILES["relaxed"]), expected(NET, "hub", "IC 1", "IC 2")
     )
     assert d.kind == "no-path" and "no legal walking path" in (d.detail or "")
+    assert (d.code, d.params) == (
+        "no-path.no-walking-path",
+        {"complexId": "stoparea:hub", "stationName": "Hub"},
+    )
 
 
 def test_says_when_the_destination_cannot_be_reached_after_the_onward_train() -> None:
@@ -649,14 +666,23 @@ def test_says_when_the_destination_cannot_be_reached_after_the_onward_train() ->
         query(dead, "a", "b", "07:59"), expected(dead, "hub", "IC 1", "IC 6")
     )
     assert d.kind == "outside-window" and "destination" in (d.detail or "")
+    assert d.code == "outside-window.destination-unreachable"
+    assert d.params == {
+        "trainNumber": "6",
+        "tripId": dead.snapshot.trips[dead.trip_idx("IC 6")].id,
+        "transfers": 7,
+    }
 
 
 def test_reports_stations_calls_and_boarding_rules_that_make_it_impossible() -> None:
     e = expected(NET, "hub", "IC 1", "IC 2")
     zz = ENGINE.explain_transfer(Q, replace(e, complex_id="stoparea:zz"))
     assert zz.kind == "no-path" and "stoparea:zz" in (zz.detail or "")
+    assert (zz.code, zz.params) == ("no-path.unknown-station", {"complexId": "stoparea:zz"})
     c = ENGINE.explain_transfer(Q, expected(NET, "c", "IC 1", "IC 2"))
     assert c.kind == "no-path" and "does not call" in (c.detail or "")
+    assert c.code == "no-path.does-not-call" and c.params is not None
+    assert (c.params["trainNumber"], c.params["stationName"]) == ("2", "C")
     ev = NET.snapshot.events
     ic1_hub = NET.snapshot.trips[NET.trip_idx("IC 1")].first_event + 1
     ic2_hub = NET.snapshot.trips[NET.trip_idx("IC 2")].first_event
@@ -665,12 +691,14 @@ def test_reports_stations_calls_and_boarding_rules_that_make_it_impossible() -> 
     no_alight = replace(NET.snapshot, events=replace(ev, drop_off=drop))
     d1 = engine_for(NET, snapshot=no_alight).explain_transfer(Q, e)
     assert d1.kind == "no-path" and "does not let passengers off" in (d1.detail or "")
+    assert d1.code == "no-path.no-alighting"
     pick = ev.pickup.copy()
     pick[ic2_hub] = 1
     blocked = engine_for(NET, snapshot=replace(NET.snapshot, events=replace(ev, pickup=pick)))
     assert blocked.search(Q).aggressive == ()
     d2 = blocked.explain_transfer(Q, e)
     assert d2.kind == "no-path" and "does not take passengers" in (d2.detail or "")
+    assert d2.code == "no-path.no-boarding"
 
 
 # -- overnight and across service dates -------------------------------------------------------

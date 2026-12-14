@@ -54,6 +54,7 @@ from .types import (
     RiskInput,
     SearchDiagnostics,
     SearchResult,
+    TextParams,
     TimetableSnapshot,
     TransferContext,
     TransferDiagnosis,
@@ -257,7 +258,12 @@ class SprinterEngine:
             return TransferDiagnosis("trip-not-in-snapshot", trip_id=expected.depart_trip_id)
         for cid in (expected.complex_id, query.from_, query.to):
             if cid not in self.complex_index:
-                return TransferDiagnosis("no-path", detail=f"station {cid} is not in the snapshot")
+                return _detail(
+                    "no-path",
+                    "no-path.unknown-station",
+                    {"complexId": cid},
+                    f"station {cid} is not in the snapshot",
+                )
         cx = self.complex_index[expected.complex_id]
         plan = self.plan(query, overlay)
         for it in (*plan.result.aggressive, *plan.result.baseline):
@@ -685,13 +691,16 @@ class SprinterEngine:
             # Decision M11: say so when this change only works by boarding after the whistle;
             # only for changes your estimate made possible. p_make is kept.
             whistle_s = door_lead_s(snapshot.modes, tt.trip_mode[out_ride.trip])
+            into_s = math.ceil(whistle_s - slack)
             after_whistle: tuple[RiskDriver, ...] = (
                 (
                     RiskDriver(
                         "boards-after-whistle",
-                        f"boarding {num_str(math.ceil(whistle_s - slack))} s into the last "
+                        f"boarding {num_str(into_s)} s into the last "
                         f"{num_str(whistle_s)} s before departure: the operator does not allow it "
                         "and the doors may already be closing",
+                        "boards-after-whistle",
+                        {"intoS": into_s, "leadS": whistle_s},
                     ),
                 )
                 if stage == "aggressive"
@@ -706,9 +715,7 @@ class SprinterEngine:
                     p_make=None,
                     band="unknown",
                     drivers=(
-                        RiskDriver(
-                            "official-only", _official_only_text(conservative, judged, available)
-                        ),
+                        _official_only(conservative, judged, available),
                         *with_driver.drivers,
                     ),
                 )
@@ -778,10 +785,17 @@ class SprinterEngine:
             trip = snapshot.trips[t]
             return f"trip {trip.id}" if trip.train_number is None else f"train {trip.train_number}"
 
+        def train(t: int) -> TextParams:
+            trip = snapshot.trips[t]
+            return {"trainNumber": trip.train_number, "tripId": trip.id}
+
         station = snapshot.complexes[cx].name
+        at_station: TextParams = {"complexId": snapshot.complexes[cx].id, "stationName": station}
         for t in (in_trip, out_trip):
             if tt.ev.trip_cancelled[t] == 1:
-                return TransferDiagnosis("no-path", detail=f"{name(t)} is cancelled (realtime)")
+                return _detail(
+                    "no-path", "no-path.cancelled", train(t), f"{name(t)} is cancelled (realtime)"
+                )
         in_row = snapshot.trips[in_trip]
         out_row = snapshot.trips[out_trip]
         alight = -1
@@ -794,16 +808,25 @@ class SprinterEngine:
                 board = ev
         if alight == -1 or board == -1:
             missing = in_trip if alight == -1 else out_trip
-            return TransferDiagnosis(
-                "no-path", detail=f"{name(missing)} does not call at {station} (there)"
+            return _detail(
+                "no-path",
+                "no-path.does-not-call",
+                train(missing) | at_station,
+                f"{name(missing)} does not call at {station} (there)",
             )
         if tt.drop_off[alight] != 0:
-            return TransferDiagnosis(
-                "no-path", detail=f"{name(in_trip)} does not let passengers off at {station}"
+            return _detail(
+                "no-path",
+                "no-path.no-alighting",
+                train(in_trip) | at_station,
+                f"{name(in_trip)} does not let passengers off at {station}",
             )
         if tt.pickup[board] != 0:
-            return TransferDiagnosis(
-                "no-path", detail=f"{name(out_trip)} does not take passengers at {station}"
+            return _detail(
+                "no-path",
+                "no-path.no-boarding",
+                train(out_trip) | at_station,
+                f"{name(out_trip)} does not take passengers at {station}",
             )
         in_ride = Ride(in_trip, -1, alight)
         out_ride = Ride(out_trip, board, -1)
@@ -812,8 +835,11 @@ class SprinterEngine:
         personal = self.personal.estimate(ctx)
         conservative = self.conservative.estimate(ctx)
         if personal is None and conservative is None:
-            return TransferDiagnosis(
-                "no-path", detail=f"no legal walking path between these platforms at {station}"
+            return _detail(
+                "no-path",
+                "no-path.no-walking-path",
+                at_station,
+                f"no legal walking path between these platforms at {station}",
             )
         if not any(e is not None and e.seconds <= available for e in (personal, conservative)):
             return TransferDiagnosis(
@@ -843,9 +869,13 @@ class SprinterEngine:
         ]
         window = f"{format_local_time(window_start)}–{format_local_time(window_end)}"
         if not prefixes:
-            return TransferDiagnosis(
+            return _detail(
                 "outside-window",
-                detail=f"{name(in_trip)} (arrives {station} {format_local_time(ctx.at)}) cannot be "
+                "outside-window.inbound-unreachable",
+                train(in_trip)
+                | at_station
+                | {"arrival": ctx.at, "windowStart": window_start, "windowEnd": window_end},
+                f"{name(in_trip)} (arrives {station} {format_local_time(ctx.at)}) cannot be "
                 f"reached leaving between {window}",
             )
         suffix_outcome = search(
@@ -865,9 +895,11 @@ class SprinterEngine:
         )
         suffixes = list(suffix_outcome.found)
         if not suffixes:
-            return TransferDiagnosis(
+            return _detail(
                 "outside-window",
-                detail=f"the destination cannot be reached after {name(out_trip)} within "
+                "outside-window.destination-unreachable",
+                train(out_trip) | {"transfers": DIAGNOSIS_MAX_TRIPS - 1},
+                f"the destination cannot be reached after {name(out_trip)} within "
                 f"{DIAGNOSIS_MAX_TRIPS - 1} transfers",
             )
         k1 = min(f.label.round for f in prefixes)
@@ -929,11 +961,19 @@ class SprinterEngine:
                     "below-confidence-floor", itinerary=itinerary, p_make=p_make, floor=floor
                 )
             return TransferDiagnosis("dominated-by", itinerary=itinerary)
-        return TransferDiagnosis(  # pragma: no cover - pass 2 always holds a journey this good
+        return _detail(  # pragma: no cover - pass 2 always holds a journey this good
             "outside-window",
-            detail=f"a journey through this transfer exists (leaving "
+            "outside-window.not-returned",
+            {"departure": _num(through.dep)},
+            f"a journey through this transfer exists (leaving "
             f"{format_local_time(through.dep)}) but was not returned",
         )
+
+
+def _detail(
+    kind: Literal["no-path", "outside-window"], code: str, params: TextParams, detail: str
+) -> TransferDiagnosis:
+    return TransferDiagnosis(kind, detail=detail, code=code, params=params)
 
 
 def _num(x: float) -> Any:
@@ -957,21 +997,32 @@ def _found(outcome: object, tt: Timetable) -> list[_Found]:
     ]
 
 
-def _official_only_text(
+def _official_only(
     official: TransferEstimate | None, personal: TransferEstimate | None, available: float
-) -> str:
+) -> RiskDriver:
     """Why a change only the official rules allow is shown with unknown risk."""
-    why = official.assumptions[0] if official is not None and official.assumptions else ""
-    basis = (
-        "allowed by an NS-designated connection"
-        if "designated" in why or "timed connection" in why
-        else f"meets NS's change time ({num_str(js_round(official.seconds if official else 0))} s)"
-    )
+    why = official.assumptions[0].code if official is not None and official.assumptions else ""
+    params: TextParams = {}
+    if why in ("official.designated", "official.timed"):
+        code = "official-only.designated"
+        basis = "allowed by an NS-designated connection"
+    else:
+        code = "official-only.change-time"
+        official_s = js_round(official.seconds if official else 0)
+        params["officialS"] = official_s
+        basis = f"meets NS's change time ({num_str(official_s)} s)"
     if personal is None:
-        return f"{basis}; your model has no walking path"
-    return (
-        f"{basis}, but your profile needs {num_str(js_round(personal.seconds))} s for the "
-        f"{num_str(available)} s available"
+        return RiskDriver(
+            "official-only", f"{basis}; your model has no walking path", f"{code}-no-path", params
+        )
+    needs = js_round(personal.seconds)
+    params |= {"personalS": needs, "availableS": available}
+    return RiskDriver(
+        "official-only",
+        f"{basis}, but your profile needs {num_str(needs)} s for the "
+        f"{num_str(available)} s available",
+        code,
+        params,
     )
 
 

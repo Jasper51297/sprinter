@@ -60,6 +60,8 @@ def _diagnosis(d: TransferDiagnosis) -> dict[str, Any]:
         out["tripId"] = d.trip_id
     elif d.kind in ("outside-window", "no-path"):
         out["detail"] = d.detail
+        out["code"] = d.code
+        out["params"] = to_json(d.params)
     elif d.kind == "max-transfers":
         out["needed"] = d.needed_transfers
     elif d.kind == "infeasible":
