@@ -70,5 +70,5 @@ export const settings = {
   'settings.app.install': 'Install the new version (reloads)',
   'settings.app.upToDate': 'Up to date.',
   'settings.app.privacy':
-    'No analytics, no location, no third-party servers. Sprinter needs a connection to your server: without one it cannot search.',
+    'No analytics and no third-party servers. Your location is used only on this phone, when you tap “Use my location”, and is never sent. Sprinter needs a connection to your server: without one it cannot search.',
 } as const;

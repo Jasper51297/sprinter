@@ -6,6 +6,7 @@
  */
 import { useId } from 'react';
 import {
+  hourExists,
   PICKER_HOURS,
   PICKER_MINUTES,
   twoDigits,
@@ -36,15 +37,19 @@ export function TimePicker(props: {
   readonly when: When;
   /** The time the selects show (also while "Now" is chosen, for when a day is tapped). */
   readonly pick: PickedTime;
-  readonly onChange: (when: When) => void;
+  /** `source`: a day chip, or the hour or minute select. */
+  readonly onChange: (when: When, source: 'day' | 'time') => void;
   readonly mode: TimeMode;
   readonly onMode: (mode: TimeMode) => void;
+  /** False for a day the server's timetable does not cover (shown, but not offered). */
+  readonly covered: (date: string) => boolean;
 }) {
   const id = useId();
   const { when, pick } = props;
   const name = `${id}-day`;
   const modeName = `${id}-mode`;
-  const at = (next: PickedTime): void => props.onChange({ kind: 'at', pick: next });
+  const at = (next: PickedTime, source: 'day' | 'time'): void =>
+    props.onChange({ kind: 'at', pick: next }, source);
   return (
     <fieldset className="when">
       <legend>{t('search.when')}</legend>
@@ -70,28 +75,33 @@ export function TimePicker(props: {
               name={name}
               value="now"
               checked={when.kind === 'now'}
-              onChange={() => props.onChange({ kind: 'now' })}
+              onChange={() => props.onChange({ kind: 'now' }, 'day')}
             />
             <span>{t('search.now')}</span>
           </label>
         )}
-        {props.days.map((day) => (
-          <label key={day.date} className="chip">
-            <input
-              type="radio"
-              name={name}
-              value={day.date}
-              checked={when.kind === 'at' && when.pick.date === day.date}
-              onChange={() => at({ ...pick, date: day.date })}
-            />
-            <span>
-              {dayLabel(day)}
-              {day.kind !== 'later' && (
-                <span className="visually-hidden">, {formatServiceDate(day.date)}</span>
-              )}
-            </span>
-          </label>
-        ))}
+        {props.days.map((day) => {
+          const covered = props.covered(day.date);
+          return (
+            <label key={day.date} className={covered ? 'chip' : 'chip unavailable'}>
+              <input
+                type="radio"
+                name={name}
+                value={day.date}
+                disabled={!covered}
+                checked={when.kind === 'at' && when.pick.date === day.date}
+                onChange={() => at({ ...pick, date: day.date }, 'day')}
+              />
+              <span>
+                {dayLabel(day)}
+                {day.kind !== 'later' && (
+                  <span className="visually-hidden">, {formatServiceDate(day.date)}</span>
+                )}
+                {!covered && <span className="sub"> {t('search.notCovered')}</span>}
+              </span>
+            </label>
+          );
+        })}
       </div>
       {when.kind === 'at' && (
         <div className="time-selects">
@@ -99,10 +109,10 @@ export function TimePicker(props: {
             <span>{t('search.hour')}</span>
             <select
               value={pick.hour}
-              onChange={(e) => at({ ...pick, hour: Number(e.target.value) })}
+              onChange={(e) => at({ ...pick, hour: Number(e.target.value) }, 'time')}
             >
               {PICKER_HOURS.map((h) => (
-                <option key={h} value={h}>
+                <option key={h} value={h} disabled={!hourExists(pick.date, h)}>
                   {twoDigits(h)}
                 </option>
               ))}
@@ -115,7 +125,7 @@ export function TimePicker(props: {
             <span>{t('search.minute')}</span>
             <select
               value={pick.minute}
-              onChange={(e) => at({ ...pick, minute: Number(e.target.value) })}
+              onChange={(e) => at({ ...pick, minute: Number(e.target.value) }, 'time')}
             >
               {PICKER_MINUTES.map((m) => (
                 <option key={m} value={m}>

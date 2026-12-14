@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultPick,
+  hourExists,
   nextMark,
   PICKER_HOURS,
   PICKER_MINUTES,
@@ -54,5 +55,28 @@ describe('the time picker', () => {
       { date: '20261231', kind: 'today' },
       { date: '20270101', kind: 'tomorrow' },
     ]);
+  });
+});
+
+describe('the nights the clocks change (CLAUDE.md rule 2)', () => {
+  const utc = (iso: string) => Date.parse(iso) / 1000;
+
+  it('autumn (25 Oct 2026): 02:00–02:59 happens twice; the picker means the first time', () => {
+    // 02:30 summer time (UTC+2) comes first, an hour before 02:30 winter time (UTC+1).
+    expect(pickEpoch({ date: '20261025', hour: 2, minute: 30 })).toBe(utc('2026-10-25T00:30:00Z'));
+    expect(pickEpoch({ date: '20261025', hour: 1, minute: 55 })).toBe(utc('2026-10-24T23:55:00Z'));
+    expect(pickEpoch({ date: '20261025', hour: 3, minute: 0 })).toBe(utc('2026-10-25T02:00:00Z'));
+    expect(hourExists('20261025', 2)).toBe(true);
+  });
+
+  it('spring (28 Mar 2027): 02:00–02:59 does not exist; that hour cannot be picked', () => {
+    expect(hourExists('20270328', 2)).toBe(false);
+    expect(hourExists('20270328', 1)).toBe(true);
+    expect(hourExists('20270328', 3)).toBe(true);
+    expect(pickEpoch({ date: '20270328', hour: 2, minute: 30 })).toBeNull();
+    expect(pickEpoch({ date: '20270328', hour: 1, minute: 55 })).toBe(utc('2027-03-28T00:55:00Z'));
+    expect(pickEpoch({ date: '20270328', hour: 3, minute: 0 })).toBe(utc('2027-03-28T01:00:00Z'));
+    // A day without a change has every hour.
+    expect(PICKER_HOURS.every((h) => hourExists('20261214', h))).toBe(true);
   });
 });

@@ -72,5 +72,5 @@ export const settings = {
   'settings.app.install': 'Nieuwe versie installeren (laadt opnieuw)',
   'settings.app.upToDate': 'Bijgewerkt.',
   'settings.app.privacy':
-    'Geen analytics, geen locatie, geen servers van derden. Sprinter heeft een verbinding met je server nodig: zonder kan het niet zoeken.',
+    'Geen analytics en geen servers van derden. Je locatie wordt alleen op deze telefoon gebruikt, als je op ‘Gebruik mijn locatie’ tikt, en wordt nooit verstuurd. Sprinter heeft een verbinding met je server nodig: zonder kan het niet zoeken.',
 } as const satisfies Translation<typeof en>;

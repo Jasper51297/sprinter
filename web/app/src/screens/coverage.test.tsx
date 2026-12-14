@@ -47,8 +47,7 @@ describe("the server's timetable days on the search screen", () => {
     ]);
   });
 
-  it('refuses a departure on a day the timetable does not cover, without asking', async () => {
-    const user = userEvent.setup();
+  it('does not offer a day the timetable does not cover, so nothing is asked', async () => {
     const engine = fixtureEngine({
       status: {
         ...SAMPLE_STATUS,
@@ -56,12 +55,11 @@ describe("the server's timetable days on the search screen", () => {
       },
     });
     await renderApp({ engine });
-    await pickStations(user);
-    await user.click(screen.getByRole('radio', { name: /Tomorrow/ }));
-    await user.click(screen.getByRole('button', { name: 'Search' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The timetable on your server covers Mon 14 Dec. Choose a departure on one of those days.',
-    );
+    await screen.findByText('Timetable on your server: Mon 14 Dec.');
+    const tomorrow = screen.getByRole('radio', { name: /Tomorrow/ });
+    expect(tomorrow).toBeDisabled();
+    expect(tomorrow.closest('label')).toHaveTextContent('(no timetable)');
+    expect(screen.getByRole('radio', { name: /Today/ })).toBeEnabled();
     expect(engine.searches).toHaveLength(0);
   });
 

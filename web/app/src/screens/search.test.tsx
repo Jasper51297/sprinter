@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { amsterdamToEpoch } from '../domain/time.ts';
 import { setLanguageChoice } from '../i18n/index.ts';
 import { ACCOUNT_ID, freshStore, renderApp, SAMPLE_NOW, searchSample } from '../test/helpers.tsx';
-import { fixtureEngine } from '../test/server.ts';
+import { SAMPLE_STATUS } from '../test/fixtures.ts';
+import { fixtureEngine, memoryAccounts } from '../test/server.ts';
 
 async function pickStations(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByLabelText('From'));
@@ -160,5 +161,61 @@ describe('stations', () => {
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByText('Signed out.')).toBeInTheDocument();
     await waitFor(async () => expect(await store.get('recentStations')).toBeUndefined());
+  });
+});
+
+describe('days and times the timetable or the clock does not have', () => {
+  const status = (serviceDates: string[]) => ({
+    ...SAMPLE_STATUS,
+    timetable: { ...SAMPLE_STATUS.timetable, serviceDates },
+  });
+
+  it('shows Today without a timetable, but does not offer it', async () => {
+    await renderApp({ engine: fixtureEngine({ status: status(['20261215', '20261216']) }) });
+    await screen.findByText('Timetable on your server: Tue 15 Dec – Wed 16 Dec.');
+    const today = screen.getByRole('radio', { name: /Today/ });
+    expect(today).toBeDisabled();
+    expect(today.closest('label')).toHaveTextContent('(no timetable)');
+    expect(screen.getByRole('radio', { name: /Tomorrow/ })).toBeEnabled();
+  });
+
+  it('checks the timetable before a favourite searches, as a typed search does', async () => {
+    const user = userEvent.setup();
+    const engine = fixtureEngine({ status: status(['20261212', '20261213']) });
+    const accounts = memoryAccounts({
+      favourites: [{ fromId: 'stoparea:17964', toId: 'stoparea:17843' }],
+    });
+    await renderApp({ engine, accounts });
+    const row = await screen.findByRole('region', { name: 'Favourites' });
+    await user.click(within(row).getByRole('button'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The timetable on your server covers Sat 12 Dec – Sun 13 Dec only.',
+    );
+    expect(engine.searches).toHaveLength(0);
+  });
+
+  it('starts a day at the next 5-minute mark of the moment it is tapped', async () => {
+    const user = userEvent.setup();
+    let now = amsterdamToEpoch(2026, 12, 14, 7, 52);
+    await renderApp({ now: () => now });
+    await screen.findByRole('radio', { name: 'Now' });
+    now = amsterdamToEpoch(2026, 12, 14, 9, 41); // the screen stayed open
+    await user.click(screen.getByRole('radio', { name: /Today/ }));
+    expect(screen.getByLabelText('Hour')).toHaveValue('9');
+    expect(screen.getByLabelText('Minute')).toHaveValue('45');
+  });
+
+  it('does not offer the hour the clocks skip in spring', async () => {
+    const user = userEvent.setup();
+    // Saturday 27 March 2027, 01:00: the clocks go forward tonight at 02:00.
+    const engine = fixtureEngine({ status: status(['20270327', '20270328']) });
+    await renderApp({ engine, now: () => amsterdamToEpoch(2027, 3, 27, 1, 58) });
+    await user.click(await screen.findByRole('radio', { name: /Today/ }));
+    expect(screen.getByLabelText('Hour')).toHaveValue('2');
+    // Tomorrow has no 02:xx: the hour moves on to 03.
+    await user.click(screen.getByRole('radio', { name: /Tomorrow/ }));
+    expect(screen.getByLabelText('Hour')).toHaveValue('3');
+    const two = within(screen.getByLabelText('Hour')).getByRole('option', { name: '02' });
+    expect(two).toBeDisabled();
   });
 });

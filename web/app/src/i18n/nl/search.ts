@@ -34,6 +34,9 @@ export const search = {
     'Je locatie blijft op deze telefoon: alleen het station gaat naar je Sprinter-server.',
   'search.distance.m': '{n} m',
   'search.distance.km': '{km} km',
+  'search.notCovered': '(geen dienstregeling)',
+  'search.timeMissing':
+    'Die tijd bestaat niet in Nederland: de klok gaat die nacht een uur vooruit. Kies een andere tijd.',
   'search.from': 'Van',
   'search.to': 'Naar',
   'search.swap': 'Van en naar omwisselen',

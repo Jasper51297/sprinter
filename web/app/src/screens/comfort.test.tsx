@@ -1,7 +1,7 @@
 // The comfort and accessibility pieces of the shell: the update banner, the one-time iPhone
 // install hint, the step-up dialog's focus (kept inside, Escape, returned afterwards), the skip
 // link, and the language of the whole page.
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { UpdateSignal } from '../App.tsx';
@@ -121,6 +121,34 @@ describe('the step-up dialog', () => {
   });
 });
 
+describe('the step-up dialog over the app', () => {
+  it('makes everything behind it inert, pulls focus back in, and Escape works from anywhere', async () => {
+    const user = userEvent.setup();
+    const accounts = memoryAccounts();
+    accounts.steppedUp = false;
+    await renderApp({ accounts, hash: '#/account', offerInstall: true });
+    await user.click(await screen.findByRole('button', { name: 'New recovery codes' }));
+    await user.click(screen.getByRole('button', { name: /Make new codes/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm it is you' });
+    const behind = ['.bottom-nav', '.app-header', '#main', '.install-hint'].map((q) =>
+      document.querySelector(q),
+    );
+    for (const el of behind) {
+      expect(el).toHaveAttribute('inert');
+    }
+    // Focus that lands behind the dialog (a click on the backdrop, then Tab) comes back in.
+    act(() => document.querySelector<HTMLElement>('.skip-link')?.focus());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    // Escape with focus on the page itself still closes it.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    for (const el of behind) {
+      expect(el).not.toHaveAttribute('inert');
+    }
+  });
+});
+
 describe('the page', () => {
   it('has a skip link to the main content and follows the language in <html lang>', async () => {
     const user = userEvent.setup();
@@ -133,5 +161,16 @@ describe('the page', () => {
     expect(document.documentElement.lang).toBe('nl');
     expect(screen.getByRole('button', { name: 'Naar de inhoud' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Hoofdmenu' })).toBeInTheDocument();
+  });
+});
+
+describe('what Settings says about the location', () => {
+  it('says it is used only on the phone, on request, and never sent', async () => {
+    await renderApp({ hash: '#/settings' });
+    const line = await screen.findByText(/^No analytics and no third-party servers/);
+    expect(line).toHaveTextContent(
+      'Your location is used only on this phone, when you tap “Use my location”, and is never sent.',
+    );
+    expect(line).not.toHaveTextContent(/no location/i);
   });
 });

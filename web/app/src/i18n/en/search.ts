@@ -32,6 +32,9 @@ export const search = {
     'Your location stays on this phone: only the station goes to your Sprinter server.',
   'search.distance.m': '{n} m',
   'search.distance.km': '{km} km',
+  'search.notCovered': '(no timetable)',
+  'search.timeMissing':
+    'That time does not exist in Amsterdam: the clocks go forward an hour that night. Choose another.',
   'search.from': 'From',
   'search.to': 'To',
   'search.swap': 'Swap from and to',

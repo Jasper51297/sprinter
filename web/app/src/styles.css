@@ -516,6 +516,13 @@ legend {
 }
 
 /* The days to leave on: they wrap onto more lines when they do not fit, so none is hidden. */
+/* A day the server's timetable does not cover: shown, not offered. */
+.chip.unavailable span {
+  color: var(--muted);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
 .day-chips {
   padding: 0.25rem 0.1rem;
 }

@@ -20,7 +20,13 @@ import { StationPicker } from '../components/StationPicker.tsx';
 import { TimePicker, type TimeMode, type When } from '../components/TimePicker.tsx';
 import { failureText } from '../engine/http.ts';
 import { isCovered, timetableCoverage } from '../domain/coverage.ts';
-import { defaultPick, pickEpoch, pickerDays, type PickedTime } from '../domain/departure.ts';
+import {
+  defaultPick,
+  existingPick,
+  pickEpoch,
+  pickerDays,
+  type PickedTime,
+} from '../domain/departure.ts';
 import {
   canLocate,
   formatDistance,
@@ -88,6 +94,9 @@ export function SearchScreen() {
   const [mode, setMode] = useState<TimeMode>('leave');
   const [when, setWhen] = useState<When>({ kind: 'now' });
   const [pick, setPick] = useState<PickedTime>(() => defaultPick(app.now()));
+  /** The hour or minute was chosen; until then a day chip starts from the next 5-minute mark
+   * at the moment it is tapped (the screen may have been open a while). */
+  const [pickChosen, setPickChosen] = useState(false);
   const [notes, setNotes] = useState<Readonly<Record<Field, LocationNote | null>>>({
     from: null,
     to: null,
@@ -109,11 +118,22 @@ export function SearchScreen() {
   const favourites = app.favourites ?? [];
   const locatable = canLocate() && stations.some((s) => s.lat !== null && !s.nearestExcluded);
 
-  const changeWhen = (next: When): void => {
-    setWhen(next);
-    if (next.kind === 'at') {
-      setPick(next.pick);
+  const changeWhen = (next: When, source: 'day' | 'time'): void => {
+    if (next.kind === 'now') {
+      setWhen(next);
+      return;
     }
+    let chosen = next.pick;
+    if (source === 'time') {
+      setPickChosen(true);
+    } else if (!pickChosen) {
+      const fresh = defaultPick(app.now());
+      chosen = { ...next.pick, hour: fresh.hour, minute: fresh.minute };
+    }
+    // The hour the clocks skip in spring cannot be picked: the next hour instead.
+    chosen = existingPick(chosen);
+    setPick(chosen);
+    setWhen({ kind: 'at', pick: chosen });
   };
 
   const changeMode = (next: TimeMode): void => {
@@ -170,6 +190,10 @@ export function SearchScreen() {
       return;
     }
     const at = when.kind === 'now' ? app.now() : pickEpoch(when.pick);
+    if (at === null) {
+      setError(() => () => t('search.timeMissing'));
+      return;
+    }
     if (coverage !== null && !isCovered(serviceDates, at)) {
       const leavingNow = when.kind === 'now';
       setError(() => () => {
@@ -188,7 +212,14 @@ export function SearchScreen() {
   };
 
   const searchFavourite = (f: FavouriteView): void => {
-    void search(f.fromId, f.toId, { departAfter: app.now() });
+    const now = app.now();
+    if (coverage !== null && !isCovered(serviceDates, now)) {
+      setError(
+        () => () => t('search.outsideNow', { range: timetableCoverage(serviceDates)?.label ?? '' }),
+      );
+      return;
+    }
+    void search(f.fromId, f.toId, { departAfter: now });
   };
 
   const pairSaved =
@@ -325,6 +356,7 @@ export function SearchScreen() {
         )}
         <TimePicker
           days={pickerDays(app.now(), serviceDates)}
+          covered={(date) => serviceDates.length === 0 || serviceDates.includes(date)}
           when={when}
           pick={pick}
           onChange={changeWhen}
