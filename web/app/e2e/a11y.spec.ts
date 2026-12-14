@@ -21,7 +21,10 @@ async function scan(page: Page, where: string): Promise<void> {
 
 async function scanScreens(page: Page): Promise<void> {
   await page.clock.setFixedTime(SAMPLE_NOW * 1000);
-  await fakeServer(page);
+  const server = await fakeServer(page);
+  server.favourites = [
+    { fromId: 'stoparea:17964', toId: 'stoparea:17843', label: 'Work', available: true },
+  ];
   await page.goto('/');
   await appReady(page);
   await scan(page, 'search');
@@ -35,6 +38,13 @@ async function scanScreens(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Transfer details' }).first().click();
   await expect(page.getByRole('heading', { name: 'Where the time goes' })).toBeVisible();
   await scan(page, 'transfer detail');
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Search' })
+    .click();
+  await page.getByRole('link', { name: 'Edit favourites' }).click();
+  await expect(page.getByRole('heading', { name: 'Favourites', level: 2 })).toBeVisible();
+  await scan(page, 'favourites');
   for (const name of ['History', 'Profiles', 'Settings']) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
     await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();

@@ -13,14 +13,15 @@ to sign in (Face ID, fingerprint or screen lock; no password) and recovery codes
 every search with the routing engine (`server/src/sprinter_engine`, Python) on the current
 timetable snapshot, the station maps, the delay model and the realtime overlay its worker keeps
 up to date (`POST /api/search`, `POST /api/reestimate`), reports its data and status
-(`GET /api/status`), keeps each account's profiles (`/api/profiles`) and outcome log
-(`/api/outcomes`), learns that account's pace and per-platform-pair corrections from it and plans
+(`GET /api/status`), keeps each account's profiles (`/api/profiles`), favourites
+(`/api/favourites`) and outcome log (`/api/outcomes`), learns that account's pace and per-platform-pair corrections from it and plans
 with them (`/api/calibration`, `docs/transfer-model.md`) and asks NS for live train state
 (`POST /api/live`). The phone app (a PWA) is a thin client of that API: signed in with a
 passkey, it sends each question with your profile's id and shows the answer, so it needs a
-connection to your server. It speaks Dutch and English (the phone's language unless Settings
-chooses one), follows the phone's light or dark mode and text size, and works with screen
-readers. Admins manage sign-up and accounts in the app. The same engine runs
+connection to your server. You can search leaving after a time or arriving by one, keep
+favourite journeys with your account, and pick the station nearest to you (your location stays
+on the phone). The app speaks Dutch and English (the phone's language unless Settings chooses
+one), follows the phone's light or dark mode and text size, and works with screen readers. Admins manage sign-up and accounts in the app. The same engine runs
 the verification harness (`make verify`) and the benchmark (`make bench`).
 
 Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The app:

@@ -28,8 +28,8 @@ without a connection it says so.
   re-estimate), `OutcomeLog` (list a page, log, set seconds, undo, export, import, what was
   learned),
   `AccountApi` (auth state, sign-up, sign-in, recovery, the claim, step-up, sign-out, passkeys,
-  sessions, recovery codes, security events, export, deletion, profiles) and `AdminApi` (the
-  admin routes). Their
+  sessions, recovery codes, security events, export, deletion, profiles, favourites and the
+  account's settings) and `AdminApi` (the admin routes). Their
   types are the generated contracts from `@sprinter/contracts`.
 - `http.ts`: every request. Same origin and relative URLs (`/api/...`), `cache: 'no-store'`,
   `credentials: 'same-origin'`, and a timeout: 40 s for search and re-estimate (the server may
@@ -162,10 +162,18 @@ sentence-like string literals anywhere). A literal that is not for people can be
 language. The app's root re-renders when the language changes, so texts are never kept in state
 or memos: a screen keeps a key, the data or the error itself, and writes the text when it draws.
 
+**The server's explanations.** The server sends each risk driver and each assumption of a
+transfer estimate as a code with parameters, next to an English sentence (decision D27). The app
+writes them in the active language from the code (`web/app/src/domain/explain.ts`, namespace
+`explain`): seconds, percentages and counts formatted for the language, delay-history levels,
+path sources and modes in words, times in Amsterdam time. The maps from code to text cover every
+code the contracts list (`RISK_DRIVER_PARAMS`, `ASSUMPTION_PARAMS`), so a code without a text
+fails to compile; a code the app does not know at run time (a newer server) is shown with the
+server's English sentence. Boarding after the whistle keeps its one sentence everywhere.
+
 **What stays as it is:** station names, train numbers, product names (IC, SPR) and operator
-names; usernames and passkey names; what the server writes as English text (the risk drivers'
-details, a transfer's assumptions and diagnoses, and the detail of an error code the app does not
-know). Default profile names are shown in the active language while the account's profile still
+names; usernames, passkey names and favourites' names; the detail of an error code the app does
+not know, which is English. Default profile names are shown in the active language while the account's profile still
 carries the default English label (`profileLabel` in `domain/profiles.ts`); a label the account
 changed is shown as stored. The operator's details in the privacy notice (`operator.ts`) may be
 one text or one per language.
@@ -372,13 +380,35 @@ latest connection failure.
 
 ### 1. Search
 
+**Favourites** come first, when the account has any (decision D25): one button per favourite
+journey, with its name or "From → To"; a tap searches it, leaving now. A favourite whose station
+is not in the server's timetable is shown but cannot be tapped ("not in the timetable now").
+"Edit favourites" opens the favourites screen. With two stations chosen, "Add to favourites"
+adds the pair at the end of the list (`PUT /api/favourites` with the whole list); a pair that is
+already a favourite says so, and an account holds at most 20 (`FAVOURITE_LIMITS`). When the
+favourites cannot be loaded, a line says why and the rest of the screen works.
+
 From and to are typed into two station fields; a button between them (⇅, "Swap from and to")
 swaps them. Typing shows up to eight matching stations from the server's station list
 (`GET /api/station-options`); tap one, or move through them with the arrow keys and take one
 with Enter (the field is an ARIA combobox and its list a listbox, so focus stays in the field).
-How many stations match is announced to screen readers. With the field empty, the list shows the
-stations of your latest searches (at most 8, newest first; see "What the app keeps on the
-phone").
+How many stations match is announced to screen readers. With the field empty, the list shows
+"Use my location" (where the browser can give a position) and then the stations of your latest
+searches (at most 8, newest first; see "What the app keeps on the phone"). A tap on a field that
+already has focus opens its list again.
+
+**Use my location** (decision D26, `web/app/src/domain/location.ts`). The browser asks you once
+whether Sprinter may use your position; the app asks for it once per tap (a position up to a
+minute old will do, within 15 s). The nearest station is worked out on the phone, from the
+positions in the station list, skipping stations without a position and those the server flags
+(`nearestExcluded`: stations abroad, RET "Onbekend" stop areas). The field shows that station,
+and a line under it says "Nearest station: Schiedam Centrum, 350 m away." with "Your location
+stays on this phone: only the station goes to your Sprinter server." The position is never
+stored and never sent; only the chosen station's id goes into the search. A refused position
+says "Sprinter may not use your location. Allow it in your browser's settings, or type a
+station."; a position that cannot be found, or a browser without one, says so too. This is the
+only module that uses `navigator.geolocation` (lint enforces it); the server allows it for the
+app's own origin only (`Permissions-Policy: geolocation=(self)`).
 
 Matching (`web/app/src/domain/stations.ts`) compares folded text: accents and apostrophes
 removed, other punctuation a space, lower case, and a leading "'s-" dropped ("'s-Hertogenbosch"
@@ -394,33 +424,38 @@ is found by "hertogenbosch" and "'s-hertogenbosch"). Matches come in tiers, best
    typo is an inserted, missing or changed letter, or two neighbouring letters swapped;
 7. the query (3 letters or more) appears anywhere in the name.
 
-A station option may carry other names it is known by (`aliases`, when the server sends them);
+A station option carries the other names it is known by (`aliases`, from the server's
+`config/station-aliases.yaml`, such as "Den Bosch" for 's-Hertogenbosch);
 a match on one counts half a tier below the same match on the name, and the list shows the alias
 in brackets. Within a tier, stations keep the server's order (by name).
 
-**When.** A row of chips: **Now** (the default) searches from the exact current time; **Today**,
+**When.** First **Leave at** or **Arrive by** (decision D24). Then a row of chips: **Now** (the
+default, only when leaving) searches from the exact current time; **Today**,
 **Tomorrow** and each later day the server's timetable covers pick a day, and show an hour and a
 minute select (the phone's own wheels) with the minutes in 5-minute steps, 00 to 55. The selects
 start at the next 5-minute mark (at 07:52, 07:55; just before midnight, 00:00 on the next day)
-and keep their time when another day is tapped. Everything is Amsterdam time
-(`web/app/src/domain/departure.ts`, `components/TimePicker.tsx`).
+and keep their time when another day is tapped. Switching to "Arrive by" while "Now" is chosen
+starts the selects an hour ahead, on a 5-minute mark (at 07:52, Today 08:55). Everything is
+Amsterdam time (`web/app/src/domain/departure.ts`, `components/TimePicker.tsx`).
 
 Under that is the profile chip row (Relaxed, Brisk, Running, Sprint). A new account starts on
 Running (decision M10); the chosen profile is stored with the account
 (`PUT /api/profiles/active`), and a refused change is undone with the reason. The Search button
 sits at the bottom of the screen, within reach of your thumb.
 
-A search asks `POST /api/search` for departures in the next hour with at most three changes (the
-server's defaults, `SEARCH_LIMITS` in `@sprinter/contracts`), with your active profile's id; the
-server plans with the profile stored under that id.
+A search asks `POST /api/search` with at most three changes and your active profile's id (the
+server plans with the profile stored under that id): leaving, for departures in the hour after
+the time (`departAfter`, `SEARCH_LIMITS.defaultWindowS`); arriving, for journeys arriving by the
+time that depart in the 3 hours before it (`arriveBy`, `SEARCH_LIMITS.defaultArriveByWindowS`).
+A request carries one of the two, never both.
 
 Under the time choice the screen shows which days the server's timetable covers ("Timetable on
 your server: Mon 14 Dec – Tue 15 Dec.", from `GET /api/status`; the server's
 `SPRINTER_SNAPSHOT_DAYS`, default 5). A departure outside them (Today or Tomorrow when the
 timetable does not cover it) is refused with that range before anything is sent, so a search
 never quietly finds nothing. With "Now" that only happens when the server has not built a new
-timetable for days. When the server's routing engine is not ready (no timetable yet, loading, starting, failed),
-a note says so. When the server cannot be reached, the error is shown with a "Try again" button.
+timetable for days. When the server's routing engine is not ready (no timetable yet, loading,
+starting, failed), a note says so. When the server cannot be reached, the error is shown with a "Try again" button.
 
 ### 2. Results
 
@@ -447,7 +482,8 @@ stops and says so. **Refresh** asks at once.
 Each option counts down to its departure: "departs in 7 min" (whole minutes, rounded down; "1 h
 04 min" from an hour), "departs now" in its last minute, "departed" afterwards.
 
-Below that come two clearly separate lists:
+Below that come two clearly separate lists (for an arrive-by search, see "Arriving by a time"
+below):
 
 - **Official-style options**: the connections an official planner would show, using NS change
   times. One line each: departure → arrival, duration, number of changes, trains.
@@ -469,6 +505,21 @@ Below that come two clearly separate lists:
     already be closing.". This only appears on tight changes in bets; a change that meets NS's
     change time never carries it;
   - the label **"Sprinter estimate — not NS information"**.
+
+**Arriving by a time** (decision D24). The top line reads "Arrive by 14 Dec 09:00 · profile
+Running". The official-style options are the latest that arrive in time, per number of changes
+("No official option arrives in time in the 3 hours before." when there is none). A bet leaves
+later than the latest official option and still arrives in time if you make its change:
+
+- its headline is how much later you leave: "Leave 4 min later if you make it"; when no official
+  option arrives in time (`savingIfMadeS` null), it says "No official option arrives in time"
+  instead, and still shows the chance and what missing it means;
+- **If missed** says how late you arrive: "You arrive 12 min late" (the latest fallback's arrival
+  minus the deadline, `lateIfMissedS`), "Still on time" when that is zero or less, or "How late is
+  unknown";
+- **Expected** is the later departure minus how late you would arrive on average: "2 min later on
+  average, lateness counted" or "17 s worse on average, lateness counted";
+- **Free bet** means missing it still gets you there in time.
 
 The bets appear in the order the server ranks them: by expected saving, and bets whose chance is
 unknown after all bets with a known chance, ranked among themselves by the time saved (decision
@@ -513,7 +564,8 @@ One change, in full:
 - **the way**: each path segment with its length, climb or descent and any warning, and whether
   the path comes from OpenStreetMap, OpenStreetMap checked by hand, or is estimated;
 - what the chance depends on (tight changes only), what happens if you miss it (the fallback),
-  and every assumption.
+  and every assumption, written in the active language from the server's codes (see
+  "Languages").
 
 At the bottom: Live mode (tight changes only) and Log outcome.
 
@@ -660,6 +712,7 @@ id. The form appears once the account's profiles have arrived; a save the server
   and "English", each language's name written in that language. A choice applies at once and is
   kept on this phone (see "Languages"); when the phone cannot store it, the screen says so and
   the language still changes for this visit;
+- **"Show the introduction again"**, which opens the first-run walkthrough (see below);
 - **your account**: who is signed in, and links to the account screen, the admin screen (admins
   only) and the privacy notice;
 - **your Sprinter server**: the routing engine's state, when the timetable and the delay history
@@ -676,6 +729,25 @@ id. The form appears once the account's profiles have arrived; a save the server
   refuses it, the previous setting comes back with the reason;
 - the app version, and an "Install the new version (reloads)" button when one is ready. The app
   never reloads itself, so an update can't interrupt live mode.
+
+**Favourites** (`#/favourites`, from "Edit favourites" on the search screen;
+`screens/FavouritesScreen.tsx`): each favourite with its journey, a name field (optional, at most
+40 characters, without spaces at the start or end, or invisible characters; checked before
+sending, as the server checks it), "Save name", ↑ and ↓ to move it, and ✕ to remove it. Each
+change sends the whole ordered list (`PUT /api/favourites`, `{favourites: [{fromId, toId,
+label}]}`); the server's answer replaces the list, and a refused change says "Not saved:" with
+the reason and leaves the list as it was. Favourites are stored with the account on the server,
+included in its export and deleted with it.
+
+**First-run walkthrough** (`components/Walkthrough.tsx`). After sign-in, when the account's
+settings (`GET /api/account/settings`) say `onboarded: false`, a dialog walks through three
+short steps: what a bet is (slack, chance, fallback; never a promise; a Sprinter estimate, not NS
+information), live mode (its verdict words in the active language), and picking a mobility
+profile (the profile chips). It says "Step 1 of 3"; Skip is on every step and Escape skips; Back,
+Next and Done move through it. Done or Skip stores `onboarded: true`
+(`PUT /api/account/settings`), so the walkthrough appears once per account, on any phone; when
+that fails it closes anyway and appears again next time. It never opens in live mode or over the
+step-up dialog. Settings can show it again.
 
 Every screen except live mode ends with the attribution: GTFS-NL (CC0), Rijden de Treinen
 (CC BY 4.0) and © OpenStreetMap contributors (ODbL). There is no NS logo anywhere.
@@ -744,7 +816,8 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   workers and connections only from the app's own origin, nothing inline. The server sends its
   own CSP header on every response, which adds `frame-ancestors 'none'` (see
   `docs/security.md`).
-- No third-party servers, fonts or CDNs; no analytics; no location.
+- No third-party servers, fonts or CDNs; no analytics. The phone's position is used only on the
+  phone, to find the nearest station, and is never stored or sent (`domain/location.ts`).
 - Everything shown is escaped by React; the code never inserts raw HTML (lint enforces this).
 - Server answers are shape-checked before use, every text the screens show included (usernames,
   passkey names, link tokens); live answers are validated against the `LiveResponse` contract.
@@ -756,10 +829,14 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
 - **Unit and component tests** (`npm test` in `web/`; `make test` and `make check` run them with
   coverage). The screens run against a fixture `AppEngine` that answers with the recorded server
   answer `data/fixtures/snapshots/sample-search.json` (Schiedam Centrum → Utrecht Centraal,
-  Monday 14 December 2026 08:00, Running), an in-memory `OutcomeLog`, and in-memory accounts
-  (`memoryAccounts`: signed in as a user unless a test says otherwise, with the server's session,
-  recovery-only and step-up rules, passkeys, sessions, profiles, the claim and the admin routes;
-  `web/app/src/test/`).
+  Monday 14 December 2026 08:00, Running) and, for an arrive-by question,
+  `web/app/src/test/sample-arrive-by.json` (the same journey arriving by 09:00, recorded with the
+  server's engine on the same fixture timetable); a station list with positions, aliases and one
+  flagged RET "Onbekend" stop area (`test/stations.ts`); an in-memory `OutcomeLog`; and in-memory
+  accounts (`memoryAccounts`: signed in as a user unless a test says otherwise, with the server's
+  session, recovery-only and step-up rules, passkeys, sessions, profiles, favourites with the
+  server's rules, the account's settings (the walkthrough seen unless a test says otherwise), the
+  claim and the admin routes; `web/app/src/test/`).
   That log answers 404 for an unknown id and adds only new ids on import, as the server does,
   but validates nothing; the server's record rules are tested on the server, and the app's own
   copy of them (`acceptedRecord`) in `domain/outcome.test.ts`. The screen tests cover search →
@@ -841,6 +918,21 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   its pause while hidden, the `Retry-After` after a rate limit, its stop after the last departure,
   and the selected option kept after a refresh; the update banner, the install hint (which
   browsers, once, dismissed for good), the step-up dialog's focus, and the skip link.
+- **Arrive by, favourites, location, explanations and the walkthrough**
+  (`screens/arrive-by.test.tsx`, `screens/favourites.test.tsx`, `screens/location.test.tsx`,
+  `domain/location.test.ts`, `domain/explain.test.ts`, `screens/walkthrough.test.tsx`): the
+  arrive-by toggle without "Now", its start an hour ahead, the request with `arriveBy` and the
+  3-hour window (also on Refresh), and its wording ("Leave 4 min later", "You arrive 12 min late",
+  "Still on time", "No official option arrives in time") in both languages; favourites searched
+  in one tap, added once, at most 20, a gone station not tappable, renamed, reordered and removed
+  with the whole list sent, a refused change said, names checked before sending; the nearest
+  station from a stand-in position, flagged and position-less stations skipped, distances, the
+  position in no request, a refused or missing position said, from the keyboard too, and nothing
+  offered without a position; a station found by an alias; every risk-driver and assumption code
+  written in both languages, an unknown code shown in the server's English, and the whistle
+  sentence kept; the walkthrough once per account (Done and Skip store it, a failed save closes
+  it anyway), its focus and Escape, in Dutch, its profile step, never in live mode, and Settings
+  showing it again.
 - **Browser tests** (`make e2e`), against the production build and a stand-in for the server on
   `/api/*` that answers with the same sample and keeps the server's session rules (the HttpOnly
   `__Host-sprinter` cookie, 401 without it, 415 without the JSON content type, 409
@@ -863,9 +955,15 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   seeing Dutch, searching in Dutch and switching to English in Settings, and an English phone
   (`en-US`) switching to Dutch, each kept across a reload; the time picker sending Amsterdam time
   for a day and a time in 5-minute steps and the exact time for "Now"; the light and dark themes
-  following the phone; and an axe-core scan (`@axe-core/playwright`, WCAG 2.0–2.2 A and AA rules)
-  of the search screen, results, an option, its transfer detail, History, Profiles, Settings and
-  the sign-in screen, in both themes, failing on any serious or critical violation. The tests also check
+  following the phone; an arrive-by search (the request without `departAfter`, the later
+  departure and the lateness if missed); favourites (one tap searches leaving now, the chosen
+  pair added, renamed and removed, each `PUT` with the whole list); "Use my location" with the
+  position allowed (`context.setGeolocation`: the nearest station, and no request carrying the
+  position) and refused; the walkthrough once (`PUT /api/account/settings`, gone after a
+  reload, and an axe scan of the open dialog); and an axe-core scan (`@axe-core/playwright`, WCAG
+  2.0–2.2 A and AA rules) of the search screen, results, an option, its transfer detail,
+  Favourites, History, Profiles, Settings and the sign-in screen, in both themes, failing on any
+  serious or critical violation. The tests also check
   that the browser reports no CSP violations, that no request carries an `Authorization`
   header outside the claim, and that every request needing a session names the account while
   the public auth requests name none.
