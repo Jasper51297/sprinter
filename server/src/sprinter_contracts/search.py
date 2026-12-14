@@ -13,13 +13,13 @@ same ranges); the engine then checks the profile again with its own rules.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import ConfigDict, Field, StrictBool, StringConstraints
-from pydantic.alias_generators import to_camel
+from pydantic import Field, StrictBool, StringConstraints, model_validator
 
-from .common import Contract, Epoch, Mode, PlatformCode, ProfileId
+from .common import ApiContract, Contract, Epoch, Mode, PlatformCode, ProfileId
 from .station import GeometrySource, PathFeatures, SafetyFlag
+from .texts import Assumption, RiskDriver
 
 Num = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 """A finite JSON number (integer or not); never text or a boolean."""
@@ -32,13 +32,10 @@ StationId = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 MAX_WINDOW_S = 4 * 3600
 MAX_TRANSFERS = 5
 DEFAULT_WINDOW_S = 3600
+"""Departures considered after ``departAfter`` when a request names no window."""
+DEFAULT_ARRIVE_BY_WINDOW_S = 3 * 3600
+"""Departures considered before ``arriveBy`` when a request names no window (decision D24)."""
 DEFAULT_MAX_TRANSFERS = 3
-
-
-class ApiContract(Contract):
-    """A contract whose JSON keys are camelCase (the engine's and the app's naming)."""
-
-    model_config = ConfigDict(alias_generator=to_camel, serialize_by_alias=True)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -90,12 +87,20 @@ class MobilityProfile(ApiContract):
 
 
 class Query(ApiContract):
+    """The query as planned: exactly one of ``departAfter`` and ``arriveBy`` is set."""
+
     from_: str = Field(alias="from", description="Complex id of the origin.")
     to: str
-    depart_after: Epoch
-    window_s: int = Field(ge=0, description="Range of departures to consider, in seconds.")
+    depart_after: Epoch | None = Field(description="Leave at or after; null when arriving by.")
+    window_s: int = Field(
+        ge=0,
+        description="Departures considered, in seconds: from departAfter on, or before arriveBy.",
+    )
     profile: MobilityProfile
     max_transfers: int = Field(ge=0)
+    arrive_by: Epoch | None = Field(
+        description="The deadline: arrive at or before (decision D24); null when leaving after."
+    )
 
 
 class PlatformState(ApiContract):
@@ -156,33 +161,15 @@ class TransferEstimate(ApiContract):
     breakdown: TransferBreakdown
     path: PathFeatures
     geometry: GeometrySource
-    assumptions: list[str]
+    assumptions: list[Assumption] = Field(
+        description="Each with its code and parameters (sprinter_contracts.texts) and the "
+        "English sentence."
+    )
     safety_flags: list[SafetyFlag]
     learned: LearnedCorrection | None = Field(
         description="Set when calibration changed this personal estimate; null otherwise "
         "(always null for the official change time)."
     )
-
-
-RiskDriverKind = Literal[
-    "inbound-delay",
-    "model-uncertainty",
-    "heuristic-geometry",
-    "no-delay-history",
-    "platform-not-confirmed",
-    "platform-change-likely",
-    "lift-required",
-    "official-change-not-allowed",
-    "onward-may-wait",
-    "realtime-stale",
-    "official-only",
-    "boards-after-whistle",
-]
-
-
-class RiskDriver(ApiContract):
-    kind: RiskDriverKind
-    detail: str
 
 
 class Risk(ApiContract):
@@ -229,11 +216,21 @@ Leg = Annotated[RideLeg | TransferLeg, Field(discriminator="kind")]
 
 
 class Bet(ApiContract):
+    """docs/risk-model.md, "The bet". Leaving after: savings are earlier arrivals. Arriving by
+    (decision D24): savings are later departures, and ``lateIfMissedS`` says how late you are if
+    you miss it."""
+
     p_make: float | None
-    saving_if_made_s: float
+    saving_if_made_s: float | None = Field(
+        description="Null only when arriving by and no official option arrives in time."
+    )
     cost_if_missed_vs_baseline_s: float | None
     expected_saving_s: float | None
     free_bet: bool
+    late_if_missed_s: float | None = Field(
+        description="Arriving by: the latest fallback arrival minus the deadline (0 or less: "
+        "still in time); null when a fallback is missing, and always when leaving after."
+    )
 
 
 class Itinerary(ApiContract):
@@ -243,7 +240,10 @@ class Itinerary(ApiContract):
     arrival: Epoch
     transfers: int
     worst_slack_band: Literal[0, 1, 2, 3]
-    saving_s: float | None
+    saving_s: float | None = Field(
+        description="Aggressive options: the earlier arrival (leaving after) or the later "
+        "departure (arriving by) against the official reference; null without one."
+    )
     bet: Bet | None
     label: Literal["baseline", "sprinter-estimate"]
 
@@ -331,17 +331,38 @@ RealtimeStatus = Annotated[RealtimeLive | RealtimePlanned, Field(discriminator="
 
 
 class SearchRequest(ApiContract):
-    """``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values. The
-    server plans with the signed-in account's stored profile ``profileId``."""
+    """``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``
+    (decision D24); exactly one of the two, and two different stations (422 otherwise).
+    ``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and
+    ``maxTransfers`` default to the app's values. The server plans with the signed-in
+    account's stored profile ``profileId``."""
 
     from_: StationId = Field(alias="from")
     to: StationId
-    depart_after: StrictEpoch
+    depart_after: StrictEpoch | None = None
+    arrive_by: StrictEpoch | None = None
     profile_id: ProfileId
-    window_s: Annotated[int, Field(strict=True, ge=0, le=MAX_WINDOW_S)] = DEFAULT_WINDOW_S
+    window_s: Annotated[int, Field(strict=True, ge=0, le=MAX_WINDOW_S)] | None = Field(
+        default=None,
+        description="Null or absent: 1 h after departAfter, 3 h before arriveBy.",
+    )
     max_transfers: Annotated[int, Field(strict=True, ge=0, le=MAX_TRANSFERS)] = (
         DEFAULT_MAX_TRANSFERS
     )
+
+    @model_validator(mode="after")
+    def _one_question(self) -> Self:
+        if (self.depart_after is None) == (self.arrive_by is None):
+            raise ValueError("give either departAfter or arriveBy")
+        if self.from_ == self.to:
+            raise ValueError("from and to are the same station")
+        return self
+
+    def window(self) -> int:
+        """``window_s``, or the default for the question asked."""
+        if self.window_s is not None:
+            return self.window_s
+        return DEFAULT_WINDOW_S if self.arrive_by is None else DEFAULT_ARRIVE_BY_WINDOW_S
 
 
 class SearchCalibration(ApiContract):
@@ -359,6 +380,11 @@ class SearchView(ApiContract):
         description="The timetable snapshot the result's indices belong to; a re-estimate "
         "sends it back."
     )
+    time_mode: Literal["depart-after", "arrive-by"] = Field(
+        description="The question asked: leave after query.departAfter, or arrive by the "
+        "deadline (decision D24)."
+    )
+    deadline: Epoch | None = Field(description="Arriving by: the deadline; null otherwise.")
     query: Query
     result: SearchResult
     lookup: SearchLookup
@@ -390,6 +416,18 @@ class StationOption(ApiContract):
     id: str
     name: str
     code: str | None = Field(description="NS/IFF station code ('ut'), when known.")
+    lat: float | None = Field(
+        description="Latitude (WGS84, 5 decimals); null when the timetable has no position."
+    )
+    lon: float | None = Field(description="Longitude (WGS84, 5 decimals); null likewise.")
+    aliases: list[str] = Field(
+        description="Other names people use (config/station-aliases.yaml): nicknames, short "
+        "forms, former names."
+    )
+    nearest_excluded: bool = Field(
+        description="True when the app must never offer this station as the nearest one: it "
+        "has no position, or no real name (RET stop areas named 'Onbekend')."
+    )
 
 
 DataSourceKind = Literal["network", "missing"]

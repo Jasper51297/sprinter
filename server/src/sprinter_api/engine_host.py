@@ -89,8 +89,10 @@ from pathlib import Path
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
+import yaml
 from starlette.concurrency import run_in_threadpool
 
+from sprinter_contracts.aliases import load_station_aliases
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.search import EngineState, ReestimateRequest, SearchRequest
@@ -415,9 +417,22 @@ def _engine_for(
     return models, create_engine(snapshot, models, risk, timetables)
 
 
-def build_loaded(sources: Sources, stations_dir: Path, delay_model: Path) -> Loaded:
-    """Read the snapshot, station maps and delay model and build the uncalibrated engine (no
-    warm-up)."""
+def _station_aliases(path: Path | None) -> dict[str, list[str]]:
+    if path is None:
+        return {}
+    try:
+        return load_station_aliases(path).aliases
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        log.warning("station aliases not loaded (%s): none offered", type(exc).__name__)
+        return {}
+
+
+def build_loaded(
+    sources: Sources, stations_dir: Path, delay_model: Path, aliases: Path | None = None
+) -> Loaded:
+    """Read the snapshot, station maps, delay model and station aliases (``aliases``, see
+    ``sprinter_contracts.aliases``; none when not given or unreadable) and build the
+    uncalibrated engine (no warm-up)."""
     manifest, tables = read_snapshot(sources.snapshot_dir)
     snapshot = snapshot_from_tables(manifest, tables)
     stations = _station_maps(stations_dir)
@@ -438,7 +453,7 @@ def build_loaded(sources: Sources, stations_dir: Path, delay_model: Path) -> Loa
         models=models,
         has_station_maps=bool(stations),
         delay_model=delay,
-        station_options=dumps(station_options(snapshot)),
+        station_options=dumps(station_options(snapshot, _station_aliases(aliases))),
         platform_by_code=by_code,
         stations=stations,
         timetables=timetables,
@@ -654,7 +669,9 @@ class EngineHost:
             worker.join(timeout)
 
     def _build(self, sources: Sources) -> Loaded:
-        return build_loaded(sources, self._paths.stations, self._paths.delay_model)
+        return build_loaded(
+            sources, self._paths.stations, self._paths.delay_model, self._paths.station_aliases
+        )
 
     def _load(self, sources: Sources) -> None:
         started = time.perf_counter()
@@ -1329,27 +1346,31 @@ class EngineHost:
             from_=request.from_,
             to=request.to,
             depart_after=request.depart_after,
-            window_s=request.window_s,
+            window_s=request.window(),
             profile=engine_profile(profile),
             max_transfers=request.max_transfers,
+            arrive_by=request.arrive_by,
         )
-        pick = self.overlay.pick(loaded.manifest.snapshot_id, int(self._clock()))
+        now = int(self._clock())
+        pick = self.overlay.pick(loaded.manifest.snapshot_id, now)
         realtime = pick.status
         if pick.overlay is None:
-            result = engine.search(query)
+            result = engine.search(query, None, now)
         else:
             try:
-                result = engine.search(query, pick.overlay)
+                result = engine.search(query, pick.overlay, now)
             except Exception as exc:
                 if not isinstance(exc, TimetableUnavailable):  # that one was logged already
                     log.warning(
                         "search with realtime data failed (%s): planned times", type(exc).__name__
                     )
-                result = engine.search(query)
+                result = engine.search(query, None, now)
                 realtime = planned("unavailable").status
         return dumps(
             {
                 "snapshotId": loaded.manifest.snapshot_id,
+                "timeMode": "depart-after" if query.arrive_by is None else "arrive-by",
+                "deadline": query.arrive_by,
                 "query": to_json(query),
                 "result": to_json(result),
                 "lookup": build_lookup(loaded.snapshot, result),

@@ -16,6 +16,27 @@ export type Outcome = 'room' | 'just' | 'missed';
  */
 export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
 /**
+ * An assumption of a transfer estimate: ``code``, ``params`` and the English ``text`` (one
+ * model per code).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Assumption".
+ */
+export type Assumption =
+  | AssumptionBestDoor
+  | AssumptionHeuristicGeometry
+  | AssumptionLift
+  | AssumptionGates
+  | AssumptionLearnedSpeed
+  | AssumptionLearnedSpeedAndPair
+  | AssumptionCalibrationWait
+  | AssumptionOfficialDesignated
+  | AssumptionOfficialTimed
+  | AssumptionOfficialMinimum
+  | AssumptionOfficialStationTime
+  | AssumptionOfficialDefaultForMode
+  | AssumptionOfficialDefaultBetweenModes;
+/**
  * Transport modes. config/modes.yaml decides which of them are enabled.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -54,6 +75,33 @@ export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing';
  * via the `definition` "SegmentKind".
  */
 export type SegmentKind = 'platform' | 'walk' | 'stairs' | 'escalator' | 'lift' | 'crossing';
+/**
+ * A risk driver: ``kind``, the English ``detail``, ``code`` and ``params`` (one model per
+ * code).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriver".
+ */
+export type RiskDriver =
+  | RiskDriverInboundDelayHistory
+  | RiskDriverInboundDelayRealtime
+  | RiskDriverModelUncertainty
+  | RiskDriverHeuristicGeometryNoOutcomes
+  | RiskDriverHeuristicGeometryFewOutcomes
+  | RiskDriverNoDelayHistoryNoModel
+  | RiskDriverNoDelayHistoryMetro
+  | RiskDriverNoDelayHistoryNoEntry
+  | RiskDriverPlatformNotConfirmed
+  | RiskDriverPlatformChangeLikely
+  | RiskDriverLiftRequired
+  | RiskDriverOfficialChangeNotAllowed
+  | RiskDriverOnwardMayWait
+  | RiskDriverRealtimeStale
+  | RiskDriverOfficialOnlyDesignated
+  | RiskDriverOfficialOnlyDesignatedNoPath
+  | RiskDriverOfficialOnlyChangeTime
+  | RiskDriverOfficialOnlyChangeTimeNoPath
+  | RiskDriverBoardsAfterWhistle;
 
 /**
  * All Sprinter boundary contracts. Generated from pydantic models; do not edit.
@@ -152,6 +200,7 @@ export interface AccountExport {
    * UTC seconds since 1970-01-01. Never a naive local time.
    */
   exportedAt: number;
+  favourites: Favourite[];
   formatVersion?: 1;
   outcomes: StoredOutcome[];
   passkeys: PasskeyView[];
@@ -162,6 +211,7 @@ export interface AccountExport {
   profiles: ProfilesView;
   recoveryCodesLeft: number;
   sessions: SessionView[];
+  settings: AccountSettings;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -241,6 +291,25 @@ export interface CalibrationSettings {
    * Only outcomes logged at or after this time are learned from (null: all). Your history still shows every outcome.
    */
   learnFrom: number | null;
+}
+/**
+ * A favourite journey (decision D25): from one station to another, with an optional name
+ * of the account's own (at most 40 characters, no control or format characters, no leading or
+ * trailing spaces).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Favourite".
+ */
+export interface Favourite {
+  /**
+   * Station complex id of the origin.
+   */
+  fromId: string;
+  label?: string | null;
+  /**
+   * Station complex id of the destination.
+   */
+  toId: string;
 }
 /**
  * ``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.
@@ -475,6 +544,18 @@ export interface SessionView {
   recoveryOnly: boolean;
 }
 /**
+ * ``GET``/``PUT /api/account/settings``: the account's settings of the app.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccountSettings".
+ */
+export interface AccountSettings {
+  /**
+   * True once the account has seen the first-run walkthrough.
+   */
+  onboarded: boolean;
+}
+/**
  * ``PUT /api/profiles/active``.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -577,6 +658,238 @@ export interface ApiError {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionBestDoor".
+ */
+export interface AssumptionBestDoor {
+  code: 'best-door';
+  params: NoParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * The parameters of a code that has none.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "NoParams".
+ */
+export interface NoParams {}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionHeuristicGeometry".
+ */
+export interface AssumptionHeuristicGeometry {
+  code: 'heuristic-geometry';
+  params: NoParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionLift".
+ */
+export interface AssumptionLift {
+  code: 'lift';
+  params: NoParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionGates".
+ */
+export interface AssumptionGates {
+  code: 'gates';
+  params: AssumptionGatesParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionGatesParams".
+ */
+export interface AssumptionGatesParams {
+  seconds: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionLearnedSpeed".
+ */
+export interface AssumptionLearnedSpeed {
+  code: 'learned.speed';
+  params: AssumptionLearnedSpeedParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionLearnedSpeedParams".
+ */
+export interface AssumptionLearnedSpeedParams {
+  speedFactor: number;
+  speedOutcomes: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionLearnedSpeedAndPair".
+ */
+export interface AssumptionLearnedSpeedAndPair {
+  code: 'learned.speed-and-pair';
+  params: AssumptionLearnedSpeedAndPairParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionLearnedSpeedAndPairParams".
+ */
+export interface AssumptionLearnedSpeedAndPairParams {
+  pairCorrectionS: number;
+  pairOutcomes: number;
+  speedFactor: number;
+  speedOutcomes: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionCalibrationWait".
+ */
+export interface AssumptionCalibrationWait {
+  code: 'calibration-wait';
+  params: AssumptionCalibrationWaitParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionCalibrationWaitParams".
+ */
+export interface AssumptionCalibrationWaitParams {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  until: number;
+  waitS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialDesignated".
+ */
+export interface AssumptionOfficialDesignated {
+  code: 'official.designated';
+  params: NoParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialTimed".
+ */
+export interface AssumptionOfficialTimed {
+  code: 'official.timed';
+  params: NoParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialMinimum".
+ */
+export interface AssumptionOfficialMinimum {
+  code: 'official.minimum';
+  params: AssumptionOfficialMinimumParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialMinimumParams".
+ */
+export interface AssumptionOfficialMinimumParams {
+  seconds: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialStationTime".
+ */
+export interface AssumptionOfficialStationTime {
+  code: 'official.station-time';
+  params: AssumptionOfficialStationTimeParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialStationTimeParams".
+ */
+export interface AssumptionOfficialStationTimeParams {
+  complexId: string;
+  seconds: number;
+  stationName: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialDefaultForMode".
+ */
+export interface AssumptionOfficialDefaultForMode {
+  code: 'official.default-for-mode';
+  params: AssumptionOfficialDefaultForModeParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialDefaultForModeParams".
+ */
+export interface AssumptionOfficialDefaultForModeParams {
+  mode: Mode;
+  seconds: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialDefaultBetweenModes".
+ */
+export interface AssumptionOfficialDefaultBetweenModes {
+  code: 'official.default-between-modes';
+  params: AssumptionOfficialDefaultBetweenModesParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialDefaultBetweenModesParams".
+ */
+export interface AssumptionOfficialDefaultBetweenModesParams {
+  fromMode: Mode;
+  seconds: number;
+  toMode: Mode;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "AuditPage".
  */
 export interface AuditPage {
@@ -670,6 +983,10 @@ export interface BaselineRecording {
   to_station: string;
 }
 /**
+ * docs/risk-model.md, "The bet". Leaving after: savings are earlier arrivals. Arriving by
+ * (decision D24): savings are later departures, and ``lateIfMissedS`` says how late you are if
+ * you miss it.
+ *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Bet".
  */
@@ -677,8 +994,15 @@ export interface Bet {
   costIfMissedVsBaselineS: number | null;
   expectedSavingS: number | null;
   freeBet: boolean;
+  /**
+   * Arriving by: the latest fallback arrival minus the deadline (0 or less: still in time); null when a fallback is missing, and always when leaving after.
+   */
+  lateIfMissedS: number | null;
   pMake: number | null;
-  savingIfMadeS: number;
+  /**
+   * Null only when arriving by and no official option arrives in time.
+   */
+  savingIfMadeS: number | null;
 }
 /**
  * ``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in
@@ -1046,6 +1370,254 @@ export interface ItinerarySummary {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "FavouriteView".
+ */
+export interface FavouriteView {
+  /**
+   * False when the timetable in service has no station with one of the ids (the favourite is kept: a later timetable may have it again), or no timetable is loaded.
+   */
+  available: boolean;
+  /**
+   * Station complex id of the origin.
+   */
+  fromId: string;
+  label: string | null;
+  /**
+   * Station complex id of the destination.
+   */
+  toId: string;
+}
+/**
+ * ``PUT /api/favourites``: the whole list, in the order to show it (at most 20, each
+ * from–to pair once). It replaces the stored list.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "FavouritesUpdate".
+ */
+export interface FavouritesUpdate {
+  /**
+   * @maxItems 20
+   */
+  favourites:
+    | []
+    | [Favourite]
+    | [Favourite, Favourite]
+    | [Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ];
+}
+/**
+ * ``GET``/``PUT /api/favourites``: the account's favourites in their order.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "FavouritesView".
+ */
+export interface FavouritesView {
+  favourites: FavouriteView[];
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "FeedSource".
  */
 export interface FeedSource {
@@ -1090,6 +1662,9 @@ export interface Itinerary {
   kind: 'baseline' | 'aggressive';
   label: 'baseline' | 'sprinter-estimate';
   legs: (RideLeg | TransferLeg)[];
+  /**
+   * Aggressive options: the earlier arrival (leaving after) or the later departure (arriving by) against the official reference; null without one.
+   */
   savingS: number | null;
   transfers: number;
   worstSlackBand: 0 | 1 | 2 | 3;
@@ -1150,7 +1725,10 @@ export interface TransferLeg {
  * via the `definition` "TransferEstimate".
  */
 export interface TransferEstimate {
-  assumptions: string[];
+  /**
+   * Each with its code and parameters (sprinter_contracts.texts) and the English sentence.
+   */
+  assumptions: Assumption[];
   breakdown: TransferBreakdown;
   geometry: GeometrySource;
   /**
@@ -1247,23 +1825,319 @@ export interface Risk {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "RiskDriver".
+ * via the `definition` "RiskDriverInboundDelayHistory".
  */
-export interface RiskDriver {
+export interface RiskDriverInboundDelayHistory {
+  code: 'inbound-delay.history';
+  /**
+   * The English sentence.
+   */
   detail: string;
-  kind:
-    | 'inbound-delay'
-    | 'model-uncertainty'
-    | 'heuristic-geometry'
-    | 'no-delay-history'
-    | 'platform-not-confirmed'
-    | 'platform-change-likely'
-    | 'lift-required'
-    | 'official-change-not-allowed'
-    | 'onward-may-wait'
-    | 'realtime-stale'
-    | 'official-only'
-    | 'boards-after-whistle';
+  kind: 'inbound-delay';
+  params: RiskDriverInboundDelayHistoryParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverInboundDelayHistoryParams".
+ */
+export interface RiskDriverInboundDelayHistoryParams {
+  level: DelayLevel;
+  samples: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverInboundDelayRealtime".
+ */
+export interface RiskDriverInboundDelayRealtime {
+  code: 'inbound-delay.realtime';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'inbound-delay';
+  params: RiskDriverInboundDelayRealtimeParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverInboundDelayRealtimeParams".
+ */
+export interface RiskDriverInboundDelayRealtimeParams {
+  delayS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverModelUncertainty".
+ */
+export interface RiskDriverModelUncertainty {
+  code: 'model-uncertainty';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'model-uncertainty';
+  params: RiskDriverModelUncertaintyParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverModelUncertaintyParams".
+ */
+export interface RiskDriverModelUncertaintyParams {
+  geometry: GeometrySource;
+  sigmaS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverHeuristicGeometryNoOutcomes".
+ */
+export interface RiskDriverHeuristicGeometryNoOutcomes {
+  code: 'heuristic-geometry.no-outcomes';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'heuristic-geometry';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverHeuristicGeometryFewOutcomes".
+ */
+export interface RiskDriverHeuristicGeometryFewOutcomes {
+  code: 'heuristic-geometry.few-outcomes';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'heuristic-geometry';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryNoModel".
+ */
+export interface RiskDriverNoDelayHistoryNoModel {
+  code: 'no-delay-history.no-model';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryMetro".
+ */
+export interface RiskDriverNoDelayHistoryMetro {
+  code: 'no-delay-history.metro';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryNoEntry".
+ */
+export interface RiskDriverNoDelayHistoryNoEntry {
+  code: 'no-delay-history.no-entry';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverPlatformNotConfirmed".
+ */
+export interface RiskDriverPlatformNotConfirmed {
+  code: 'platform-not-confirmed';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'platform-not-confirmed';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverPlatformChangeLikely".
+ */
+export interface RiskDriverPlatformChangeLikely {
+  code: 'platform-change-likely';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'platform-change-likely';
+  params: RiskDriverPlatformChangeLikelyParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverPlatformChangeLikelyParams".
+ */
+export interface RiskDriverPlatformChangeLikelyParams {
+  percent: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverLiftRequired".
+ */
+export interface RiskDriverLiftRequired {
+  code: 'lift-required';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'lift-required';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialChangeNotAllowed".
+ */
+export interface RiskDriverOfficialChangeNotAllowed {
+  code: 'official-change-not-allowed';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'official-change-not-allowed';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOnwardMayWait".
+ */
+export interface RiskDriverOnwardMayWait {
+  code: 'onward-may-wait';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'onward-may-wait';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverRealtimeStale".
+ */
+export interface RiskDriverRealtimeStale {
+  code: 'realtime-stale';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'realtime-stale';
+  params: RiskDriverRealtimeStaleParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverRealtimeStaleParams".
+ */
+export interface RiskDriverRealtimeStaleParams {
+  ageS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialOnlyDesignated".
+ */
+export interface RiskDriverOfficialOnlyDesignated {
+  code: 'official-only.designated';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'official-only';
+  params: RiskDriverOfficialOnlyDesignatedParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialOnlyDesignatedParams".
+ */
+export interface RiskDriverOfficialOnlyDesignatedParams {
+  availableS: number;
+  personalS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialOnlyDesignatedNoPath".
+ */
+export interface RiskDriverOfficialOnlyDesignatedNoPath {
+  code: 'official-only.designated-no-path';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'official-only';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialOnlyChangeTime".
+ */
+export interface RiskDriverOfficialOnlyChangeTime {
+  code: 'official-only.change-time';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'official-only';
+  params: RiskDriverOfficialOnlyChangeTimeParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialOnlyChangeTimeParams".
+ */
+export interface RiskDriverOfficialOnlyChangeTimeParams {
+  availableS: number;
+  officialS: number;
+  personalS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialOnlyChangeTimeNoPath".
+ */
+export interface RiskDriverOfficialOnlyChangeTimeNoPath {
+  code: 'official-only.change-time-no-path';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'official-only';
+  params: RiskDriverOfficialOnlyChangeTimeNoPathParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverOfficialOnlyChangeTimeNoPathParams".
+ */
+export interface RiskDriverOfficialOnlyChangeTimeNoPathParams {
+  officialS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverBoardsAfterWhistle".
+ */
+export interface RiskDriverBoardsAfterWhistle {
+  code: 'boards-after-whistle';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'boards-after-whistle';
+  params: RiskDriverBoardsAfterWhistleParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverBoardsAfterWhistleParams".
+ */
+export interface RiskDriverBoardsAfterWhistleParams {
+  intoS: number;
+  leadS: number;
 }
 /**
  * An invite or recovery link's token, shown once (the server keeps only its SHA-256).
@@ -1513,14 +2387,20 @@ export interface ProfilesUpdate {
   profiles: [MobilityProfile, MobilityProfile, MobilityProfile, MobilityProfile];
 }
 /**
+ * The query as planned: exactly one of ``departAfter`` and ``arriveBy`` is set.
+ *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Query".
  */
 export interface Query {
   /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
+   * The deadline: arrive at or before (decision D24); null when leaving after.
    */
-  departAfter: number;
+  arriveBy: number | null;
+  /**
+   * Leave at or after; null when arriving by.
+   */
+  departAfter: number | null;
   /**
    * Complex id of the origin.
    */
@@ -1529,7 +2409,7 @@ export interface Query {
   profile: MobilityProfile;
   to: string;
   /**
-   * Range of departures to consider, in seconds.
+   * Departures considered, in seconds: from departAfter on, or before arriveBy.
    */
   windowS: number;
 }
@@ -1781,19 +2661,26 @@ export interface TripInfo {
   trainNumber: string | null;
 }
 /**
- * ``POST /api/search``. ``windowS`` and ``maxTransfers`` default to the app's values. The
- * server plans with the signed-in account's stored profile ``profileId``.
+ * ``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``
+ * (decision D24); exactly one of the two, and two different stations (422 otherwise).
+ * ``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and
+ * ``maxTransfers`` default to the app's values. The server plans with the signed-in
+ * account's stored profile ``profileId``.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SearchRequest".
  */
 export interface SearchRequest {
-  departAfter: number;
+  arriveBy?: number | null;
+  departAfter?: number | null;
   from: string;
   maxTransfers?: number;
   profileId: ProfileId;
   to: string;
-  windowS?: number;
+  /**
+   * Null or absent: 1 h after departAfter, 3 h before arriveBy.
+   */
+  windowS?: number | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1816,6 +2703,10 @@ export interface SearchResult {
  */
 export interface SearchView {
   calibration: SearchCalibration;
+  /**
+   * Arriving by: the deadline; null otherwise.
+   */
+  deadline: number | null;
   lookup: SearchLookup;
   query: Query;
   realtime: RealtimeLive | RealtimePlanned;
@@ -1824,6 +2715,10 @@ export interface SearchView {
    * The timetable snapshot the result's indices belong to; a re-estimate sends it back.
    */
   snapshotId: string;
+  /**
+   * The question asked: leave after query.departAfter, or arrive by the deadline (decision D24).
+   */
+  timeMode: 'depart-after' | 'arrive-by';
 }
 /**
  * The new account's state and its recovery codes, shown once.
@@ -1998,11 +2893,27 @@ export interface StationPlatform {
  */
 export interface StationOption {
   /**
+   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names.
+   */
+  aliases: string[];
+  /**
    * NS/IFF station code ('ut'), when known.
    */
   code: string | null;
   id: string;
+  /**
+   * Latitude (WGS84, 5 decimals); null when the timetable has no position.
+   */
+  lat: number | null;
+  /**
+   * Longitude (WGS84, 5 decimals); null likewise.
+   */
+  lon: number | null;
   name: string;
+  /**
+   * True when the app must never offer this station as the nearest one: it has no position, or no real name (RET stop areas named 'Onbekend').
+   */
+  nearestExcluded: boolean;
 }
 /**
  * ``GET /api/status``: the data the server plans with, and whether it can search now.

@@ -847,6 +847,14 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
         settings = {"enabled": False, "learnFrom": None}
         browser.put("/api/calibration/settings", json=settings, headers=AUTH)
         browser.put("/api/profiles/active", json={"active": "brisk"}, headers=AUTH)
+        favourite = {"fromId": "stoparea:a", "toId": "stoparea:b", "label": "Work"}
+        assert (
+            browser.put(
+                "/api/favourites", json={"favourites": [favourite]}, headers=AUTH
+            ).status_code
+            == 200
+        )
+        browser.put("/api/account/settings", json={"onboarded": True}, headers=AUTH)
         r = browser.get("/api/account/export", headers=AUTH)
         assert r.status_code == 200
         assert "attachment" in r.headers["content-disposition"]
@@ -855,6 +863,8 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
         assert [o.record.id for o in export.outcomes] == ["a0", "a1", "a2"]
         assert export.calibration_settings.enabled is False
         assert export.profiles.active == "brisk" and len(export.profiles.profiles) == 4
+        assert [f.model_dump(by_alias=True) for f in export.favourites] == [favourite]
+        assert export.settings.onboarded is True
         assert len(export.passkeys) == 1 and export.recovery_codes_left == 8
         assert any(s.current for s in export.sessions)
         assert [e.action for e in export.audit] == ["account.created"]
@@ -888,7 +898,7 @@ def test_export_holds_everything_and_deletion_removes_every_row(tmp_path: Path) 
             assert aid not in table
         assert services(admin).accounts.row_counts(aid) == dict.fromkeys(
             ("accounts", "passkeys", "sessions", "recovery_codes", "links", "profiles",
-             "outcomes", "settings", "fits"), 0
+             "favourites", "outcomes", "settings", "fits"), 0
         )  # fmt: skip
         with closing(sqlite3.connect(tmp_path / "sprinter.db")) as conn:
             for query in (

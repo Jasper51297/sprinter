@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import unicodedata
 from enum import StrEnum
 from typing import Annotated, Final
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic.alias_generators import to_camel
 
 FORMAT_VERSION: Final = 1
 
@@ -20,6 +22,12 @@ class Contract(BaseModel):
         # Python always writes defaulted fields, so readers may rely on them being present.
         json_schema_serialization_defaults_required=True,
     )
+
+
+class ApiContract(Contract):
+    """A contract whose JSON keys are camelCase (the engine's and the app's naming)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, serialize_by_alias=True)
 
 
 Epoch = Annotated[
@@ -70,3 +78,22 @@ class Outcome(StrEnum):
     ROOM = "room"
     JUST = "just"
     MISSED = "missed"
+
+
+_NOT_PLAIN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
+"""Unicode categories refused in a short text: control and format characters (bidirectional
+overrides and zero-width characters among them), surrogates, line and paragraph separators."""
+
+
+def plain_text(value: str) -> str:
+    """A one-line text as people type it: not blank, no surrounding spaces, and no control or
+    format characters."""
+    if value != value.strip() or not value:
+        raise ValueError("no leading or trailing spaces, and not blank")
+    if any(unicodedata.category(ch) in _NOT_PLAIN for ch in value):
+        raise ValueError("no control or format characters")
+    return value
+
+
+PlainText = Annotated[str, AfterValidator(plain_text)]
+"""See ``plain_text``; give the length with ``StringConstraints`` next to it."""
