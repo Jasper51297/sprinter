@@ -1018,21 +1018,24 @@ def _official_only(
 ) -> RiskDriver:
     """Why a change only the official rules allow is shown with unknown risk."""
     why = official.assumptions[0].code if official is not None and official.assumptions else ""
+    designated = why in ("official.designated", "official.timed")
     params: dict[str, TextParam] = {}
-    if why in ("official.designated", "official.timed"):
-        code = "official-only.designated"
+    if designated:
         basis = "allowed by an NS-designated connection"
     else:
-        code = "official-only.change-time"
         official_s = js_round(official.seconds if official else 0)
         params["officialS"] = official_s
         basis = f"meets NS's change time ({num_str(official_s)} s)"
     if personal is None:
-        return RiskDriver(
-            "official-only", f"{basis}; your model has no walking path", f"{code}-no-path", params
+        code = (
+            "official-only.designated-no-path"
+            if designated
+            else "official-only.change-time-no-path"
         )
+        return RiskDriver("official-only", f"{basis}; your model has no walking path", code, params)
     needs = js_round(personal.seconds)
     params |= {"personalS": needs, "availableS": available}
+    code = "official-only.designated" if designated else "official-only.change-time"
     return RiskDriver(
         "official-only",
         f"{basis}, but your profile needs {num_str(needs)} s for the "
