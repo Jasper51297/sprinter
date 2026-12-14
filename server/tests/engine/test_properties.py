@@ -10,7 +10,9 @@ and the whistle option (M11):
   personal estimate never needs less than alight + gates + door lead (when respected) + reserve;
 - itineraries are well formed;
 - each transfer model's ``needed_seconds`` equals its ``estimate``, whose breakdown sums to the
-  total.
+  total;
+- arrive by (decision D24): per number of rides the latest departure arriving in time, and bets
+  that leave later with their lateness if missed (``helpers.check_arrive_by``).
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ from sprinter_engine.types import (
     TransferLeg,
 )
 
-from .helpers import close
+from .helpers import check_arrive_by, close
 
 STATIONS = 5
 CODES = ("1", "2", "3")
@@ -553,3 +555,31 @@ def test_the_fast_path_equals_the_full_estimate(
             )  # fmt: skip
             assert close(e.seconds, total, 9)
             assert e.sigma_s > 0
+
+
+@settings(max_examples=1000, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(cases, st.integers(1800, 4 * 3600), st.integers(0, 60), st.integers(-60, 600))
+def test_arrive_by_keeps_the_latest_departures_in_time_and_bets_that_leave_later(
+    c: dict[str, Any], horizon_s: int, pick: int, shift_s: int
+) -> None:
+    """Decision D24 against the exhaustive reference (``check_arrive_by``), with a deadline
+    shortly before or after the arrival of a journey the depart-after query finds, mostly one
+    that only pass 2 finds (so that journeys and bets in time are common)."""
+    built = build(c)
+    assume(built is not None)
+    assert built is not None
+    net, overlay, calibration = built.net, built.overlay, built.calibration
+    snap = net.snapshot
+    models = create_transfer_models(snap, net.stations, calibration)
+    engine = SprinterEngine(snap, models, create_risk_model(snap, None, calibration))
+    around = engine.plan(built.query, overlay)
+    official_points = {(j.dep, j.arr) for j in around.pass1}
+    only2 = sorted({int(j.arr) for j in around.pass2 if (j.dep, j.arr) not in official_points})
+    arrivals = (
+        only2 if only2 and pick % 4 else sorted({int(j.arr) for j in around.pass1})
+    ) or only2
+    assume(bool(arrivals))
+    deadline = arrivals[pick % len(arrivals)] + shift_s
+    query = replace(built.query, depart_after=None, arrive_by=deadline, window_s=horizon_s)
+    result = check_arrive_by(engine, models, net.snapshot, query, overlay)
+    event(f"baseline: {bool(result.baseline)}, aggressive: {bool(result.aggressive)}")

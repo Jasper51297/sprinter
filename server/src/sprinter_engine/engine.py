@@ -6,6 +6,9 @@ docs/engine.md describes the engine in full:
 3. The diff: pass-2 journeys leaving inside the window with a tight transfer that no pass-1
    journey beats, and that arrive before their pass-1 reference (decision M12), are the
    aggressive options, each a bet with its fallbacks.
+An arrive-by query (decision D24) searches the window before its deadline and keeps, per number
+of transfers, the latest departure that arrives in time; its bets leave later than the latest
+official option.
 
 The timetables an engine searches (planned, and with the latest realtime overlay) depend only
 on the snapshot, so engines built from one snapshot may share one ``TimetableSource``; by
@@ -25,7 +28,7 @@ from sprinter_contracts.realtime import RealtimeOverlay
 from .jsmath import js_round, num_str
 from .profiles import DEFAULT_PROFILES
 from .risk import RiskModel
-from .search.journey import Journey, Ride, dominates, journey_of, pareto
+from .search.journey import Journey, Ride, deadline_front, dominates, journey_of, pareto
 from .search.needed import KIND_COMBINED, KIND_CONSERVATIVE, NeededTables
 from .search.raptor import Label, SearchSpec, Seed, search, slack_band
 from .search.timetable import Timetable, build_timetable
@@ -98,7 +101,8 @@ class Builder:
 
     itinerary: Callable[[Journey, Pass], Itinerary]
     reference: Callable[[float], Journey | None]
-    """The pass-1 journey leaving no earlier than a departure that arrives first."""
+    """The pass-1 journey leaving no earlier than a departure that arrives first; in an
+    arrive-by plan, the latest official journey arriving in time, whatever the departure."""
 
 
 def saves_time(build: Builder, j: Journey) -> bool:
@@ -241,6 +245,10 @@ class SprinterEngine:
     def explain_transfer(
         self, query: Query, expected: ExpectedTransfer, overlay: RealtimeOverlay | None = None
     ) -> TransferDiagnosis:
+        """Why ``expected`` is or is not in the results of a depart-after ``query``
+        (``ValueError`` for an arrive-by query)."""
+        if query.depart_after is None:
+            raise ValueError("explain_transfer takes a depart-after query")
         in_trip = self.trip_index.get(expected.arrive_trip_id)
         if in_trip is None:
             return TransferDiagnosis("trip-not-in-snapshot", trip_id=expected.arrive_trip_id)
@@ -330,11 +338,14 @@ class SprinterEngine:
         target_event: int = -1,
         after_window: bool = False,
         keep_trips: tuple[int, ...] = (),
+        board_until: float | None = None,
         stats: Stats,
     ) -> list[_Found]:
         """One McRAPTOR range search from ``from_``; destination labels of all runs, in order.
         The window's runs board origin trains only inside it; with ``after_window``, a separate
-        run from just after the window finds references for "time saved" (never shown)."""
+        run from just after the window finds references for "time saved" (never shown). No
+        train leaving after ``board_until`` is boarded (default: ``JOURNEY_HORIZON_S`` after
+        the window)."""
         start = int(tt.a.complex_plat_start[from_])
         if start == int(tt.a.complex_plat_start[from_ + 1]):
             return []
@@ -349,7 +360,7 @@ class SprinterEngine:
             keep_trips=keep_trips,
             last_origin_departure=window_end,
             rule_horizon_s=self.rule_horizon_s,
-            board_until=window_end + JOURNEY_HORIZON_S,
+            board_until=window_end + JOURNEY_HORIZON_S if board_until is None else board_until,
         )
         n_complexes = len(self.snapshot.complexes)
         seeds = [Seed(seed_platform, t, -1, False) for t in departures]
@@ -376,11 +387,11 @@ class SprinterEngine:
         to = self._complex_of(query.to)
         stats = Stats()
         max_trips = max(1, query.max_transfers + 1)
-        window_end = query.depart_after + query.window_s
+        window_start = query.window_start
+        window_end = query.window_end
+        deadline = query.arrive_by
         departures = (
-            []
-            if from_ == to
-            else self._origin_departures(tt, from_, query.depart_after, query.window_s)
+            [] if from_ == to else self._origin_departures(tt, from_, window_start, query.window_s)
         )
 
         def run(kind: int) -> list[Journey]:
@@ -394,7 +405,11 @@ class SprinterEngine:
                 max_trips=max_trips,
                 window_end=window_end,
                 to=to,
-                after_window=True,
+                # Arrive by: the run after the window has no role (nothing leaving after the
+                # deadline arrives by it, and the reference leaves inside the window), and no
+                # train leaving after the deadline can be part of a journey arriving by it.
+                after_window=deadline is None,
+                board_until=deadline,
                 stats=stats,
             )
             return [f.journey() for f in found]
@@ -403,26 +418,52 @@ class SprinterEngine:
         pass2 = pareto(run(KIND_COMBINED), True, window_end)
 
         def in_window(j: Journey) -> bool:
-            return query.depart_after <= j.dep <= window_end
+            return window_start <= j.dep <= window_end
 
-        build = self._builder(tt, query, to, tuple(pass1), stats)
-        baseline = sorted(
-            (build.itinerary(j, "baseline") for j in pass1 if in_window(j)),
-            key=lambda it: (it.departure, it.arrival, it.transfers),
-        )
-        # Decision M12: a bet that saves no time against an official option is not shown (and
-        # its fallbacks are not searched).
-        aggressive = rank(
-            [
-                build.itinerary(j, "aggressive")
-                for j in pass2
-                if in_window(j)
-                and self._has_tight_transfer(tt, j, query.profile)
-                and not any(dominates(b, j, False, window_end) for b in pass1)
-                and saves_time(build, j)
-            ],
-            query.profile.confidence_floor,
-        )
+        if deadline is None:
+            build = self._builder(tt, query, to, tuple(pass1), stats)
+            baseline = sorted(
+                (build.itinerary(j, "baseline") for j in pass1 if in_window(j)),
+                key=lambda it: (it.departure, it.arrival, it.transfers),
+            )
+            # Decision M12: a bet that saves no time against an official option is not shown
+            # (and its fallbacks are not searched).
+            aggressive = rank(
+                [
+                    build.itinerary(j, "aggressive")
+                    for j in pass2
+                    if in_window(j)
+                    and self._has_tight_transfer(tt, j, query.profile)
+                    and not any(dominates(b, j, False, window_end) for b in pass1)
+                    and saves_time(build, j)
+                ],
+                query.profile.confidence_floor,
+            )
+        else:
+            # Decision D24: per number of transfers the latest departure arriving in time; the
+            # latest official one is the reference of every bet.
+            def in_time(j: Journey) -> bool:
+                return in_window(j) and j.arr <= deadline
+
+            official = deadline_front([j for j in pass1 if in_time(j)], False)
+            latest = official[0] if official else None
+            build = self._builder(tt, query, to, tuple(pass1), stats, latest=latest)
+            baseline = sorted(
+                (build.itinerary(j, "baseline") for j in official),
+                key=lambda it: (it.departure, it.arrival, it.transfers),
+            )
+            # D24 (M12 mirrored): a bet that does not leave later than the latest official
+            # option is not shown. An official journey that beat a bet (leaving no earlier,
+            # arriving no later) would leave later than that option, so none does.
+            aggressive = rank(
+                [
+                    build.itinerary(j, "aggressive")
+                    for j in deadline_front([j for j in pass2 if in_time(j)], True)
+                    if self._has_tight_transfer(tt, j, query.profile)
+                    and (latest is None or j.dep > latest.dep)
+                ],
+                query.profile.confidence_floor,
+            )
         diagnostics = SearchDiagnostics(stats.runs, stats.rounds, stats.labels, stats.boardings)
         return Plan(
             tt=tt,
@@ -513,11 +554,15 @@ class SprinterEngine:
         target: int,
         pass1: tuple[Journey, ...],
         stats: Stats,
+        latest: Journey | None = None,
     ) -> Builder:
+        """For an arrive-by ``query``, ``latest`` is the latest official journey arriving in
+        time (None when there is none), the reference of every bet."""
         snapshot = self.snapshot
         events = snapshot.events
+        deadline = query.arrive_by
         fallbacks: dict[tuple[int, int], Journey | None] = {}
-        live_age_s = 0 if tt.overlay is None else max(0, query.depart_after - tt.overlay.as_of)
+        live_age_s = 0 if tt.overlay is None else max(0, query.window_start - tt.overlay.as_of)
         max_trips = max(1, query.max_transfers + 1)
         whistle_on = (
             query.profile
@@ -526,6 +571,8 @@ class SprinterEngine:
         )
 
         def reference(dep: float) -> Journey | None:
+            if deadline is not None:
+                return latest
             best: Journey | None = None
             for b in pass1:
                 if b.dep >= dep and (best is None or b.arr < best.arr):
@@ -698,6 +745,15 @@ class SprinterEngine:
             worst = 0
             for leg in transfers:
                 worst = max(worst, slack_band(leg.slack_s))
+            saving: float | None = None
+            bet: Bet | None = None
+            if stage == "aggressive" and deadline is None:
+                saving = None if reference is None else _num(reference - j.arr)
+                bet = bet_of(j.arr, transfers, reference)
+            elif stage == "aggressive":
+                assert deadline is not None
+                saving = None if latest is None else _num(j.dep - latest.dep)
+                bet = deadline_bet_of(j.dep, transfers, latest, deadline)
             return Itinerary(
                 kind=stage,
                 legs=tuple(legs),
@@ -705,10 +761,8 @@ class SprinterEngine:
                 arrival=_num(j.arr),
                 transfers=j.transfers,
                 worst_slack_band=worst,
-                saving_s=_num(reference - j.arr)
-                if stage == "aggressive" and reference is not None
-                else None,
-                bet=bet_of(j.arr, transfers, reference) if stage == "aggressive" else None,
+                saving_s=saving,
+                bet=bet,
                 label="sprinter-estimate" if stage == "aggressive" else "baseline",
             )
 
@@ -769,7 +823,7 @@ class SprinterEngine:
         # Can the inbound train be reached from the origin in the window, and the destination
         # from the onward train? Searched with the same pass-2 model, with a generous ride limit.
         stats = Stats()
-        window_end = query.depart_after + query.window_s
+        window_start, window_end = query.window_start, query.window_end
         prefixes = [
             f
             for f in self._range(
@@ -785,9 +839,9 @@ class SprinterEngine:
                 keep_trips=(in_trip,),
                 stats=stats,
             )
-            if query.depart_after <= f.label.dep <= window_end
+            if window_start <= f.label.dep <= window_end
         ]
-        window = f"{format_local_time(query.depart_after)}–{format_local_time(window_end)}"
+        window = f"{format_local_time(window_start)}–{format_local_time(window_end)}"
         if not prefixes:
             return TransferDiagnosis(
                 "outside-window",
@@ -973,6 +1027,45 @@ def bet_of(arrival: float, legs: list[TransferLeg], reference: float | None) -> 
         else (max(f - reference for f in fallbacks) if fallbacks else -math.inf),
         expected_saving_s=expected,
         free_bet=fallbacks is not None and all(f <= reference for f in fallbacks),
+    )
+
+
+def deadline_bet_of(
+    departure: float, legs: list[TransferLeg], latest: Journey | None, deadline: float
+) -> Bet | None:
+    """The bet of an aggressive itinerary in an arrive-by plan (decision D24): it leaves later
+    than ``latest``, the latest official journey arriving by ``deadline``; missing a transfer
+    may make you late. The expected saving is the later departure minus the expected lateness
+    past the deadline (docs/risk-model.md)."""
+    if latest is None:
+        return None
+    tight = [leg for leg in legs if _in_bet(leg)]
+    ps = [leg.risk.p_make for leg in tight]
+    fs = [None if leg.fallback is None else leg.fallback.arrival for leg in tight]
+    p_make = _product([p for p in ps if p is not None]) if all(p is not None for p in ps) else None
+    fallbacks = [f for f in fs if f is not None] if all(f is not None for f in fs) else None
+    saving = _num(departure - latest.dep)
+    expected: float | None = None
+    if p_make is not None and fallbacks is not None:
+        reach: float = 1
+        lateness: float = 0
+        for leg, f in zip(tight, fallbacks, strict=True):
+            p = leg.risk.p_make
+            assert p is not None
+            lateness += reach * (1 - p) * max(0, f - deadline)
+            reach *= p
+        expected = saving - lateness
+    return Bet(
+        p_make=p_make,
+        saving_if_made_s=saving,
+        cost_if_missed_vs_baseline_s=None
+        if fallbacks is None
+        else (max(f - latest.arr for f in fallbacks) if fallbacks else -math.inf),
+        expected_saving_s=expected,
+        free_bet=fallbacks is not None and all(f <= deadline for f in fallbacks),
+        late_if_missed_s=None
+        if fallbacks is None
+        else (_num(max(f - deadline for f in fallbacks)) if fallbacks else -math.inf),
     )
 
 

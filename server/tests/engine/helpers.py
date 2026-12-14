@@ -5,11 +5,23 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.station import Coverage, PathFeatures, StationArtefact
+from sprinter_engine.engine import SprinterEngine
 from sprinter_engine.profiles import DEFAULT_PROFILES
+from sprinter_engine.realtime.overlay import apply_overlay, planned_events
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork
-from sprinter_engine.types import MobilityProfile, TimetableSnapshot, TransferContext
+from sprinter_engine.testing.reference import deadline_points, reference_front
+from sprinter_engine.transfer import TransferModels
+from sprinter_engine.types import (
+    MobilityProfile,
+    Query,
+    SearchResult,
+    TimetableSnapshot,
+    TransferContext,
+    TransferLeg,
+)
 
 RUNNING = DEFAULT_PROFILES["running"]
 RUNNING_WITH_WHISTLE = replace(RUNNING, respect_door_close_lead=True)
@@ -114,3 +126,87 @@ def close(actual: float | None, expected: float, digits: int) -> bool:
     """Whether ``actual`` equals ``expected`` to ``digits`` decimal places:
     |actual − expected| < 10^−digits / 2. ``None`` is never close."""
     return actual is not None and abs(actual - expected) < 10.0**-digits / 2
+
+
+def check_arrive_by(
+    engine: SprinterEngine,
+    models: TransferModels,
+    snap: TimetableSnapshot,
+    query: Query,
+    overlay: RealtimeOverlay | None,
+) -> SearchResult:
+    """Decision D24 against the exhaustive reference for an arrive-by ``query``: the baseline
+    is, per number of rides, the latest departure arriving by the deadline; every bet arrives in
+    time, leaves later than the latest official option and has its saving, lateness if missed,
+    free-bet flag and cost as defined; and the latest departure any pass-2 journey arriving in
+    time makes is shown (profiles without a confidence floor). Returns the result."""
+    deadline = query.arrive_by
+    assert deadline is not None
+    result = engine.search(query, overlay)
+    trip_index = {t.id: i for i, t in enumerate(snap.trips)}
+    ev = planned_events(snap) if overlay is None else apply_overlay(snap, overlay, trip_index)
+    complex_idx = {x.id: i for i, x in enumerate(snap.complexes)}
+    profile = query.profile
+
+    def ctx(frm: int, to: int, in_trip: int, out_trip: int, at: float) -> TransferContext:
+        return TransferContext(
+            snap.platforms[frm].complex_idx, frm, to, profile, at, in_trip, out_trip
+        )  # type: ignore[arg-type]
+
+    def official(frm: int, to: int, in_trip: int, out_trip: int, at: float) -> float | None:
+        return models.conservative.needed_seconds(ctx(frm, to, in_trip, out_trip, at))  # type: ignore[attr-defined, no-any-return]
+
+    def personal_or_official(
+        frm: int, to: int, in_trip: int, out_trip: int, at: float
+    ) -> float | None:
+        cons = official(frm, to, in_trip, out_trip, at)
+        pers = models.aggressive.needed_seconds(ctx(frm, to, in_trip, out_trip, at))  # type: ignore[attr-defined]
+        return cons if pers is None else pers if cons is None else min(pers, cons)
+
+    start = query.window_start
+    rides = max(1, query.max_transfers + 1)
+    o, d = complex_idx[query.from_], complex_idx[query.to]
+    expected = deadline_points(
+        reference_front(snap, ev, official, o, d, start, deadline, rides), deadline
+    )
+    baseline = sorted((it.departure, it.arrival, it.transfers + 1) for it in result.baseline)
+    assert baseline == expected
+    latest = max(expected, default=None)
+    best2 = max(
+        deadline_points(
+            reference_front(snap, ev, personal_or_official, o, d, start, deadline, rides),
+            deadline,
+        ),
+        default=None,
+    )
+    for it in result.aggressive:
+        assert start <= it.departure <= deadline and it.arrival <= deadline
+        assert it.transfers <= query.max_transfers
+        legs = [leg for leg in it.legs if isinstance(leg, TransferLeg)]
+        assert any(leg.tight for leg in legs)
+        if latest is None:
+            assert (it.saving_s, it.bet) == (None, None)
+            continue
+        assert it.departure > latest[0]
+        assert it.saving_s == it.departure - latest[0]
+        bet = it.bet
+        assert bet is not None and bet.saving_if_made_s == it.saving_s
+        in_bet = [
+            leg
+            for leg in legs
+            if leg.tight or any(dr.kind == "official-only" for dr in leg.risk.drivers)
+        ]
+        fallbacks = [None if leg.fallback is None else leg.fallback.arrival for leg in in_bet]
+        if any(f is None for f in fallbacks):
+            assert (bet.late_if_missed_s, bet.free_bet) == (None, False)
+        else:
+            arrivals = [f for f in fallbacks if f is not None]
+            assert bet.late_if_missed_s == max(arrivals) - deadline
+            assert bet.free_bet == all(f <= deadline for f in arrivals)
+            assert bet.cost_if_missed_vs_baseline_s == max(arrivals) - latest[1]
+    shown = [it.departure for it in (*result.baseline, *result.aggressive)]
+    if best2 is not None and profile.confidence_floor is None:
+        assert max(shown) == best2[0]
+    elif best2 is None:
+        assert not shown
+    return result

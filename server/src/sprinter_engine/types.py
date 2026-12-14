@@ -304,13 +304,41 @@ class CalibrationState:
 
 @dataclass(frozen=True, slots=True)
 class Query:
+    """A journey question: leave at or after ``depart_after``, or arrive by ``arrive_by``
+    (exactly one of the two is set; ``ValueError`` otherwise)."""
+
     from_: str
     """Complex id of the origin (``from`` in JSON)."""
     to: str
-    depart_after: Epoch
+    depart_after: Epoch | None
+    """Leave at or after this time; None in an arrive-by query."""
     window_s: int
+    """The departures considered: the ``window_s`` seconds from ``depart_after`` on, or the
+    ``window_s`` seconds before ``arrive_by`` (decision D24)."""
     profile: MobilityProfile
     max_transfers: int
+    arrive_by: Epoch | None = None
+    """Arrive at or before this time (the deadline); None in a depart-after query."""
+
+    def __post_init__(self) -> None:
+        if (self.depart_after is None) == (self.arrive_by is None):
+            raise ValueError("a query has either depart_after or arrive_by, not both or neither")
+
+    @property
+    def window_start(self) -> Epoch:
+        """The earliest departure considered."""
+        if self.depart_after is not None:
+            return self.depart_after
+        assert self.arrive_by is not None  # __post_init__
+        return self.arrive_by - self.window_s
+
+    @property
+    def window_end(self) -> Epoch:
+        """The latest departure considered (the deadline in an arrive-by query)."""
+        if self.depart_after is not None:
+            return self.depart_after + self.window_s
+        assert self.arrive_by is not None  # __post_init__
+        return self.arrive_by
 
 
 @dataclass(frozen=True, slots=True)
@@ -377,11 +405,18 @@ Leg = RideLeg | TransferLeg
 
 @dataclass(frozen=True, slots=True)
 class Bet:
+    """docs/risk-model.md, "The bet". Depart after: the saving is the earlier arrival. Arrive by
+    (decision D24): the saving is the later departure, and ``late_if_missed_s`` says how late
+    the latest fallback arrives."""
+
     p_make: float | None
     saving_if_made_s: float
     cost_if_missed_vs_baseline_s: float | None
     expected_saving_s: float | None
     free_bet: bool
+    late_if_missed_s: float | None = None
+    """Arrive by: the latest fallback arrival minus the deadline (≤ 0: still in time); None when
+    a fallback is missing, and always in a depart-after query."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,6 +428,8 @@ class Itinerary:
     transfers: int
     worst_slack_band: SlackBand
     saving_s: float | None
+    """Aggressive options: the time gained against the official reference (depart after: the
+    earlier arrival; arrive by: the later departure); None without a reference."""
     bet: Bet | None
     label: Literal["baseline", "sprinter-estimate"]
 
