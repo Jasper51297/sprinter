@@ -46,7 +46,7 @@ export const search = {
   'search.go': 'Search',
   'search.searching': 'Searching…',
   'search.station.placeholder': 'Station name or code',
-  'search.station.matches': 'Stations matching for {field}',
+  'search.station.matches': 'Stations for ‘{field}’',
   'search.station.recent': 'Recent stations',
   'search.station.count': { one: '{count} station found', other: '{count} stations found' },
 } as const;

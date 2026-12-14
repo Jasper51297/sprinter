@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { SEARCH_LIMITS, type Itinerary } from '@sprinter/contracts';
 import { expectedText, gainText, missText } from '../components/Options.tsx';
 import { amsterdamToEpoch } from '../domain/time.ts';
-import { setLanguageChoice } from '../i18n/index.ts';
+import { setLanguageChoice, t } from '../i18n/index.ts';
 import { SAMPLE_ARRIVE_BY, SAMPLE_DEADLINE } from '../test/fixtures.ts';
 import { renderApp } from '../test/helpers.tsx';
 import { fixtureEngine } from '../test/server.ts';
@@ -58,6 +58,21 @@ describe('the bet wording when arriving by a time', () => {
     expect(missText(BET, 'arrive-by')).toBe('Je komt 12 min te laat');
     expect(missText(onTime, 'arrive-by')).toBe('Je bent nog op tijd');
     expect(gainText(noOfficial, 'arrive-by')).toBe('Geen officiële optie komt op tijd aan');
+  });
+});
+
+describe('an arrive-by search with no official option', () => {
+  it('says how many hours were searched, singular and plural', () => {
+    expect(t('results.noBaselineArriveBy', { count: 3 })).toBe(
+      'No official option arrives in time in the 3 hours before.',
+    );
+    expect(t('results.noBaselineArriveBy', { count: 1 })).toBe(
+      'No official option arrives in time in the hour before.',
+    );
+    setLanguageChoice('nl');
+    expect(t('results.noBaselineArriveBy', { count: 1 })).toBe(
+      'Geen officiële optie komt op tijd aan in het uur ervoor.',
+    );
   });
 });
 

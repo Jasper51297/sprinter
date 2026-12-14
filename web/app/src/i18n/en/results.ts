@@ -29,7 +29,10 @@ export const results = {
   'results.arriveByTime': 'Arrive by {time} · profile {profile}',
   'results.baselineIntroArriveBy':
     'The latest options that arrive in time with NS change times: what an official planner would show.',
-  'results.noBaselineArriveBy': 'No official option arrives in time in the {hours} hours before.',
+  'results.noBaselineArriveBy': {
+    one: 'No official option arrives in time in the hour before.',
+    other: 'No official option arrives in time in the {count} hours before.',
+  },
   'results.betsIntroArriveBy':
     'Leave later and still arrive in time, if you make a tighter change. Best expected first; options whose chance is unknown are listed last.',
   'results.noBetsArriveBy': 'No later departure with a tighter change for this profile.',

@@ -381,7 +381,8 @@ latest connection failure.
 ### 1. Search
 
 **Favourites** come first, when the account has any (decision D25): one button per favourite
-journey, with its name or "From → To"; a tap searches it, leaving now. A favourite whose station
+journey, with its name or "From → To"; a tap searches it, leaving now, after the same timetable
+check as a typed search. A favourite whose station
 is not in the server's timetable is shown but cannot be tapped ("not in the timetable now").
 "Edit favourites" opens the favourites screen. With two stations chosen, "Add to favourites"
 adds the pair at the end of the list (`PUT /api/favourites` with the whole list); a pair that is
@@ -389,10 +390,12 @@ already a favourite says so, and an account holds at most 20 (`FAVOURITE_LIMITS`
 favourites cannot be loaded, a line says why and the rest of the screen works.
 
 From and to are typed into two station fields; a button between them (⇅, "Swap from and to")
-swaps them. Typing shows up to eight matching stations from the server's station list
+swaps them. Focus keeps the chosen station in the field (a screen reader reads it), selected,
+so typing replaces it. Typing shows up to eight matching stations from the server's station list
 (`GET /api/station-options`); tap one, or move through them with the arrow keys and take one
 with Enter (the field is an ARIA combobox and its list a listbox, so focus stays in the field).
-How many stations match is announced to screen readers. With the field empty, the list shows
+How many stations match is announced to screen readers (the live region is always in the page,
+so its first count is read out too). With nothing typed, the list shows
 "Use my location" (where the browser can give a position) and then the stations of your latest
 searches (at most 8, newest first; see "What the app keeps on the phone"). A tap on a field that
 already has focus opens its list again.
@@ -407,7 +410,8 @@ stays on this phone: only the station goes to your Sprinter server." The positio
 stored and never sent; only the chosen station's id goes into the search. A refused position
 says "Sprinter may not use your location. Allow it in your browser's settings, or type a
 station."; a position that cannot be found, or a browser without one, says so too. This is the
-only module that uses `navigator.geolocation` (lint enforces it); the server allows it for the
+only module that touches `geolocation` (lint refuses any `….geolocation` elsewhere, however it
+is reached; `lint-rules.test.ts` checks the rule); the server allows it for the
 app's own origin only (`Permissions-Policy: geolocation=(self)`).
 
 Matching (`web/app/src/domain/stations.ts`) compares folded text: accents and apostrophes
@@ -434,7 +438,12 @@ default, only when leaving) searches from the exact current time; **Today**,
 **Tomorrow** and each later day the server's timetable covers pick a day, and show an hour and a
 minute select (the phone's own wheels) with the minutes in 5-minute steps, 00 to 55. The selects
 start at the next 5-minute mark (at 07:52, 07:55; just before midnight, 00:00 on the next day)
-and keep their time when another day is tapped. Switching to "Arrive by" while "Now" is chosen
+and keep their time when another day is tapped; until the hour or minute is chosen by hand, a day
+chip starts from the next 5-minute mark of the moment it is tapped. A day the server's timetable
+does not cover (Today or Tomorrow) is shown with "(no timetable)" but cannot be chosen. On the
+autumn night the clocks go back, 02:00–02:59 happens twice and a picked 02:xx means the first
+time (summer time); on the spring night they go forward, hour 02 cannot be chosen, and a day that
+would land on it moves to 03 (`domain/departure.ts`). Switching to "Arrive by" while "Now" is chosen
 starts the selects an hour ahead, on a 5-minute mark (at 07:52, Today 08:55). Everything is
 Amsterdam time (`web/app/src/domain/departure.ts`, `components/TimePicker.tsx`).
 
@@ -537,8 +546,9 @@ with Refresh), a screen showing one option (the option, its transfer detail or l
 showing the same option at its new place in the lists: an option is recognised by its trains
 (trip ids) and the stations where it changes, not by its times, which move with delays, or its
 place, which the server's ranking may change (`web/app/src/domain/identity.ts`). The address is
-replaced, not added to the history. An option that is no longer in the answer is "Not
-available".
+replaced, not added to the history. When the new answer no longer has the option, the app goes
+back to the results, which say "The option you were looking at is no longer in the results after
+the latest update."; it never shows another option in its place.
 
 ### 3. Transfer detail
 
@@ -785,16 +795,23 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   written anywhere but a theme variable.
 - **Text size.** Sizes are in rem from a root of 112.5 % (18 px at the browser's default), so
   text follows the reader's text size; on iOS the root is the system's text size (Dynamic Type,
-  `font: -apple-system-body`). Touch targets are at least 48 px.
+  `font: -apple-system-body`). Touch targets are at least 48 px. The layout holds up to 200 %
+  text in both languages: long words break instead of widening the page, the navigation's labels
+  wrap within five equal columns and the bar grows with them, the fact grids drop to one column,
+  and the day chips wrap; a browser test checks every main screen at 200 % in English and Dutch
+  (nothing wider than the screen, every navigation link on screen and apart, no bottom button
+  covered) and the Dutch navigation at 130 % (`e2e/text-size.spec.ts`).
 - **Screen readers.** Every control has a name in the active language (icon-only buttons such as
   the swap button an `aria-label`); `<html lang>` names the language; the header, main content
   and navigation are landmarks, and a "Skip to content" button, first on the page, moves focus to
   the main content. The station fields are comboboxes (see "Search"). Slack and chance are always
   words; their icons and colours only repeat them. Live mode's verdict is a word as well as a
   colour.
-- **Dialogs.** The step-up dialog takes focus when it opens, keeps Tab and Shift+Tab inside
-  itself, cancels with Escape, and gives focus back afterwards to what opened it, or to the main
-  content when that is gone (`components/dialog.ts`).
+- **Dialogs.** The step-up dialog and the walkthrough take focus when they open, mark everything
+  behind them `inert` (not focusable, clickable or read out), keep Tab and Shift+Tab inside, move
+  focus that still lands outside back in, close with Escape (also while focus is on the page
+  itself), and give focus back afterwards to what opened them, or to the main content when that
+  is gone (`components/dialog.ts`).
 - **Checks.** The browser tests scan the main screens with axe-core in both themes and fail on
   any serious or critical violation (see "Tests").
 

@@ -48,7 +48,7 @@ export const search = {
   'search.go': 'Zoeken',
   'search.searching': 'Zoeken…',
   'search.station.placeholder': 'Stationsnaam of -code',
-  'search.station.matches': 'Stations die passen bij {field}',
+  'search.station.matches': 'Stations voor ‘{field}’',
   'search.station.recent': 'Recente stations',
   'search.station.count': { one: '{count} station gevonden', other: '{count} stations gevonden' },
 } as const satisfies Translation<typeof en>;

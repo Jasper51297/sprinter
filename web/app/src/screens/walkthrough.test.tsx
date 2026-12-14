@@ -18,13 +18,13 @@ describe('the first-run walkthrough', () => {
     expect(within(dialog).getByText('Step 1 of 3')).toBeInTheDocument();
     expect(within(dialog).getByRole('heading', { name: 'A bet, not a promise' })).toBeVisible();
     expect(dialog).toHaveTextContent('not NS information');
-    expect(within(dialog).getByRole('button', { name: 'Next' })).toHaveFocus();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Next' })).toHaveFocus());
     expect(within(dialog).queryByRole('button', { name: 'Back' })).toBeNull();
 
     await user.click(within(dialog).getByRole('button', { name: 'Next' }));
     expect(within(dialog).getByText('Step 2 of 3')).toBeInTheDocument();
     const live = within(dialog).getByRole('heading', { name: 'Live mode at the change' });
-    expect(live).toHaveFocus();
+    await waitFor(() => expect(live).toHaveFocus());
     expect(dialog).toHaveTextContent('GO when you have time, TIGHT when it is close, NO-GO');
 
     await user.click(within(dialog).getByRole('button', { name: 'Next' }));
@@ -63,7 +63,7 @@ describe('the first-run walkthrough', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Welcome to Sprinter' });
     const skip = within(dialog).getByRole('button', { name: 'Skip' });
     const next = within(dialog).getByRole('button', { name: 'Next' });
-    expect(next).toHaveFocus();
+    await waitFor(() => expect(next).toHaveFocus());
     await user.tab();
     expect(skip).toHaveFocus();
     await user.tab({ shift: true });

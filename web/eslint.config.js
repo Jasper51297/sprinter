@@ -2,6 +2,27 @@ import js from '@eslint/js';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
+/** React escapes everything it renders as text; raw HTML would bypass that. */
+const NO_RAW_HTML = [
+  {
+    selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+    message: 'never render raw HTML: React escapes data only when it renders text',
+  },
+  {
+    selector: "MemberExpression[property.name='innerHTML']",
+    message: 'never write raw HTML into the DOM',
+  },
+];
+
+/** The phone's position is asked for in one module only, however it is reached (decision D26). */
+const NO_POSITION = [
+  {
+    selector:
+      "MemberExpression[property.name='geolocation'], MemberExpression[property.value='geolocation']",
+    message: 'the position is used only in app/src/domain/location.ts, on the phone (decision D26)',
+  },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -31,31 +52,12 @@ export default tseslint.config(
     ...reactHooks.configs.flat.recommended,
     rules: {
       ...reactHooks.configs.flat.recommended.rules,
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-          message: 'never render raw HTML: React escapes data only when it renders text',
-        },
-        {
-          selector: "MemberExpression[property.name='innerHTML']",
-          message: 'never write raw HTML into the DOM',
-        },
-      ],
-      'no-restricted-properties': [
-        'error',
-        {
-          object: 'navigator',
-          property: 'geolocation',
-          message:
-            'the position is used only in app/src/domain/location.ts, on the phone (decision D26)',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...NO_RAW_HTML, ...NO_POSITION],
     },
   },
   {
     // The one module that asks for the phone's position; it never stores or sends it.
     files: ['app/src/domain/location.ts'],
-    rules: { 'no-restricted-properties': 'off' },
+    rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML] },
   },
 );

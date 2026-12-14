@@ -20,7 +20,7 @@ export const explain = {
   'explain.driver.heuristicNoOutcomes':
     'geschatte indeling van het station en nog geen vastgelegde uitkomsten voor deze twee sporen',
   'explain.driver.heuristicFewOutcomes':
-    'geschatte indeling van het station en minder dan één vastgelegde uitkomst voor deze twee sporen, nu oudere uitkomsten minder meetellen',
+    'geschatte indeling van het station en minder dan één vastgelegde uitkomst voor deze twee sporen, als oudere uitkomsten minder meetellen',
   'explain.driver.noDelayModel': 'geen vertragingsmodel geladen',
   'explain.driver.noDelayMetro': 'nog geen vertragingshistorie voor de metro',
   'explain.driver.noDelayEntry':

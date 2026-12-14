@@ -86,7 +86,7 @@ export function ResultsScreen() {
         {app.baseline.length === 0 ? (
           <p>
             {arriveBy
-              ? t('results.noBaselineArriveBy', { hours: Math.round(query.windowS / 3600) })
+              ? t('results.noBaselineArriveBy', { count: Math.round(query.windowS / 3600) })
               : t('results.noBaseline')}
           </p>
         ) : (

@@ -4,7 +4,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderApp } from '../test/helpers.tsx';
+import { freshStore, renderApp } from '../test/helpers.tsx';
 import { fixtureEngine, memoryAccounts } from '../test/server.ts';
 
 const POSITION = { latitude: 51.9215, longitude: 4.40895 };
@@ -43,7 +43,8 @@ describe('use my location', () => {
     const asked = fakeGeolocation(null);
     const engine = fixtureEngine();
     const accounts = memoryAccounts();
-    await renderApp({ engine, accounts });
+    const store = await freshStore();
+    await renderApp({ engine, accounts, store });
     await user.click(await screen.findByLabelText('From'));
     await user.click(screen.getByRole('option', { name: 'Use my location' }));
     expect(asked).toHaveLength(1);
@@ -60,9 +61,15 @@ describe('use my location', () => {
     await user.click(screen.getByRole('button', { name: 'Search' }));
     await screen.findByRole('heading', { name: 'Sprinter bets' });
     expect(engine.searches[0]?.from).toBe('stoparea:17964');
-    // The position appears in nothing the app sent.
-    const sent = JSON.stringify([engine.searches, accounts.calls]);
-    expect(sent).not.toMatch(/51\.92|4\.40|latitude|longitude/);
+    // The position appears in nothing the app sent, nor in anything it keeps on the phone
+    // (the requests in full are checked by the browser test, e2e/location.spec.ts).
+    const POSITION = /51\.92|4\.40|latitude|longitude/;
+    const sent = JSON.stringify([engine.searches, accounts.calls, accounts.favouriteWrites]);
+    expect(sent).not.toMatch(POSITION);
+    const keys = ['lastSearch', 'recentStations', 'language', 'installHint'] as const;
+    const kept = await Promise.all(keys.map((k) => store.get(k)));
+    expect(kept[1]).toBeDefined();
+    expect(JSON.stringify(kept)).not.toMatch(POSITION);
   });
 
   it('works from the keyboard: the first option of the empty field', async () => {
@@ -106,7 +113,7 @@ describe('other names', () => {
     await renderApp();
     await user.click(await screen.findByLabelText('To'));
     await user.keyboard('den bosch');
-    const list = screen.getByRole('listbox', { name: 'Stations matching for To' });
+    const list = screen.getByRole('listbox', { name: 'Stations for ‘To’' });
     expect(within(list).getAllByRole('option')[0]).toHaveTextContent(
       "'s-Hertogenbosch (Den Bosch) HT",
     );

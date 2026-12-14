@@ -353,8 +353,9 @@ describe('live mode', () => {
     );
     const outcomes = memoryOutcomes();
     await renderApp({ store, outcomes, now: () => now, hash: '#/bet/0/live/1' });
-    await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('STALE'));
-    expect(screen.getByTestId('age')).toHaveTextContent('Live data 90 s old.');
+    // STALE shows before the live data arrives too: wait for the data itself.
+    await waitFor(() => expect(screen.getByTestId('age')).toHaveTextContent('Live data 90 s old.'));
+    expect(screen.getByTestId('verdict')).toHaveTextContent('STALE');
     await user.click(screen.getByRole('button', { name: 'Log outcome' }));
     await user.click(screen.getByRole('button', { name: 'Just made it' }));
     await screen.findByText('Logged: Just made it.');

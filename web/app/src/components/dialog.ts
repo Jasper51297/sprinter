@@ -82,7 +82,8 @@ export function useDialogFocus(
       // takes focus, not the start of the page.
       requestAnimationFrame(() => {
         const now = document.activeElement;
-        if (now === null || now === document.body) {
+        const another = document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+        if (!another && (now === null || now === document.body)) {
           document.getElementById('main')?.focus();
         }
       });

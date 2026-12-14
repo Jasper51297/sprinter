@@ -15,7 +15,12 @@ test('allowed: the nearest station, and the position stays on the phone', async 
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation(HERE);
   await page.clock.setFixedTime(SAMPLE_NOW * 1000);
-  const server = await fakeServer(page);
+  await fakeServer(page);
+  // Every request in full: method, address with its query, every header, and the body.
+  const sent: string[] = [];
+  page.on('request', (r) => {
+    sent.push(`${r.method()} ${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ''}`);
+  });
   await page.goto('/');
   await appReady(page);
   await page.getByLabel('From', { exact: true }).click();
@@ -26,10 +31,37 @@ test('allowed: the nearest station, and the position stays on the phone', async 
   await page.getByRole('option', { name: /Utrecht Centraal/ }).click();
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('heading', { name: 'Sprinter bets' })).toBeVisible();
-  for (const r of server.requests) {
-    const sent = `${r.path} ${JSON.stringify(r.body)}`;
-    expect(sent).not.toMatch(/51\.92|4\.40|latitude|longitude/);
-  }
+  const POSITION = /51\.92|4\.40|latitude|longitude/;
+  expect(sent.length).toBeGreaterThan(3);
+  expect(sent.filter((r) => POSITION.test(r))).toEqual([]);
+  // Nor is it kept on the phone: not in IndexedDB, not in Cache Storage.
+  const stored = await page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const open = indexedDB.open('sprinter');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('kv');
+          const keys = tx.objectStore('kv').getAllKeys();
+          const values = tx.objectStore('kv').getAll();
+          tx.oncomplete = () => {
+            resolve(JSON.stringify([keys.result, values.result]));
+            open.result.close();
+          };
+        };
+      }),
+  );
+  expect(stored).toContain('recentStations');
+  expect(stored).not.toMatch(POSITION);
+  const cached = await page.evaluate(async () => {
+    const out: string[] = [];
+    for (const name of await caches.keys()) {
+      for (const req of await (await caches.open(name)).keys()) {
+        out.push(req.url);
+      }
+    }
+    return out.join(' ');
+  });
+  expect(cached).not.toMatch(POSITION);
 });
 
 test('refused: the field says so and stays empty', async ({ page, context }) => {

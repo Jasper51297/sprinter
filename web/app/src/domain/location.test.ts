@@ -10,7 +10,7 @@ const BESIDE_SCHIEDAM = { lat: 51.9215, lon: 4.40895 };
 
 describe('the nearest station', () => {
   it('measures along the earth', () => {
-    // Utrecht Centraal to Amsterdam Centraal: about 33 km as the crow flies.
+    // Utrecht Centraal to Amsterdam Centraal: about 35 km as the crow flies.
     const d = distanceM({ lat: 52.08944, lon: 5.11028 }, { lat: 52.37889, lon: 4.90056 });
     expect(d).toBeGreaterThan(34_000);
     expect(d).toBeLessThan(36_000);

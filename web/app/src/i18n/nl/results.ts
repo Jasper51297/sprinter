@@ -27,7 +27,10 @@ export const results = {
   'results.arriveByTime': 'Aankomst uiterlijk {time} · profiel {profile}',
   'results.baselineIntroArriveBy':
     'De laatste opties die op tijd aankomen met de overstaptijden van NS: wat een officiële planner laat zien.',
-  'results.noBaselineArriveBy': 'Geen officiële optie komt op tijd aan in de {hours} uur ervoor.',
+  'results.noBaselineArriveBy': {
+    one: 'Geen officiële optie komt op tijd aan in het uur ervoor.',
+    other: 'Geen officiële optie komt op tijd aan in de {count} uur ervoor.',
+  },
   'results.betsIntroArriveBy':
     'Later vertrekken en toch op tijd aankomen, als je een krappere overstap haalt. De grootste verwachte winst bovenaan; opties waarvan de kans onbekend is, staan onderaan.',
   'results.noBetsArriveBy': 'Geen later vertrek met een krappere overstap voor dit profiel.',

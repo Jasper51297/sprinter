@@ -111,7 +111,7 @@ describe('stations', () => {
     const from = await screen.findByRole('combobox', { name: 'From' });
     await user.click(from);
     await user.keyboard('centr');
-    const list = screen.getByRole('listbox', { name: 'Stations matching for From' });
+    const list = screen.getByRole('listbox', { name: 'Stations for ‘From’' });
     const options = within(list).getAllByRole('option');
     expect(options.length).toBeGreaterThan(1);
     expect(from).toHaveAttribute('aria-expanded', 'true');
@@ -151,6 +151,15 @@ describe('stations', () => {
     await renderApp({ store });
     await user.click(await screen.findByLabelText('From'));
     expect(screen.queryByRole('listbox', { name: 'Recent stations' })).toBeNull();
+  });
+
+  it('forgets the recent stations whenever the server says nobody is signed in', async () => {
+    // A session that ended elsewhere: the app starts signed out, and only its shell can clean up.
+    const store = await freshStore();
+    await store.set('recentStations', { accountId: ACCOUNT_ID, ids: ['stoparea:17964'] });
+    await renderApp({ store, accounts: memoryAccounts({ signedIn: false }) });
+    await screen.findByRole('heading', { name: 'Sign in' });
+    await waitFor(async () => expect(await store.get('recentStations')).toBeUndefined());
   });
 
   it('forgets the recent stations at sign-out', async () => {
