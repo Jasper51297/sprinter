@@ -23,6 +23,8 @@ is out of date):
   fixture snapshot ``tt2027_20261214`` with ``data/stations`` and the delay model, without
   realtime data. Built by the same code the route runs, and checked against the ``SearchView``
   contract.
+- ``data/fixtures/snapshots/sample-arrive-by.json``: the same, arriving by 09:00 that day
+  (the default three-hour window), with the server's clock at 05:00.
 
 The fixture snapshot is built into ``data/runtime/snapshots`` first when it is missing or out of
 date (as ``make cases`` does). The search runs the numba-compiled engine, so a run takes a few
@@ -66,9 +68,12 @@ PROFILES_TS = REPO_ROOT / "web" / "contracts" / "src" / "generated" / "profiles.
 LIMITS_TS = REPO_ROOT / "web" / "contracts" / "src" / "generated" / "limits.ts"
 TEXTS_TS = REPO_ROOT / "web" / "contracts" / "src" / "generated" / "texts.ts"
 SAMPLE_SEARCH = REPO_ROOT / "data" / "fixtures" / "snapshots" / "sample-search.json"
+SAMPLE_ARRIVE_BY = REPO_ROOT / "data" / "fixtures" / "snapshots" / "sample-arrive-by.json"
 FIXTURE = "tt2027_20261214"
 SAMPLE_FROM, SAMPLE_TO = "sdm", "ut"  # NS station codes
 SAMPLE_DEPART = 1797231600  # 2026-12-14 08:00 Europe/Amsterdam
+SAMPLE_ARRIVE = SAMPLE_DEPART + 3600  # 2026-12-14 09:00 Europe/Amsterdam
+SAMPLE_CLOCK = SAMPLE_DEPART - 3 * 3600  # the server's clock: 05:00, before every departure
 
 
 def render_profiles() -> str:
@@ -193,7 +198,8 @@ def render_texts() -> str:
     )
 
 
-def render_sample_search() -> str:
+def render_samples() -> tuple[str, str]:
+    """The depart-after and the arrive-by sample, each a ``SearchView`` as JSON."""
     snapshots = REPO_ROOT / "data" / "runtime" / "snapshots"
     snapshot_dir = snapshots / FIXTURE
     ensure_snapshot(
@@ -212,29 +218,28 @@ def render_sample_search() -> str:
         REPO_ROOT / "config" / "station-aliases.yaml",
     )
     ids = {c.iff_code.lower(): c.id for c in loaded.snapshot.complexes if c.iff_code}
-    request = SearchRequest.model_validate(
-        {
-            "from": ids[SAMPLE_FROM],
-            "to": ids[SAMPLE_TO],
-            "departAfter": SAMPLE_DEPART,
-            "profileId": "running",
-        }
-    )
     profile = MobilityProfile.model_validate(to_json(DEFAULT_PROFILES["running"]))
+    bodies = []
     with tempfile.TemporaryDirectory() as empty:  # no realtime overlay: planned times
-        host = EngineHost(DataPaths(Path(empty)))
-        body = host.search(base_planner(loaded), request, profile)
-    view = json.loads(body)
-    SearchView.model_validate_json(body)
-    return json.dumps(view, indent=2, ensure_ascii=False) + "\n"
+        host = EngineHost(DataPaths(Path(empty)), clock=lambda: SAMPLE_CLOCK)
+        for when in ({"departAfter": SAMPLE_DEPART}, {"arriveBy": SAMPLE_ARRIVE}):
+            request = SearchRequest.model_validate(
+                {"from": ids[SAMPLE_FROM], "to": ids[SAMPLE_TO], "profileId": "running", **when}
+            )
+            body = host.search(base_planner(loaded), request, profile)
+            SearchView.model_validate_json(body)
+            bodies.append(json.dumps(json.loads(body), indent=2, ensure_ascii=False) + "\n")
+    return bodies[0], bodies[1]
 
 
 def render_outputs() -> dict[Path, str]:
+    depart, arrive = render_samples()
     return {
         PROFILES_TS: render_profiles(),
         LIMITS_TS: render_limits(),
         TEXTS_TS: render_texts(),
-        SAMPLE_SEARCH: render_sample_search(),
+        SAMPLE_SEARCH: depart,
+        SAMPLE_ARRIVE_BY: arrive,
     }
 
 

@@ -12,8 +12,9 @@ entry. They show account metadata only, never outcomes or journeys.
 - ``GET    /links``: ``LinkList`` (links not yet expired); ``DELETE /links/{id}`` revokes one.
 - ``GET``/``PUT /sign-up``: ``SignUpView`` (mode and caps, the number of accounts, and when a
   cap last refused a sign-up); ``PUT`` takes ``SignUpSettings``.
-- ``POST   /accounts/bulk`` (``BulkAction``): disable or delete the user accounts created in a
-  time range that have no outcomes; ``BulkResult``.
+- ``POST   /accounts/bulk`` (``BulkAction``): disable or delete the unused user accounts (no
+  outcomes, no favourites, the first-run walkthrough not finished) created in a time range;
+  ``BulkResult``.
 - ``GET    /audit?before=&limit=``: ``AuditPage``, newest first (``limit`` 1–200, default 50).
 
 An admin cannot disable or delete their own account here (the account screen deletes it), and

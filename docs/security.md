@@ -148,7 +148,7 @@ volume, and an export someone downloaded.
   or make it invite-only). The day's count and the number of accounts come from the database,
   so a restart does not reset them; the admin screen shows when each cap last refused a
   sign-up, and a bulk action disables or deletes the user accounts created in a time range that
-  have no outcomes. Sign-up options are limited to 10 per address per hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
+  have no outcomes and no favourites and never finished the first-run walkthrough. Sign-up options are limited to 10 per address per hour. Each account's outcome log holds at most 20,000 records, and the whole database at most
   `SPRINTER_MAX_DATABASE_MB` (outcome writes beyond answer 507 `storage-full`); deleting an
   account gives its pages back to the file system (incremental vacuum). Per account: 60 changes
   to outcomes, the learning setting and profiles per minute, 120 reads (outcome pages, status,
@@ -272,10 +272,13 @@ volume, and an export someone downloaded.
 
 - **Favourites and settings.** `PUT /api/favourites` replaces the account's whole list (at most
   20, each from–to pair once, station ids of at most 100 characters `A–Z a–z 0–9 : . _ -`); a
-  label is at most 40 characters without control or format characters (bidirectional overrides
-  and zero-width characters among them) and without surrounding spaces, and the app shows it as
-  text. Station ids the timetable does not have are kept and answered as unavailable. It and
-  `PUT /api/account/settings` count against the account's 60 changes per minute.
+  label is at most 40 code points without surrounding spaces, without control, format,
+  private-use or unassigned characters (bidirectional overrides, zero-width characters and
+  noncharacters among them), without the invisible Hangul fillers and blank Braille pattern,
+  and with at most 2 combining marks on one character; the app shows it as text. Station ids
+  the timetable does not have are kept and answered as unavailable. The same rules apply to the
+  station aliases file. Writing favourites or settings counts against the account's 60 changes
+  per minute, reading them (and the station options) against its 120 reads.
 
 ## Location
 
@@ -301,9 +304,9 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   query strings name trains and dates).
 - The audit log holds time, actor id, action and target id. The admin view adds the usernames of
   accounts that still exist; it never holds journeys, outcomes or addresses.
-- Anything that identifies a journey travels in a POST body (`/api/search`,
-  `/api/reestimate`, `/api/live`, `/api/outcomes`), never in a URL, so it does not show up in
-  NPM's access log either. The fit logs counts only. The identifiers in URLs are random ids
+- Anything that identifies a journey travels in a request body (`POST /api/search`,
+  `/api/reestimate`, `/api/live`, `/api/outcomes`, `PUT /api/favourites`), never in a URL, so it
+  does not show up in NPM's access log either. The fit logs counts only. The identifiers in URLs are random ids
   (outcome records, passkeys, sessions, accounts, links) and the audit page's `before` number.
 - The server keeps search requests and results in memory only while answering. Every `/api`
   answer without its own caching rule carries `Cache-Control: no-store`.
@@ -321,6 +324,11 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   it) can read `sprinter.db`. Deleted accounts and outcomes stay in pre-migration copies
   (`sprinter.schema<version>.db`) until those are deleted by hand, and in volume backups for as
   long as those are kept. Delete the copy once the new version runs well (`docs/deploy.md`).
+- A pre-migration copy also holds the session hashes, passkeys, recovery codes, roles and
+  disabled flags of its moment. Putting it back undoes every change since: ended sessions work
+  again, removed passkeys and used recovery codes return, disabled or demoted accounts are
+  restored and deleted accounts come back. `docs/deploy.md` describes rolling back from schema
+  4 to 3 in place instead; after a copy is put back, end all sessions and redo the deletions.
 - An admin can read account metadata (usernames, activity days, counts), disable, delete and
   issue recovery links for any account; a recovery link an admin issues can take over that
   account. The audit log records it, but an admin is trusted.

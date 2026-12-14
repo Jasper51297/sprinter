@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Final, Literal, Union
 
 from pydantic import BaseModel, Field, RootModel, TypeAdapter, create_model
 
-from .common import ApiContract, Contract, Epoch, Mode
+from .common import ApiContract, Contract, Epoch, Mode, TimeBucket
 from .delay_model import DelayLevel
 from .station import GeometrySource
 
@@ -29,7 +29,11 @@ _TRAIN: Final[dict[str, Any]] = {"trainNumber": str | None, "tripId": str}
 _STATION: Final[dict[str, Any]] = {"complexId": str, "stationName": str}
 
 RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
-    "inbound-delay.history": {"level": DelayLevel, "samples": int},
+    "inbound-delay.history": {
+        "level": DelayLevel,
+        "samples": int,
+        "bucket": TimeBucket | None,
+    },
     "inbound-delay.realtime": {"delayS": int},
     "model-uncertainty": {"sigmaS": int, "geometry": GeometrySource},
     "heuristic-geometry.no-outcomes": {},
@@ -63,6 +67,7 @@ ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
         "speedOutcomes": float,
         "pairCorrectionS": int,
         "pairOutcomes": float,
+        "bucket": TimeBucket,
     },
     "calibration-wait": {"waitS": int, "until": Epoch},
     "official.designated": {},

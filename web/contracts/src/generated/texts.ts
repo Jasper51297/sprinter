@@ -5,7 +5,8 @@
 export const RISK_DRIVER_PARAMS = {
   "inbound-delay.history": [
     "level",
-    "samples"
+    "samples",
+    "bucket"
   ],
   "inbound-delay.realtime": [
     "delayS"
@@ -64,7 +65,8 @@ export const ASSUMPTION_PARAMS = {
     "speedFactor",
     "speedOutcomes",
     "pairCorrectionS",
-    "pairOutcomes"
+    "pairOutcomes",
+    "bucket"
   ],
   "calibration-wait": [
     "waitS",

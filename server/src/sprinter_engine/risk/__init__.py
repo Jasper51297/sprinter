@@ -229,7 +229,11 @@ class RiskModel:
         p_make = self.delays.p_make(entry, inp.slack_s, math.sqrt(variance_e))
         delay_driver = _driver(
             "inbound-delay",
-            {"level": str(entry.level), "samples": entry.n},
+            {
+                "level": str(entry.level),
+                "samples": entry.n,
+                "bucket": None if entry.bucket is None else str(entry.bucket),
+            },
             f"inbound arrival delay (history: {str(entry.level).replace('_', ' ')}, "
             f"n = {num_str(entry.n)})",
             variant="history",

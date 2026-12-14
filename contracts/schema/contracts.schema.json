@@ -683,6 +683,14 @@
     "AssumptionLearnedSpeedAndPairParams": {
       "additionalProperties": false,
       "properties": {
+        "bucket": {
+          "enum": [
+            "weekday-peak",
+            "weekday-offpeak",
+            "weekend"
+          ],
+          "type": "string"
+        },
         "pairCorrectionS": {
           "type": "integer"
         },
@@ -700,7 +708,8 @@
         "speedFactor",
         "speedOutcomes",
         "pairCorrectionS",
-        "pairOutcomes"
+        "pairOutcomes",
+        "bucket"
       ],
       "title": "AssumptionLearnedSpeedAndPairParams",
       "type": "object"
@@ -1326,7 +1335,7 @@
     },
     "BulkAction": {
       "additionalProperties": false,
-      "description": "``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in\n``[createdFrom, createdTo)`` that have no outcomes (admins are never touched).",
+      "description": "``POST /api/admin/accounts/bulk``: disable or delete the user accounts created in\n``[createdFrom, createdTo)`` that are unused: no outcomes, no favourites, and the first-run\nwalkthrough not finished (admins are never touched).",
       "properties": {
         "action": {
           "enum": [
@@ -1836,6 +1845,30 @@
         "confirmUsername"
       ],
       "title": "DeleteAccount",
+      "type": "object"
+    },
+    "DepartureWindow": {
+      "additionalProperties": false,
+      "description": "The departures from the origin a search considered (both ends included).",
+      "properties": {
+        "end": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "DepartureWindow",
       "type": "object"
     },
     "DisabledUpdate": {
@@ -4470,6 +4503,21 @@
     "RiskDriverInboundDelayHistoryParams": {
       "additionalProperties": false,
       "properties": {
+        "bucket": {
+          "anyOf": [
+            {
+              "enum": [
+                "weekday-peak",
+                "weekday-offpeak",
+                "weekend"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "level": {
           "$ref": "#/$defs/DelayLevel"
         },
@@ -4479,7 +4527,8 @@
       },
       "required": [
         "level",
-        "samples"
+        "samples",
+        "bucket"
       ],
       "title": "RiskDriverInboundDelayHistoryParams",
       "type": "object"
@@ -5196,6 +5245,21 @@
           },
           "type": "array"
         },
+        "arriveByEmpty": {
+          "anyOf": [
+            {
+              "enum": [
+                "past",
+                "unreachable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Arriving by, when nothing is found: 'past', nothing leaving now or later arrives by the deadline (no train you can still take arrives by then; the window is null when it would end before now, or set when now cut its start); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when a window the clock did not cut holds no journey (decision D24)."
+        },
         "baseline": {
           "items": {
             "$ref": "#/$defs/Itinerary"
@@ -5204,12 +5268,25 @@
         },
         "diagnostics": {
           "$ref": "#/$defs/SearchDiagnostics"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DepartureWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself."
         }
       },
       "required": [
         "baseline",
         "aggressive",
-        "diagnostics"
+        "diagnostics",
+        "window",
+        "arriveByEmpty"
       ],
       "title": "SearchResult",
       "type": "object"

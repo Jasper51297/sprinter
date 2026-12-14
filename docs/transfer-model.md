@@ -336,7 +336,7 @@ Each assumption of an estimate is an object: a stable `code`, its `params` and t
 | `lift` | none | uses a lift: no path with stairs or escalators exists |
 | `gates` | `seconds` | includes 10 s to check out and in at the ticket gates (train ↔ metro) |
 | `learned.speed` | `speedFactor` (2 decimals), `speedOutcomes` | includes a correction learned from your logged outcomes: speed ×… |
-| `learned.speed-and-pair` | as above, `pairCorrectionS` (signed), `pairOutcomes` | … ; this platform pair at this time of day ±N s … |
+| `learned.speed-and-pair` | as above, `pairCorrectionS` (signed), `pairOutcomes`, `bucket` (the time bucket of the pair's correction) | … ; this platform pair at this time of day ±N s … |
 | `calibration-wait` | `waitS`, `until` (epoch) | includes N s waiting until HH:MM … |
 | `official.designated` | none | official NS-designated connection … (change rule type 0) |
 | `official.timed` | none | official timed connection: the onward train may wait (type 1) |

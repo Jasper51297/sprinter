@@ -362,7 +362,7 @@ def test_every_driver_carries_a_code_and_the_numbers_of_its_text() -> None:
 
     history = codes(rm.assess(inp(**pair)))
     params, detail = history["inbound-delay.history"]
-    assert params == {"level": "station_bucket", "samples": 100}
+    assert params == {"level": "station_bucket", "samples": 100, "bucket": "weekday-peak"}
     assert detail == "inbound arrival delay (history: station bucket, n = 100)"
     assert history["model-uncertainty"] == (
         {"sigmaS": 10, "geometry": "osm"},

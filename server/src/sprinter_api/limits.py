@@ -40,8 +40,8 @@ docs/deploy.md):
 | calls to NS behind ``/api/live`` (cached answers are free) | the server | 60 per minute |
 | calls to NS behind ``/api/live`` (cached answers are free) | account | 10 per minute |
 | outcome import | account | 3 per hour |
-| changes to outcomes, the learning setting and profiles | account | 60 per minute |
-| outcome pages, status, the calibration view, account events | account | 120 per minute |
+| changes (outcomes, learning setting, profiles, favourites, settings) | account | 60 per minute |
+| reads: outcomes, status, calibration, events, favourites, settings, stations | account | 120/min |
 | exports (``/api/outcomes/export``, ``/api/account/export``) | account | 3 per hour |
 | sign-ups completed | client address | the admin's cap (3 per hour) |
 | sign-up options | client address | 10 per hour |

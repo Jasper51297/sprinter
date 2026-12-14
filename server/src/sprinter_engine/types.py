@@ -337,8 +337,9 @@ class Query:
     depart_after: Epoch | None
     """Leave at or after this time; None in an arrive-by query."""
     window_s: int
-    """The departures considered: the ``window_s`` seconds from ``depart_after`` on, or the
-    ``window_s`` seconds before ``arrive_by`` (decision D24)."""
+    """How many seconds of departures to consider: from ``depart_after`` on, or (arrive by)
+    those ending at the latest departure that could still arrive by ``arrive_by`` (decision
+    D24, docs/engine.md)."""
     profile: MobilityProfile
     max_transfers: int
     arrive_by: Epoch | None = None
@@ -347,22 +348,6 @@ class Query:
     def __post_init__(self) -> None:
         if (self.depart_after is None) == (self.arrive_by is None):
             raise ValueError("a query has either depart_after or arrive_by, not both or neither")
-
-    @property
-    def window_start(self) -> Epoch:
-        """The earliest departure considered."""
-        if self.depart_after is not None:
-            return self.depart_after
-        assert self.arrive_by is not None  # __post_init__
-        return self.arrive_by - self.window_s
-
-    @property
-    def window_end(self) -> Epoch:
-        """The latest departure considered (the deadline in an arrive-by query)."""
-        if self.depart_after is not None:
-            return self.depart_after + self.window_s
-        assert self.arrive_by is not None  # __post_init__
-        return self.arrive_by
 
 
 @dataclass(frozen=True, slots=True)
@@ -468,10 +453,30 @@ class SearchDiagnostics:
 
 
 @dataclass(frozen=True, slots=True)
+class DepartureWindow:
+    """The departures from the origin a search considered (both ends included)."""
+
+    start: Epoch
+    end: Epoch
+
+
+@dataclass(frozen=True, slots=True)
 class SearchResult:
     baseline: tuple[Itinerary, ...]
     aggressive: tuple[Itinerary, ...]
     diagnostics: SearchDiagnostics
+    window: DepartureWindow | None = None
+    """Depart after: ``depart_after`` to ``depart_after + window_s``. Arrive by: ``window_s``
+    seconds ending at the deadline minus the shortest travel time the timetable allows, and
+    starting no earlier than the caller's ``now``. None when no departure can arrive in time
+    (the window would end before ``now``, or no rides connect the stations) and for one
+    station to itself."""
+    arrive_by_empty: Literal["past", "unreachable"] | None = None
+    """Arrive by, when nothing is found: ``past``, nothing leaving at ``now`` or later arrives
+    by the deadline (no train you can still take arrives by then): the window would end before
+    ``now`` (``window`` None), or ``now`` cut the window's start and what is left of it holds no
+    journey in time; ``unreachable``, no sequence of rides in the timetable connects the two
+    stations. None otherwise, also when a window that ``now`` did not cut holds no journey."""
 
 
 @dataclass(frozen=True, slots=True)

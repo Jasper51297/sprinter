@@ -211,7 +211,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 895
+                    "samples": 895,
+                    "bucket": "weekday-peak"
                   }
                 },
                 {
@@ -512,7 +513,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 340
+                    "samples": 340,
+                    "bucket": "weekday-peak"
                   }
                 },
                 {
@@ -875,7 +877,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 895
+                    "samples": 895,
+                    "bucket": "weekday-peak"
                   }
                 },
                 {
@@ -1162,7 +1165,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 340
+                    "samples": 340,
+                    "bucket": "weekday-peak"
                   }
                 },
                 {
@@ -1480,7 +1484,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 2364
+                    "samples": 2364,
+                    "bucket": "weekday-offpeak"
                   }
                 },
                 {
@@ -1916,7 +1921,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 3771
+                    "samples": 3771,
+                    "bucket": "weekday-offpeak"
                   }
                 },
                 {
@@ -2175,7 +2181,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 1172
+                    "samples": 1172,
+                    "bucket": "weekday-offpeak"
                   }
                 },
                 {
@@ -2433,7 +2440,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 2364
+                    "samples": 2364,
+                    "bucket": "weekday-offpeak"
                   }
                 },
                 {
@@ -2750,7 +2758,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "station_bucket",
-                    "samples": 12001
+                    "samples": 12001,
+                    "bucket": "weekday-peak"
                   }
                 },
                 {
@@ -3067,7 +3076,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 624
+                    "samples": 624,
+                    "bucket": "weekday-peak"
                   }
                 },
                 {
@@ -3393,7 +3403,8 @@
                   "code": "inbound-delay.history",
                   "params": {
                     "level": "series_station_bucket",
-                    "samples": 1247
+                    "samples": 1247,
+                    "bucket": "weekday-peak"
                   }
                 },
                 {
@@ -3567,7 +3578,12 @@
       "rounds": 398,
       "labels": 9265,
       "boardings": 334069
-    }
+    },
+    "window": {
+      "start": 1797231600,
+      "end": 1797235200
+    },
+    "arriveByEmpty": null
   },
   "lookup": {
     "complexes": {

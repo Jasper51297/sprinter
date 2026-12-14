@@ -87,7 +87,7 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 
    | Code | Parameters |
    |---|---|
-   | `inbound-delay.history` | `level` (the histogram's level, e.g. `station_bucket`), `samples` |
+   | `inbound-delay.history` | `level` (the histogram's level, e.g. `station_bucket`), `samples`, `bucket` (its time bucket, e.g. `weekday-peak`; null for the `station` and `global` levels) |
    | `inbound-delay.realtime` | `delayS` |
    | `model-uncertainty` | `sigmaS`, `geometry` |
    | `heuristic-geometry.no-outcomes`, `heuristic-geometry.few-outcomes` | none |

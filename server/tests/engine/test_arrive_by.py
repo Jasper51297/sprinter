@@ -21,6 +21,7 @@ from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, NetworkBuilder
 from sprinter_engine.transfer import create_transfer_models
 from sprinter_engine.types import (
+    DepartureWindow,
     ExpectedTransfer,
     Fallback,
     Itinerary,
@@ -210,27 +211,90 @@ def test_without_an_official_option_in_time_a_bet_has_no_saving_but_says_how_lat
 def test_a_deadline_before_any_train_finds_nothing() -> None:
     result = engine_for(NET).search(by(NET, "a", "b", "07:00"))
     assert (result.baseline, result.aggressive) == ((), ())
+    assert result.arrive_by_empty is None  # nothing to say: no clock cut the window
+    early = engine_for(NET).search(by(NET, "a", "b", "07:00"), None, NET.time("02:00"))
+    assert (early.baseline, early.arrive_by_empty) == ((), None)  # the clock cut nothing
 
 
-def test_the_window_starts_its_length_before_the_deadline() -> None:
-    """A train leaving exactly ``window_s`` before the deadline is considered, one a second
-    earlier is not."""
+def test_the_window_ends_the_shortest_ride_before_the_deadline_and_lasts_window_s() -> None:
+    """The fastest ride from a to b takes 10 min (IC 3, early in the morning), so nothing
+    leaving later than 10 min before the deadline can arrive in time; the window holds the
+    ``window_s`` seconds before that. A train leaving exactly at its start is considered, one a
+    second earlier is not."""
     net = (
         network()
         .station("a", "A", ["1"])
         .station("b", "B", ["1"])
         .trip("IC 1", [("a", "1", "07:00:00"), ("b", "1", "07:30")])
         .trip("IC 2", [("a", "1", "06:59:59"), ("b", "1", "07:20")])
+        .trip("IC 3", [("a", "1", "05:00"), ("b", "1", "05:10")])
         .build()
     )
     engine = engine_for(net)
     one_hour = engine.search(by(net, "a", "b", "08:00", window_s=3600))
+    assert one_hour.window == DepartureWindow(*at(net, "06:50", "07:50"))
     assert times(net, one_hour.baseline) == [(*at(net, "07:00:00", "07:30"), 0)]
-    # Only IC 2 arrives by 07:25; it leaves 25 min 1 s before.
-    edge = engine.search(by(net, "a", "b", "07:25", window_s=25 * 60 + 1))
+    # Only IC 2 arrives by 07:25; the window ends at 07:15, and IC 2 leaves 15 min 1 s before.
+    edge = engine.search(by(net, "a", "b", "07:25", window_s=15 * 60 + 1))
     assert times(net, edge.baseline) == [(*at(net, "06:59:59", "07:20"), 0)]
-    short = engine.search(by(net, "a", "b", "07:25", window_s=25 * 60))
-    assert short.baseline == ()
+    short = engine.search(by(net, "a", "b", "07:25", window_s=15 * 60))
+    assert short.baseline == () and short.window == DepartureWindow(*at(net, "07:00", "07:15"))
+
+
+def test_a_journey_longer_than_the_window_is_found() -> None:
+    """A 4-hour journey with a one-hour window: the window ends 4 h before the deadline (the
+    shortest ride), so the journey starts inside it."""
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("m", "M", ["1", "2"])
+        .station("b", "B", ["1"])
+        .trip("IC 1", [("a", "1", "06:00"), ("m", "1", "08:00")])
+        .trip("IC 2", [("m", "2", "08:10"), ("b", "1", "10:00")])
+        .build()
+    )
+    result = engine_for(net).search(by(net, "a", "b", "10:30", window_s=3600))
+    assert times(net, result.baseline) == [(*at(net, "06:00", "10:00"), 1)]
+    assert result.window == DepartureWindow(*at(net, "05:40", "06:40"))  # 3 h 50 min rides
+
+
+def test_departures_before_the_callers_clock_are_not_offered() -> None:
+    """Decision D24 with ``now``: a train that has left cannot be taken, so it is neither an
+    option nor the reference of a bet. When nothing leaving from now on can arrive in time, the
+    result says so (``past``)."""
+    engine = engine_for(NET)
+    query = by(NET, "a", "b", "09:00")
+    later = engine.search(query, None, NET.time("07:40"))
+    assert times(NET, later.baseline) == [(*at(NET, "07:50", "08:45"), 1)]
+    assert later.window is not None and later.window.start == NET.time("07:40")
+    after_official = engine.search(query, None, NET.time("07:55"))
+    assert after_official.baseline == ()
+    assert [(it.departure, it.saving_s) for it in after_official.aggressive] == [
+        (NET.time("08:00"), None)
+    ]
+    # The shortest ride a → b takes 43 min (IC 1 or IC 3, then IC 2), so the window ends 08:17.
+    # From 08:01 on nothing leaves that arrives in time: the 08:00 train has just left.
+    gone = engine.search(query, None, NET.time("08:01"))
+    assert (gone.baseline, gone.aggressive) == ((), ())
+    assert gone.window == DepartureWindow(*at(NET, "08:01", "08:17"))
+    assert gone.arrive_by_empty == "past"
+    too_late = engine.search(query, None, NET.time("08:30"))
+    assert (too_late.window, too_late.arrive_by_empty) == (None, "past")
+    assert too_late.diagnostics.runs == 0
+
+
+def test_stations_no_ride_connects_are_unreachable() -> None:
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("b", "B", ["1"])
+        .station("c", "C", ["1"])
+        .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "08:30")])
+        .trip("IC 2", [("c", "1", "08:00"), ("a", "1", "08:30")])
+        .build()
+    )
+    result = engine_for(net).search(by(net, "a", "c", "10:00"))
+    assert (result.baseline, result.window, result.arrive_by_empty) == ((), None, "unreachable")
 
 
 def test_a_deadline_after_midnight_uses_trips_over_24_00_and_of_the_next_date() -> None:
@@ -293,7 +357,7 @@ def test_realtime_age_counts_from_the_callers_clock_or_the_window_start() -> Non
         .build()
     )
     query = by(hub_net, "a", "b", "08:45", window_s=3600)
-    start = hub_net.time("07:45")
+    start = hub_net.time("07:06")  # the window: 39 min of rides before 08:45, then 1 h
 
     def risk(as_of: int, now: int | None = None) -> Risk:
         overlay = overlay_of(
@@ -325,9 +389,8 @@ def test_a_query_names_exactly_one_of_depart_after_and_arrive_by() -> None:
         replace(base, depart_after=NET.time("08:00"))
     with pytest.raises(ValueError, match="either depart_after or arrive_by"):
         replace(base, arrive_by=None)
-    assert (base.window_start, base.window_end) == (NET.time("06:00"), NET.time("09:00"))
     depart = replace(base, depart_after=NET.time("08:00"), arrive_by=None, window_s=600)
-    assert (depart.window_start, depart.window_end) == (NET.time("08:00"), NET.time("08:10"))
+    assert depart.arrive_by is None
 
 
 def test_explain_transfer_takes_depart_after_queries_only() -> None:
@@ -406,6 +469,141 @@ def test_the_bet_formula() -> None:
         False,
         None,
     )
+    # A second fallback that is late as well: 0.2 × 800 s + 0.8 × 0.5 × 400 s expected late.
+    both = deadline_bet_of(1300, [leg(0.8, 6000), leg(0.5, 5600)], latest, 5200)
+    assert both.expected_saving_s == pytest.approx(300 - (0.2 * 800 + 0.8 * 0.5 * 400))
+    assert both.expected_saving_s == pytest.approx(-20)
+    assert (both.late_if_missed_s, both.cost_if_missed_vs_baseline_s) == (800, 1000)
     alone = deadline_bet_of(1300, [leg(0.9, 5300)], None, 5200)
     assert (alone.saving_if_made_s, alone.expected_saving_s, alone.p_make) == (None, None, 0.9)
     assert (alone.late_if_missed_s, alone.cost_if_missed_vs_baseline_s) == (100, None)
+
+
+def test_a_bet_leaving_before_the_latest_official_option_is_hidden() -> None:
+    """The latest official option leaves 08:30 with two changes; a tight one-change journey
+    leaving 08:20 lets you leave no later, so it is not a bet (its saving would be −600 s)."""
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("h1", "H1", ["1", "2"])
+        .station("h2", "H2", ["1", "2"])
+        .station("hub", "Hub", ["5", "14"])
+        .station("b", "B", ["1", "2", "3"])
+        .trip("X1", [("a", "1", "08:30"), ("h1", "1", "08:35")])
+        .trip("X2", [("h1", "2", "08:40"), ("h2", "1", "08:45")])
+        .trip("X3", [("h2", "2", "08:50"), ("b", "1", "08:58")])
+        .trip("T1", [("a", "1", "08:20"), ("hub", "5", "08:24")])
+        .trip("O1", [("a", "1", "08:10"), ("hub", "5", "08:14")])
+        .trip("T2", [("hub", "14", "08:26"), ("b", "2", "08:55")])
+        .build()
+    )
+    plan = engine_for(net).plan(by(net, "a", "b", "09:00"))
+    assert times(net, plan.result.baseline)[-1] == (*at(net, "08:30", "08:58"), 2)
+    tight = [j for j in plan.pass2 if j.dep == net.time("08:20") and j.arr <= net.time("09:00")]
+    assert tight, "pass 2 has the tight journey; only the filter keeps it out"
+    assert plan.result.aggressive == ()
+
+
+def test_a_bet_leaving_with_the_latest_official_option_is_hidden() -> None:
+    """A tight one-change journey leaving 08:30, as the latest official option does with two
+    changes: it lets you leave no later (a saving of 0), so it is not a bet."""
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("h1", "H1", ["1", "2"])
+        .station("h2", "H2", ["1", "2"])
+        .station("b", "B", ["1", "2", "3"])
+        .trip("X1", [("a", "1", "08:30"), ("h1", "1", "08:35")])
+        .trip("X2", [("h1", "2", "08:40"), ("h2", "1", "08:45")])
+        .trip("X3", [("h2", "2", "08:50"), ("b", "1", "08:58")])
+        .trip("T2", [("h1", "2", "08:37"), ("b", "2", "08:55")])
+        .build()
+    )
+    plan = engine_for(net).plan(by(net, "a", "b", "09:00"))
+    assert times(net, plan.result.baseline)[-1] == (*at(net, "08:30", "08:58"), 2)
+    assert any(j.transfers == 1 and j.dep == net.time("08:30") for j in plan.pass2)
+    assert plan.result.aggressive == ()
+
+
+def test_a_slightly_earlier_bet_with_more_slack_is_kept_beside_the_latest() -> None:
+    """Band variants, as in depart-after's pass-2 front: onto IC 2 at 08:06 from IC 1 (leaves
+    08:00, 2 min to change, band 2) and from IC 1b (leaves 07:59, 2 min 30 s, band 1)."""
+    net = hub().trip("IC 1b", [("a", "1", "07:59"), ("hub", "5", "08:03:30")]).build()
+    result = engine_for(net).search(by(net, "a", "b", "09:00"))
+    assert sorted(
+        (it.departure - net.time("07:50"), it.worst_slack_band, it.saving_s)
+        for it in result.aggressive
+    ) == [(540, 1, 540), (600, 2, 600)]
+
+
+ONE_TRAIN = (
+    network()
+    .station("a", "A", ["1"])
+    .station("b", "B", ["1"])
+    .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "09:00")])
+    .build()
+)
+
+
+def test_the_bound_follows_realtime_times() -> None:
+    """The train leaves 10 min late (08:10) and arrives on time (09:00): a 50-min ride. The
+    bound comes from the realtime times, so the window ends 08:10 and the train is found."""
+    late = overlay_of(
+        [
+            {
+                "trip_id": trip_id(ONE_TRAIN, "IC 1"),
+                "cancelled": False,
+                "stops": [
+                    stop(1, arrival_delay_s=600, departure_delay_s=600),
+                    stop(2, arrival_delay_s=0, departure_delay_s=0),
+                ],
+            }
+        ],
+        ONE_TRAIN.time("07:55"),
+    )
+    engine = engine_for(ONE_TRAIN)
+    query = by(ONE_TRAIN, "a", "b", "09:00", window_s=3600)
+    planned = engine.search(query)
+    assert planned.window == DepartureWindow(*at(ONE_TRAIN, "07:00", "08:00"))
+    live = engine.search(query, late)
+    assert live.window == DepartureWindow(*at(ONE_TRAIN, "07:10", "08:10"))
+    assert times(ONE_TRAIN, live.baseline) == [(*at(ONE_TRAIN, "08:10", "09:00"), 0)]
+
+
+def test_asked_exactly_when_the_last_train_in_time_leaves() -> None:
+    """The ride takes exactly the hour to the deadline: asked at 08:00 the 08:00 train is still
+    found (the window is that one second); a second later the answer is ``past``."""
+    engine = engine_for(ONE_TRAIN)
+    query = by(ONE_TRAIN, "a", "b", "09:00", window_s=3600)
+    on_time = engine.search(query, None, ONE_TRAIN.time("08:00"))
+    assert on_time.window == DepartureWindow(*at(ONE_TRAIN, "08:00", "08:00"))
+    assert times(ONE_TRAIN, on_time.baseline) == [(*at(ONE_TRAIN, "08:00", "09:00"), 0)]
+    assert on_time.arrive_by_empty is None
+    late = engine.search(query, None, ONE_TRAIN.time("08:00:01"))
+    assert (late.baseline, late.window, late.arrive_by_empty) == ((), None, "past")
+
+
+def test_a_cut_window_without_a_journey_in_time_says_past() -> None:
+    """Asked at 08:20 to arrive by 09:00, with the shortest ride 40 min and the last train in
+    time gone at 08:00 (IC 1 leaving 08:20 arrives 09:20): the window 08:20–08:20 holds nothing in
+    time, so no train you can still take arrives by then."""
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("b", "B", ["1"])
+        .trip("IC 0", [("a", "1", "05:00"), ("b", "1", "05:40")])
+        .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "09:00")])
+        .trip("IC 2", [("a", "1", "08:20"), ("b", "1", "09:20")])
+        .build()
+    )
+    result = engine_for(net).search(by(net, "a", "b", "09:00"), None, net.time("08:10"))
+    assert result.window == DepartureWindow(*at(net, "08:10", "08:20"))
+    assert (result.baseline, result.aggressive, result.arrive_by_empty) == ((), (), "past")
+    # A 10-min window (08:10–08:20) that the clock (08:00) does not cut: empty, no reason.
+    uncut = engine_for(net).search(
+        by(net, "a", "b", "09:00", window_s=600), None, net.time("08:00")
+    )
+    assert uncut.window == DepartureWindow(*at(net, "08:10", "08:20"))
+    assert (uncut.baseline, uncut.arrive_by_empty) == ((), None)
+    unreachable = engine_for(net).search(by(net, "b", "a", "09:00"), None, net.time("08:10"))
+    assert unreachable.arrive_by_empty == "unreachable"
