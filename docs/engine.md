@@ -310,12 +310,14 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
    before it; a journey longer than the window is found. When the caller passes `now`, the
    window starts no earlier than `now`: a train that has left is neither an option nor the
    reference of a bet. The edges are computed once per timetable (about 25 ms on the fixture
-   snapshot, 65 ms on five days) and kept with it; the shortest path takes under 1 ms.
-   `SearchResult.window` gives the window searched. When no departure can arrive in time the
-   window is null and `arrive_by_empty` says why: `past` (the window would end before `now`:
-   no train arrives by then any more) or `unreachable` (no rides connect the two stations). A
-   window that holds departures but no journey in time leaves both as they are, with empty
-   lists.
+   snapshot, 65–110 ms on five days), under one lock so that two searches never build the
+   same graph, and kept with it; the shortest path takes under 1 ms. `SearchResult.window`
+   gives the window searched. When nothing is found, `arrive_by_empty` says why:
+   - `past`: nothing leaving at `now` or later arrives by the deadline (no train you can still
+     take arrives by then). Either the window would end before `now` (the window is null), or
+     `now` cut the window's start and what is left of it holds no journey in time;
+   - `unreachable`: no rides connect the two stations (the window is null);
+   - null: a window that `now` did not cut holds no journey in time.
 2. **The search.** Both passes run the range search above over the origin's departures in the
    window. No train leaving after the deadline is boarded (the search's `board_until` is the
    deadline itself), and there is no run after the window: nothing leaving after the window can

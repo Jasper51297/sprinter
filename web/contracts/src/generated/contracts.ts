@@ -2711,13 +2711,13 @@ export interface SearchResult {
    */
   aggressive: Itinerary[];
   /**
-   * Arriving by, when no departure can arrive by the deadline: 'past', nothing leaving now or later can (no train arrives by then any more); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when the search simply found nothing in the window (decision D24).
+   * Arriving by, when nothing is found: 'past', nothing leaving now or later arrives by the deadline (no train you can still take arrives by then; the window is null when it would end before now, or set when now cut its start); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when a window the clock did not cut holds no journey (decision D24).
    */
   arriveByEmpty: ('past' | 'unreachable') | null;
   baseline: Itinerary[];
   diagnostics: SearchDiagnostics;
   /**
-   * Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty) and from a station to itself.
+   * Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself.
    */
   window: DepartureWindow | null;
 }
