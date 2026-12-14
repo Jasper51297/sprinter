@@ -23,6 +23,7 @@ import {
   formatSignedMinutes,
   formatSignedSeconds,
 } from '../domain/time.ts';
+import { profileLabel } from '../domain/profiles.ts';
 import { formatFixed, t } from '../i18n/index.ts';
 import { href, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
@@ -239,7 +240,7 @@ export function TransferScreen(props: {
             <li key={i}>{a}</li>
           ))}
         </ul>
-        <p className="sub">{t('results.profile', { profile: query.profile.label })}</p>
+        <p className="sub">{t('results.profile', { profile: profileLabel(query.profile) })}</p>
       </section>
 
       <div className="bottom-actions">

@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
 import { failureText } from '../engine/http.ts';
+import { profileLabel } from '../domain/profiles.ts';
 import { estimateLabel } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
 import { formatDateTime } from '../domain/time.ts';
@@ -54,7 +55,7 @@ export function ResultsScreen() {
       <p className="sub">
         {t('results.fromTime', {
           time: formatDateTime(query.departAfter),
-          profile: query.profile.label,
+          profile: profileLabel(query.profile),
         })}
       </p>
       <p
