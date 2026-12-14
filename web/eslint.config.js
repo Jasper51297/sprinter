@@ -47,9 +47,15 @@ export default tseslint.config(
         {
           object: 'navigator',
           property: 'geolocation',
-          message: 'Sprinter does not use location',
+          message:
+            'the position is used only in app/src/domain/location.ts, on the phone (decision D26)',
         },
       ],
     },
+  },
+  {
+    // The one module that asks for the phone's position; it never stores or sends it.
+    files: ['app/src/domain/location.ts'],
+    rules: { 'no-restricted-properties': 'off' },
   },
 );

@@ -4,7 +4,7 @@
  * same option stays on screen.
  */
 import type { Itinerary, SearchLookup } from '@sprinter/contracts';
-import { departsText, expectedText, missText } from '../components/Options.tsx';
+import { departsText, expectedText, gainText, missText } from '../components/Options.tsx';
 import { RefreshStatus } from '../components/RefreshStatus.tsx';
 import { useAutoRefresh, useTicker } from '../live/auto-refresh.ts';
 import {
@@ -56,6 +56,7 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
     return <NotFound />;
   }
   const { lookup } = app.search;
+  const mode = app.search.timeMode;
   const decisive = decisiveTransfer(it);
   const decisiveIdx = decisive === null ? -1 : it.legs.indexOf(decisive);
   return (
@@ -74,19 +75,27 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
           <p className="estimate-label">{estimateLabel()}</p>
           <dl className="facts">
             <div>
-              <dt>{t('results.savesIfMadeLabel')}</dt>
-              <dd>{formatDuration(it.savingS ?? 0)}</dd>
+              <dt>
+                {mode === 'arrive-by'
+                  ? t('results.leaveLaterLabel')
+                  : t('results.savesIfMadeLabel')}
+              </dt>
+              <dd>{mode === 'arrive-by' ? gainText(it, mode) : formatDuration(it.savingS ?? 0)}</dd>
             </div>
             <div>
               <dt>{t('results.ifMissed')}</dt>
-              <dd>{missText(it)}</dd>
+              <dd>{missText(it, mode)}</dd>
             </div>
             <div>
               <dt>{t('results.expected')}</dt>
-              <dd>{expectedText(it)}</dd>
+              <dd>{expectedText(it, mode)}</dd>
             </div>
           </dl>
-          {it.bet?.freeBet === true && <p className="free-bet">{t('results.freeBet')}</p>}
+          {it.bet?.freeBet === true && (
+            <p className="free-bet">
+              {mode === 'arrive-by' ? t('results.freeBetArriveBy') : t('results.freeBet')}
+            </p>
+          )}
         </>
       )}
       <ol className="legs">

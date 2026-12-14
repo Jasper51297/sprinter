@@ -26,6 +26,7 @@ export type Route =
   | { readonly name: 'account' }
   | { readonly name: 'admin' }
   | { readonly name: 'privacy' }
+  | { readonly name: 'favourites' }
   | { readonly name: 'signup' }
   | { readonly name: 'recover' };
 
@@ -43,6 +44,7 @@ export function parseRoute(hash: string): Route {
     case 'account':
     case 'admin':
     case 'privacy':
+    case 'favourites':
     case 'signup':
     case 'recover':
       return { name: head };

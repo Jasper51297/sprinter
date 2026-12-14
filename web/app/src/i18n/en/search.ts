@@ -15,6 +15,23 @@ export const search = {
   'search.outsideChosen':
     'The timetable on your server covers {range}. Choose a departure on one of those days.',
   'search.loadingStations': 'Loading stations from your Sprinter server…',
+  'search.mode.label': 'Leave or arrive',
+  'search.mode.leave': 'Leave at',
+  'search.mode.arrive': 'Arrive by',
+  'search.day': 'Day',
+  'search.location.use': 'Use my location',
+  'search.location.locating': 'Finding the nearest station…',
+  'search.location.found': 'Nearest station: {station}, {distance} away.',
+  'search.location.noStation': 'Sprinter knows no station near your location.',
+  'search.location.denied':
+    "Sprinter may not use your location. Allow it in your browser's settings, or type a station.",
+  'search.location.unavailable':
+    'Your location is not available right now. Type a station instead.',
+  'search.location.unsupported': 'This browser cannot give your location. Type a station instead.',
+  'search.location.private':
+    'Your location stays on this phone: only the station goes to your Sprinter server.',
+  'search.distance.m': '{n} m',
+  'search.distance.km': '{km} km',
   'search.from': 'From',
   'search.to': 'To',
   'search.swap': 'Swap from and to',

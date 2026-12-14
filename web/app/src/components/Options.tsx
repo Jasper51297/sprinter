@@ -1,5 +1,5 @@
 /** Result cards: a bet (aggressive option) and a baseline row. */
-import type { Itinerary, SearchLookup } from '@sprinter/contracts';
+import type { Itinerary, SearchLookup, SearchView } from '@sprinter/contracts';
 import type { Epoch } from '../engine/api.ts';
 import {
   boardsAfterWhistle,
@@ -38,7 +38,23 @@ export function changesText(n: number): string {
   return n === 0 ? t('results.direct') : t('results.changes', { count: n });
 }
 
-export function missText(it: Itinerary): string {
+/** Whether a search is for leaving after a time or arriving by one (decision D24). */
+export type TimeMode = SearchView['timeMode'];
+
+/**
+ * What missing the bet means. Leaving after: what it costs against the official option.
+ * Arriving by: how late you arrive ("12 min late"), or that you are still on time.
+ */
+export function missText(it: Itinerary, mode: TimeMode = 'depart-after'): string {
+  if (mode === 'arrive-by') {
+    const late = it.bet?.lateIfMissedS ?? null;
+    if (late === null) {
+      return t('results.lateUnknown');
+    }
+    return late > 0
+      ? t('results.lateIfMissed', { time: formatDuration(late) })
+      : t('results.stillOnTime');
+  }
   const cost = it.bet?.costIfMissedVsBaselineS ?? null;
   if (cost === null) {
     return t('results.costUnknown');
@@ -46,14 +62,36 @@ export function missText(it: Itinerary): string {
   return t('results.missCost', { cost: formatSignedMinutes(Math.max(0, cost)) });
 }
 
-export function expectedText(it: Itinerary): string {
+/**
+ * The expected saving (chance-weighted). Arriving by, it is the later departure minus how late
+ * you would arrive on average.
+ */
+export function expectedText(it: Itinerary, mode: TimeMode = 'depart-after'): string {
   const e = it.bet?.expectedSavingS ?? null;
   if (e === null) {
     return t('results.expectedUnknown');
   }
+  if (mode === 'arrive-by') {
+    return e >= 0
+      ? t('results.expectedLater', { time: formatDuration(e) })
+      : t('results.expectedWorse', { time: formatDuration(-e) });
+  }
   return e >= 0
     ? t('results.expectedSaves', { time: formatDuration(e) })
     : t('results.expectedLoses', { time: formatDuration(-e) });
+}
+
+/**
+ * The bet's headline. Leaving after: the time saved if you make it. Arriving by: how much later
+ * you can leave, or, when no official option arrives in time, that plainly.
+ */
+export function gainText(it: Itinerary, mode: TimeMode = 'depart-after'): string {
+  if (mode === 'arrive-by') {
+    return it.bet !== null && it.bet.savingIfMadeS === null
+      ? t('results.noOfficialInTime')
+      : t('results.leaveLater', { time: formatDuration(it.savingS ?? 0) });
+  }
+  return t('results.savesIfMade', { time: formatDuration(it.savingS ?? 0) });
 }
 
 export function BetCard(props: {
@@ -61,8 +99,10 @@ export function BetCard(props: {
   readonly index: number;
   readonly lookup: SearchLookup;
   readonly now: Epoch;
+  readonly mode?: TimeMode;
 }) {
   const { it, index } = props;
+  const mode = props.mode ?? 'depart-after';
   const decisive = decisiveTransfer(it);
   const flags = itinerarySafetyFlags(it);
   const titleId = `bet-${index}-title`;
@@ -74,10 +114,12 @@ export function BetCard(props: {
           <span className="sub"> · {changesText(it.transfers)}</span>
         </h4>
         <p className="countdown">{departsText(it.departure, props.now)}</p>
-        <p className="saving">
-          {t('results.savesIfMade', { time: formatDuration(it.savingS ?? 0) })}
-        </p>
-        {it.bet?.freeBet === true && <p className="free-bet">{t('results.freeBetLine')}</p>}
+        <p className="saving">{gainText(it, mode)}</p>
+        {it.bet?.freeBet === true && (
+          <p className="free-bet">
+            {mode === 'arrive-by' ? t('results.freeBetArriveBy') : t('results.freeBetLine')}
+          </p>
+        )}
         <dl className="facts">
           <div>
             <dt>{t('results.slack')}</dt>
@@ -101,11 +143,11 @@ export function BetCard(props: {
           </div>
           <div>
             <dt>{t('results.ifMissed')}</dt>
-            <dd>{missText(it)}</dd>
+            <dd>{missText(it, mode)}</dd>
           </div>
           <div>
             <dt>{t('results.expected')}</dt>
-            <dd>{expectedText(it)}</dd>
+            <dd>{expectedText(it, mode)}</dd>
           </div>
         </dl>
         {flags.length > 0 && (

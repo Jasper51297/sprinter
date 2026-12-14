@@ -21,6 +21,8 @@ export const privacy = {
   'privacy.stored.codes': 'Your recovery codes, as hashes only.',
   'privacy.stored.profiles':
     'Your four mobility profiles, the one you search with, and your learning setting.',
+  'privacy.stored.favourites':
+    'Your favourite journeys (their from and to stations, in your order, with the names you give them), and whether you have seen the introduction.',
   'privacy.stored.outcomes':
     'The outcomes you log: which change you made, at which station and platforms, between which trains, on which day and time, how it went, the seconds you give, and what Sprinter predicted.',
   'privacy.stored.audit':
@@ -35,8 +37,10 @@ export const privacy = {
     'No e-mail address, real name, phone number or location. No analytics or trackers.',
   'privacy.notStored.address':
     "Your network address is used, in memory only, to limit sign-ups and failed attempts (for at most an hour). Sprinter's own logs never hold addresses, usernames or journeys. The proxy in front of the server: {proxyLogs}.",
+  'privacy.notStored.location':
+    '“Use my location” works out the nearest station on your phone: your location is never sent to the server, and never stored.',
   'privacy.notStored.phone':
-    'On this phone, Sprinter keeps your latest search result so it survives a restart. Signing out removes it.',
+    'On this phone, Sprinter keeps your latest search result and the stations of your latest searches, so they survive a restart; signing out removes them. It also keeps the language you chose and whether you closed the install hint.',
 
   'privacy.howLong.title': 'How long',
   'privacy.howLong.account':

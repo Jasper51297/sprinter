@@ -10,6 +10,7 @@ import { admin } from './nl/admin.ts';
 import { auth } from './nl/auth.ts';
 import { common } from './nl/common.ts';
 import { explain } from './nl/explain.ts';
+import { favourites } from './nl/favourites.ts';
 import { history } from './nl/history.ts';
 import { intro } from './nl/intro.ts';
 import { live } from './nl/live.ts';
@@ -34,6 +35,7 @@ export const NL_NAMESPACES = {
   settings,
   explain,
   intro,
+  favourites,
 } as const;
 
 export const nl = {
@@ -50,6 +52,7 @@ export const nl = {
   ...settings,
   ...explain,
   ...intro,
+  ...favourites,
 } as const satisfies Translation<Dictionary>;
 
 /** The keys whose Dutch message has other placeholders than the English one. */

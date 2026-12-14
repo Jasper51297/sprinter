@@ -437,6 +437,61 @@ legend {
   color: var(--muted);
 }
 
+/* "Use my location" and what it found (or why not), under a station field. */
+.station-list [role='option'].locate {
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.station-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.station-note.problem {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* Favourite journeys: one tap searches. */
+.favourites {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.favourites-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.favourites-head h3 {
+  margin: 0.5rem 0;
+}
+
+.favourite-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.button.favourite {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.favourite-save {
+  margin: 0.25rem 0;
+}
+
+.mode-chips {
+  margin-bottom: 0.5rem;
+}
+
 /* The days to leave on: one row that scrolls sideways when it does not fit. */
 .day-chips {
   flex-wrap: nowrap;

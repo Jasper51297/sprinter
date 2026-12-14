@@ -26,6 +26,22 @@ export const results = {
   'results.autoOff': 'It no longer updates by itself: every option shown has left.',
   'results.autoPaused': 'Not updated: {reason} It tries again by itself.',
   'results.refreshFailed': 'Not updated: {reason}',
+  'results.arriveByTime': 'Arrive by {time} · profile {profile}',
+  'results.baselineIntroArriveBy':
+    'The latest options that arrive in time with NS change times: what an official planner would show.',
+  'results.noBaselineArriveBy': 'No official option arrives in time in the {hours} hours before.',
+  'results.betsIntroArriveBy':
+    'Leave later and still arrive in time, if you make a tighter change. Best expected first; options whose chance is unknown are listed last.',
+  'results.noBetsArriveBy': 'No later departure with a tighter change for this profile.',
+  'results.leaveLater': 'Leave {time} later if you make it',
+  'results.leaveLaterLabel': 'Leave later',
+  'results.noOfficialInTime': 'No official option arrives in time',
+  'results.lateIfMissed': 'You arrive {time} late',
+  'results.stillOnTime': 'Still on time',
+  'results.lateUnknown': 'How late is unknown',
+  'results.freeBetArriveBy': 'Free bet: if you miss it, you still arrive in time',
+  'results.expectedLater': '{time} later on average, lateness counted',
+  'results.expectedWorse': '{time} worse on average, lateness counted',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).

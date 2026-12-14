@@ -85,7 +85,7 @@ export const account = {
 
   'account.data.title': 'Your data',
   'account.data.about':
-    'One JSON file with everything the server holds about you: account, passkeys (without keys), sessions, profiles, learning setting, outcomes and the audit entries about your account. See the {privacy}.',
+    'One JSON file with everything the server holds about you: account, passkeys (without keys), sessions, profiles, favourites, settings, learning setting, outcomes and the audit entries about your account. See the {privacy}.',
   'account.data.privacy': 'privacy notice',
   'account.data.export': 'Export all my data',
   'account.data.exported': {

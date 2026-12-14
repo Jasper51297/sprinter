@@ -8,6 +8,9 @@
  * The field is a combobox: the list is a listbox whose options the arrow keys move through while
  * focus stays in the field (`aria-activedescendant`); Enter takes the option pointed at, or the
  * first; Escape closes the list. A tap on an option takes it.
+ *
+ * With `onLocate`, the empty field's list starts with "Use my location": the screen works out the
+ * nearest station on the phone (`domain/location.ts`) and says what it found under the field.
  */
 import { useId, useMemo, useState } from 'react';
 import type { StationOption } from '@sprinter/contracts';
@@ -23,6 +26,10 @@ export function StationPicker(props: {
   readonly onChange: (station: StationOption) => void;
   /** The stations of the latest searches, newest first; shown while the field is empty. */
   readonly recent?: readonly StationOption[];
+  /** Offer "Use my location" in the empty field's list. */
+  readonly onLocate?: () => void;
+  /** A line under the field (what "Use my location" found, or why it could not). */
+  readonly note?: { readonly text: string; readonly problem: boolean } | null;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -33,23 +40,32 @@ export function StationPicker(props: {
   const editing = draft !== null;
   const recent = props.recent ?? [];
   const showRecent = draft === '' && recent.length > 0;
+  const showLocate = draft === '' && props.onLocate !== undefined;
   const matches = useMemo(
     (): StationMatch<StationOption>[] =>
       draft === null ? [] : findStations(props.stations, draft),
     [props.stations, draft],
   );
-  const shown: StationMatch<StationOption>[] = showRecent
+  const stationsShown: StationMatch<StationOption>[] = showRecent
     ? recent.map((station) => ({ station, alias: null }))
     : matches;
+  /** The list's entries: "Use my location" first when offered, then stations. */
+  const shown: (StationMatch<StationOption> | null)[] = showLocate
+    ? [null, ...stationsShown]
+    : stationsShown;
   const open = editing && shown.length > 0;
   const current = open && active >= 0 && active < shown.length ? active : -1;
   const edit = (value: string | null): void => {
     setDraft(value);
     setActive(-1);
   };
-  const choose = (s: StationOption): void => {
-    props.onChange(s);
+  const choose = (entry: StationMatch<StationOption> | null): void => {
     edit(null);
+    if (entry === null) {
+      props.onLocate?.();
+    } else {
+      props.onChange(entry.station);
+    }
   };
   const listLabel = showRecent
     ? t('search.station.recent')
@@ -73,6 +89,12 @@ export function StationPicker(props: {
         aria-expanded={open}
         aria-activedescendant={current >= 0 ? optionId(current) : undefined}
         onFocus={() => edit('')}
+        // A tap on the field that already has focus (after a choice) opens the list again.
+        onClick={() => {
+          if (draft === null) {
+            edit('');
+          }
+        }}
         onChange={(e) => edit(e.target.value)}
         onBlur={() => edit(null)}
         onKeyDown={(e) => {
@@ -88,7 +110,7 @@ export function StationPicker(props: {
             e.preventDefault();
             const pick = shown[current >= 0 ? current : 0];
             if (pick !== undefined) {
-              choose(pick.station);
+              choose(pick);
             }
           }
         }}
@@ -98,6 +120,7 @@ export function StationPicker(props: {
           {t('search.station.count', { count: matches.length })}
         </p>
       )}
+
       {open && showRecent && (
         <p className="list-heading" aria-hidden="true">
           {t('search.station.recent')}
@@ -105,23 +128,45 @@ export function StationPicker(props: {
       )}
       <ul id={listId} role="listbox" className="station-list" aria-label={listLabel} hidden={!open}>
         {open &&
-          shown.map(({ station: s, alias }, i) => (
+          shown.map((entry, i) => (
             <li
-              key={s.id}
+              key={entry === null ? 'locate' : entry.station.id}
               id={optionId(i)}
               role="option"
               aria-selected={i === current}
-              className={i === current ? 'active' : undefined}
+              className={
+                [entry === null ? 'locate' : '', i === current ? 'active' : ''].join(' ').trim() ||
+                undefined
+              }
               // Keep focus in the field so the tap registers before the list closes.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(s)}
+              onClick={() => choose(entry)}
             >
-              {s.name}
-              {alias !== null && <span className="alias"> ({alias})</span>}
-              {s.code !== null && <span className="code"> {s.code.toUpperCase()}</span>}
+              {entry === null ? (
+                <>
+                  <span aria-hidden="true">⌖ </span>
+                  {t('search.location.use')}
+                </>
+              ) : (
+                <>
+                  {entry.station.name}
+                  {entry.alias !== null && <span className="alias"> ({entry.alias})</span>}
+                  {entry.station.code !== null && (
+                    <span className="code"> {entry.station.code.toUpperCase()}</span>
+                  )}
+                </>
+              )}
             </li>
           ))}
       </ul>
+      {props.note != null && (
+        <p
+          className={props.note.problem ? 'station-note problem' : 'station-note'}
+          role={props.note.problem ? 'alert' : 'status'}
+        >
+          {props.note.text}
+        </p>
+      )}
     </div>
   );
 }

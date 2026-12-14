@@ -93,7 +93,7 @@ export const account = {
 
   'account.data.title': 'Je gegevens',
   'account.data.about':
-    'Eén JSON-bestand met alles wat de server over je bewaart: account, toegangssleutels (zonder de sleutels zelf), sessies, profielen, de instelling voor leren, uitkomsten en de regels uit het auditlogboek over je account. Zie de {privacy}.',
+    'Eén JSON-bestand met alles wat de server over je bewaart: account, toegangssleutels (zonder de sleutels zelf), sessies, profielen, favorieten, instellingen, de instelling voor leren, uitkomsten en de regels uit het auditlogboek over je account. Zie de {privacy}.',
   'account.data.privacy': 'privacyverklaring',
   'account.data.export': 'Al mijn gegevens exporteren',
   'account.data.exported': {

@@ -1,7 +1,8 @@
 /**
- * When to leave: "Now" (the exact current time), or a day chip (Today, Tomorrow, then each later
- * day the timetable covers) with an hour and a minute in 5-minute steps, in Amsterdam time.
- * The selects are the browser's own, which phones show as wheels.
+ * When: "Leave at" or "Arrive by" (decision D24), then "Now" (the exact current time; only when
+ * leaving) or a day chip (Today, Tomorrow, then each later day the timetable covers) with an hour
+ * and a minute in 5-minute steps, in Amsterdam time. The selects are the browser's own, which
+ * phones show as wheels.
  */
 import { useId } from 'react';
 import {
@@ -15,6 +16,9 @@ import { formatServiceDate } from '../domain/time.ts';
 import { t } from '../i18n/index.ts';
 
 export type When = { readonly kind: 'now' } | { readonly kind: 'at'; readonly pick: PickedTime };
+
+/** Whether the time is when to leave or when to arrive. */
+export type TimeMode = 'leave' | 'arrive';
 
 function dayLabel(day: PickerDay): string {
   switch (day.kind) {
@@ -33,18 +37,33 @@ export function TimePicker(props: {
   /** The time the selects show (also while "Now" is chosen, for when a day is tapped). */
   readonly pick: PickedTime;
   readonly onChange: (when: When) => void;
-  /** Offer "Now" (not when arriving by a time). */
-  readonly allowNow?: boolean;
+  readonly mode: TimeMode;
+  readonly onMode: (mode: TimeMode) => void;
 }) {
   const id = useId();
   const { when, pick } = props;
   const name = `${id}-day`;
+  const modeName = `${id}-mode`;
   const at = (next: PickedTime): void => props.onChange({ kind: 'at', pick: next });
   return (
     <fieldset className="when">
       <legend>{t('search.when')}</legend>
-      <div className="chips day-chips">
-        {props.allowNow !== false && (
+      <div className="chips mode-chips" role="radiogroup" aria-label={t('search.mode.label')}>
+        {(['leave', 'arrive'] as const).map((m) => (
+          <label key={m} className="chip">
+            <input
+              type="radio"
+              name={modeName}
+              value={m}
+              checked={props.mode === m}
+              onChange={() => props.onMode(m)}
+            />
+            <span>{m === 'leave' ? t('search.mode.leave') : t('search.mode.arrive')}</span>
+          </label>
+        ))}
+      </div>
+      <div className="chips day-chips" role="radiogroup" aria-label={t('search.day')}>
+        {props.mode === 'leave' && (
           <label className="chip">
             <input
               type="radio"

@@ -39,6 +39,7 @@ export function PrivacyNotice(props: { readonly retention: Retention | null }) {
         <li>{t('privacy.stored.sessions')}</li>
         <li>{t('privacy.stored.codes')}</li>
         <li>{t('privacy.stored.profiles')}</li>
+        <li>{t('privacy.stored.favourites')}</li>
         <li>{t('privacy.stored.outcomes')}</li>
         <li>{t('privacy.stored.audit')}</li>
       </ul>
@@ -49,6 +50,7 @@ export function PrivacyNotice(props: { readonly retention: Retention | null }) {
         <li>{t('privacy.notStored.journeys')}</li>
         <li>{t('privacy.notStored.personal')}</li>
         <li>{t('privacy.notStored.address', { proxyLogs: operatorText(OPERATOR.proxyLogs) })}</li>
+        <li>{t('privacy.notStored.location')}</li>
         <li>{t('privacy.notStored.phone')}</li>
       </ul>
 

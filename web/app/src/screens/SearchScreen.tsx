@@ -1,19 +1,37 @@
 /**
- * Screen 1: from / to (with a swap button and your recent stations), when to leave ("Now", the
- * default, or a day and a time in 5-minute steps), and the profile. The stations and the days
- * the timetable covers come from your Sprinter server.
+ * Screen 1: your favourite journeys (one tap searches, leaving now), from / to (with a swap
+ * button, your recent stations and "Use my location"), leaving at or arriving by a time ("Now",
+ * the default when leaving, or a day and a time in 5-minute steps), and the profile. The
+ * stations and the days the timetable covers come from your Sprinter server.
+ *
+ * "Use my location" works out the nearest station on the phone (`domain/location.ts`); the
+ * position never leaves the phone, only the station chosen goes into the search.
  */
-import type { StationOption, StatusView } from '@sprinter/contracts';
+import {
+  FAVOURITE_LIMITS,
+  type FavouriteView,
+  type StationOption,
+  type StatusView,
+} from '@sprinter/contracts';
 import { useState, type FormEvent } from 'react';
+import { FavouritesRow } from '../components/Favourites.tsx';
 import { ProfileChips } from '../components/ProfileChips.tsx';
 import { StationPicker } from '../components/StationPicker.tsx';
-import { TimePicker, type When } from '../components/TimePicker.tsx';
+import { TimePicker, type TimeMode, type When } from '../components/TimePicker.tsx';
 import { failureText } from '../engine/http.ts';
 import { isCovered, timetableCoverage } from '../domain/coverage.ts';
 import { defaultPick, pickEpoch, pickerDays, type PickedTime } from '../domain/departure.ts';
+import {
+  canLocate,
+  formatDistance,
+  locate,
+  LocationFailure,
+  nearestStation,
+} from '../domain/location.ts';
+
 import { t } from '../i18n/index.ts';
 import { navigate } from '../routes.ts';
-import { useApp } from '../state.tsx';
+import { useApp, type SearchTime } from '../state.tsx';
 
 /** What the server's routing engine is doing, when it is not ready to search right away. */
 const ENGINE_STATE_TEXT = {
@@ -24,6 +42,42 @@ const ENGINE_STATE_TEXT = {
   failed: 'search.engine.failed',
 } as const satisfies Readonly<Record<StatusView['engineState'], string | null>>;
 
+/** What "Use my location" says under a field, written when drawn. */
+type LocationNote =
+  | { readonly kind: 'locating' }
+  | { readonly kind: 'found'; readonly station: StationOption; readonly distanceM: number }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'problem'; readonly problem: LocationFailure['problem'] };
+
+type Field = 'from' | 'to';
+
+function noteText(note: LocationNote): { text: string; problem: boolean } {
+  switch (note.kind) {
+    case 'locating':
+      return { text: t('search.location.locating'), problem: false };
+    case 'found':
+      return {
+        text: t('search.location.found', {
+          station: note.station.name,
+          distance: formatDistance(note.distanceM),
+        }),
+        problem: false,
+      };
+    case 'none':
+      return { text: t('search.location.noStation'), problem: true };
+    case 'problem':
+      return {
+        text:
+          note.problem === 'denied'
+            ? t('search.location.denied')
+            : note.problem === 'unsupported'
+              ? t('search.location.unsupported')
+              : t('search.location.unavailable'),
+        problem: true,
+      };
+  }
+}
+
 export function SearchScreen() {
   const app = useApp();
   const { status, stations, error: serverError, loading } = app.server;
@@ -31,10 +85,16 @@ export function SearchScreen() {
     stations.find((s) => s.id === id) ?? null;
   const [from, setFrom] = useState<StationOption | null>(() => byId(app.search?.query.from));
   const [to, setTo] = useState<StationOption | null>(() => byId(app.search?.query.to));
+  const [mode, setMode] = useState<TimeMode>('leave');
   const [when, setWhen] = useState<When>({ kind: 'now' });
   const [pick, setPick] = useState<PickedTime>(() => defaultPick(app.now()));
+  const [notes, setNotes] = useState<Readonly<Record<Field, LocationNote | null>>>({
+    from: null,
+    to: null,
+  });
   /** Why the search was not sent, written when drawn (it follows a change of language). */
   const [error, setError] = useState<(() => string) | null>(null);
+  const [favouriteMessage, setFavouriteMessage] = useState<(() => string) | null>(null);
   const [busy, setBusy] = useState(false);
   const serviceDates = status?.timetable.serviceDates ?? [];
   const coverage = timetableCoverage(serviceDates);
@@ -46,11 +106,56 @@ export function SearchScreen() {
   const recent = app.recentStations
     .map((id) => byId(id))
     .filter((s): s is StationOption => s !== null);
+  const favourites = app.favourites ?? [];
+  const locatable = canLocate() && stations.some((s) => s.lat !== null && !s.nearestExcluded);
 
   const changeWhen = (next: When): void => {
     setWhen(next);
     if (next.kind === 'at') {
       setPick(next.pick);
+    }
+  };
+
+  const changeMode = (next: TimeMode): void => {
+    setMode(next);
+    if (next === 'arrive' && when.kind === 'now') {
+      // Arriving "now" means nothing: start an hour ahead, on a 5-minute mark.
+      const ahead = defaultPick(app.now() + 3600);
+      setPick(ahead);
+      setWhen({ kind: 'at', pick: ahead });
+    }
+  };
+
+  const findNearest = (field: Field): void => {
+    const set = field === 'from' ? setFrom : setTo;
+    setNotes((n) => ({ ...n, [field]: { kind: 'locating' } }));
+    locate().then(
+      (here) => {
+        const nearest = nearestStation(stations, here);
+        if (nearest === null) {
+          setNotes((n) => ({ ...n, [field]: { kind: 'none' } }));
+          return;
+        }
+        set(nearest.station);
+        setNotes((n) => ({ ...n, [field]: { kind: 'found', ...nearest } }));
+      },
+      (e: unknown) => {
+        const problem = e instanceof LocationFailure ? e.problem : 'unavailable';
+        setNotes((n) => ({ ...n, [field]: { kind: 'problem', problem } }));
+      },
+    );
+  };
+
+  const search = async (fromId: string, toId: string, time: SearchTime): Promise<void> => {
+    setError(null);
+    setBusy(true);
+    try {
+      await app.runSearch(fromId, toId, time);
+      navigate({ name: 'results' });
+    } catch (err) {
+      setError(() => () => failureText(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -64,8 +169,8 @@ export function SearchScreen() {
       setError(() => () => t('search.sameStation'));
       return;
     }
-    const departAfter = when.kind === 'now' ? app.now() : pickEpoch(when.pick);
-    if (coverage !== null && !isCovered(serviceDates, departAfter)) {
+    const at = when.kind === 'now' ? app.now() : pickEpoch(when.pick);
+    if (coverage !== null && !isCovered(serviceDates, at)) {
       const leavingNow = when.kind === 'now';
       setError(() => () => {
         const range = timetableCoverage(serviceDates)?.label ?? '';
@@ -75,18 +180,47 @@ export function SearchScreen() {
       });
       return;
     }
-    setError(null);
-    setBusy(true);
+    await search(
+      shownFrom.id,
+      shownTo.id,
+      mode === 'arrive' ? { arriveBy: at } : { departAfter: at },
+    );
+  };
+
+  const searchFavourite = (f: FavouriteView): void => {
+    void search(f.fromId, f.toId, { departAfter: app.now() });
+  };
+
+  const pairSaved =
+    shownFrom !== null &&
+    shownTo !== null &&
+    favourites.some((f) => f.fromId === shownFrom.id && f.toId === shownTo.id);
+  const canSave =
+    app.favourites !== null &&
+    shownFrom !== null &&
+    shownTo !== null &&
+    shownFrom.id !== shownTo.id &&
+    !pairSaved;
+  const full = favourites.length >= FAVOURITE_LIMITS.maxItems;
+
+  const saveFavourite = async (): Promise<void> => {
+    if (shownFrom === null || shownTo === null) {
+      return;
+    }
+    const list = [
+      ...favourites.map(({ fromId, toId, label }) => ({ fromId, toId, label })),
+      { fromId: shownFrom.id, toId: shownTo.id, label: null },
+    ];
     try {
-      await app.runSearch(shownFrom.id, shownTo.id, departAfter);
-      navigate({ name: 'results' });
+      await app.saveFavourites(list);
+      setFavouriteMessage(() => () => t('favourites.saved'));
     } catch (err) {
-      setError(() => () => failureText(err));
-    } finally {
-      setBusy(false);
+      setFavouriteMessage(() => () => t('favourites.notSaved', { reason: failureText(err) }));
     }
   };
 
+  const fromNote = notes.from;
+  const toNote = notes.to;
   return (
     <section className="screen search-screen" aria-labelledby="search-title">
       <h2 id="search-title">{t('search.title')}</h2>
@@ -109,14 +243,28 @@ export function SearchScreen() {
         <p role="status">{t('search.loadingStations')}</p>
       )}
       {engineNote !== null && <p className="note">{engineNote}</p>}
+      <FavouritesRow
+        favourites={favourites}
+        stations={stations}
+        busy={busy}
+        onSearch={searchFavourite}
+      />
+      {app.favouritesError !== null && (
+        <p className="sub">{t('favourites.loadFailed', { reason: app.favouritesError })}</p>
+      )}
       <form className="search-form" onSubmit={(e) => void submit(e)} noValidate>
         <div className="stations">
           <StationPicker
             label={t('search.from')}
             stations={stations}
             value={shownFrom}
-            onChange={setFrom}
+            onChange={(s) => {
+              setFrom(s);
+              setNotes((n) => ({ ...n, from: null }));
+            }}
             recent={recent}
+            {...(locatable ? { onLocate: () => findNearest('from') } : {})}
+            note={fromNote === null ? null : noteText(fromNote)}
           />
           <button
             type="button"
@@ -126,6 +274,7 @@ export function SearchScreen() {
             onClick={() => {
               setFrom(shownTo);
               setTo(shownFrom);
+              setNotes({ from: notes.to, to: notes.from });
             }}
           >
             <span aria-hidden="true">⇅</span>
@@ -134,15 +283,53 @@ export function SearchScreen() {
             label={t('search.to')}
             stations={stations}
             value={shownTo}
-            onChange={setTo}
+            onChange={(s) => {
+              setTo(s);
+              setNotes((n) => ({ ...n, to: null }));
+            }}
             recent={recent}
+            {...(locatable ? { onLocate: () => findNearest('to') } : {})}
+            note={toNote === null ? null : noteText(toNote)}
           />
         </div>
+        {(fromNote?.kind === 'found' || toNote?.kind === 'found') && (
+          <p className="sub">{t('search.location.private')}</p>
+        )}
+        {(canSave || pairSaved) && (
+          <div className="favourite-save">
+            {pairSaved ? (
+              <p className="sub">
+                <span aria-hidden="true">★ </span>
+                {t('favourites.isFavourite')}
+              </p>
+            ) : (
+              <button
+                type="button"
+                className="button subtle"
+                disabled={full}
+                onClick={() => void saveFavourite()}
+              >
+                <span aria-hidden="true">☆ </span>
+                {t('favourites.add')}
+              </button>
+            )}
+            {full && !pairSaved && (
+              <p className="sub">{t('favourites.full', { max: FAVOURITE_LIMITS.maxItems })}</p>
+            )}
+          </div>
+        )}
+        {favouriteMessage !== null && (
+          <p className="sub" role="status">
+            {favouriteMessage()}
+          </p>
+        )}
         <TimePicker
           days={pickerDays(app.now(), serviceDates)}
           when={when}
           pick={pick}
           onChange={changeWhen}
+          mode={mode}
+          onMode={changeMode}
         />
         {coverage !== null && (
           <p className="sub">{t('search.coverage', { range: coverage.label })}</p>

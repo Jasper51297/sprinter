@@ -34,7 +34,7 @@ describe("the server's timetable days on the search screen", () => {
     expect(
       await screen.findByText('Timetable on your server: Mon 14 Dec – Fri 18 Dec.'),
     ).toBeInTheDocument();
-    const days = within(screen.getByRole('group', { name: 'When' }))
+    const days = within(screen.getByRole('radiogroup', { name: 'Day' }))
       .getAllByRole('radio')
       .map((r) => r.closest('label')?.textContent);
     expect(days).toEqual([

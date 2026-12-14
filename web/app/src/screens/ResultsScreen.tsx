@@ -1,6 +1,8 @@
 /**
  * Screen 2: official-style options and Sprinter bets, clearly separated.
  * Bets are ranked by expected saving; unknown-risk bets come last (decision M3).
+ * Arriving by a time (decision D24), the official options are the latest that arrive in time,
+ * and a bet says how much later you can leave and how late you arrive if you miss it.
  * The top says whether the server applied live delays to this search. Each option counts down to
  * its departure. While the screen is visible and an option still departs ahead, the same
  * question is asked again every minute with the server's current live data
@@ -41,6 +43,7 @@ export function ResultsScreen() {
     );
   }
   const { query, lookup, realtime } = view;
+  const arriveBy = view.timeMode === 'arrive-by';
   const name = (id: string): string =>
     app.server.stations.find((s) => s.id === id)?.name ??
     Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
@@ -51,10 +54,15 @@ export function ResultsScreen() {
         {name(query.from)} → {name(query.to)}
       </h2>
       <p className="sub">
-        {t('results.fromTime', {
-          time: formatDateTime(query.departAfter ?? query.arriveBy ?? 0),
-          profile: profileLabel(query.profile),
-        })}
+        {arriveBy
+          ? t('results.arriveByTime', {
+              time: formatDateTime(query.arriveBy ?? 0),
+              profile: profileLabel(query.profile),
+            })
+          : t('results.fromTime', {
+              time: formatDateTime(query.departAfter ?? 0),
+              profile: profileLabel(query.profile),
+            })}
       </p>
       <p
         className={realtime.kind === 'live' ? 'note realtime-note' : 'note realtime-note planned'}
@@ -67,9 +75,15 @@ export function ResultsScreen() {
 
       <section className="baseline-section" aria-labelledby="baseline-title">
         <h3 id="baseline-title">{t('results.baselineTitle')}</h3>
-        <p className="sub">{t('results.baselineIntro')}</p>
+        <p className="sub">
+          {arriveBy ? t('results.baselineIntroArriveBy') : t('results.baselineIntro')}
+        </p>
         {app.baseline.length === 0 ? (
-          <p>{t('results.noBaseline')}</p>
+          <p>
+            {arriveBy
+              ? t('results.noBaselineArriveBy', { hours: Math.round(query.windowS / 3600) })
+              : t('results.noBaseline')}
+          </p>
         ) : (
           <ol className="baseline-list">
             {app.baseline.map((it, i) => (
@@ -84,14 +98,14 @@ export function ResultsScreen() {
       <section className="bets-section" aria-labelledby="bets-title">
         <h3 id="bets-title">{t('results.betsTitle')}</h3>
         <p className="estimate-label">{estimateLabel()}</p>
-        <p className="sub">{t('results.betsIntro')}</p>
+        <p className="sub">{arriveBy ? t('results.betsIntroArriveBy') : t('results.betsIntro')}</p>
         {app.ranked.length === 0 ? (
-          <p>{t('results.noBets')}</p>
+          <p>{arriveBy ? t('results.noBetsArriveBy') : t('results.noBets')}</p>
         ) : (
           <ol className="bet-list">
             {app.ranked.map((it, i) => (
               <li key={`${it.departure}-${i}`}>
-                <BetCard it={it} index={i} lookup={lookup} now={now} />
+                <BetCard it={it} index={i} lookup={lookup} now={now} mode={view.timeMode} />
               </li>
             ))}
           </ol>

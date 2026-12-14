@@ -18,6 +18,22 @@ export const search = {
   'search.outsideChosen':
     'De dienstregeling op je server loopt over {range}. Kies een vertrek op een van die dagen.',
   'search.loadingStations': 'Stations laden van je Sprinter-server…',
+  'search.mode.label': 'Vertrek of aankomst',
+  'search.mode.leave': 'Vertrek',
+  'search.mode.arrive': 'Aankomst',
+  'search.day': 'Dag',
+  'search.location.use': 'Gebruik mijn locatie',
+  'search.location.locating': 'Dichtstbijzijnde station zoeken…',
+  'search.location.found': 'Dichtstbijzijnde station: {station}, op {distance}.',
+  'search.location.noStation': 'Sprinter kent geen station in de buurt van je locatie.',
+  'search.location.denied':
+    'Sprinter mag je locatie niet gebruiken. Sta het toe in de instellingen van je browser, of typ een station.',
+  'search.location.unavailable': 'Je locatie is nu niet beschikbaar. Typ een station.',
+  'search.location.unsupported': 'Deze browser kan je locatie niet geven. Typ een station.',
+  'search.location.private':
+    'Je locatie blijft op deze telefoon: alleen het station gaat naar je Sprinter-server.',
+  'search.distance.m': '{n} m',
+  'search.distance.km': '{km} km',
   'search.from': 'Van',
   'search.to': 'Naar',
   'search.swap': 'Van en naar omwisselen',

@@ -24,6 +24,8 @@ export const privacy = {
   'privacy.stored.codes': 'Je herstelcodes, alleen als hashes.',
   'privacy.stored.profiles':
     'Je vier mobiliteitsprofielen, het profiel waarmee je zoekt, en je leerinstelling.',
+  'privacy.stored.favourites':
+    'Je favoriete reizen (hun van- en naar-station, in jouw volgorde, met de namen die je ze geeft), en of je de introductie hebt gezien.',
   'privacy.stored.outcomes':
     'De uitkomsten die je vastlegt: welke overstap je maakte, op welk station en tussen welke sporen, tussen welke treinen, op welke dag en hoe laat, hoe het ging, de seconden die je opgeeft, en wat Sprinter voorspelde.',
   'privacy.stored.audit':
@@ -38,8 +40,10 @@ export const privacy = {
     'Geen e-mailadres, echte naam, telefoonnummer of locatie. Geen analytics of trackers.',
   'privacy.notStored.address':
     'Je netwerkadres wordt alleen in het geheugen gebruikt, om het aanmaken van accounts en mislukte pogingen te beperken (hooguit een uur lang). De eigen logs van Sprinter bevatten nooit adressen, gebruikersnamen of reizen. De proxy die voor de server staat: {proxyLogs}.',
+  'privacy.notStored.location':
+    '‘Gebruik mijn locatie’ zoekt het dichtstbijzijnde station op je telefoon: je locatie gaat nooit naar de server en wordt nooit bewaard.',
   'privacy.notStored.phone':
-    'Op deze telefoon bewaart Sprinter je laatste zoekresultaat, zodat het een herstart overleeft. Als je uitlogt, wordt het verwijderd.',
+    'Op deze telefoon bewaart Sprinter je laatste zoekresultaat en de stations van je laatste zoekopdrachten, zodat ze een herstart overleven; als je uitlogt, worden ze verwijderd. Ook bewaart Sprinter de taal die je koos en of je de installatietip hebt gesloten.',
 
   'privacy.howLong.title': 'Hoe lang',
   'privacy.howLong.account':

@@ -63,6 +63,7 @@ import { NO_LINKS, type LinkCapture } from './link.ts';
 import { useRoute, type Route } from './routes.ts';
 import { AccountScreen } from './screens/AccountScreen.tsx';
 import { AdminScreen } from './screens/AdminScreen.tsx';
+import { FavouritesScreen } from './screens/FavouritesScreen.tsx';
 import { HistoryScreen } from './screens/HistoryScreen.tsx';
 import { ItineraryScreen } from './screens/ItineraryScreen.tsx';
 import { LiveScreen } from './screens/LiveScreen.tsx';
@@ -170,6 +171,8 @@ function Screen(props: {
       return <AdminScreen />;
     case 'privacy':
       return <PrivacyScreen />;
+    case 'favourites':
+      return <FavouritesScreen />;
     case 'signup':
     case 'recover':
       return <LinkWhileSignedIn />;

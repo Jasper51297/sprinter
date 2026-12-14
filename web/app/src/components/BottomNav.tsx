@@ -3,7 +3,7 @@ import { t } from '../i18n/index.ts';
 import { href, type Route } from '../routes.ts';
 
 const ITEMS = [
-  { route: { name: 'search' }, label: 'nav.search', match: ['search'] },
+  { route: { name: 'search' }, label: 'nav.search', match: ['search', 'favourites'] },
   { route: { name: 'results' }, label: 'nav.results', match: ['results', 'itinerary', 'transfer'] },
   { route: { name: 'history' }, label: 'nav.history', match: ['history'] },
   { route: { name: 'profiles' }, label: 'nav.profiles', match: ['profiles'] },
