@@ -469,12 +469,14 @@ class SearchResult:
     """Depart after: ``depart_after`` to ``depart_after + window_s``. Arrive by: ``window_s``
     seconds ending at the deadline minus the shortest travel time the timetable allows, and
     starting no earlier than the caller's ``now``. None when no departure can arrive in time
-    (``arrive_by_empty``) and for one station to itself."""
+    (the window would end before ``now``, or no rides connect the stations) and for one
+    station to itself."""
     arrive_by_empty: Literal["past", "unreachable"] | None = None
-    """Arrive by, when no departure can arrive by the deadline: ``past``, nothing leaving at
-    ``now`` or later can (no train arrives by then any more); ``unreachable``, no sequence of
-    rides in the timetable connects the two stations. None otherwise, also when a search
-    found nothing."""
+    """Arrive by, when nothing is found: ``past``, nothing leaving at ``now`` or later arrives
+    by the deadline (no train you can still take arrives by then): the window would end before
+    ``now`` (``window`` None), or ``now`` cut the window's start and what is left of it holds no
+    journey in time; ``unreachable``, no sequence of rides in the timetable connects the two
+    stations. None otherwise, also when a window that ``now`` did not cut holds no journey."""
 
 
 @dataclass(frozen=True, slots=True)

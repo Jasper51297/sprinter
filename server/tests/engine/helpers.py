@@ -185,7 +185,11 @@ def check_arrive_by(
         assert in_time(max(earliest, deadline - 2 * 86400), deadline, lambda *_: 0) == []
         return result
     start, end = window.start, window.end
-    assert result.arrive_by_empty is None
+    if result.arrive_by_empty is not None:
+        # Past: the clock cut the window's start and nothing from then on arrives in time.
+        assert result.arrive_by_empty == "past" and start == now
+        assert (result.baseline, result.aggressive) == ((), ())
+        assert in_time(start, deadline, personal_or_official) == []
     assert end <= deadline and end - start <= query.window_s and start >= earliest
     assert end - start == query.window_s or start == now
     # Nothing leaving after the window arrives by the deadline, whatever the change rules.

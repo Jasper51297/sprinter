@@ -211,6 +211,9 @@ def test_without_an_official_option_in_time_a_bet_has_no_saving_but_says_how_lat
 def test_a_deadline_before_any_train_finds_nothing() -> None:
     result = engine_for(NET).search(by(NET, "a", "b", "07:00"))
     assert (result.baseline, result.aggressive) == ((), ())
+    assert result.arrive_by_empty is None  # nothing to say: no clock cut the window
+    early = engine_for(NET).search(by(NET, "a", "b", "07:00"), None, NET.time("02:00"))
+    assert (early.baseline, early.arrive_by_empty) == ((), None)  # the clock cut nothing
 
 
 def test_the_window_ends_the_shortest_ride_before_the_deadline_and_lasts_window_s() -> None:
@@ -270,10 +273,11 @@ def test_departures_before_the_callers_clock_are_not_offered() -> None:
         (NET.time("08:00"), None)
     ]
     # The shortest ride a → b takes 43 min (IC 1 or IC 3, then IC 2), so the window ends 08:17.
+    # From 08:01 on nothing leaves that arrives in time: the 08:00 train has just left.
     gone = engine.search(query, None, NET.time("08:01"))
     assert (gone.baseline, gone.aggressive) == ((), ())
     assert gone.window == DepartureWindow(*at(NET, "08:01", "08:17"))
-    assert gone.arrive_by_empty is None  # a train could still leave in time; none does
+    assert gone.arrive_by_empty == "past"
     too_late = engine.search(query, None, NET.time("08:30"))
     assert (too_late.window, too_late.arrive_by_empty) == (None, "past")
     assert too_late.diagnostics.runs == 0
@@ -530,3 +534,76 @@ def test_a_slightly_earlier_bet_with_more_slack_is_kept_beside_the_latest() -> N
         (it.departure - net.time("07:50"), it.worst_slack_band, it.saving_s)
         for it in result.aggressive
     ) == [(540, 1, 540), (600, 2, 600)]
+
+
+ONE_TRAIN = (
+    network()
+    .station("a", "A", ["1"])
+    .station("b", "B", ["1"])
+    .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "09:00")])
+    .build()
+)
+
+
+def test_the_bound_follows_realtime_times() -> None:
+    """The train leaves 10 min late (08:10) and arrives on time (09:00): a 50-min ride. The
+    bound comes from the realtime times, so the window ends 08:10 and the train is found."""
+    late = overlay_of(
+        [
+            {
+                "trip_id": trip_id(ONE_TRAIN, "IC 1"),
+                "cancelled": False,
+                "stops": [
+                    stop(1, arrival_delay_s=600, departure_delay_s=600),
+                    stop(2, arrival_delay_s=0, departure_delay_s=0),
+                ],
+            }
+        ],
+        ONE_TRAIN.time("07:55"),
+    )
+    engine = engine_for(ONE_TRAIN)
+    query = by(ONE_TRAIN, "a", "b", "09:00", window_s=3600)
+    planned = engine.search(query)
+    assert planned.window == DepartureWindow(*at(ONE_TRAIN, "07:00", "08:00"))
+    live = engine.search(query, late)
+    assert live.window == DepartureWindow(*at(ONE_TRAIN, "07:10", "08:10"))
+    assert times(ONE_TRAIN, live.baseline) == [(*at(ONE_TRAIN, "08:10", "09:00"), 0)]
+
+
+def test_asked_exactly_when_the_last_train_in_time_leaves() -> None:
+    """The ride takes exactly the hour to the deadline: asked at 08:00 the 08:00 train is still
+    found (the window is that one second); a second later the answer is ``past``."""
+    engine = engine_for(ONE_TRAIN)
+    query = by(ONE_TRAIN, "a", "b", "09:00", window_s=3600)
+    on_time = engine.search(query, None, ONE_TRAIN.time("08:00"))
+    assert on_time.window == DepartureWindow(*at(ONE_TRAIN, "08:00", "08:00"))
+    assert times(ONE_TRAIN, on_time.baseline) == [(*at(ONE_TRAIN, "08:00", "09:00"), 0)]
+    assert on_time.arrive_by_empty is None
+    late = engine.search(query, None, ONE_TRAIN.time("08:00:01"))
+    assert (late.baseline, late.window, late.arrive_by_empty) == ((), None, "past")
+
+
+def test_a_cut_window_without_a_journey_in_time_says_past() -> None:
+    """Asked at 08:20 to arrive by 09:00, with the shortest ride 40 min and the last train in
+    time gone at 08:00 (IC 1 leaving 08:20 arrives 09:20): the window 08:20–08:20 holds nothing in
+    time, so no train you can still take arrives by then."""
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("b", "B", ["1"])
+        .trip("IC 0", [("a", "1", "05:00"), ("b", "1", "05:40")])
+        .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "09:00")])
+        .trip("IC 2", [("a", "1", "08:20"), ("b", "1", "09:20")])
+        .build()
+    )
+    result = engine_for(net).search(by(net, "a", "b", "09:00"), None, net.time("08:10"))
+    assert result.window == DepartureWindow(*at(net, "08:10", "08:20"))
+    assert (result.baseline, result.aggressive, result.arrive_by_empty) == ((), (), "past")
+    # A 10-min window (08:10–08:20) that the clock (08:00) does not cut: empty, no reason.
+    uncut = engine_for(net).search(
+        by(net, "a", "b", "09:00", window_s=600), None, net.time("08:00")
+    )
+    assert uncut.window == DepartureWindow(*at(net, "08:10", "08:20"))
+    assert (uncut.baseline, uncut.arrive_by_empty) == ((), None)
+    unreachable = engine_for(net).search(by(net, "b", "a", "09:00"), None, net.time("08:10"))
+    assert unreachable.arrive_by_empty == "unreachable"

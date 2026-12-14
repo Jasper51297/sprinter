@@ -404,6 +404,7 @@ class SprinterEngine:
         max_trips = max(1, query.max_transfers + 1)
         deadline = query.arrive_by
         empty: Literal["past", "unreachable"] | None = None
+        clipped = False  # arrive by: the caller's clock moved the window's start
         window_start: float
         window_end: float
         if deadline is None:
@@ -418,7 +419,7 @@ class SprinterEngine:
             window_end = deadline - shortest
             window_start = window_end - query.window_s
             if now is not None and now > window_start:
-                window_start = now
+                window_start, clipped = now, True
             if from_ != to and not math.isfinite(shortest):
                 empty = "unreachable"
             elif from_ != to and window_start > window_end:
@@ -502,6 +503,9 @@ class SprinterEngine:
                 ],
                 query.profile.confidence_floor,
             )
+            if searchable and clipped and not baseline and not aggressive:
+                # Nothing leaving from now on arrives in time: the train that would have, left.
+                empty = "past"
         diagnostics = SearchDiagnostics(stats.runs, stats.rounds, stats.labels, stats.boardings)
         return Plan(
             tt=tt,
