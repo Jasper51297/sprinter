@@ -29,7 +29,8 @@
   --error: #a40000;
   --backdrop: #000000cc;
   --touch: 48px;
-  --nav-h: 3.25rem;
+  /* The navigation's height: room for a label of three short lines at any text size. */
+  --nav-h: 3.5rem;
 
   --live-go-bg: #00c853;
   --live-go-fg: #000000;
@@ -91,6 +92,8 @@ body {
     Roboto,
     sans-serif;
   line-height: 1.4;
+  /* A word longer than its line breaks instead of widening the page (large text, long names). */
+  overflow-wrap: anywhere;
 }
 
 a {
@@ -197,7 +200,9 @@ h4 {
 }
 
 .bottom-nav li {
-  flex: 1;
+  /* Five equal columns that never push each other off screen; long labels wrap. */
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .bottom-nav a {
@@ -205,9 +210,13 @@ h4 {
   align-items: center;
   justify-content: center;
   min-height: var(--nav-h);
+  padding: 0.2rem 0.15rem;
   color: var(--fg);
   text-decoration: none;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  text-align: center;
+  hyphens: auto;
 }
 
 .bottom-nav a[aria-current='page'] {
@@ -417,6 +426,7 @@ legend {
 
 .stations .station-picker {
   grid-column: 1;
+  min-width: 0;
 }
 
 .swap {
@@ -461,9 +471,10 @@ legend {
 
 .favourites-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0 0.5rem;
 }
 
 .favourites-head h3 {
@@ -479,9 +490,21 @@ legend {
   gap: 0.5rem;
 }
 
+.favourite-list li {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .button.favourite {
   justify-content: flex-start;
+  max-width: 100%;
   text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* A favourite's name on the favourites screen: at most 40 characters, maybe without a space. */
+.favourite-name {
+  overflow-wrap: anywhere;
 }
 
 .favourite-save {
@@ -492,16 +515,9 @@ legend {
   margin-bottom: 0.5rem;
 }
 
-/* The days to leave on: one row that scrolls sideways when it does not fit. */
+/* The days to leave on: they wrap onto more lines when they do not fit, so none is hidden. */
 .day-chips {
-  flex-wrap: nowrap;
-  overflow-x: auto;
   padding: 0.25rem 0.1rem;
-  scrollbar-width: none;
-}
-
-.day-chips .chip span {
-  white-space: nowrap;
 }
 
 .time-selects {
@@ -626,7 +642,8 @@ legend {
 
 .facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Two columns, one when a column would be narrower than 8 rem (large text). */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 0.35rem 0.75rem;
   margin: 0.5rem 0;
 }
@@ -884,7 +901,8 @@ legend {
 }
 
 .verdict {
-  font-size: clamp(4.5rem, 28vw, 11rem);
+  /* Huge, but a five-letter verdict ("NO-GO") always fits the screen's width. */
+  font-size: min(clamp(4.5rem, 28vw, 11rem), calc((100vw - 2rem) / 3.4));
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -899,7 +917,7 @@ legend {
 
 .live-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 1rem;
 }
 

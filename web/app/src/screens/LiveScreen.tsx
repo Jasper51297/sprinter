@@ -174,7 +174,8 @@ export function LiveScreen(props: {
   const now = useTicker(app.now);
   const wake = useWakeLock(target !== null);
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  /** Why "Search again" failed (the error itself, written when drawn). */
+  const [searchError, setSearchError] = useState<unknown>(null);
 
   const first = target === null ? null : assessLive({ target, response: poll.response, now });
   const changedCode = first?.platform.changed === true ? first.platform.code : null;
@@ -207,7 +208,7 @@ export function LiveScreen(props: {
       await app.refreshSearch();
       navigate({ name: 'results' });
     } catch (err) {
-      setSearchError(failureText(err));
+      setSearchError(err);
     } finally {
       setSearching(false);
     }
@@ -259,7 +260,9 @@ export function LiveScreen(props: {
                   retry: retryText(re, now) ?? '',
                 })}
           </p>
-          {searchError !== null && <p>{t('live.searchAgainFailed', { error: searchError })}</p>}
+          {searchError !== null && (
+            <p>{t('live.searchAgainFailed', { error: failureText(searchError) })}</p>
+          )}
           {re.problem.kind === 'snapshot-changed' && (
             <button
               type="button"

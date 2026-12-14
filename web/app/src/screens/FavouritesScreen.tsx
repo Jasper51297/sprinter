@@ -53,7 +53,7 @@ function Row(props: {
   const id = `fav-name-${index}`;
   return (
     <li className="item favourite-item">
-      <strong>{name}</strong>
+      <strong className="favourite-name">{name}</strong>
       {f.label !== null && <span className="sub">{journeyName(app.server.stations, f)}</span>}
       <form
         className="inline-form"
