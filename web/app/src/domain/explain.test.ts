@@ -136,6 +136,16 @@ describe('writing explanations', () => {
     expect(assumptionText(other as unknown as Assumption)).toBe('a new assumption');
   });
 
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])(
+    "a code named like a built-in property (%s) shows the server's sentence",
+    (code) => {
+      const d = { ...driver('lift-required'), code, detail: 'server sentence' };
+      expect(riskDriverText(d as unknown as RiskDriver)).toBe('server sentence');
+      const a = { code, params: {}, text: 'server text' };
+      expect(assumptionText(a as unknown as Assumption)).toBe('server text');
+    },
+  );
+
   it('keeps the whistle warning for boarding after the whistle', () => {
     setLanguageChoice('nl');
     expect(driverText(driver('boards-after-whistle'))).toBe(whistleWarning());

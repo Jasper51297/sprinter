@@ -490,11 +490,13 @@ def test_a_restart_plans_calibrated_at_once_from_the_stored_fit(data_dir: Path) 
         loaded = host.loaded()
         assert loaded is not None and found[0].snapshot_id == loaded.manifest.snapshot_id
         assert found[0].log_version == found[1]  # fitted on the log as it is
-    with app(data_dir) as (client, host):  # a restart: a new process on the same data
+    # A restart: a new process on the same data. A search that waited for a fit would take the
+    # whole 10 s wait, so a bound well below it holds on a loaded machine too.
+    with app(data_dir, options=HostOptions(fit_wait_s=10.0)) as (client, host):
         gate, order = _blocked_learn(host)
         answer, took = _timed(lambda: search(client))
         assert answer["calibration"] == {"used": True, "outcomes": 1}
-        assert took < 1.5  # did not wait for a fit
+        assert took < 8.0 and order == []  # did not wait for a fit, and asked for none
         status = client.get("/api/status", headers=AUTH).json()["calibration"]
         assert (status["inUse"], status["updating"], status["outcomesUsed"]) == (True, False, 1)
         assert calibration(client)["outcomesUsed"] == 1  # the stored view
@@ -565,7 +567,8 @@ def test_a_stored_fit_that_cannot_be_used_plans_without_calibration(data_dir: Pa
     with app(data_dir, options=options) as (client, host):
         gate, _ = _blocked_learn(host)
         answer, took = _timed(lambda: search(client))
-        assert answer["calibration"]["used"] is False and took < 1.5
+        # Planned without calibration; it never waits for the fit held by the 30 s gate.
+        assert answer["calibration"]["used"] is False and took < 10.0
         gate.set()
         host.wait_idle(60)
         assert search(client)["calibration"]["used"] is True  # the new fit
@@ -580,11 +583,11 @@ def test_a_stored_fit_that_cannot_be_used_plans_without_calibration(data_dir: Pa
 
 def test_waiting_for_a_first_fit_holds_no_threadpool_thread(data_dir: Path) -> None:
     """With one threadpool thread, another account's request answers while a search waits
-    for its account's first fit."""
+    for its account's first fit. The wait is long (6 s) so the bounds hold on a loaded machine."""
     import anyio
 
     options = HostOptions(
-        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=1.5
+        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=6.0
     )
     with app(data_dir, options=options) as (client, host):
         post(client, outcome(search(client), "a"))
@@ -609,15 +612,16 @@ def test_waiting_for_a_first_fit_holds_no_threadpool_thread(data_dir: Path) -> N
             time.sleep(0.01)
         time.sleep(0.1)
         r, took = _timed(lambda: observer.get("/api/profiles", headers=AUTH))
-        assert r.status_code == 200 and took < 0.5
+        assert r.status_code == 200 and took < 4.0  # not held behind the 6 s wait
         searching.join(30)
-        assert waited and waited[0] >= 1.4  # it did wait, on the event loop
+        assert waited and waited[0] >= 5.9  # it did wait, on the event loop
         gate.set()
 
 
 def test_one_request_per_account_waits_for_its_first_fit(data_dir: Path) -> None:
+    # A long wait (5 s) keeps the bounds below apart on a loaded machine.
     options = HostOptions(
-        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=1.5
+        calibration_debounce_s=0.0, calibration_min_interval_s=0.0, fit_wait_s=5.0
     )
     with app(data_dir, options=options) as (client, host):
         post(client, outcome(search(client), "a"))
@@ -640,7 +644,7 @@ def test_one_request_per_account_waits_for_its_first_fit(data_dir: Path) -> None
         gate.set()
         times = sorted(took for _, took in results)
         assert [used for used, _ in results] == [False] * 3
-        assert times[-1] >= 1.4 and times[1] < 1.0  # one waited, the others did not
+        assert times[-1] >= 4.9 and times[1] < 4.0  # one waited, the others did not
 
 
 def test_a_waiting_request_puts_its_fit_ahead_of_the_queue(data_dir: Path) -> None:

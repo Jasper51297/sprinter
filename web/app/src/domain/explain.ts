@@ -175,8 +175,16 @@ const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => 
     }),
 };
 
-const known = <M extends object>(map: M, code: unknown): code is keyof M =>
-  typeof code === 'string' && Object.prototype.hasOwnProperty.call(map, code);
+/**
+ * The writers as maps from code to function. A code from the server is only ever looked up in
+ * these maps, never used as a property name, so no code can reach anything but a writer.
+ */
+const DRIVER_TEXT: ReadonlyMap<string, (p: RiskDriver['params']) => string> = new Map(
+  Object.entries(DRIVER) as [string, (p: RiskDriver['params']) => string][],
+);
+const ASSUMPTION_TEXT: ReadonlyMap<string, (p: Assumption['params']) => string> = new Map(
+  Object.entries(ASSUMPTION) as [string, (p: Assumption['params']) => string][],
+);
 
 /** Parameters that may be null (the server says so in its catalogue). */
 const NULLABLE: ReadonlySet<string> = new Set(['bucket', 'trainNumber']);
@@ -210,18 +218,18 @@ function safely(write: () => string, fallback: string): string {
 
 /** A risk driver in the active language; the server's English `detail` when the app cannot. */
 export function riskDriverText(d: RiskDriver): string {
-  if (!known(DRIVER, d.code) || !complete(d.params, RISK_DRIVER_PARAMS[d.code])) {
+  const write = DRIVER_TEXT.get(d.code);
+  if (write === undefined || !complete(d.params, RISK_DRIVER_PARAMS[d.code])) {
     return d.detail;
   }
-  const write = DRIVER[d.code] as (p: RiskDriver['params']) => string;
   return safely(() => write(d.params), d.detail);
 }
 
 /** An assumption in the active language; the server's English `text` when the app cannot. */
 export function assumptionText(a: Assumption): string {
-  if (!known(ASSUMPTION, a.code) || !complete(a.params, ASSUMPTION_PARAMS[a.code])) {
+  const write = ASSUMPTION_TEXT.get(a.code);
+  if (write === undefined || !complete(a.params, ASSUMPTION_PARAMS[a.code])) {
     return a.text;
   }
-  const write = ASSUMPTION[a.code] as (p: Assumption['params']) => string;
   return safely(() => write(a.params), a.text);
 }
