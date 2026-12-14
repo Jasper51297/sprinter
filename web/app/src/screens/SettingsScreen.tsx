@@ -266,6 +266,8 @@ function Learning() {
 export function SettingsScreen(props: {
   readonly updateReady: boolean;
   readonly onUpdate: () => void;
+  /** Opens the first-run walkthrough again. */
+  readonly onIntroduction?: () => void;
 }) {
   const app = useApp();
   const now = app.now();
@@ -303,6 +305,14 @@ export function SettingsScreen(props: {
       </section>
 
       <Language />
+
+      {props.onIntroduction !== undefined && (
+        <p>
+          <button type="button" className="button subtle" onClick={props.onIntroduction}>
+            {t('intro.reopen')}
+          </button>
+        </p>
+      )}
 
       <section aria-labelledby="data-title">
         <h3 id="data-title">{t('settings.server.title')}</h3>

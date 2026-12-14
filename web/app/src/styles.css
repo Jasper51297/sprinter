@@ -1142,3 +1142,33 @@ main:focus {
 .confirm p {
   margin: 0;
 }
+
+/* The first-run walkthrough: a dialog with a step counter and Skip at the top. */
+.walkthrough {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.walkthrough-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.walkthrough-top h2 {
+  margin: 0;
+}
+
+.walkthrough-step {
+  margin: 0.25rem 0 0;
+}
+
+.walkthrough h3:focus {
+  outline: none;
+}
+
+.walkthrough-actions {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
