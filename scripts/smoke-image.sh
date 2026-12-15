@@ -12,7 +12,7 @@
 # /api/auth/state says the first admin account can be claimed; the claim's options answer with
 # the token and 401 without; a cross-origin request (Origin, or Sec-Fetch-Site: cross-site) gets
 # 403; the process runs as uid 10001; the root filesystem is read-only; /data is writable; the
-# worker's modules import.
+# worker's modules import, and the worker finds the official change-times file (decision D28).
 # The container and its volume are removed afterwards.
 # Needs docker, curl and python3. Runs on bash 3.2 (macOS).
 set -euo pipefail
@@ -110,6 +110,10 @@ check "/data is writable" yes \
   "$(docker exec "$cid" sh -c 'touch /data/.smoke && rm /data/.smoke && echo yes || echo no')"
 check "worker modules import" ok "$(docker run --rm --network none "${hardening[@]}" "$image" \
   python -c 'import sprinter_worker.main; print("ok")' 2>&1 | tail -1)"
+check "the worker finds NS's change times" ok "$(docker run --rm --network none "${hardening[@]}" \
+  "$image" python -c 'from sprinter_data.settings import load_settings
+from sprinter_worker.jobs import official_change_times
+print("ok" if official_change_times(load_settings().paths) else "missing")' 2>&1 | tail -1)"
 
 if [ "$failures" -gt 0 ]; then
   echo "smoke-image: $failures check(s) failed; the container's log:"

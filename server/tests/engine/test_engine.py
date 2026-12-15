@@ -511,6 +511,58 @@ def test_type_3_leaves_the_change_to_pass_2_as_a_bet() -> None:
     assert (forbidden.saving_s, forbidden.bet) == (None, None)
 
 
+def station_time_hub(station_time_s: int | None, available_s: int) -> BuiltNetwork:
+    """IC 1 reaches Hub platform 5 at 08:03:00; IC 2 leaves platform 14 ``available_s`` later and
+    reaches B at 08:40; IC 3 leaves at 08:20 and reaches B at 08:55. No change rule: pass 1 uses
+    Hub's NS standard change time (decision D28), or the 180 s rail default without one."""
+    leave = 8 * 3600 + 3 * 60 + available_s
+    at = f"{leave // 3600:02d}:{leave % 3600 // 60:02d}:{leave % 60:02d}"
+    return (
+        network()
+        .station("a", "A", ["1"])
+        .station("hub", "Hub", ["5", "14"], standard_change_s=station_time_s)
+        .station("b", "B", ["1"])
+        .trip("IC 1", [("a", "1", "07:59"), ("hub", "5", "08:03")])
+        .trip("IC 2", [("hub", "14", at), ("b", "1", "08:40")])
+        .trip("IC 3", [("hub", "14", "08:20"), ("b", "1", "08:55")])
+        .build()
+    )
+
+
+@pytest.mark.parametrize(
+    ("station_time_s", "available_s", "official"),
+    [
+        (120, 150, True),  # NS allows 2 min here: a 150 s change is official
+        (None, 150, False),  # without a station time the 180 s default refuses it
+        (300, 240, False),  # NS asks 5 min here: a 240 s change is not official
+        (None, 240, True),
+        (300, 300, True),
+        (420, 400, False),  # above the 300 s between modes: the rule horizon grows with it
+    ],
+)
+def test_pass_1_uses_the_station_change_time(
+    station_time_s: int | None, available_s: int, official: bool
+) -> None:
+    net = station_time_hub(station_time_s, available_s)
+    r = engine_for(net).search(query(net, "a", "b", "07:59"))
+    needed = station_time_s if station_time_s is not None else 180
+    assert (["1", "2"] in [trains(b) for b in r.baseline]) is official
+    if official:
+        leg = transfers(_first(r, "1"))[0]
+        assert leg.conservative_needed_s == needed
+        code = (
+            "official.station-time" if station_time_s is not None else "official.default-for-mode"
+        )
+        assert [a.code for a in leg.needed.assumptions] == [code]
+        assert r.aggressive == ()
+    else:
+        # Pass 2 (Running, about 85 s here) offers the refused change as a bet, saving 15 min.
+        assert [trains(b) for b in r.baseline] == [["1", "3"]]
+        bet = next(it for it in r.aggressive if trains(it) == ["1", "2"])
+        assert transfers(bet)[0].conservative_needed_s == needed
+        assert bet.saving_s == 15 * 60
+
+
 def test_a_designated_connection_too_short_for_anyone_has_no_required_pace() -> None:
     net = (
         network()

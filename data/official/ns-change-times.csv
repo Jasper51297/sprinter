@@ -1,0 +1,418 @@
+# NS standard change time per station (IFF stations.dat) in seconds: transfer stations
+# with a change time of at least two minutes. Refresh: make ns-change-times.
+# Source: https://data.ndovloket.nl/ns/ns-latest.zip
+# IFF validity: 2026-12-07 to 2027-12-11 | version 16 | company 100 | IFF Standaard uit RIF
+# Retrieved: 2026-12-15T08:59:13Z
+# Zip sha256: b69c2827a54ea0da583e52b3a80f69d0c4ba62f7d016e36970a8a0f32bdd048a
+# ETag: "6b180407=91e017"
+# Last-Modified: 2026-12-08T13:20:07Z
+# Licence: CC0 1.0 (NS IFF via NDOV Loket under GOVI agreement art. 3.1)
+code,name,change_s
+ac,Abcoude,120
+ah,Arnhem Centraal,300
+ahp,Arnhem Velperpoort,240
+ahpr,Arnhem Presikhaaf,240
+ahz,Arnhem Zuid,240
+akl,Arkel,120
+akm,Akkrum,120
+alm,Almere Centrum,240
+almb,Almere Buiten,240
+almm,Almere Muziekwijk,240
+almo,Almere Oostvaarders,240
+almp,Almere Parkwijk,240
+amf,Amersfoort Centraal,300
+amfs,Amersfoort Schothorst,240
+aml,Almelo,120
+ampo,Almere Poort,240
+amr,Alkmaar,300
+amri,Almelo de Riet,240
+amrn,Alkmaar Noord,240
+ana,Anna Paulowna,240
+apd,Apeldoorn,240
+apdm,Apeldoorn De Maten,120
+apdo,Apeldoorn Osseveld,240
+apg,Appingedam,240
+apn,Alphen a/d Rijn,240
+arn,Arnemuiden,240
+asa,Amsterdam Amstel,240
+asb,Amsterdam Bijlmer ArenA,300
+asd,Amsterdam Centraal,300
+asdl,Amsterdam Lelylaan,120
+asdm,Amsterdam Muiderpoort,240
+asdn,Amsterdam Noord Metro,300
+asdz,Amsterdam Zuid,240
+ashd,Amsterdam Holendrecht,240
+asn,Assen,240
+ass,Amsterdam Sloterdijk,300
+assp,Amsterdam Science Park,240
+atn,Aalten,120
+avat,Amersfoort Vathorst,300
+bd,Breda,300
+bde,Bunde,240
+bdg,Bodegraven,240
+bdm,Bedum,120
+bdpb,Breda-Prinsenbeek,240
+bet,Best,300
+beurs,Rotterdam Beurs,120
+bf,Baflo,240
+bgn,Bergen op Zoom,120
+bhdv,Boven-Hardinxveld,240
+bhv,Bilthoven,120
+bk,Beek-Elsloo,240
+bkf,Bovenkarspel Flora,120
+bkg,Bovenkarspel-Grootebroek,120
+bkl,Breukelen,120
+bl,Beilen,240
+bll,Bloemendaal,120
+bmn,Brummen,240
+bmr,Boxmeer,240
+bn,Borne,120
+bnc,Barneveld Centrum,240
+bnk,Bunnik,240
+bnn,Barneveld Noord,120
+bnz,Barneveld Zuid,120
+bp,Buitenpost,240
+br,Blerick,300
+brd,Barendrecht,300
+brn,Baarn,300
+bsd,Beesd,120
+bsk,Boskoop,120
+bsks,Boskoop Snijdelwijk,120
+bsmz,Bussum Zuid,240
+btl,Boxtel,240
+bv,Beverwijk,240
+bzl,Kapelle-Biezelinge,240
+cas,Castricum,120
+ck,Cuijk,240
+cl,Culemborg,240
+co,Coevorden,240
+cpbr,Capelsebrug,120
+cps,Capelle Schollevaar,240
+cvm,Chevremont,120
+da,Daarlerveen,120
+db,Driebergen-Zeist,120
+ddn,Delden,120
+ddr,Dordrecht,300
+ddrs,Dordrecht Stadspolders,240
+ddzd,Dordrecht Zuid,240
+dei,Deinum,120
+did,Didam,240
+dl,Dalfsen,240
+dld,Den Dolder,120
+dln,Dalen,120
+dmn,Diemen,240
+dmnz,Diemen Zuid,120
+dn,Deurne,240
+dr,Dieren,120
+drh,Driehuis,120
+dron,Dronten,240
+drp,Dronryp,120
+dt,Delft,240
+dtc,Doetinchem,120
+dtch,Doetinchem De Huet,120
+dtcp,Delft Campus,240
+dv,Deventer,240
+dvc,Deventer Colmschate,240
+dvd,Duivendrecht,300
+dvn,Duiven,240
+dvnk,De Vink,240
+dwe,De Westereen,240
+dz,Delfzijl,240
+dzw,Delfzijl West,120
+ec,Echt,120
+ed,Ede-Wageningen,300
+edc,Ede Centrum,120
+edn,Eijsden,120
+eem,Eemshaven,120
+egh,Eygelshoven,240
+eghm,Eygelshoven Markt,120
+ehs,Eindhoven Strijp-S,300
+ehv,Eindhoven Centraal,300
+ekz,Enkhuizen,120
+eml,Ermelo,120
+emn,Emmen,240
+emnz,Emmen Zuid,240
+es,Enschede,240
+ese,Enschede De Eschmarke,120
+esk,Enschede Kennispark,240
+est,Elst,240
+etn,Etten-Leur,240
+fn,Franeker,120
+fwd,Feanwâlden,120
+gbg,Gramsbergen,240
+gbr,Glanerbrug,120
+gd,Gouda,300
+gdg,Gouda Goverwelle,240
+gdm,Geldermalsen,300
+gdr,Gaanderen,120
+gerp,Groningen Europapark,300
+gk,Grijpskerk,240
+gln,Geleen Oost,120
+gn,Groningen,300
+gnd,Hardinxveld-Giessendam,240
+gnn,Groningen Noord,240
+go,Goor,240
+gp,Geldrop,120
+gr,Gorinchem,240
+gs,Goes,120
+gv,Den Haag HS,300
+gvc,Den Haag Centraal,300
+gvm,Den Haag Mariahoeve,300
+gvmw,Den Haag Moerwijk,240
+gw,Grou-Jirnsum,240
+gz,Gilze-Rijen,120
+had,Heemstede-Aerdenhout,240
+hb,Hoensbroek,240
+hbzm,Hardinxveld Blauwe Zoom,120
+hd,Harderwijk,120
+hdb,Hardenberg,120
+hde,'t Harde,300
+hdg,Hurdegaryp,240
+hdr,Den Helder,240
+hdrz,Den Helder Zuid,240
+hfd,Hoofddorp,240
+hgl,Hengelo,120
+hglg,Hengelo Gezondheidspark,120
+hglo,Hengelo Oost,240
+hgv,Hoogeveen,240
+hgz,Hoogezand-Sappemeer,240
+hil,Hillegom,120
+hk,Heemskerk,240
+hks,Hoogkarspel,120
+hlg,Harlingen,240
+hlgh,Harlingen Haven,120
+hlm,Haarlem,300
+hlms,Haarlem Spaarnwoude,240
+hlo,Heiloo,120
+hm,Helmond,240
+hmbh,Helmond Brouwhuis,240
+hmbv,Helmond Brandevoort,240
+hmh,Helmond 't Hout,240
+hmn,Hemmen-Dodewaard,240
+hn,Hoorn,240
+hnk,Hoorn Kersenboogerd,240
+hno,Heino,120
+hnp,Hindeloopen,120
+hon,Holten,240
+hor,Hollandsche Rading,240
+hr,Heerenveen,120
+hrl,Heerlen,240
+hrlw,Heerlen Woonboulevard,240
+hrn,Haren,240
+hrnt,Haren Transferium,120
+hrt,Horst-Sevenum,240
+hry,Heerenveen IJsstadion,240
+ht,'s-Hertogenbosch,300
+htn,Houten,120
+htnc,Houten Castellum,120
+hto,'s-Hertogenbosch Oost,240
+hvl,Hoevelaken,240
+hvs,Hilversum,300
+hvsm,Hilversum Media Park,240
+hvsp,Hilversum Sportpark,240
+hwd,Heerhugowaard,240
+hwzb,Halfweg-Zwanenburg,240
+hze,Heeze,240
+ijt,IJlst,120
+kbd,Krabbendijke,240
+kbk,Klarenbeek,240
+klp,Veenendaal-De Klomp,240
+kma,Krommenie-Assendelft,240
+kmr,Klimmen-Ransdaal,240
+kmw,Koudum-Molkwerum,120
+kpn,Kampen,120
+kpnz,Kampen Zuid,240
+krd,Kerkrade Centrum,120
+krg,Kruiningen-Yerseke,120
+ktr,Kesteren,240
+kw,Kropswolde,240
+kz,Koog aan de Zaan,240
+laa,Den Haag Laan v NOI,300
+lc,Lochem,120
+ldl,Leiden Lammenschans,120
+ldm,Leerdam,240
+ledn,Leiden Centraal,300
+ledt,Leiden Transferium,240
+lg,Landgraaf,300
+lls,Lelystad Centrum,240
+llzm,Lansingerland-Zoetermeer,240
+lp,Loppersum,120
+ltn,Lunteren,240
+ltv,Lichtenvoorde-Groenlo,240
+lut,Geleen-Lutterade,120
+lw,Leeuwarden,300
+lwc,Leeuwarden Camminghaburen,120
+mas,Maarssen,120
+mdb,Middelburg,240
+mes,Meerssen,240
+mg,Mantgum,240
+mmlh,Mook-Molenhoek,240
+mp,Meppel,240
+mrb,Mariënberg,240
+mrn,Maarn,240
+mt,Maastricht,300
+mtbl,Maastricht Brightlands,240
+mth,Martenshoek,240
+mtn,Maastricht Noord,240
+mtr,Maastricht Randwyck,240
+mz,Maarheeze,240
+na,Nieuw Amsterdam,240
+ndb,Naarden-Bussum,240
+nh,Nuth,120
+nkk,Nijkerk,240
+nm,Nijmegen,240
+nmd,Nijmegen Dukenburg,240
+nmgo,Nijmegen Goffert,240
+nmh,Nijmegen Heyendaal,240
+nml,Nijmegen Lent,240
+ns,Nunspeet,120
+nsch,Bad Nieuweschans,240
+nvd,Nijverdal,240
+nvp,Nieuw Vennep,240
+nwk,Nieuwerkerk a/d IJssel,240
+o,Oss,240
+obd,Obdam,120
+odb,Oudenbosch,240
+odz,Oldenzaal,240
+omn,Ommen,240
+op,Opheusden,240
+ost,Olst,120
+ot,Oisterwijk,240
+otb,Oosterbeek,240
+ovn,Overveen,120
+ow,Oss West,240
+pmo,Purmerend Overwhere,240
+pmr,Purmerend,240
+pmw,Purmerend Weidevenne,240
+pt,Putten,240
+rai,Amsterdam RAI,240
+rat,Raalte,120
+rb,Rilland-Bath,240
+rd,Roodeschool,120
+rh,Rheden,240
+rhn,Rhenen,120
+rl,Ruurlo,120
+rlb,Rotterdam Lombardijen,240
+rm,Roermond,240
+rs,Rosmalen,240
+rsd,Roosendaal,240
+rsn,Rijssen,120
+rsw,Rijswijk,240
+rta,Rotterdam Alexander,240
+rtb,Rotterdam Blaak,240
+rtd,Rotterdam Centraal,300
+rtn,Rotterdam Noord,240
+rtst,Rotterdam Stadion,120
+rtz,Rotterdam Zuid,300
+rv,Reuver,240
+rvs,Ravenstein,240
+sbk,Spaubeek,240
+sd,Soestdijk,120
+sda,Scheemda,240
+sdm,Schiedam Centrum,300
+sdt,Sliedrecht,240
+sdtb,Sliedrecht Baanhoek,120
+sgl,Houthem-St. Gerlach,240
+sgn,Schagen,240
+shl,Schiphol Airport,300
+sk,Sneek,240
+sknd,Sneek Noord,240
+sm,Swalmen,240
+sn,Schinnen,240
+sog,Schin op Geul,240
+sph,Spekholzerheide,120
+sptn,Santpoort Noord,240
+sptz,Santpoort Zuid,120
+spv,Simpelveld,240
+srn,Susteren,240
+ssh,Sassenheim,240
+st,Soest,120
+std,Sittard,240
+stm,Stedum,120
+stv,Stavoren,120
+stz,Soest Zuid,120
+swd,Sauwerd,240
+swk,Steenwijk,120
+tb,Tilburg,300
+tbg,Terborg,120
+tbr,Tilburg Reeshof,240
+tbu,Tilburg Universiteit,240
+tg,Tegelen,240
+tl,Tiel,120
+tpsw,Tiel Passewaaij,120
+twl,Twello,240
+uhm,Uithuizermeeden,240
+uhz,Uithuizen,120
+ust,Usquert,240
+ut,Utrecht Centraal,300
+utg,Uitgeest,240
+utln,Utrecht Lunetten,120
+utlr,Utrecht Leidsche Rijn,240
+utm,Utrecht Maliebaan,120
+uto,Utrecht Overvecht,240
+utt,Utrecht Terwijde,240
+utvr,Utrecht Vaartsche Rijn,240
+utzl,Utrecht Zuilen,120
+vb,Voorburg,120
+vd,Vorden,120
+vdl,Voerendaal,240
+vdm,Veendam,120
+vem,Voorst-Empe,120
+vg,Vught,240
+vh,Voorhout,240
+vhp,Vroomshoop,120
+vk,Valkenburg,240
+vl,Venlo,240
+vlb,Vierlingsbeek,240
+vmw,Amsterdam Van der Madeweg,120
+vndc,Veenendaal Centrum,240
+vndw,Veenendaal West,240
+vp,Velp,240
+vry,Venray,240
+vs,Vlissingen,240
+vss,Vlissingen Souburg,240
+vst,Voorschoten,240
+vsv,Varsseveld,240
+vtn,Vleuten,240
+vz,Vriezenveen,120
+wad,Waddinxveen,120
+wadn,Waddinxveen Noord,120
+wadt,Waddinxveen Triangel,120
+wc,Wijchen,240
+wd,Woerden,240
+wdn,Wierden,240
+wf,Wolfheze,240
+wfm,Warffum,240
+wh,Wijhe,240
+wij,Gulpen-Wijlre,120
+wk,Workum,120
+wl,Wehl,120
+wm,Wormerveer,300
+wp,Weesp,240
+ws,Winschoten,240
+wsm,Winsum,120
+wt,Weert,120
+wtm,Eys-Wittem,120
+wtv,Westervoort,240
+wv,Wolvega,120
+ww,Winterswijk,120
+www,Winterswijk West,120
+wz,Wezep,240
+ypb,Den Haag Ypenburg,240
+za,Zetten-Andelst,240
+zb,Zuidbroek,240
+zbm,Zaltbommel,240
+zd,Zaandam,240
+zdk,Zaandam Kogerveld,240
+zh,Zuidhorn,240
+zl,Zwolle,300
+zlsh,Zwolle Stadshagen,120
+zlw,Lage Zwaluwe,300
+zp,Zutphen,240
+ztm,Zoetermeer,240
+ztmo,Zoetermeer Oost,120
+zv,Zevenaar,240
+zvb,Zevenbergen,240
+zvt,Zandvoort aan Zee,120
+zwd,Zwijndrecht,300
+zzs,Zaandijk Zaanse Schans,120

@@ -19,7 +19,7 @@ disagrees with the code, the code wins.
 <snapshot>/
   manifest.json        SnapshotManifest: format_version 1, id, validity, source feed + sha256,
                        ModeConfig, file list
-  complexes.arrow      station complexes (incl. NS standard change time when known)
+  complexes.arrow      station complexes (incl. NS standard change time when known, D28)
   platforms.arrow      platform stops; '5', '5a', '5b' are separate rows; metro code = null
   routes.arrow         routes of enabled modes
   trips.arrow          trip *instances*: one row per (GTFS trip, service date)
@@ -52,8 +52,14 @@ GTFS stop area (`parent_station`), then:
 The merged complex takes the id, name, coordinates and NS code of one member: the stop area with
 an NS code, else a rail stop area, else the one with the smallest id (decision D11). The build
 report lists every merge (`BuildReport.merged_stop_areas`); the command line prints their
-number. The builder writes `standard_change_s = -1` for every complex: NS station change times
-are not loaded.
+number.
+
+`standard_change_s` is NS's standard change time of the complex's IFF code, from the change-times
+file the caller passes in (`data/official/ns-change-times.csv`, decision D28); `-1` for complexes
+without an IFF code or without an entry in that file. With a change-times file, the manifest's
+`attribution` adds "Change times: NS IFF via NDOV Loket, CC0 1.0.". `ensure_snapshot` (fixtures,
+`make verify`, `make codegen`) always reads the committed file and refuses a missing or invalid
+one; its build stamp records the file's sha256, so a changed file rebuilds the snapshot.
 
 ## Guarantees checked on write (and, except the sort order, on read)
 

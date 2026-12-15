@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Stop hook: when Claude finishes a turn with uncommitted changes to anything that can change a
 # routing answer (the engine, the verify harness, the contracts, cases, fixtures, baseline
-# recordings, station maps, the delay model, mode config, the case/snapshot builders), run
-# `make verify`. On failure, exit 2 so the summary goes back to
-# Claude and the turn continues until it is fixed. Turns that touched none of those paths cost
+# recordings, station maps, NS change times, the delay model, mode config, the case/snapshot
+# builders), run `make verify`. On failure, exit 2 so the summary goes back to Claude and the
+# turn continues until it is fixed. Turns that touched none of those paths cost
 # nothing. Configured in .claude/settings.json; see docs/verification.md.
 set -u
 
@@ -19,6 +19,7 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}" || exit 0
 paths=(
   server/src/sprinter_engine server/src/sprinter_data/verify
   data/golden data/negative data/fixtures data/stations data/baseline-recordings data/models
+  data/official
   config/modes.yaml
   server/src/sprinter_data/cases server/src/sprinter_data/snapshot server/src/sprinter_contracts
 )

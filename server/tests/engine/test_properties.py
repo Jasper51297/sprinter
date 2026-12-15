@@ -50,6 +50,11 @@ from .helpers import check_arrive_by, close
 from .test_search_invariants import PUNCTUAL
 
 STATIONS = 5
+# NS standard change times per station (decision D28): none (the mode default), the values in
+# NS IFF, and 420 s, above the 300 s between modes, so it sets the rule horizon.
+STATION_TIMES = st.lists(
+    st.sampled_from([None, 120, 240, 300, 420]), min_size=STATIONS, max_size=STATIONS
+)
 CODES = ("1", "2", "3")
 
 stops_ = st.fixed_dictionaries(
@@ -169,6 +174,7 @@ cases = st.fixed_dictionaries(
     {
         "platforms": st.lists(st.integers(1, 3), min_size=STATIONS, max_size=STATIONS),
         "metro": st.lists(st.booleans(), min_size=STATIONS, max_size=STATIONS),
+        "station_times": STATION_TIMES,
         "trips": st.lists(trips_, min_size=8, max_size=30),
         "rules": st.lists(rules_, max_size=10),
         "walks": st.lists(walks_, max_size=8),
@@ -214,8 +220,9 @@ def build(c: dict[str, Any]) -> Built | None:
         return pool[i % len(pool)]
 
     b = network()
+    times = c.get("station_times", [None] * STATIONS)
     for s in range(STATIONS):
-        b.station(f"s{s}", f"S{s}", codes(s))
+        b.station(f"s{s}", f"S{s}", codes(s), standard_change_s=times[s])
     built: list[tuple[str, list[dict[str, int]], set[int]]] = []
     for t, trip in enumerate(c["trips"]):
         stops: list[dict[str, int]] = []

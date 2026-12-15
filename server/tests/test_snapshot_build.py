@@ -8,11 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from change_time_files import change_time_rows, write_change_times
 from feeds import NETWORK, write_feed
 from sprinter_contracts.modes import load_mode_config
 from sprinter_data.gtfs.timeutil import epoch_to_local
+from sprinter_data.ns.change_times import ChangeTimes, ChangeTimesError, load_change_times
 from sprinter_data.snapshot import build
 from sprinter_data.snapshot.arrow_io import SnapshotError, read_snapshot
+from sprinter_data.verify.load import load_snapshot
 
 REPO = Path(__file__).resolve().parents[2]
 MODES = load_mode_config(REPO / "config" / "modes.yaml")
@@ -102,6 +105,14 @@ def test_explicit_dates_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[st
     printed = json.loads(capsys.readouterr().out)
     assert printed["snapshot_id"] == "test-1-20261215-20261215"
     assert printed["merged_stop_areas"] == 1
+    # The committed change-times file is read by default; it knows all three NS stations.
+    assert printed["complexes_with_change_time"] == 3
+    assert printed["iff_codes_without_change_time"] == []
+    times = write_change_times(tmp_path / "ct.csv", {"ut": 120})
+    args = ["--gtfs", str(feed), "--out", str(tmp_path / "s2"), "--change-times", str(times)]
+    assert build.main(args) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["iff_codes_without_change_time"] == ["rtd", "sdm"]
 
 
 def test_rejects_feed_without_matching_trips(tmp_path: Path) -> None:
@@ -167,6 +178,68 @@ def test_ensure_snapshot_caches_and_rebuilds(tmp_path: Path) -> None:
     build.ensure_snapshot(feed, out, MODES)
     stamp = json.loads((out / "build-stamp.json").read_text())
     assert stamp["builder_version"] == build.BUILDER_VERSION
+
+
+def test_without_change_times_every_station_time_is_unknown(
+    built: tuple[build.BuildReport, dict],  # type: ignore[type-arg]
+) -> None:
+    report, t = built
+    assert {c["standard_change_s"] for c in t["complexes"]} == {-1}
+    assert report.manifest.attribution == build.ATTRIBUTION
+    assert report.with_change_time == 0
+    assert report.without_change_time == ["rtd", "sdm", "ut"]
+
+
+def test_change_times_fill_ns_stations_by_code(tmp_path: Path) -> None:
+    """Decision D28: complexes with an IFF code get NS's standard change time; metro-only
+    complexes and stations the file does not list keep -1 (unknown)."""
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    times = ChangeTimes(tuple(change_time_rows({"rtd": 300, "ut": 120})), "0" * 64)
+    report = build.build_snapshot(feed, tmp_path / "s", modes=MODES, change_times=times)
+    _, tables = read_snapshot(tmp_path / "s")
+    by_id = {c["complex_id"]: c for c in tables.tables["complexes"].to_pylist()}
+    assert by_id["stoparea:rtd"]["standard_change_s"] == 300  # merged with its metro area
+    assert by_id["stoparea:ut"]["standard_change_s"] == 120
+    assert by_id["stoparea:sdm"]["standard_change_s"] == -1  # not in the file
+    metro_only = [c for c in by_id.values() if c["iff_code"] is None]
+    assert metro_only and all(c["standard_change_s"] == -1 for c in metro_only)
+    assert report.with_change_time == 2
+    assert report.without_change_time == ["sdm"]
+    assert report.manifest.attribution == [*build.ATTRIBUTION, build.CHANGE_TIMES_ATTRIBUTION]
+    # The engine reads them as the complexes' official station times (-1 becomes None).
+    engine_view = {c.id: c.standard_change_s for c in load_snapshot(tmp_path / "s").complexes}
+    assert engine_view["stoparea:rtd"] == 300
+    assert engine_view["stoparea:sdm"] is None
+
+
+def test_ensure_snapshot_rebuilds_when_the_change_times_change(tmp_path: Path) -> None:
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    path = write_change_times(tmp_path / "ct.csv")
+    out = tmp_path / "s"
+    build.ensure_snapshot(feed, out, MODES, path)
+    stamp = json.loads((out / "build-stamp.json").read_text())
+    assert stamp["change_times_sha256"] == load_change_times(path).sha256
+    mtime = (out / "complexes.arrow").stat().st_mtime_ns
+    build.ensure_snapshot(feed, out, MODES, path)
+    assert (out / "complexes.arrow").stat().st_mtime_ns == mtime  # same file: cached
+    write_change_times(path, {"rtd": 240, "sdm": 300, "ut": 300})
+    build.ensure_snapshot(feed, out, MODES, path)
+    rebuilt = json.loads((out / "build-stamp.json").read_text())
+    assert rebuilt["change_times_sha256"] != stamp["change_times_sha256"]
+    rtd = next(c for c in load_snapshot(out).complexes if c.id == "stoparea:rtd")
+    assert rtd.standard_change_s == 240
+
+
+def test_ensure_snapshot_refuses_a_missing_or_invalid_change_times_file(tmp_path: Path) -> None:
+    """Fixture builds (tests, verify, codegen) fail loudly instead of planning without them."""
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    with pytest.raises(FileNotFoundError):
+        build.ensure_snapshot(feed, tmp_path / "s", MODES, tmp_path / "absent.csv")
+    bad = tmp_path / "bad.csv"
+    bad.write_text("# Licence: CC0 1.0\ncode,name,change_s\nut,Utrecht,7\n", encoding="utf-8")
+    with pytest.raises(ChangeTimesError, match="whole minutes"):
+        build.ensure_snapshot(feed, tmp_path / "s", MODES, bad)
+    assert not (tmp_path / "s").exists()
 
 
 def test_merge_interchanges_unit() -> None:

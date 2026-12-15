@@ -6,11 +6,15 @@ Steps:
 3. Convert every stop time to absolute UTC epoch seconds (GTFS noon-minus-12h rule).
 4. Group platform stops into station complexes (their GTFS parent stop area), then merge nearby
    stop areas into one interchange complex (``merge_interchanges``, decision D11).
-5. Map official change rules (transfers.txt) onto platform and trip-instance indices.
-6. Hand everything to ``write_snapshot``, which validates the full contract.
+5. Give each complex with an NS/IFF code NS's standard change time from the official
+   change-times file (``data/official/ns-change-times.csv``, decision D28), when the caller passes
+   it in; every other complex gets -1 (unknown).
+6. Map official change rules (transfers.txt) onto platform and trip-instance indices.
+7. Hand everything to ``write_snapshot``, which validates the full contract.
 
 Usage:
     uv run python -m sprinter_data.snapshot.build --gtfs FEED.zip --out DIR [--dates 20261214,...]
+        [--change-times data/official/ns-change-times.csv]
 """
 
 from __future__ import annotations
@@ -19,7 +23,6 @@ import argparse
 import hashlib
 import json
 import math
-import re
 import tempfile
 import zipfile
 from dataclasses import dataclass, field
@@ -35,18 +38,20 @@ from sprinter_contracts.snapshot import SnapshotManifest, SnapshotSource
 from sprinter_data.gtfs.reader import active_services, read_member, stream_stop_times
 from sprinter_data.gtfs.timeutil import parse_service_date, service_day_origin
 from sprinter_data.names import normalise
+from sprinter_data.ns.change_times import IFF_CODE, ChangeTimes, load_change_times
+from sprinter_data.settings import CHANGE_TIMES_FILE
 
 from .arrow_io import MANIFEST_NAME, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "3"
+BUILDER_VERSION = "4"
 MAX_DEFAULT_DAYS = 14
 # A non-rail stop area joins the nearest rail area within this distance, and areas with the same
 # normalised name within it join each other. The value must keep separating real train/metro
 # interchanges from separate stations in GTFS-NL (measurements in decision D11).
 MERGE_RADIUS_M = 250.0
 ATTRIBUTION = ["Timetable: GTFS-NL by OVapi, from NDOV Loket data, CC0 1.0."]
-_IFF_CODE = re.compile(r"^[a-z0-9]{1,8}$")
+CHANGE_TIMES_ATTRIBUTION = "Change times: NS IFF via NDOV Loket, CC0 1.0."
 _MODE_PRIORITY = [Mode.RAIL, Mode.METRO, Mode.TRAM, Mode.BUS, Mode.FERRY]
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
@@ -57,6 +62,10 @@ class BuildReport:
     dropped_short_trips: int = 0
     merged_stop_areas: dict[str, list[str]] = field(default_factory=dict)
     skipped_transfer_rows: dict[str, int] = field(default_factory=dict)
+    with_change_time: int = 0
+    """Complexes that got NS's standard change time from the change-times file."""
+    without_change_time: list[str] = field(default_factory=list)
+    """IFF codes of complexes the change-times file has no time for (sorted)."""
 
 
 def file_sha256(path: Path) -> str:
@@ -172,8 +181,13 @@ def build_snapshot(
     snapshot_id: str | None = None,
     created_at: int | None = None,
     workdir: Path | None = None,
+    change_times: ChangeTimes | None = None,
 ) -> BuildReport:
-    """Build and write a snapshot. Raises SnapshotError on anything the engine can't trust."""
+    """Build and write a snapshot. Raises SnapshotError on anything the engine can't trust.
+
+    ``change_times`` (``load_change_times``) gives complexes their NS standard change time by
+    IFF code; without it every complex's ``standard_change_s`` is -1 and the manifest does not
+    credit the change-times source."""
     route_modes = {str(t): m.value for t, m in modes.enabled_route_types().items()}
     with zipfile.ZipFile(source) as zf, tempfile.TemporaryDirectory(dir=workdir) as tmp:
         names = set(zf.namelist())
@@ -268,7 +282,7 @@ def build_snapshot(
         .with_columns(
             pl.col("stop_lat").cast(pl.Float64).alias("lat"),
             pl.col("stop_lon").cast(pl.Float64).alias("lon"),
-            pl.when(pl.col("rail") & pl.col("stop_code").str.contains(_IFF_CODE.pattern))
+            pl.when(pl.col("rail") & pl.col("stop_code").str.contains(IFF_CODE.pattern))
             .then(pl.col("stop_code"))
             .otherwise(None)
             .alias("iff"),
@@ -287,7 +301,9 @@ def build_snapshot(
         pl.col("stop_id").is_in(sorted(set(area_to_complex.values())))
     ).sort("stop_id")
     complex_idx = {cid: i for i, cid in enumerate(complex_rows["stop_id"].to_list())}
-    iff_codes = complex_rows["iff"].to_list()
+    iff_codes: list[str | None] = complex_rows["iff"].to_list()
+    official = change_times.seconds_by_code() if change_times is not None else {}
+    standard_change_s = [official.get(code, -1) if code else -1 for code in iff_codes]
     platform_stops = platform_stops.sort("stop_id")
     platform_idx = {pid: i for i, pid in enumerate(platform_stops["stop_id"].to_list())}
 
@@ -324,8 +340,7 @@ def build_snapshot(
             "lat": complex_rows["lat"].to_list(),
             "lon": complex_rows["lon"].to_list(),
             "iff_code": iff_codes,
-            # No source of official per-station change times (IFF) is read: all unknown (D13).
-            "standard_change_s": [-1] * complex_rows.height,
+            "standard_change_s": standard_change_s,
         },
         "platforms": {
             "platform_id": platform_stops["stop_id"].to_list(),
@@ -383,7 +398,7 @@ def build_snapshot(
             name=source.name, sha256=file_sha256(source), feed_version=feed_version
         ),
         modes=modes,
-        attribution=ATTRIBUTION,
+        attribution=[*ATTRIBUTION, *([CHANGE_TIMES_ATTRIBUTION] if change_times else [])],
         columns=columns,
     )
     return BuildReport(
@@ -391,6 +406,12 @@ def build_snapshot(
         dropped_short_trips=short.len(),
         merged_stop_areas={k: sorted(v) for k, v in sorted(merged.items())},
         skipped_transfer_rows=skipped,
+        with_change_time=sum(1 for s in standard_change_s if s >= 0),
+        without_change_time=sorted(
+            code
+            for code, s in zip(iff_codes, standard_change_s, strict=True)
+            if code is not None and s < 0
+        ),
     )
 
 
@@ -471,19 +492,30 @@ def _change_rules(
     return out, skipped
 
 
-def ensure_snapshot(gtfs_zip: Path, out_dir: Path, modes: ModeConfig) -> SnapshotManifest:
-    """Build the snapshot for a fixture unless an up-to-date one is already in ``out_dir``."""
+def ensure_snapshot(
+    gtfs_zip: Path,
+    out_dir: Path,
+    modes: ModeConfig,
+    change_times_path: Path = CHANGE_TIMES_FILE,
+) -> SnapshotManifest:
+    """Build the snapshot for a fixture unless an up-to-date one is already in ``out_dir``.
+
+    The official change times are an input like the feed and the modes: their sha256 is in the
+    build stamp. A missing or invalid change-times file raises (ChangeTimesError or OSError), so
+    tests and ``make verify`` never run on a timetable without them."""
+    change_times = load_change_times(change_times_path)
     stamp = out_dir / "build-stamp.json"
     want = {
         "builder_version": BUILDER_VERSION,
         "source_sha256": file_sha256(gtfs_zip),
         "modes_sha256": hashlib.sha256(modes.model_dump_json().encode()).hexdigest(),
+        "change_times_sha256": change_times.sha256,
     }
     if stamp.exists() and json.loads(stamp.read_text(encoding="utf-8")) == want:
         return SnapshotManifest.model_validate_json(
             (out_dir / MANIFEST_NAME).read_text(encoding="utf-8")
         )
-    report = build_snapshot(gtfs_zip, out_dir, modes=modes)
+    report = build_snapshot(gtfs_zip, out_dir, modes=modes, change_times=change_times)
     stamp.write_text(json.dumps(want, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return report.manifest
 
@@ -495,6 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dates", default=None, help="comma-separated YYYYMMDD")
     parser.add_argument("--modes", type=Path, default=REPO_ROOT / "config" / "modes.yaml")
     parser.add_argument("--workdir", type=Path, default=None)
+    parser.add_argument("--change-times", type=Path, default=CHANGE_TIMES_FILE)
     args = parser.parse_args(argv)
     dates = (
         [parse_service_date(d.strip()) for d in args.dates.split(",") if d.strip()]
@@ -502,7 +535,12 @@ def main(argv: list[str] | None = None) -> int:
         else None
     )
     report = build_snapshot(
-        args.gtfs, args.out, modes=load_mode_config(args.modes), dates=dates, workdir=args.workdir
+        args.gtfs,
+        args.out,
+        modes=load_mode_config(args.modes),
+        dates=dates,
+        workdir=args.workdir,
+        change_times=load_change_times(args.change_times),
     )
     rows = {f.table: f.rows for f in report.manifest.files}
     summary = {
@@ -511,6 +549,8 @@ def main(argv: list[str] | None = None) -> int:
         "dropped_short_trips": report.dropped_short_trips,
         "merged_stop_areas": len(report.merged_stop_areas),
         "skipped_transfer_rows": report.skipped_transfer_rows,
+        "complexes_with_change_time": report.with_change_time,
+        "iff_codes_without_change_time": report.without_change_time,
     }
     print(json.dumps(summary, indent=2))
     return 0
