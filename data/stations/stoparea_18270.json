@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18270",
+ "name": "Utrecht Terwijde",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2994042","code":"1","mode":"rail","length_m":269.2,"access_points":[{"id":"node/2311562528@area way/493664826","position_m":114.7,"lat":52.1000724,"lon":5.0434772,"level":"area way/493664826"},{"id":"node/2311562535","position_m":114.7,"lat":52.1001238,"lon":5.0434858,"level":null},{"id":"node/2311562525","position_m":126.8,"lat":52.1000635,"lon":5.0436534,"level":null},{"id":"node/2311562521","position_m":138.6,"lat":52.100053,"lon":5.043826,"level":null},{"id":"node/2311562531","position_m":138.7,"lat":52.1001021,"lon":5.0438347,"level":null}]},
+  {"platform_id":"2994043","code":"4","mode":"rail","length_m":269.0,"access_points":[{"id":"node/2311562558","position_m":104.6,"lat":52.1003664,"lon":5.0433821,"level":null},{"id":"node/2311562554@area way/493664821","position_m":112.9,"lat":52.1003589,"lon":5.0435029,"level":"area way/493664821"},{"id":"node/2311562546","position_m":114.3,"lat":52.1003169,"lon":5.043517,"level":null},{"id":"node/2311562552","position_m":126.6,"lat":52.1003428,"lon":5.0437013,"level":null},{"id":"node/2311562542","position_m":138.5,"lat":52.1002968,"lon":5.0438692,"level":null},{"id":"node/2311562548","position_m":138.5,"lat":52.1003319,"lon":5.0438754,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2994042","to_platform_id":"2994043","paths":[{"horizontal_m":21.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":21.5,"rise_m":0.0,"label":"Utrechtseweg (pedestrian area)","safety_flags":[]}]}]},
+  {"from_platform_id":"2994043","to_platform_id":"2994042","paths":[{"horizontal_m":21.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":21.5,"rise_m":0.0,"label":"Utrechtseweg (pedestrian area)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

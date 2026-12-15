@@ -1,7 +1,10 @@
-"""The committed station artefacts (data/stations/*.json) and the snapshot-target loader."""
+"""The committed station artefacts (data/stations/*.json), the readable tables generated from
+them (data/stations/*.csv), and the snapshot-target loader."""
 
 from __future__ import annotations
 
+import csv
+import io
 from pathlib import Path
 
 import pytest
@@ -10,17 +13,76 @@ from feeds import NETWORK, write_feed
 from sprinter_contracts.common import Mode
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.station import Coverage, SegmentKind, StationArtefact
-from sprinter_data.osm import targets
-from sprinter_data.osm.build import MAX_PATH_M
-from sprinter_data.snapshot.build import build_snapshot
+from sprinter_data.osm import quality, tables, targets
+from sprinter_data.osm.quality import MAX_PATH_M
+from sprinter_data.snapshot.build import build_snapshot, ensure_snapshot
+from sprinter_data.verify.load import load_snapshot, load_station_artefacts
+from sprinter_engine.transfer.paths import PathCatalog
 
 REPO = Path(__file__).resolve().parents[2]
-ARTEFACTS = sorted((REPO / "data" / "stations").glob("*.json"))
+STATIONS = REPO / "data" / "stations"
+ARTEFACTS = sorted(STATIONS.glob("*.json"))
 FLAT = {SegmentKind.WALK, SegmentKind.PLATFORM, SegmentKind.CROSSING}
 
 
-def test_there_are_artefacts_for_the_targets() -> None:
-    assert len(ARTEFACTS) >= len(targets.TARGET_CODES)
+@pytest.fixture(scope="module")
+def snapshot_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("snapshot") / targets.DEFAULT_FIXTURE
+    ensure_snapshot(
+        REPO / f"data/fixtures/timetables/{targets.DEFAULT_FIXTURE}/gtfs.zip",
+        out,
+        load_mode_config(REPO / "config/modes.yaml"),
+    )
+    return out
+
+
+@pytest.fixture(scope="module")
+def artefacts() -> dict[str, StationArtefact]:
+    return load_station_artefacts(STATIONS)
+
+
+def test_there_is_an_artefact_for_every_target(snapshot_dir: Path) -> None:
+    expected = {t.file_stem for t in targets.load_targets(snapshot_dir)}
+    assert {p.stem for p in ARTEFACTS} == expected
+
+
+def test_every_artefact_comes_from_one_extract(artefacts: dict[str, StationArtefact]) -> None:
+    assert (
+        len({(a.osm_timestamp, a.source_sha256, a.builder_version) for a in artefacts.values()})
+        == 1
+    )
+
+
+def test_committed_tables_match_the_artefacts(
+    artefacts: dict[str, StationArtefact], snapshot_dir: Path
+) -> None:
+    rendered = tables.render_tables(artefacts.values(), targets.station_codes(snapshot_dir))
+    for name, text in rendered.items():
+        assert (STATIONS / name).read_text(encoding="utf-8") == text, (
+            f"data/stations/{name} is out of date: run `make stations`"
+        )
+
+
+def test_table_seconds_are_what_the_engine_plans_with(
+    artefacts: dict[str, StationArtefact], snapshot_dir: Path
+) -> None:
+    snapshot = load_snapshot(snapshot_dir)
+    index = {p.id: i for i, p in enumerate(snapshot.platforms)}
+    catalog = PathCatalog(snapshot, artefacts)
+    rows = csv.DictReader(io.StringIO((STATIONS / tables.TRANSFER_TIMES).read_text("utf-8")))
+    checked = 0
+    for row in rows:
+        if row["geometry"] == "heuristic":
+            continue
+        for profile in quality.PROFILES:
+            sel = catalog.select(index[row["from_id"]], index[row["to_id"]], profile)
+            assert sel is not None and sel.pair.mapped
+            seconds = sel.on_platform_s + sel.horizontal_s + sel.vertical_s
+            assert float(row[f"{profile.id}_s"]) == pytest.approx(seconds, abs=0.051)
+            if profile is quality.RUNNING:
+                assert float(row["horizontal_m"]) == pytest.approx(sel.path.horizontal_m, abs=0.051)
+        checked += 1
+    assert checked == sum(len(a.pairs) for a in artefacts.values())
 
 
 @pytest.mark.parametrize("path", ARTEFACTS, ids=[p.stem for p in ARTEFACTS])
@@ -32,6 +94,15 @@ def test_committed_artefact_is_consistent(path: Path) -> None:
     n = len(a.platforms)
     if a.coverage == Coverage.OSM_ROUTED:
         assert not a.unmapped_platforms and len(a.pairs) == n * (n - 1)
+    known = {p.platform_id for p in a.platforms}
+    routed = {(p.from_platform_id, p.to_platform_id) for p in a.pairs}
+    for note in a.notes:
+        gate = quality.parse_gate_note(note)
+        if gate is not None:  # a rejected platform or pair is left to the engine's heuristic
+            assert set(gate[1]) <= known
+            assert gate[1] not in routed
+            if gate[0] == quality.Gate.PLATFORM_FAR:
+                assert gate[1][0] in a.unmapped_platforms
     for pair in a.pairs:
         assert 1 <= len(pair.paths) <= 4
         for p in pair.paths:

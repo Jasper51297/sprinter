@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 
 from osm_fixtures import OsmXml, platform, target, to_pbf
+from sprinter_contracts.common import Mode
 from sprinter_data.osm import download, extract
 from sprinter_data.osm.model import load_osm
+from sprinter_data.osm.targets import GtfsPlatform, TargetComplex
 
 
 @pytest.fixture
@@ -100,3 +102,77 @@ def test_clip_target_bbox_and_contains() -> None:
     assert lat0 < t.anchors[0][0] < lat1 and lon0 < t.anchors[0][1] < lon1
     assert t.contains(*t.anchors[0])
     assert not t.contains(t.anchors[0][0] + 0.01, t.anchors[0][1])
+
+
+def _contents(path: Path) -> tuple[set[int], set[int], set[int]]:
+    data = load_osm(path)
+    return set(data.nodes), set(data.ways), set(data.relations)
+
+
+def test_many_targets_in_batches_clip_as_each_alone(
+    country: tuple[Path, dict[str, int]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pbf, ids = country
+    a = target(platform("P1", "1", 0, 0))
+    b = target(platform("P2", "2", 900, 0), complex_id="stoparea:b")  # shares the platform
+    c = target(platform("P3", "3", 3000, 3000), complex_id="stoparea:c")  # alone
+    alone = {}
+    for t in (a, b, c):
+        out = tmp_path / f"alone_{t.file_stem}"
+        entries = extract.clip(pbf, [extract.ClipTarget.for_complex(t)], out)
+        alone[t.complex_id] = (_contents(out / entries[t.complex_id].file), entries[t.complex_id])
+    monkeypatch.setattr(extract, "WRITER_BATCH", 2)  # two write passes for three clips
+    together = tmp_path / "together"
+    entries = extract.clip(pbf, [extract.ClipTarget.for_complex(t) for t in (a, b, c)], together)
+    for cid, (contents, entry) in alone.items():
+        assert _contents(together / entries[cid].file) == contents
+        assert entries[cid] == entry
+    assert ids["mp"] in _contents(together / entries["stoparea:b"].file)[2]
+    assert ids["unrelated"] in _contents(together / entries["stoparea:c"].file)[1]
+    assert not list(together.glob("*.tmp"))
+
+
+class _Loc:
+    def __init__(self, lat: float, lon: float) -> None:
+        self.lat, self.lon = lat, lon
+
+    def valid(self) -> bool:
+        return True
+
+
+class _Node:
+    def __init__(self, nid: int, lat: float, lon: float) -> None:
+        self.id, self.location = nid, _Loc(lat, lon)
+
+
+def test_near_nodes_grid_agrees_with_the_distance_test() -> None:
+    a = extract.ClipTarget.for_complex(
+        target(platform("P1", "1", 0, 0), platform("P2", "2", 300, 0))
+    )
+    b = extract.ClipTarget.for_complex(
+        target(platform("P3", "3", 600, 200), complex_id="stoparea:b"), radius_m=150
+    )
+    handler = extract._NearNodes([a, b])
+    nid = 0
+    lat0, lat1, lon0, lon1 = a.bbox()
+    steps = 120
+    for i in range(steps + 1):
+        for j in range(steps + 1):
+            lat = lat0 - 0.001 + (lat1 - lat0 + 0.002) * i / steps
+            lon = lon0 - 0.001 + (lon1 - lon0 + 0.02) * j / steps
+            nid += 1
+            handler.node(_Node(nid, lat, lon))  # type: ignore[arg-type]
+            expected = tuple(k for k, t in enumerate((a, b)) if t.contains(lat, lon))
+            assert handler.near.of.get(nid, ()) == expected, (lat, lon)
+    assert any(len(v) == 2 for v in handler.near.of.values())  # both circles overlap somewhere
+
+
+def test_a_complex_without_any_position_clips_nothing(
+    country: tuple[Path, dict[str, int]], tmp_path: Path
+) -> None:
+    pbf, _ = country
+    abroad = GtfsPlatform("P1", "1", Mode.RAIL, 0.0, 0.0)  # GTFS-NL: position unknown
+    t = extract.ClipTarget.for_complex(TargetComplex("stoparea:x", "X", None, 0.0, 0.0, (abroad,)))
+    assert t.anchors == ()
+    entries = extract.clip(pbf, [t], tmp_path / "clips")
+    assert (entries["stoparea:x"].nodes, entries["stoparea:x"].ways) == (0, 0)

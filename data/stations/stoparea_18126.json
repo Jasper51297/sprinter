@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18126",
+ "name": "Schin op Geul",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993873","code":"1","mode":"rail","length_m":168.3,"access_points":[{"id":"node/9594935116","position_m":0.3,"lat":50.856194,"lon":5.8709177,"level":null},{"id":"node/2312124391","position_m":45.8,"lat":50.8561845,"lon":5.871573,"level":null},{"id":"node/6373089146","position_m":67.4,"lat":50.8562013,"lon":5.8718795,"level":null}]},
+  {"platform_id":"2993874","code":"2","mode":"rail","length_m":166.0,"access_points":[{"id":"node/728364419","position_m":0.2,"lat":50.8562932,"lon":5.8709171,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993873","to_platform_id":"2993874","paths":[{"horizontal_m":14.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.7,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2993874","to_platform_id":"2993873","paths":[{"horizontal_m":14.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

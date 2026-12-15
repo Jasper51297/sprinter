@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17892",
+ "name": "Hoogeveen",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993030","code":"1","mode":"rail","length_m":343.2,"access_points":[{"id":"node/14387124558","position_m":28.4,"lat":52.7330662,"lon":6.472115,"level":null},{"id":"node/14387124571","position_m":75.1,"lat":52.7333541,"lon":6.4726235,"level":null},{"id":"node/4887659301@area way/97968394","position_m":77.5,"lat":52.7333775,"lon":6.4726348,"level":"area way/97968394"},{"id":"node/5410544299","position_m":121.8,"lat":52.7336581,"lon":6.4731054,"level":null},{"id":"node/14387124556","position_m":134.0,"lat":52.7337393,"lon":6.4732275,"level":null}]},
+  {"platform_id":"2993031","code":"2","mode":"rail","length_m":344.3,"access_points":[{"id":"node/4887659300@area way/97968445","position_m":86.4,"lat":52.7334836,"lon":6.4724473,"level":"area way/97968445"},{"id":"node/3860951484","position_m":100.3,"lat":52.7335743,"lon":6.4725892,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993030","to_platform_id":"2993031","paths":[{"horizontal_m":39.9,"stairs_up_rise_m":4.59,"stairs_down_rise_m":4.42,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":19.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":9.3,"rise_m":-4.42,"label":"stairs down (26 steps)","safety_flags":[]},{"kind":"walk","length_m":20.7,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":7.6,"rise_m":4.59,"label":"stairs up (27 steps)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993031","to_platform_id":"2993030","paths":[{"horizontal_m":39.9,"stairs_up_rise_m":4.42,"stairs_down_rise_m":4.59,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":7.6,"rise_m":-4.59,"label":"stairs down (27 steps)","safety_flags":[]},{"kind":"walk","length_m":20.7,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":9.3,"rise_m":4.42,"label":"stairs up (26 steps)","safety_flags":[]},{"kind":"walk","length_m":19.2,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

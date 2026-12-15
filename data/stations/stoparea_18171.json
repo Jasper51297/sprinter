@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18171",
+ "name": "Gouda Goverwelle",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4001928","code":"1","mode":"rail","length_m":344.2,"access_points":[{"id":"node/1380031007","position_m":344.2,"lat":52.014898,"lon":4.7426614,"level":null},{"id":"node/5912242318","position_m":344.2,"lat":52.0148748,"lon":4.7426574,"level":null}]},
+  {"platform_id":"4001929","code":"2","mode":"rail","length_m":344.2,"access_points":[{"id":"node/1380031007","position_m":344.2,"lat":52.014898,"lon":4.7426614,"level":null},{"id":"node/5912242318","position_m":344.2,"lat":52.0148748,"lon":4.7426574,"level":null}]},
+  {"platform_id":"4001930","code":"3","mode":"rail","length_m":339.6,"access_points":[{"id":"node/1380031023","position_m":339.6,"lat":52.0150531,"lon":4.7426202,"level":null},{"id":"node/5912242316","position_m":339.6,"lat":52.0150312,"lon":4.7426165,"level":null}]},
+  {"platform_id":"4001931","code":"4","mode":"rail","length_m":339.6,"access_points":[{"id":"node/1380031023","position_m":339.6,"lat":52.0150531,"lon":4.7426202,"level":null},{"id":"node/5912242316","position_m":339.6,"lat":52.0150312,"lon":4.7426165,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4001928","to_platform_id":"4001929","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001929","to_platform_id":"4001928","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001930","to_platform_id":"4001931","paths":[{"horizontal_m":22.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":22.0,"rise_m":0.0,"label":"same platform (platform 3 / platform 4, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001931","to_platform_id":"4001930","paths":[{"horizontal_m":22.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":22.0,"rise_m":0.0,"label":"same platform (platform 3 / platform 4, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->3, 1->4, 2->3, 2->4, 3->1, 3->2, 4->1, 4->2."
+ ]
+}

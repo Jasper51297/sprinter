@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18117",
+ "name": "Amsterdam Muiderpoort",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992202","code":"2","mode":"rail","length_m":281.1,"access_points":[{"id":"node/2314281442","position_m":123.0,"lat":52.3607877,"lon":4.9317504,"level":null},{"id":"node/2313585203@area way/548981478","position_m":123.1,"lat":52.3607977,"lon":4.9317912,"level":"area way/548981478"},{"id":"node/413743898","position_m":123.4,"lat":52.3608168,"lon":4.9318696,"level":null}]},
+  {"platform_id":"2992203","code":"3","mode":"rail","length_m":279.4,"access_points":[{"id":"node/2314281442","position_m":121.8,"lat":52.3607877,"lon":4.9317504,"level":null},{"id":"node/2313585203@area way/548981478","position_m":122.0,"lat":52.3607977,"lon":4.9317912,"level":"area way/548981478"},{"id":"node/413743898","position_m":122.3,"lat":52.3608168,"lon":4.9318696,"level":null}]},
+  {"platform_id":"2992204","code":"8","mode":"rail","length_m":260.8,"access_points":[{"id":"node/2314281428","position_m":207.6,"lat":52.3604738,"lon":4.9304881,"level":null},{"id":"node/2313585198","position_m":208.0,"lat":52.3604676,"lon":4.9305193,"level":null},{"id":"node/2313585199@area way/35306168","position_m":225.1,"lat":52.3606196,"lon":4.9305899,"level":"area way/35306168"}]},
+  {"platform_id":"2992205","code":"9","mode":"rail","length_m":259.2,"access_points":[{"id":"node/2314281428","position_m":207.0,"lat":52.3604738,"lon":4.9304881,"level":null},{"id":"node/2313585198","position_m":207.4,"lat":52.3604676,"lon":4.9305193,"level":null},{"id":"node/2313585199@area way/35306168","position_m":224.5,"lat":52.3606196,"lon":4.9305899,"level":"area way/35306168"}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992202","to_platform_id":"2992203","paths":[{"horizontal_m":13.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992203","to_platform_id":"2992202","paths":[{"horizontal_m":13.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992204","to_platform_id":"2992205","paths":[{"horizontal_m":10.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.8,"rise_m":0.0,"label":"same platform (platform 8 / platform 9, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992205","to_platform_id":"2992204","paths":[{"horizontal_m":10.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.8,"rise_m":0.0,"label":"same platform (platform 8 / platform 9, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 2->8, 2->9, 3->8, 3->9, 8->2, 8->3, 9->2, 9->3."
+ ]
+}

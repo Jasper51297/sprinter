@@ -3,9 +3,9 @@
  "complex_id": "stoparea:17843",
  "name": "Utrecht Centraal",
  "coverage": "osm-routed",
- "osm_timestamp": "2026-12-10T21:21:06Z",
- "source_sha256": "1510405c0027603a575815ab1142927a373e71d1b9e490d542e7dbbe2a104970",
- "builder_version": "osm-1",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993986","code":"1","mode":"rail","length_m":238.9,"access_points":[{"id":"node/4802489666","position_m":128.1,"lat":52.0911806,"lon":5.109413,"level":null},{"id":"node/4802489656","position_m":129.7,"lat":52.0912505,"lon":5.1096343,"level":null},{"id":"node/10821560380","position_m":264.0,"lat":52.0901276,"lon":5.1104393,"level":null},{"id":"node/4802491045","position_m":287.4,"lat":52.0899901,"lon":5.1107266,"level":null},{"id":"node/4802491043","position_m":298.9,"lat":52.0899013,"lon":5.1108144,"level":null},{"id":"node/13058480055","position_m":299.8,"lat":52.0898416,"lon":5.1106877,"level":null},{"id":"node/4802491067@0","position_m":322.8,"lat":52.0896649,"lon":5.1108667,"level":"0"}]},
@@ -269,7 +269,6 @@
  ],
  "unmapped_platforms": [],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "Some stair/escalator rises are estimated from mapped length (no step_count or levels in OSM); see segment labels."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
  ]
 }

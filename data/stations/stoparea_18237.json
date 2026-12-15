@@ -1,0 +1,37 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18237",
+ "name": "Antwerpen-Centraal",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992247","code":null,"mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195199","code":"1","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195204","code":"21","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195205","code":"22","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195206","code":"23","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195207","code":"24","mode":"rail","length_m":null,"access_points":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "2992247",
+  "4195199",
+  "4195204",
+  "4195205",
+  "4195206",
+  "4195207"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "rail 2992247: unmapped: no OSM rail platform within 150 m.",
+  "1: unmapped: no OSM platform with ref 1.",
+  "21: unmapped: no OSM platform with ref 21.",
+  "22: unmapped: no OSM platform with ref 22.",
+  "23: unmapped: no OSM platform with ref 23.",
+  "24: unmapped: no OSM platform with ref 24.",
+  "30 ordered platform pairs have no OSM path; the engine uses its heuristic for them: rail 2992247->1, rail 2992247->21, rail 2992247->22, rail 2992247->23, rail 2992247->24, 1->rail 2992247, 1->21, 1->22, 1->23, 1->24, 21->rail 2992247, 21->1 (+18 more)."
+ ]
+}

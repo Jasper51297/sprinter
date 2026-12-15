@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:617478",
+ "name": "Nieuw Verlaat",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3989184","code":"2","mode":"metro","length_m":92.3,"access_points":[{"id":"node/6444832324","position_m":92.2,"lat":51.9648416,"lon":4.5620691,"level":null}]},
+  {"platform_id":"3989185","code":"1","mode":"metro","length_m":92.7,"access_points":[{"id":"node/6444832312","position_m":92.7,"lat":51.9649453,"lon":4.5620448,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 candidate paths failed the sanity or detour checks and were dropped.",
+  "gate detour: 2 -> 1: 324 m path for a 12 m straight line (limit 185 m); the engine uses its heuristic [3989184 -> 3989185]",
+  "gate detour: 1 -> 2: 324 m path for a 12 m straight line (limit 185 m); the engine uses its heuristic [3989185 -> 3989184]"
+ ]
+}

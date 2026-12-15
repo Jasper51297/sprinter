@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17855",
+ "name": "Vleuten",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3160185","code":"1","mode":"rail","length_m":268.2,"access_points":[{"id":"node/2311600298@area way/222177294","position_m":127.2,"lat":52.1028457,"lon":5.0074147,"level":"area way/222177294"},{"id":"node/2311600300","position_m":127.2,"lat":52.1028593,"lon":5.0074166,"level":null},{"id":"node/1487762653","position_m":130.9,"lat":52.1028295,"lon":5.0074659,"level":null},{"id":"node/2311600297","position_m":131.0,"lat":52.1028412,"lon":5.0074698,"level":null},{"id":"node/2311600296","position_m":141.0,"lat":52.1028293,"lon":5.0076144,"level":null}]},
+  {"platform_id":"3160186","code":"4","mode":"rail","length_m":269.0,"access_points":[{"id":"node/2311600304","position_m":128.8,"lat":52.1030644,"lon":5.0075386,"level":null},{"id":"node/2311600307@area way/222177296","position_m":129.0,"lat":52.1031084,"lon":5.0075501,"level":"area way/222177296"},{"id":"node/2311600306","position_m":130.9,"lat":52.1031065,"lon":5.0075786,"level":null},{"id":"node/2311600305","position_m":143.7,"lat":52.1030942,"lon":5.0077644,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3160185","to_platform_id":"3160186","paths":[{"horizontal_m":30.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":30.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3160186","to_platform_id":"3160185","paths":[{"horizontal_m":30.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":30.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17928",
+ "name": "Diemen",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992536","code":"1","mode":"rail","length_m":271.1,"access_points":[{"id":"node/11519369227","position_m":0.0,"lat":52.3449818,"lon":4.9678725,"level":null}]},
+  {"platform_id":"2992537","code":"2","mode":"rail","length_m":275.1,"access_points":[{"id":"node/11594583048","position_m":275.0,"lat":52.3453431,"lon":4.9672938,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992536","to_platform_id":"2992537","paths":[{"horizontal_m":141.2,"stairs_up_rise_m":5.44,"stairs_down_rise_m":4.59,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":65.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":8.6,"rise_m":-4.59,"label":"stairs down (27 steps)","safety_flags":[]},{"kind":"walk","length_m":6.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":6.0,"rise_m":0.0,"label":"Ouddiemerlaan (street)","safety_flags":[]},{"kind":"walk","length_m":24.1,"rise_m":0.0,"label":"Ouddiemerlaan (street (tunnel))","safety_flags":[]},{"kind":"walk","length_m":4.9,"rise_m":0.0,"label":"Ouddiemerlaan (street)","safety_flags":[]},{"kind":"walk","length_m":6.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":10.8,"rise_m":5.44,"label":"stairs up (32 steps)","safety_flags":[]},{"kind":"walk","length_m":27.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992537","to_platform_id":"2992536","paths":[{"horizontal_m":141.2,"stairs_up_rise_m":4.59,"stairs_down_rise_m":5.44,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":27.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":10.8,"rise_m":-5.44,"label":"stairs down (32 steps)","safety_flags":[]},{"kind":"walk","length_m":6.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":4.9,"rise_m":0.0,"label":"Ouddiemerlaan (street)","safety_flags":[]},{"kind":"walk","length_m":24.1,"rise_m":0.0,"label":"Ouddiemerlaan (street (tunnel))","safety_flags":[]},{"kind":"walk","length_m":6.0,"rise_m":0.0,"label":"Ouddiemerlaan (street)","safety_flags":[]},{"kind":"walk","length_m":6.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":8.6,"rise_m":4.59,"label":"stairs up (27 steps)","safety_flags":[]},{"kind":"walk","length_m":65.5,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

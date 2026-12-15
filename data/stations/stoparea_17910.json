@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17910",
+ "name": "Beek-Elsloo",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992327","code":"1","mode":"rail","length_m":192.4,"access_points":[{"id":"node/9579983729","position_m":0.1,"lat":50.9469965,"lon":5.7857653,"level":null},{"id":"node/12973805475","position_m":20.8,"lat":50.9470955,"lon":5.7860183,"level":null}]},
+  {"platform_id":"2992328","code":"2","mode":"rail","length_m":189.3,"access_points":[{"id":"node/9579983740","position_m":0.1,"lat":50.9470773,"lon":5.78568,"level":null},{"id":"node/12212406065","position_m":20.5,"lat":50.9471936,"lon":5.7859053,"level":null},{"id":"node/12973805468","position_m":61.3,"lat":50.9474141,"lon":5.7863728,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992327","to_platform_id":"2992328","paths":[{"horizontal_m":14.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992328","to_platform_id":"2992327","paths":[{"horizontal_m":14.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.9,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

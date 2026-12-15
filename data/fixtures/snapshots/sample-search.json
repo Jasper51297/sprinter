@@ -1673,7 +1673,7 @@
             "availableS": 420,
             "needed": {
               "seconds": 180,
-              "sigmaS": 30,
+              "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
                 "onPlatform": 0,
@@ -1685,16 +1685,24 @@
                 "calibration": 0
               },
               "path": {
-                "horizontal_m": 150.0,
-                "stairs_up_rise_m": 6.0,
-                "stairs_down_rise_m": 6.0,
+                "horizontal_m": 15.3,
+                "stairs_up_rise_m": 0.0,
+                "stairs_down_rise_m": 0.0,
                 "escalators": [],
                 "lifts": 0,
                 "safety_flags": [],
-                "geometry": "heuristic",
-                "segments": []
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "walk",
+                    "length_m": 15.3,
+                    "rise_m": 0.0,
+                    "label": "footway",
+                    "safety_flags": []
+                  }
+                ]
               },
-              "geometry": "heuristic",
+              "geometry": "osm",
               "assumptions": [
                 {
                   "code": "official.default-for-mode",
@@ -1710,17 +1718,30 @@
             },
             "conservativeNeededS": 180,
             "slackS": 240,
-            "requiredPaceMps": 0.4618424302296863,
+            "requiredPaceMps": 0.09074550128534703,
             "tight": false,
             "risk": {
-              "pMake": null,
-              "band": "unknown",
+              "pMake": 0.9441307450119791,
+              "band": "high",
               "drivers": [
                 {
-                  "kind": "heuristic-geometry",
-                  "detail": "estimated station geometry and no logged outcomes for this platform pair",
-                  "code": "heuristic-geometry.no-outcomes",
-                  "params": {}
+                  "kind": "inbound-delay",
+                  "detail": "inbound arrival delay (history: series station bucket, n = 2364)",
+                  "code": "inbound-delay.history",
+                  "params": {
+                    "level": "series_station_bucket",
+                    "samples": 2364,
+                    "bucket": "weekday-offpeak"
+                  }
+                },
+                {
+                  "kind": "model-uncertainty",
+                  "detail": "transfer time ± 10 s (osm geometry)",
+                  "code": "model-uncertainty",
+                  "params": {
+                    "sigmaS": 10,
+                    "geometry": "osm"
+                  }
                 },
                 {
                   "kind": "platform-not-confirmed",
@@ -1732,39 +1753,42 @@
             },
             "fallback": null,
             "personalNeeded": {
-              "seconds": 85.0340909090909,
-              "sigmaS": 30,
+              "seconds": 22.03125,
+              "sigmaS": 10,
               "breakdown": {
                 "alight": 8,
                 "onPlatform": 6.25,
-                "horizontal": 46.875,
-                "vertical": 20.909090909090907,
+                "horizontal": 4.78125,
+                "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
                 "reserve": 3,
                 "calibration": 0
               },
               "path": {
-                "horizontal_m": 150.0,
-                "stairs_up_rise_m": 6.0,
-                "stairs_down_rise_m": 6.0,
+                "horizontal_m": 15.3,
+                "stairs_up_rise_m": 0.0,
+                "stairs_down_rise_m": 0.0,
                 "escalators": [],
                 "lifts": 0,
                 "safety_flags": [],
-                "geometry": "heuristic",
-                "segments": []
+                "geometry": "osm",
+                "segments": [
+                  {
+                    "kind": "walk",
+                    "length_m": 15.3,
+                    "rise_m": 0.0,
+                    "label": "footway",
+                    "safety_flags": []
+                  }
+                ]
               },
-              "geometry": "heuristic",
+              "geometry": "osm",
               "assumptions": [
                 {
                   "code": "best-door",
                   "params": {},
                   "text": "assumes you are at the best door (the train's position along the platform is unknown)"
-                },
-                {
-                  "code": "heuristic-geometry",
-                  "params": {},
-                  "text": "estimated geometry: no station map for this platform pair"
                 }
               ],
               "safetyFlags": [],
@@ -3575,9 +3599,9 @@
     ],
     "diagnostics": {
       "runs": 112,
-      "rounds": 398,
-      "labels": 9265,
-      "boardings": 334069
+      "rounds": 400,
+      "labels": 9389,
+      "boardings": 339138
     },
     "window": {
       "start": 1797231600,

@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18005",
+ "name": "Usquert",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993980","code":"1","mode":"rail","length_m":182.2,"access_points":[{"id":"node/13021447420","position_m":182.1,"lat":53.4009622,"lon":6.609453,"level":null}]},
+  {"platform_id":"2993981","code":"2","mode":"rail","length_m":189.7,"access_points":[{"id":"node/13021447412","position_m":175.8,"lat":53.4010388,"lon":6.6093606,"level":null},{"id":"node/1242067187","position_m":188.4,"lat":53.4010352,"lon":6.6095504,"level":null},{"id":"node/13021447419","position_m":189.7,"lat":53.4010208,"lon":6.6095693,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993980","to_platform_id":"2993981","paths":[{"horizontal_m":32.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":16.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":2.3,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"crossing","length_m":3.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":8.4,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2993981","to_platform_id":"2993980","paths":[{"horizontal_m":32.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":8.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"crossing","length_m":3.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.3,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":16.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

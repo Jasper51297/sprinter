@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17887",
+ "name": "Klimmen-Ransdaal",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993259","code":"1","mode":"rail","length_m":149.2,"access_points":[{"id":"node/9594145656","position_m":0.0,"lat":50.8658205,"lon":5.8893365,"level":null}]},
+  {"platform_id":"2993260","code":"2","mode":"rail","length_m":147.1,"access_points":[{"id":"node/9594145670","position_m":0.0,"lat":50.8659196,"lon":5.889285,"level":null},{"id":"node/2312151237","position_m":88.0,"lat":50.8663958,"lon":5.890288,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993259","to_platform_id":"2993260","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":74.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2993260","to_platform_id":"2993259","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":74.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

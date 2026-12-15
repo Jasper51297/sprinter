@@ -1,0 +1,21 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18098",
+ "name": "Nijmegen Heyendaal",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993543","code":"1","mode":"rail","length_m":175.2,"access_points":[]},
+  {"platform_id":"2993544","code":"2","mode":"rail","length_m":175.2,"access_points":[{"id":"node/13114582286","position_m":93.3,"lat":51.8270505,"lon":5.8677238,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "1: OSM platform way/88089881 is not connected to any mapped pedestrian way.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+ ]
+}

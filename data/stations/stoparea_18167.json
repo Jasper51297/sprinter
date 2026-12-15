@@ -1,0 +1,28 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18167",
+ "name": "Landgraaf",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993356","code":"1","mode":"rail","length_m":229.2,"access_points":[{"id":"node/4261028581","position_m":150.9,"lat":50.8966834,"lon":6.0197075,"level":null},{"id":"node/2312156169","position_m":226.5,"lat":50.8967784,"lon":6.0207745,"level":null}]},
+  {"platform_id":"2993357","code":"2","mode":"rail","length_m":143.9,"access_points":[{"id":"node/4924386744","position_m":0.0,"lat":50.8965732,"lon":6.019809,"level":null},{"id":"node/9587467580","position_m":21.4,"lat":50.896575,"lon":6.0201143,"level":null}]},
+  {"platform_id":"2993358","code":"3","mode":"rail","length_m":129.2,"access_points":[{"id":"node/9587467596","position_m":0.0,"lat":50.8964834,"lon":6.0200263,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993356","to_platform_id":"2993357","paths":[{"horizontal_m":17.6,"stairs_up_rise_m":0.68,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":1.6,"rise_m":0.68,"label":"stairs up (4 steps)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993356","to_platform_id":"2993358","paths":[{"horizontal_m":43.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":30.1,"rise_m":0.0,"label":"path","safety_flags":[]}]}]},
+  {"from_platform_id":"2993357","to_platform_id":"2993356","paths":[{"horizontal_m":17.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.68,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"stairs","length_m":1.6,"rise_m":-0.68,"label":"stairs down (4 steps)","safety_flags":[]},{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}]}]},
+  {"from_platform_id":"2993357","to_platform_id":"2993358","paths":[{"horizontal_m":34.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.68,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":1.6,"rise_m":-0.68,"label":"stairs down (4 steps)","safety_flags":[]},{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":30.1,"rise_m":0.0,"label":"path","safety_flags":[]}]}]},
+  {"from_platform_id":"2993358","to_platform_id":"2993356","paths":[{"horizontal_m":43.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":30.1,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}]}]},
+  {"from_platform_id":"2993358","to_platform_id":"2993357","paths":[{"horizontal_m":34.7,"stairs_up_rise_m":0.68,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":30.1,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":1.6,"rise_m":0.68,"label":"stairs up (4 steps)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "4 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 1->3, 2->1, 3->1."
+ ]
+}

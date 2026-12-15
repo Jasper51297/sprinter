@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18242",
+ "name": "Helmond Brouwhuis",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993082","code":"1","mode":"rail","length_m":324.3,"access_points":[{"id":"node/14433420763","position_m":0.0,"lat":51.4707179,"lon":5.7010971,"level":null}]},
+  {"platform_id":"2993083","code":"2","mode":"rail","length_m":324.8,"access_points":[{"id":"node/9950998087","position_m":0.0,"lat":51.4706204,"lon":5.7010525,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "3 candidate paths failed the sanity or detour checks and were dropped.",
+  "gate sanity: 1 -> 2: 1001 m > 800 m; the engine uses its heuristic [2993082 -> 2993083]",
+  "gate sanity: 2 -> 1: 1001 m > 800 m; the engine uses its heuristic [2993083 -> 2993082]"
+ ]
+}

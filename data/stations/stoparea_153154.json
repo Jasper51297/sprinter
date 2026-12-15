@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:153154",
+ "name": "De Westereen",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992635","code":"1","mode":"rail","length_m":172.9,"access_points":[{"id":"node/2311707578","position_m":143.6,"lat":53.2483186,"lon":6.0353076,"level":null},{"id":"node/2311707582","position_m":172.8,"lat":53.2483788,"lon":6.0357362,"level":null}]},
+  {"platform_id":"2992636","code":"2","mode":"rail","length_m":172.5,"access_points":[{"id":"node/2311707575","position_m":172.3,"lat":53.248276,"lon":6.0357191,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992635","to_platform_id":"2992636","paths":[{"horizontal_m":124.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":45.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":11.5,"rise_m":0.0,"label":"Bûterwei (street)","safety_flags":[]},{"kind":"crossing","length_m":29.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":6.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":16.1,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":14.9,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992636","to_platform_id":"2992635","paths":[{"horizontal_m":124.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":14.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":16.1,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":6.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":29.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.5,"rise_m":0.0,"label":"Bûterwei (street)","safety_flags":[]},{"kind":"walk","length_m":45.9,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

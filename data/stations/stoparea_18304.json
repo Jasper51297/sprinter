@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18304",
+ "name": "Alphen a/d Rijn",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992144","code":"1","mode":"rail","length_m":234.9,"access_points":[{"id":"node/2905033328","position_m":38.5,"lat":52.1247661,"lon":4.6574211,"level":null}]},
+  {"platform_id":"2992145","code":"2","mode":"rail","length_m":229.0,"access_points":[{"id":"node/2060571123@area way/549344942","position_m":12.6,"lat":52.1248475,"lon":4.6570756,"level":"area way/549344942"},{"id":"node/2060571100","position_m":31.5,"lat":52.1247011,"lon":4.6572172,"level":null}]},
+  {"platform_id":"2992146","code":"3","mode":"rail","length_m":220.0,"access_points":[{"id":"node/2060571123@area way/549344942","position_m":3.6,"lat":52.1248475,"lon":4.6570756,"level":"area way/549344942"},{"id":"node/2060571100","position_m":22.5,"lat":52.1247011,"lon":4.6572172,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992145","to_platform_id":"2992146","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992146","to_platform_id":"2992145","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 1->3, 2->1, 3->1."
+ ]
+}

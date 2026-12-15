@@ -20,7 +20,8 @@ from .build import OVERRIDES_DIR, StationReport, build_station, overrides_for
 from .download import DEFAULT_DIR, PBF_NAME
 from .extract import DEFAULT_CLIP_DIR, ensure_clips
 from .model import OsmData, load_osm
-from .targets import DEFAULT_FIXTURE, TARGET_CODES, fixture_snapshot, load_targets
+from .quality import parse_gate_note
+from .targets import DEFAULT_FIXTURE, fixture_snapshot, load_targets, parse_stations
 
 
 def _count(c: Counter[str | None]) -> str:
@@ -104,6 +105,16 @@ def survey_markdown(r: StationReport, data: OsmData) -> str:
     lines += ["", "Pedestrian network in the clip:", ""]
     lines += [f"- {k}: {v}" for k, v in network_stats(data).items()]
     issues = Counter(i.split(": ", 1)[1] if ": " in i else i for i in g.issues)
+    gate_notes = [n for n in a.notes if parse_gate_note(n) is not None]
+    if gate_notes:
+        lines += ["", "Rejected by the plausibility gates (left to the engine's heuristic):", ""]
+        lines += [f"- {n}" for n in gate_notes[:20]]
+        if len(gate_notes) > 20:
+            lines.append(f"- … {len(gate_notes) - 20} more")
+    flagged = [n for n in a.notes if "best running path" in n or "only connected by a lift" in n]
+    if flagged:
+        lines += ["", "Flagged (kept):", ""]
+        lines += [f"- {n}" for n in flagged]
     if issues or r.missing_pairs or r.rejected_paths:
         lines += ["", "Gaps:", ""]
         for msg, k in issues.most_common(8):
@@ -124,14 +135,15 @@ def survey_markdown(r: StationReport, data: OsmData) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="OSM coverage survey of target stations.")
-    parser.add_argument("--stations", default=",".join(TARGET_CODES))
+    parser.add_argument(
+        "--stations", default="", help="IFF codes or complex ids; default: every target"
+    )
     parser.add_argument("--fixture", default=DEFAULT_FIXTURE)
     parser.add_argument("--pbf", type=Path, default=DEFAULT_DIR / PBF_NAME)
     parser.add_argument("--clips", type=Path, default=DEFAULT_CLIP_DIR)
     parser.add_argument("--overrides", type=Path, default=OVERRIDES_DIR)
     args = parser.parse_args(argv)
-    codes = [s.strip() for s in args.stations.split(",") if s.strip()]
-    targets = load_targets(fixture_snapshot(args.fixture), codes)
+    targets = load_targets(fixture_snapshot(args.fixture), parse_stations(args.stations))
     manifest = ensure_clips(targets, pbf=args.pbf, clip_dir=args.clips)
     print(f"Source: {manifest.source.file}, OSM timestamp {manifest.source.osm_timestamp}\n")
     for t in targets:

@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18248",
+ "name": "Halfweg-Zwanenburg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993208","code":"1","mode":"rail","length_m":268.7,"access_points":[{"id":"node/2559855910","position_m":47.9,"lat":52.3859211,"lon":4.7466393,"level":null},{"id":"node/5037368184","position_m":68.2,"lat":52.3858753,"lon":4.7469293,"level":null}]},
+  {"platform_id":"2993209","code":"2","mode":"rail","length_m":269.7,"access_points":[{"id":"node/12133985347","position_m":34.7,"lat":52.3861181,"lon":4.7465323,"level":null},{"id":"node/2559854703","position_m":47.8,"lat":52.3860858,"lon":4.7467195,"level":null},{"id":"node/5037368193","position_m":64.6,"lat":52.386045,"lon":4.7469581,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993208","to_platform_id":"2993209","paths":[{"horizontal_m":23.1,"stairs_up_rise_m":5.95,"stairs_down_rise_m":5.95,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":12.7,"rise_m":5.95,"label":"stairs up (35 steps)","safety_flags":[]},{"kind":"walk","length_m":23.1,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":12.5,"rise_m":-5.95,"label":"stairs down (35 steps)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993209","to_platform_id":"2993208","paths":[{"horizontal_m":23.1,"stairs_up_rise_m":5.95,"stairs_down_rise_m":5.95,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":12.5,"rise_m":5.95,"label":"stairs up (35 steps)","safety_flags":[]},{"kind":"walk","length_m":23.1,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":12.7,"rise_m":-5.95,"label":"stairs down (35 steps)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

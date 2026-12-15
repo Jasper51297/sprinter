@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17906",
+ "name": "Ommen",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993602","code":"1","mode":"rail","length_m":219.4,"access_points":[{"id":"node/6883728155","position_m":219.4,"lat":52.5097671,"lon":6.41723,"level":null}]},
+  {"platform_id":"2993603","code":"2","mode":"rail","length_m":177.6,"access_points":[{"id":"node/2312761040","position_m":177.6,"lat":52.5096942,"lon":6.4171553,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993602","to_platform_id":"2993603","paths":[{"horizontal_m":40.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":12.9,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":19.2,"rise_m":0.0,"label":"path","safety_flags":[]}]}]},
+  {"from_platform_id":"2993603","to_platform_id":"2993602","paths":[{"horizontal_m":40.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":19.2,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":12.9,"rise_m":0.0,"label":"path","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

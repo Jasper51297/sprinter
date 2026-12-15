@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17970",
+ "name": "Meppel",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993459","code":"2","mode":"rail","length_m":403.7,"access_points":[{"id":"node/2311609630","position_m":383.7,"lat":52.6922165,"lon":6.1980425,"level":null},{"id":"node/2311609639@area way/1294806901","position_m":399.6,"lat":52.6923586,"lon":6.19808,"level":"area way/1294806901"},{"id":"node/2311609639@area way/1294806902","position_m":399.6,"lat":52.6923586,"lon":6.19808,"level":"area way/1294806902"},{"id":"node/2311609639@area way/81146515","position_m":399.6,"lat":52.6923586,"lon":6.19808,"level":"area way/81146515"},{"id":"node/2311609640","position_m":399.6,"lat":52.6923644,"lon":6.1980273,"level":null},{"id":"node/2311609638","position_m":399.7,"lat":52.6923527,"lon":6.1981326,"level":null}]},
+  {"platform_id":"2993461","code":"3","mode":"rail","length_m":403.9,"access_points":[{"id":"node/2311609630","position_m":383.7,"lat":52.6922165,"lon":6.1980425,"level":null},{"id":"node/2311609639@area way/1294806901","position_m":399.6,"lat":52.6923586,"lon":6.19808,"level":"area way/1294806901"},{"id":"node/2311609639@area way/1294806902","position_m":399.6,"lat":52.6923586,"lon":6.19808,"level":"area way/1294806902"},{"id":"node/2311609639@area way/81146515","position_m":399.6,"lat":52.6923586,"lon":6.19808,"level":"area way/81146515"},{"id":"node/2311609640","position_m":399.6,"lat":52.6923644,"lon":6.1980273,"level":null},{"id":"node/2311609638","position_m":399.7,"lat":52.6923527,"lon":6.1981326,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993459","to_platform_id":"2993461","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2993461","to_platform_id":"2993459","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

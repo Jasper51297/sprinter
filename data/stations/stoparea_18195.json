@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18195",
+ "name": "Twello",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3133793","code":"1","mode":"rail","length_m":177.5,"access_points":[{"id":"node/9403356545","position_m":165.6,"lat":52.2383897,"lon":6.1011032,"level":null}]},
+  {"platform_id":"3133794","code":"2","mode":"rail","length_m":174.2,"access_points":[{"id":"node/9414994292","position_m":160.0,"lat":52.23849,"lon":6.1009329,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3133793","to_platform_id":"3133794","paths":[{"horizontal_m":86.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":1.02,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":2.0,"rise_m":-1.02,"label":"stairs down (6 steps)","safety_flags":[]},{"kind":"walk","length_m":25.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":14.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":37.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3133794","to_platform_id":"3133793","paths":[{"horizontal_m":86.6,"stairs_up_rise_m":1.02,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":37.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":14.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":25.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":2.0,"rise_m":1.02,"label":"stairs up (6 steps)","safety_flags":[]},{"kind":"walk","length_m":9.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

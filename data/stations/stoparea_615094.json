@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615094",
+ "name": "Overamstel",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979776","code":"2","mode":"metro","length_m":130.1,"access_points":[{"id":"node/1925143797","position_m":68.4,"lat":52.3318033,"lon":4.9178792,"level":null},{"id":"node/13287528207","position_m":69.6,"lat":52.3318083,"lon":4.9178958,"level":null},{"id":"node/1925143793","position_m":73.8,"lat":52.3318495,"lon":4.9179313,"level":null},{"id":"node/1925143852@area way/166274055","position_m":73.9,"lat":52.3318253,"lon":4.9179525,"level":"area way/166274055"},{"id":"node/1925143777","position_m":74.0,"lat":52.3318048,"lon":4.9179705,"level":null},{"id":"node/1925143698","position_m":79.0,"lat":52.3318459,"lon":4.91802,"level":null},{"id":"node/13287525998","position_m":95.2,"lat":52.3319075,"lon":4.9182352,"level":null},{"id":"node/1925143759","position_m":99.6,"lat":52.3319247,"lon":4.9182943,"level":null}]},
+  {"platform_id":"3979849","code":"1","mode":"metro","length_m":131.2,"access_points":[{"id":"node/6915220256","position_m":72.1,"lat":52.3316886,"lon":4.9180247,"level":null},{"id":"node/1925143830","position_m":79.4,"lat":52.3317184,"lon":4.9181196,"level":null},{"id":"node/1925143848","position_m":100.6,"lat":52.3318227,"lon":4.9183841,"level":null}]},
+  {"platform_id":"3980503","code":"4","mode":"metro","length_m":130.1,"access_points":[{"id":"node/1925143797","position_m":68.4,"lat":52.3318033,"lon":4.9178792,"level":null},{"id":"node/13287528207","position_m":69.6,"lat":52.3318083,"lon":4.9178958,"level":null},{"id":"node/1925143793","position_m":73.8,"lat":52.3318495,"lon":4.9179313,"level":null},{"id":"node/1925143852@area way/166274055","position_m":73.9,"lat":52.3318253,"lon":4.9179525,"level":"area way/166274055"},{"id":"node/1925143777","position_m":74.0,"lat":52.3318048,"lon":4.9179705,"level":null},{"id":"node/1925143698","position_m":79.0,"lat":52.3318459,"lon":4.91802,"level":null},{"id":"node/13287525998","position_m":95.2,"lat":52.3319075,"lon":4.9182352,"level":null},{"id":"node/1925143759","position_m":99.6,"lat":52.3319247,"lon":4.9182943,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979776","to_platform_id":"3979849","paths":[{"horizontal_m":12.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":12.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3979776","to_platform_id":"3980503","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (Overamstel): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3979849","to_platform_id":"3979776","paths":[{"horizontal_m":12.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":12.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3979849","to_platform_id":"3980503","paths":[{"horizontal_m":12.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":12.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3980503","to_platform_id":"3979776","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (Overamstel): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3980503","to_platform_id":"3979849","paths":[{"horizontal_m":12.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":12.8,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18193",
+ "name": "Hilversum Sportpark",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993197","code":"1","mode":"rail","length_m":220.4,"access_points":[{"id":"node/12523352540","position_m":31.7,"lat":52.2147412,"lon":5.1870255,"level":null},{"id":"node/12523352544","position_m":214.3,"lat":52.2163898,"lon":5.1871939,"level":null}]},
+  {"platform_id":"2993198","code":"2","mode":"rail","length_m":222.2,"access_points":[{"id":"node/14433633606","position_m":0.1,"lat":52.2188103,"lon":5.187331,"level":null},{"id":"node/352861103","position_m":221.6,"lat":52.2168077,"lon":5.1874463,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993197","to_platform_id":"2993198","paths":[{"horizontal_m":72.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":15.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":15.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":41.2,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2993198","to_platform_id":"2993197","paths":[{"horizontal_m":72.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":41.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":15.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":15.7,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

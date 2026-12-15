@@ -1,0 +1,41 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17963",
+ "name": "Roosendaal",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993718","code":"1a","mode":"rail","length_m":348.7,"access_points":[{"id":"node/13512574506","position_m":200.8,"lat":51.5396406,"lon":4.4577016,"level":null},{"id":"node/1919865011","position_m":247.2,"lat":51.5399525,"lon":4.4581522,"level":null},{"id":"node/1919864982","position_m":261.8,"lat":51.5400497,"lon":4.4582948,"level":null},{"id":"node/13512574514","position_m":310.6,"lat":51.5403416,"lon":4.4588267,"level":null},{"id":"node/2551214231","position_m":345.1,"lat":51.5405765,"lon":4.4591551,"level":null},{"id":"node/2551214233@area relation/5378730","position_m":349.3,"lat":51.5406041,"lon":4.4591976,"level":"area relation/5378730"},{"id":"node/14041629339","position_m":350.0,"lat":51.5406247,"lon":4.459178,"level":null}]},
+  {"platform_id":"2993719","code":"1b","mode":"rail","length_m":204.4,"access_points":[{"id":"node/13512574506","position_m":0.0,"lat":51.5396406,"lon":4.4577016,"level":null},{"id":"node/13512574514","position_m":0.0,"lat":51.5403416,"lon":4.4588267,"level":null},{"id":"node/1919864982","position_m":0.0,"lat":51.5400497,"lon":4.4582948,"level":null},{"id":"node/1919865011","position_m":0.0,"lat":51.5399525,"lon":4.4581522,"level":null},{"id":"node/2551214231","position_m":0.0,"lat":51.5405765,"lon":4.4591551,"level":null},{"id":"node/2551214233@area relation/5378730","position_m":0.8,"lat":51.5406041,"lon":4.4591976,"level":"area relation/5378730"},{"id":"node/14041629339","position_m":1.5,"lat":51.5406247,"lon":4.459178,"level":null}]},
+  {"platform_id":"2993721","code":"3a","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"2993722","code":"3b","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"2993723","code":"4","mode":"rail","length_m":591.9,"access_points":[{"id":"node/1919865016","position_m":249.4,"lat":51.5401241,"lon":4.4579037,"level":null},{"id":"node/3657841993","position_m":263.6,"lat":51.5402143,"lon":4.4580503,"level":null},{"id":"node/2551214235@area way/507561920","position_m":350.0,"lat":51.5407665,"lon":4.4589324,"level":"area way/507561920"},{"id":"node/14041629340","position_m":350.1,"lat":51.5407969,"lon":4.4588858,"level":null},{"id":"node/2551214237","position_m":355.2,"lat":51.5407991,"lon":4.4589871,"level":null}]},
+  {"platform_id":"2993724","code":"4a","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"2993725","code":"4b","mode":"rail","length_m":null,"access_points":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993718","to_platform_id":"2993719","paths":[{"horizontal_m":191.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":191.0,"rise_m":0.0,"label":"same platform (platform 1a / platform 1b, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2993718","to_platform_id":"2993723","paths":[{"horizontal_m":22.8,"stairs_up_rise_m":2.87,"stairs_down_rise_m":2.58,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":5.2,"rise_m":-2.58,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":5.7,"rise_m":2.87,"label":"stairs up (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993719","to_platform_id":"2993718","paths":[{"horizontal_m":191.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":191.0,"rise_m":0.0,"label":"same platform (platform 1a / platform 1b, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2993719","to_platform_id":"2993723","paths":[{"horizontal_m":22.8,"stairs_up_rise_m":2.87,"stairs_down_rise_m":2.58,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":5.2,"rise_m":-2.58,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":5.7,"rise_m":2.87,"label":"stairs up (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993723","to_platform_id":"2993718","paths":[{"horizontal_m":22.8,"stairs_up_rise_m":2.58,"stairs_down_rise_m":2.87,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":5.7,"rise_m":-2.87,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":5.2,"rise_m":2.58,"label":"stairs up (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993723","to_platform_id":"2993719","paths":[{"horizontal_m":22.8,"stairs_up_rise_m":2.58,"stairs_down_rise_m":2.87,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":5.7,"rise_m":-2.87,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":5.2,"rise_m":2.58,"label":"stairs up (rise estimated from length)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [
+  "2993721",
+  "2993722",
+  "2993724",
+  "2993725"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "4 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1a->4, 1b->4, 4->1a, 4->1b.",
+  "gate platform-far: 3a: OSM platform way/507561922 with ref 3a is 118 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2993721]",
+  "gate platform-far: 3b: OSM platform way/507561918 with ref 3b is 73 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2993722]",
+  "gate platform-far: 4a: OSM platform way/222134964 with ref 4a is 115 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2993724]",
+  "gate platform-far: 4b: OSM platform way/507561920 with ref 4b is 72 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2993725]"
+ ]
+}

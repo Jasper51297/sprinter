@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17944",
+ "name": "Amersfoort Vathorst",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992250","code":"1","mode":"rail","length_m":270.0,"access_points":[{"id":"node/10560337582","position_m":49.4,"lat":52.1921175,"lon":5.4326388,"level":null},{"id":"node/10573669943","position_m":128.8,"lat":52.1926045,"lon":5.4334935,"level":null},{"id":"node/14309268752","position_m":129.0,"lat":52.1926407,"lon":5.4334408,"level":null},{"id":"node/10160477410","position_m":134.5,"lat":52.1926636,"lon":5.4335185,"level":null},{"id":"node/10674202882","position_m":150.2,"lat":52.1927533,"lon":5.4336968,"level":null},{"id":"node/10573669940","position_m":195.3,"lat":52.1930187,"lon":5.4342014,"level":null}]},
+  {"platform_id":"2992251","code":"2","mode":"rail","length_m":269.7,"access_points":[{"id":"node/10674202879","position_m":126.2,"lat":52.1925066,"lon":5.4336028,"level":null},{"id":"node/10160477046","position_m":129.3,"lat":52.1925629,"lon":5.4335774,"level":null},{"id":"node/14309268751","position_m":136.8,"lat":52.1925914,"lon":5.4336869,"level":null},{"id":"node/10674202875","position_m":144.0,"lat":52.1926297,"lon":5.4337736,"level":null},{"id":"node/2313623088","position_m":147.2,"lat":52.1926517,"lon":5.4338034,"level":null},{"id":"node/10674202877","position_m":267.8,"lat":52.1933955,"lon":5.4350963,"level":null}]},
+  {"platform_id":"2992252","code":"3","mode":"rail","length_m":269.3,"access_points":[{"id":"node/8397462852","position_m":90.8,"lat":52.1921918,"lon":5.4333702,"level":null},{"id":"node/10674258717","position_m":119.4,"lat":52.1923674,"lon":5.4336783,"level":null},{"id":"node/10674202829","position_m":131.7,"lat":52.192425,"lon":5.4338381,"level":null},{"id":"node/11335376116","position_m":132.6,"lat":52.1924288,"lon":5.4338499,"level":null},{"id":"node/10674258545","position_m":132.8,"lat":52.1924778,"lon":5.4337785,"level":null},{"id":"node/10674258551","position_m":134.9,"lat":52.1924633,"lon":5.4338425,"level":null},{"id":"node/10674202876","position_m":137.6,"lat":52.1924908,"lon":5.4338546,"level":null},{"id":"node/10674258548","position_m":172.1,"lat":52.1927045,"lon":5.4342238,"level":null},{"id":"node/10674258690","position_m":172.1,"lat":52.1927242,"lon":5.4341939,"level":null},{"id":"node/14375959953","position_m":235.3,"lat":52.1931009,"lon":5.4348906,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992250","to_platform_id":"2992251","paths":[{"horizontal_m":14.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":14.6,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992250","to_platform_id":"2992252","paths":[{"horizontal_m":31.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":31.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992251","to_platform_id":"2992250","paths":[{"horizontal_m":14.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":14.6,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992251","to_platform_id":"2992252","paths":[{"horizontal_m":16.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":16.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992252","to_platform_id":"2992250","paths":[{"horizontal_m":31.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":31.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992252","to_platform_id":"2992251","paths":[{"horizontal_m":16.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":16.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

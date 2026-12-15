@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17953",
+ "name": "Apeldoorn Osseveld",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992136","code":"1","mode":"rail","length_m":175.2,"access_points":[{"id":"node/10819941211","position_m":141.2,"lat":52.2156713,"lon":6.0061302,"level":null},{"id":"node/10819941210","position_m":148.1,"lat":52.2156998,"lon":6.0062204,"level":null},{"id":"node/12346753629","position_m":152.5,"lat":52.215718,"lon":6.0062779,"level":null}]},
+  {"platform_id":"2992137","code":"2","mode":"rail","length_m":175.3,"access_points":[{"id":"node/12346753626","position_m":148.4,"lat":52.2158105,"lon":6.0061319,"level":null},{"id":"node/12346753625","position_m":152.6,"lat":52.2158279,"lon":6.0061877,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "3 candidate paths failed the sanity or detour checks and were dropped.",
+  "gate sanity: 1 -> 2: 828 m > 800 m; the engine uses its heuristic [2992136 -> 2992137]",
+  "gate sanity: 2 -> 1: 828 m > 800 m; the engine uses its heuristic [2992137 -> 2992136]"
+ ]
+}

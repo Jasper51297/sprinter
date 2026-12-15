@@ -15,11 +15,29 @@ from sprinter_data.osm import download
 
 
 class _Resp(io.BytesIO):
+    def __init__(self, body: bytes, status: int = 200, headers: dict[str, str] | None = None):
+        super().__init__(body)
+        self.status = status
+        self.headers = headers or {}
+
     def __enter__(self) -> _Resp:
         return self
 
     def __exit__(self, *exc: object) -> None:
         self.close()
+
+
+class _Dropping(_Resp):
+    """A response whose connection drops after ``keep`` bytes."""
+
+    def __init__(self, body: bytes, keep: int, **kw: Any) -> None:
+        super().__init__(body, **kw)
+        self.keep = keep
+
+    def read(self, size: int | None = -1) -> bytes:
+        if self.tell() >= self.keep:
+            raise TimeoutError("The read operation timed out")
+        return super().read(min(size if size and size > 0 else self.keep, self.keep - self.tell()))
 
 
 def _fake_server(monkeypatch: pytest.MonkeyPatch, body: bytes, md5: str | None = None) -> list[str]:
@@ -93,3 +111,56 @@ def test_main_prints_provenance(
     args = ["--out-dir", str(tmp_path / "o"), "--url", "https://example.test/nl.osm.pbf"]
     assert download.main(args) == 0
     assert json.loads(capsys.readouterr().out)["sha256"] == hashlib.sha256(body).hexdigest()
+
+
+def _ranged_server(
+    monkeypatch: pytest.MonkeyPatch, body: bytes, *, drop_at: int, honour_range: bool = True
+) -> list[str | None]:
+    """Drops the first transfer after ``drop_at`` bytes; answers later range requests with 206."""
+    ranges: list[str | None] = []
+    monkeypatch.setattr(download.time, "sleep", lambda s: None)
+
+    def urlopen(req: Any, timeout: int) -> _Resp:
+        if req.full_url.endswith(".md5"):
+            digest = hashlib.md5(body, usedforsecurity=False).hexdigest()
+            return _Resp(f"{digest}  x\n".encode())
+        rng = req.headers.get("Range")
+        ranges.append(rng)
+        if len(ranges) == 1:
+            return _Dropping(body, drop_at)
+        if rng and honour_range:
+            start = int(rng.removeprefix("bytes=").removesuffix("-"))
+            cr = f"bytes {start}-{len(body) - 1}/{len(body)}"
+            return _Resp(body[start:], 206, {"Content-Range": cr})
+        return _Resp(body)
+
+    monkeypatch.setattr(download.urllib.request, "urlopen", urlopen)
+    return ranges
+
+
+@pytest.mark.parametrize("honour_range", [True, False])
+def test_an_interrupted_transfer_resumes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, honour_range: bool
+) -> None:
+    body = _osm_bytes(tmp_path)
+    ranges = _ranged_server(monkeypatch, body, drop_at=len(body) // 2, honour_range=honour_range)
+    monkeypatch.setattr(download, "CHUNK", 7)
+    info = download.ensure_download(tmp_path / "osm", url="https://example.test/nl.osm.pbf")
+    assert ranges == [None, f"bytes={len(body) // 2}-"]
+    assert info.sha256 == hashlib.sha256(body).hexdigest()  # whole either way
+    assert not (tmp_path / "osm" / f"{download.PBF_NAME}.part").exists()
+
+
+def test_a_transfer_that_keeps_dropping_gives_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(download.time, "sleep", lambda s: None)
+    monkeypatch.setattr(
+        download.urllib.request,
+        "urlopen",
+        lambda req, timeout: (
+            _Resp(b"0" * 32) if req.full_url.endswith(".md5") else _Dropping(b"x" * 100, 0)
+        ),
+    )
+    with pytest.raises(download.DownloadError, match="interrupted 5 times"):
+        download.ensure_download(tmp_path, url="https://example.test/nl.osm.pbf")

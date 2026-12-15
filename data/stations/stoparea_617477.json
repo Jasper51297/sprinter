@@ -1,0 +1,20 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:617477",
+ "name": "Nootdorp",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3989268","code":"1","mode":"metro","length_m":91.1,"access_points":[{"id":"node/6476401864","position_m":58.4,"lat":52.0475804,"lon":4.4145749,"level":null}]},
+  {"platform_id":"3989269","code":"2","mode":"metro","length_m":92.0,"access_points":[{"id":"node/6476401859","position_m":89.0,"lat":52.0473972,"lon":4.4149123,"level":null},{"id":"node/1619102154","position_m":91.8,"lat":52.0473737,"lon":4.4149274,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+ ]
+}

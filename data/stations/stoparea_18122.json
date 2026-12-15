@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18122",
+ "name": "Heeze",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993212","code":"1","mode":"rail","length_m":181.3,"access_points":[{"id":"node/2316050287","position_m":51.0,"lat":51.3854037,"lon":5.5694584,"level":null},{"id":"node/11516420100","position_m":74.3,"lat":51.3852089,"lon":5.5695873,"level":null},{"id":"node/13026831359","position_m":92.1,"lat":51.3850669,"lon":5.5697126,"level":null},{"id":"node/13026831354","position_m":95.7,"lat":51.3850373,"lon":5.5697317,"level":null},{"id":"node/13026831352","position_m":146.0,"lat":51.3846122,"lon":5.5699938,"level":null}]},
+  {"platform_id":"2993213","code":"2","mode":"rail","length_m":181.3,"access_points":[{"id":"node/11516420105","position_m":74.3,"lat":51.3851707,"lon":5.5694494,"level":null},{"id":"node/13026831355","position_m":85.6,"lat":51.3850677,"lon":5.5694808,"level":null},{"id":"node/13026831360","position_m":90.5,"lat":51.3850275,"lon":5.5695081,"level":null},{"id":"node/13026831353","position_m":94.5,"lat":51.384994,"lon":5.5695308,"level":null},{"id":"node/2316050274","position_m":110.9,"lat":51.3848636,"lon":5.569646,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993212","to_platform_id":"2993213","paths":[{"horizontal_m":14.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":13.06,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":12.6,"rise_m":-6.29,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":14.8,"rise_m":0.0,"label":"path (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":13.5,"rise_m":-6.76,"label":"stairs down (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993213","to_platform_id":"2993212","paths":[{"horizontal_m":14.8,"stairs_up_rise_m":13.06,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":13.5,"rise_m":6.76,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":14.8,"rise_m":0.0,"label":"path (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":12.6,"rise_m":6.29,"label":"stairs up (rise estimated from length)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->2, 2->1."
+ ]
+}

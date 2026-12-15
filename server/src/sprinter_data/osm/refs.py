@@ -41,12 +41,16 @@ def base_number(code: str) -> str | None:
 def match_quality(gtfs_code: str, tokens: tuple[str, ...]) -> int:
     """How well an OSM platform's ref tokens name a GTFS platform code.
 
-    3: exact token ('14' in '14;15'); 2: the OSM platform is a section of it ('5' vs '5a;5b');
-    1: the GTFS code is a section of the OSM platform ('5a' vs ref '5'); 0: no match.
+    3: exact token ('14' in '14;15'); 2: the OSM platform is part of it: a section ('5' vs
+    '5a;5b') or one track of a GTFS platform for two ('1-2' vs '1'); 1: the GTFS code is a
+    section of the OSM platform ('5a' vs ref '5'); 0: no match.
     """
     code = gtfs_code.casefold()
     if code in tokens:
         return 3
+    ends = ref_tokens(code)[1:]  # a GTFS range 'a-b' names the platform of tracks a and b
+    if ends and any(e in tokens for e in ends):
+        return 2
     base = base_number(code)
     if base is None:
         return 0

@@ -1,0 +1,20 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18253",
+ "name": "Dordrecht Stadspolders",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992506","code":"1","mode":"rail","length_m":145.7,"access_points":[{"id":"node/7004025222","position_m":116.3,"lat":51.8020091,"lon":4.7165861,"level":null},{"id":"node/13260003582","position_m":120.5,"lat":51.8020005,"lon":4.7166459,"level":null}]},
+  {"platform_id":"2992507","code":"2","mode":"rail","length_m":145.9,"access_points":[{"id":"node/13260003583","position_m":120.6,"lat":51.8018522,"lon":4.7166034,"level":null},{"id":"node/1572846848","position_m":145.8,"lat":51.8018349,"lon":4.7169714,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+ ]
+}

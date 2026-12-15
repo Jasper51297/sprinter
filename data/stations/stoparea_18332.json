@@ -1,0 +1,20 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18332",
+ "name": "Naarden-Bussum",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993510","code":"1","mode":"rail","length_m":275.1,"access_points":[{"id":"node/9244692742","position_m":85.8,"lat":52.2812755,"lon":5.1572202,"level":null}]},
+  {"platform_id":"2993511","code":"2","mode":"rail","length_m":288.0,"access_points":[{"id":"node/3832811981","position_m":118.9,"lat":52.2808606,"lon":5.1569975,"level":null},{"id":"node/3832803939@area relation/10110666","position_m":127.6,"lat":52.2807836,"lon":5.1570227,"level":"area relation/10110666"},{"id":"node/10265667762","position_m":149.4,"lat":52.2805745,"lon":5.1569626,"level":null},{"id":"node/3832811976","position_m":149.4,"lat":52.2805721,"lon":5.1569431,"level":null},{"id":"node/3832811978","position_m":149.5,"lat":52.2805897,"lon":5.1570856,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+ ]
+}

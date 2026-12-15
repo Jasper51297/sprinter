@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:298120",
+ "name": "Lansingerland-Zoetermeer",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993381","code":"1","mode":"rail","length_m":274.0,"access_points":[{"id":"node/13690834022","position_m":135.3,"lat":52.0410818,"lon":4.5187086,"level":null}]},
+  {"platform_id":"2993382","code":"2","mode":"rail","length_m":274.0,"access_points":[{"id":"node/13690834011","position_m":137.6,"lat":52.0409326,"lon":4.5186422,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993381","to_platform_id":"2993382","paths":[{"horizontal_m":44.9,"stairs_up_rise_m":2.1,"stairs_down_rise_m":7.34,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":4.2,"rise_m":2.1,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":10.4,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"walk","length_m":8.6,"rise_m":0.0,"label":"pedestrian area (bridge)","safety_flags":[]},{"kind":"stairs","length_m":11.4,"rise_m":-5.68,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":3.3,"rise_m":-1.66,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.5,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]}]}]},
+  {"from_platform_id":"2993382","to_platform_id":"2993381","paths":[{"horizontal_m":44.9,"stairs_up_rise_m":7.34,"stairs_down_rise_m":2.1,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":22.5,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"stairs","length_m":3.3,"rise_m":1.66,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":11.4,"rise_m":5.68,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":8.6,"rise_m":0.0,"label":"pedestrian area (bridge)","safety_flags":[]},{"kind":"walk","length_m":10.4,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":4.2,"rise_m":-2.1,"label":"stairs down (rise estimated from length)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->2, 2->1."
+ ]
+}

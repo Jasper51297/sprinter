@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:617461",
+ "name": "Hoek van Holland Haven",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3989250","code":"1","mode":"metro","length_m":98.0,"access_points":[{"id":"node/7644632458","position_m":0.0,"lat":51.9770703,"lon":4.127203,"level":null},{"id":"node/7644632457","position_m":97.9,"lat":51.976268,"lon":4.1278084,"level":null}]},
+  {"platform_id":"3989251","code":"2","mode":"metro","length_m":97.9,"access_points":[{"id":"node/7644632458","position_m":0.0,"lat":51.9770703,"lon":4.127203,"level":null},{"id":"node/7644632457","position_m":97.9,"lat":51.976268,"lon":4.1278084,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3989250","to_platform_id":"3989251","paths":[{"horizontal_m":11.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":11.7,"rise_m":0.0,"label":"same platform (Hoek van Holland Haven, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3989251","to_platform_id":"3989250","paths":[{"horizontal_m":11.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":11.7,"rise_m":0.0,"label":"same platform (Hoek van Holland Haven, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615093",
+ "name": "Kraaiennest",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979765","code":"2","mode":"metro","length_m":171.4,"access_points":[{"id":"node/13429499506","position_m":90.4,"lat":52.3167987,"lon":4.9792688,"level":null},{"id":"node/2314265095","position_m":90.4,"lat":52.3167946,"lon":4.9792567,"level":null},{"id":"node/2314265088@area relation/2950448","position_m":109.8,"lat":52.3166562,"lon":4.9794393,"level":"area relation/2950448"},{"id":"node/2314265088@area way/166161656","position_m":109.8,"lat":52.3166562,"lon":4.9794393,"level":"area way/166161656"},{"id":"node/13429499503","position_m":119.3,"lat":52.3165746,"lon":4.9794881,"level":null},{"id":"node/2314265082","position_m":119.4,"lat":52.3165803,"lon":4.9795077,"level":null},{"id":"node/13429499499","position_m":126.3,"lat":52.3165195,"lon":4.979538,"level":null},{"id":"node/6937690561","position_m":158.0,"lat":52.3162439,"lon":4.9796928,"level":null}]},
+  {"platform_id":"3979992","code":"1","mode":"metro","length_m":171.4,"access_points":[{"id":"node/13429499506","position_m":90.4,"lat":52.3167987,"lon":4.9792688,"level":null},{"id":"node/2314265095","position_m":90.4,"lat":52.3167946,"lon":4.9792567,"level":null},{"id":"node/2314265088@area relation/2950448","position_m":109.8,"lat":52.3166562,"lon":4.9794393,"level":"area relation/2950448"},{"id":"node/2314265088@area way/166161656","position_m":109.8,"lat":52.3166562,"lon":4.9794393,"level":"area way/166161656"},{"id":"node/13429499503","position_m":119.3,"lat":52.3165746,"lon":4.9794881,"level":null},{"id":"node/2314265082","position_m":119.4,"lat":52.3165803,"lon":4.9795077,"level":null},{"id":"node/13429499499","position_m":126.3,"lat":52.3165195,"lon":4.979538,"level":null},{"id":"node/6937690561","position_m":158.0,"lat":52.3162439,"lon":4.9796928,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979765","to_platform_id":"3979992","paths":[{"horizontal_m":57.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":57.2,"rise_m":0.0,"label":"same platform (platform Metrostation Kraaiennest): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3979992","to_platform_id":"3979765","paths":[{"horizontal_m":57.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":57.2,"rise_m":0.0,"label":"same platform (platform Metrostation Kraaiennest): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

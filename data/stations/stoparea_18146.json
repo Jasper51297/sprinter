@@ -3,9 +3,9 @@
  "complex_id": "stoparea:18146",
  "name": "Amsterdam Zuid",
  "coverage": "osm-routed",
- "osm_timestamp": "2026-12-10T21:21:06Z",
- "source_sha256": "1510405c0027603a575815ab1142927a373e71d1b9e490d542e7dbbe2a104970",
- "builder_version": "osm-1",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992208","code":"1","mode":"rail","length_m":338.3,"access_points":[{"id":"node/14096513052","position_m":0.0,"lat":52.3385864,"lon":4.8690767,"level":null},{"id":"node/412193169","position_m":0.0,"lat":52.3385655,"lon":4.869232,"level":null},{"id":"node/14363260417","position_m":43.6,"lat":52.3385843,"lon":4.8698718,"level":null},{"id":"node/14366296963@area way/31563438","position_m":66.3,"lat":52.3385816,"lon":4.8702064,"level":"area way/31563438"},{"id":"node/14336126624","position_m":111.0,"lat":52.3386134,"lon":4.8708619,"level":null}]},
@@ -82,6 +82,6 @@
   "metro 4222768: GTFS has no platform code for metro; matched by mode and proximity to way/1573942536 (nearest metro platform (0 m)).",
   "metro 4222933: GTFS has no platform code for metro; matched by mode and proximity to way/1573942536 (nearest metro platform (1 m)).",
   "metro 4223017: GTFS has no platform code for metro; matched by mode and proximity to way/1573942535 (nearest metro platform (0 m)).",
-  "Some stair/escalator rises are estimated from mapped length (no step_count or levels in OSM); see segment labels."
+  "40 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->metro 4222728, 1->metro 4222768, 1->metro 4222933, 1->metro 4223017, 2->metro 4222728, 2->metro 4222768, 2->metro 4222933, 2->metro 4223017, 3->metro 4222728, 3->metro 4222768, 3->metro 4222933, 3->metro 4223017 (+28 more)."
  ]
 }

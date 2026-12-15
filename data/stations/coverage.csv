@@ -1,0 +1,536 @@
+station,name,complex_id,coverage,platforms,mapped,pairs,routed,rise_estimated,rise_estimated_share,direction_unknown,lift_only,level_crossing,gate_platform_far,gate_platform_ambiguous,gate_sanity,gate_detour,gate_slow
+ht,'s-Hertogenbosch,stoparea:489933,osm-routed,11,11,110,110,0,0.00,0,0,0,0,0,0,0,0
+hto,'s-Hertogenbosch Oost,stoparea:489906,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+hde,'t Harde,stoparea:489910,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+atn,Aalten,stoparea:18227,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ac,Abcoude,stoparea:18040,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+eahs,Ahaus,stoparea:17955,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+akm,Akkrum,stoparea:18263,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+amr,Alkmaar,stoparea:17941,osm-routed,5,5,20,20,0,0.00,0,16,0,0,0,0,0,0
+amrn,Alkmaar Noord,stoparea:18077,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+aml,Almelo,stoparea:17931,osm-routed,7,7,42,42,0,0.00,0,0,0,0,0,0,0,0
+amri,Almelo de Riet,stoparea:18075,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+almb,Almere Buiten,stoparea:18030,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+alm,Almere Centrum,stoparea:17827,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+almm,Almere Muziekwijk,stoparea:18025,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+almo,Almere Oostvaarders,stoparea:17899,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+almp,Almere Parkwijk,stoparea:18034,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ampo,Almere Poort,stoparea:17776,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+apn,Alphen a/d Rijn,stoparea:18304,osm-partial,3,3,6,2,0,0.00,0,0,0,0,0,0,0,0
+eabg,Altenberge,stoparea:17795,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617443,Ambachtsland,stoparea:617443,heuristic,2,0,2,0,0,,0,0,0,0,2,0,0,0
+amf,Amersfoort Centraal,stoparea:345453,osm-partial,8,7,56,42,0,0.00,0,0,0,1,0,0,0,0
+amfs,Amersfoort Schothorst,stoparea:17877,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+avat,Amersfoort Vathorst,stoparea:17944,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615110,Amstelveenseweg,stoparea:615110,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+asa,Amsterdam Amstel,stoparea:18186,osm-partial,4,4,12,4,0,0.00,0,0,0,0,0,0,0,0
+asb,Amsterdam Bijlmer ArenA,stoparea:18187,osm-partial,8,8,56,16,0,0.00,0,0,0,0,0,0,0,0
+asd,Amsterdam Centraal,stoparea:18188,osm-partial,27,25,702,600,388,0.65,0,0,0,0,2,0,0,0
+ashd,Amsterdam Holendrecht,stoparea:18317,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+asdl,Amsterdam Lelylaan,stoparea:18184,osm-partial,4,2,12,2,0,0.00,0,0,0,0,0,0,0,0
+asdm,Amsterdam Muiderpoort,stoparea:18117,osm-partial,4,4,12,4,0,0.00,0,0,0,0,0,0,0,0
+rai,Amsterdam RAI,stoparea:17974,osm-partial,5,4,20,12,0,0.00,0,8,0,0,0,0,0,0
+assp,Amsterdam Science Park,stoparea:17952,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+ass,Amsterdam Sloterdijk,stoparea:18177,osm-routed,12,12,132,132,16,0.12,0,0,0,0,0,0,0,0
+asdz,Amsterdam Zuid,stoparea:18146,osm-routed,8,8,56,56,40,0.71,0,0,0,0,0,0,0,0
+ana,Anna Paulowna,stoparea:18060,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+berch,Antwerpen-Berchem,stoparea:17836,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0
+atw,Antwerpen-Centraal,stoparea:18237,heuristic,6,0,30,0,0,,0,0,0,0,0,0,0,0
+atwlb,Antwerpen-Luchtbal,stoparea:18017,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+andd,Antwerpen-Noorderdokken,stoparea:18208,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+fnzd,Antwerpen-Zuid,stoparea:18101,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+apd,Apeldoorn,stoparea:18305,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+apdo,Apeldoorn Osseveld,stoparea:17953,heuristic,2,2,2,0,0,,0,0,0,0,0,2,0,0
+apg,Appingedam,stoparea:18306,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+arn,Arnemuiden,stoparea:17983,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+ah,Arnhem Centraal,stoparea:183059,osm-routed,10,10,90,90,0,0.00,0,0,0,0,0,0,0,0
+ahpr,Arnhem Presikhaaf,stoparea:17918,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+ahp,Arnhem Velperpoort,stoparea:17881,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+ahz,Arnhem Zuid,stoparea:17883,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+asn,Assen,stoparea:18191,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+brn,Baarn,stoparea:17948,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+bh,Bad Bentheim,stoparea:17909,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0
+nsch,Bad Nieuweschans,stoparea:30380,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+rbb,Baden-Baden,stoparea:17854,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+bf,Baflo,stoparea:17912,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+brd,Barendrecht,stoparea:18265,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+bnc,Barneveld Centrum,stoparea:17925,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+bk,Beek-Elsloo,stoparea:17910,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+bsd,Beesd,stoparea:18144,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bl,Beilen,stoparea:17907,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+bgn,Bergen op Zoom,stoparea:17847,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:618418,Berkel Westpolder,stoparea:618418,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+berhbt,Berlin Hbf,stoparea:574118,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0
+bpaf,Berlin Südkreuz,stoparea:137134,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+bspd,Berlin-Spandau,stoparea:18194,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0
+bet,Best,stoparea:18200,osm-partial,4,4,12,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617449,Beurs,stoparea:617449,heuristic,4,0,12,0,0,,0,0,0,0,4,0,0,0
+bv,Beverwijk,stoparea:17917,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bhv,Bilthoven,stoparea:18189,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617448,Binnenhof,stoparea:617448,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+br,Blerick,stoparea:17920,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617446,Blijdorp,stoparea:617446,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+bll,Bloemendaal,stoparea:18249,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bdg,Bodegraven,stoparea:17820,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+bonn,Bonn Hbf,stoparea:17965,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+fmb,Boom,stoparea:17885,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+bn,Borne,stoparea:17908,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bsk,Boskoop,stoparea:17790,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bhdv,Boven-Hardinxveld,stoparea:18289,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+bkg,Bovenkarspel-Grootebroek,stoparea:18224,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bmr,Boxmeer,stoparea:18044,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+btl,Boxtel,stoparea:18096,osm-routed,4,4,12,12,8,0.67,8,0,0,0,0,0,0,0
+ebra,Brake (b Bielefeld),stoparea:639002,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+bd,Breda,stoparea:17911,osm-routed,6,6,30,30,0,0.00,0,0,0,0,0,0,0,0
+bdpb,Breda-Prinsenbeek,stoparea:18016,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+bremen,Bremen Hbf,stoparea:555449,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+bkl,Breukelen,stoparea:18230,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+kbry,Breyell,stoparea:18243,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hbue,Bruchmühlen,stoparea:638925,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+bmn,Brummen,stoparea:18048,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+bp,Buitenpost,stoparea:17919,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:615116,Bullewijk,stoparea:615116,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bde,Bunde,stoparea:17821,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+bnk,Bunnik,stoparea:17922,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615097,Burg. De Vlugtlaan,stoparea:615097,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+bsmz,Bussum Zuid,stoparea:17972,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+ebeo,Bönen,stoparea:489925,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+buende,Bünde (Westf),stoparea:489939,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617451,Capelle Centrum,stoparea:617451,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+cps,Capelle Schollevaar,stoparea:18099,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+stoparea:617453,Capelsebrug,stoparea:617453,osm-partial,3,3,6,2,0,0.00,0,0,0,0,0,0,0,0
+cas,Castricum,stoparea:17935,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ecmf,Coesfeld (Westf),stoparea:18141,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+co,Coevorden,stoparea:18292,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+stoparea:617452,Coolhaven,stoparea:617452,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ck,Cuijk,stoparea:18294,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+cl,Culemborg,stoparea:18293,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+da,Daarlerveen,stoparea:18322,heuristic,2,0,2,0,0,,0,0,0,2,0,0,0,0
+dl,Dalfsen,stoparea:18320,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617444,De Akkers,stoparea:617444,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615112,De Pijp,stoparea:615112,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617499,De Terp,stoparea:617499,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+dvnk,De Vink,stoparea:17949,osm-partial,4,4,12,4,0,0.00,0,0,0,0,0,0,0,0
+dwe,De Westereen,stoparea:153154,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+ddn,Delden,stoparea:18301,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617454,Delfshaven,stoparea:617454,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+dt,Delft,stoparea:18316,osm-routed,4,4,12,12,8,0.67,8,0,0,0,0,0,0,0
+dtcp,Delft Campus,stoparea:343749,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+dld,Den Dolder,stoparea:18298,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gvc,Den Haag Centraal,stoparea:18217,osm-partial,13,13,156,136,124,0.91,0,24,0,0,0,0,0,20
+gv,Den Haag HS,stoparea:17971,osm-routed,5,5,20,20,4,0.20,0,12,0,0,0,0,0,0
+laa,Den Haag Laan v NOI,stoparea:17901,osm-routed,6,6,30,30,10,0.33,10,24,0,0,0,0,0,0
+gvm,Den Haag Mariahoeve,stoparea:18219,osm-routed,3,3,6,6,6,1.00,0,0,0,0,0,0,0,0
+gvmw,Den Haag Moerwijk,stoparea:18067,osm-routed,2,2,2,2,0,0.00,0,2,0,0,0,0,0,0
+ypb,Den Haag Ypenburg,stoparea:18323,osm-routed,2,2,2,2,2,1.00,2,0,0,0,0,0,0,0
+hdr,Den Helder,stoparea:17865,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hdrz,Den Helder Zuid,stoparea:18066,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+dn,Deurne,stoparea:18319,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+dv,Deventer,stoparea:18315,osm-routed,5,5,20,20,0,0.00,0,0,0,0,0,0,0,0
+dvc,Deventer Colmschate,stoparea:17783,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+did,Didam,stoparea:17817,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+dmn,Diemen,stoparea:17928,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+dmnz,Diemen Zuid,stoparea:18085,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+dr,Dieren,stoparea:18313,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617455,Dijkzigt,stoparea:617455,heuristic,2,0,2,0,0,,0,0,0,0,2,0,0,0
+edin,Dinslaken,stoparea:638923,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+dtc,Doetinchem,stoparea:18037,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ddr,Dordrecht,stoparea:18308,osm-routed,10,10,90,90,16,0.18,0,0,0,0,0,0,0,0
+ddrs,Dordrecht Stadspolders,stoparea:18253,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+ddzd,Dordrecht Zuid,stoparea:18131,osm-routed,2,2,2,2,2,1.00,2,0,0,0,0,0,0,0
+edd,Dortmund-Derne,stoparea:17939,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+edkd,Dortmund-Kirchderne,stoparea:18207,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+db,Driebergen-Zeist,stoparea:18321,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+drh,Driehuis,stoparea:17844,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+drp,Dronryp,stoparea:165459,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+duisb,Duisburg Hbf,stoparea:17985,heuristic,5,0,20,0,0,,0,0,0,0,0,0,0,0
+dvn,Duiven,stoparea:17784,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+dvd,Duivendrecht,stoparea:17781,osm-partial,6,6,30,26,0,0.00,0,0,0,0,0,0,0,0
+kdul,Dülken,stoparea:459107,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+kdffh,Düsseldorf Flughafen,stoparea:226043,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+dussel,Düsseldorf Hbf,stoparea:489915,heuristic,6,0,30,0,0,,0,0,0,0,0,0,0,0
+kdbi,Düsseldorf-Bilk,stoparea:558407,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ec,Echt,stoparea:18129,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ed,Ede-Wageningen,stoparea:18127,osm-partial,4,3,12,6,0,0.00,0,0,0,1,0,0,0,0
+stoparea:617456,Eendrachtsplein,stoparea:617456,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+edn,Eijsden,stoparea:17937,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ehv,Eindhoven Centraal,stoparea:345454,osm-routed,6,6,30,30,0,0.00,0,0,0,0,0,0,0,0
+ehs,Eindhoven Strijp-S,stoparea:153157,osm-partial,4,4,12,2,0,0.00,0,0,0,0,0,0,0,0
+est,Elst,stoparea:17976,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+emn,Emmen,stoparea:17989,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+emnz,Emmen Zuid,stoparea:17992,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+em,Emmerich,stoparea:18125,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+el,Emmerich-Elten,stoparea:387760,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+eemp,Empel-Rees,stoparea:638960,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ekz,Enkhuizen,stoparea:18123,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+eenp,Ennepetal,stoparea:226117,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+es,Enschede,stoparea:18124,osm-routed,5,5,20,20,0,0.00,0,0,0,0,0,0,0,0
+esk,Enschede Kennispark,stoparea:153150,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+eepe,Epe (Westf),stoparea:18182,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+eml,Ermelo,stoparea:17990,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+esn,Essen,stoparea:489931,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+etn,Etten-Leur,stoparea:18238,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:615090,Europaplein,stoparea:615090,osm-routed,2,2,2,2,0,0.00,2,0,0,0,0,0,0,0
+egh,Eygelshoven,stoparea:17830,heuristic,2,0,2,0,0,,0,0,0,2,0,0,0,0
+fwd,Feanwâlden,stoparea:489940,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617457,Forepark,stoparea:617457,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+fn,Franeker,stoparea:17986,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+fffm,Frankfurt (M) Hbf,stoparea:17791,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+effd,Friedrichsfeld (Niederrh),stoparea:638973,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:615108,Gaasperplas,stoparea:615108,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615095,Ganzenhoef,stoparea:615095,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615115,Gein,stoparea:615115,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gdm,Geldermalsen,stoparea:17860,osm-partial,5,5,20,12,8,0.67,0,0,0,0,0,0,0,0
+gp,Geldrop,stoparea:17801,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gln,Geleen Oost,stoparea:18300,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+lut,Geleen-Lutterade,stoparea:18119,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617458,Gerdesiaweg,stoparea:617458,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+gz,Gilze-Rijen,stoparea:17804,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gs,Goes,stoparea:17800,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+go,Goor,stoparea:17809,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+gr,Gorinchem,stoparea:17799,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gd,Gouda,stoparea:17806,osm-partial,5,5,20,12,0,0.00,0,0,0,0,0,0,0,0
+gdg,Gouda Goverwelle,stoparea:18171,osm-partial,4,4,12,4,0,0.00,0,0,0,0,0,0,0,0
+gbg,Gramsbergen,stoparea:17975,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617459,Graskruid,stoparea:617459,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gk,Grijpskerk,stoparea:17807,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+g,Gronau (Westf.),stoparea:489927,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+gn,Groningen,stoparea:17808,osm-routed,7,7,42,42,0,0.00,0,0,0,0,0,0,0,0
+gerp,Groningen Europapark,stoparea:18059,osm-partial,4,4,12,2,0,0.00,0,0,0,0,0,0,0,0
+gnn,Groningen Noord,stoparea:17826,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gw,Grou-Jirnsum,stoparea:17803,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hlm,Haarlem,stoparea:18220,osm-routed,8,8,56,56,0,0.00,0,0,0,0,0,0,0,0
+hlms,Haarlem Spaarnwoude,stoparea:18009,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+hagen,Hagen Hbf,stoparea:18291,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ehad,Haldern (Rheinl),stoparea:638989,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hwzb,Halfweg-Zwanenburg,stoparea:18248,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+abg,Hamburg-Bergedorf,stoparea:555454,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ahar,Hamburg-Harburg,stoparea:555450,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hamm,Hamm (Westf.),stoparea:17814,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hann,Hannover Hbf,stoparea:17993,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hdb,Hardenberg,stoparea:17787,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hd,Harderwijk,stoparea:18116,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+gnd,Hardinxveld-Giessendam,stoparea:18046,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hrn,Haren,stoparea:18326,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+hlg,Harlingen,stoparea:18223,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617463,Heemraadlaan,stoparea:617463,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+hk,Heemskerk,stoparea:18113,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+had,Heemstede-Aerdenhout,stoparea:18072,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+stoparea:615126,Heemstedestraat,stoparea:615126,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hr,Heerenveen,stoparea:18109,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hwd,Heerhugowaard,stoparea:18203,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hrl,Heerlen,stoparea:18327,osm-routed,5,5,20,20,0,0.00,0,0,0,0,0,0,0,0
+hrlw,Heerlen Woonboulevard,stoparea:18145,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+hze,Heeze,stoparea:18122,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+hlo,Heiloo,stoparea:18221,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hno,Heino,stoparea:17988,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hm,Helmond,stoparea:18111,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hmh,Helmond 't Hout,stoparea:18013,heuristic,2,2,2,0,0,,0,0,0,0,0,2,0,0
+hmbv,Helmond Brandevoort,stoparea:18239,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+hmbh,Helmond Brouwhuis,stoparea:18242,heuristic,2,2,2,0,0,,0,0,0,0,0,2,0,0
+lkm,Hemiksem,stoparea:17966,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hmn,Hemmen-Dodewaard,stoparea:18015,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hgl,Hengelo,stoparea:17896,osm-routed,7,7,42,42,0,0.00,0,0,0,0,0,0,0,0
+hglo,Hengelo Oost,stoparea:18302,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:615092,Henk Sneevlietweg,stoparea:615092,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ehfd,Herford,stoparea:638919,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0
+stoparea:617464,Hesseplaats,stoparea:617464,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hil,Hillegom,stoparea:17940,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hvs,Hilversum,stoparea:17831,osm-routed,5,5,20,20,8,0.40,0,0,0,0,0,0,0,0
+hvsm,Hilversum Media Park,stoparea:30400,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hvsp,Hilversum Sportpark,stoparea:18193,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+foe,Hoboken-Polder,stoparea:17793,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617461,Hoek van Holland Haven,stoparea:617461,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hb,Hoensbroek,stoparea:18118,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hvl,Hoevelaken,stoparea:17825,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hor,Hollandsche Rading,stoparea:17777,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hon,Holten,stoparea:17775,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+ehzw,Holzwickede,stoparea:17900,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hfd,Hoofddorp,stoparea:18104,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+hgv,Hoogeveen,stoparea:17892,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hgz,Hoogezand-Sappemeer,stoparea:17890,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hks,Hoogkarspel,stoparea:18261,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617465,Hoogvliet,stoparea:617465,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+hn,Hoorn,stoparea:18110,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+hnk,Hoorn Kersenboogerd,stoparea:17945,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hrt,Horst-Sevenum,stoparea:18329,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+htn,Houten,stoparea:18062,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+htnc,Houten Castellum,stoparea:17835,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+sgl,Houthem-St. Gerlach,stoparea:232428,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hdg,Hurdegaryp,stoparea:17789,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hhtl,Hörstel,stoparea:638959,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ibbenb,Ibbenbüren,stoparea:638916,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hesh,Ibbenbüren-Esch,stoparea:638982,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hlgg,Ibbenbüren-Laggenbeck,stoparea:638943,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ihr,Ihrhove,stoparea:575982,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:615123,Isolatorweg,stoparea:615123,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615103,Jan van Galenstraat,stoparea:615103,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+kn,Kaldenkirchen,stoparea:18164,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+bzl,Kapelle-Biezelinge,stoparea:18139,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+karlsr,Karlsruhe Hbf,stoparea:18325,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ktr,Kesteren,stoparea:17871,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+hklg,Kirchlengern,stoparea:638993,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+kbk,Klarenbeek,stoparea:17886,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+kmr,Klimmen-Ransdaal,stoparea:17887,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+kko,Koblenz Hbf,stoparea:18157,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+kz,Koog aan de Zaan,stoparea:194757,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:615093,Kraaiennest,stoparea:615093,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+kbd,Krabbendijke,stoparea:17884,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617466,Kralingse Zoom,stoparea:617466,osm-routed,3,3,6,6,4,0.67,4,0,0,0,0,0,0,0
+kma,Krommenie-Assendelft,stoparea:18061,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+kw,Kropswolde,stoparea:18161,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+krg,Kruiningen-Yerseke,stoparea:18121,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+koln,Köln Hbf,stoparea:489912,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+zlw,Lage Zwaluwe,stoparea:18041,osm-routed,4,4,12,12,0,0.00,0,0,10,0,0,0,0,0
+lg,Landgraaf,stoparea:18167,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+llzm,Lansingerland-Zoetermeer,stoparea:298120,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+leer,Leer(Ostfriesl),stoparea:448268,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ldm,Leerdam,stoparea:18029,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+lw,Leeuwarden,stoparea:18173,osm-routed,7,7,42,42,0,0.00,0,0,0,0,0,0,0,0
+ledn,Leiden Centraal,stoparea:18039,osm-routed,10,10,90,90,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617467,Leidschendam-Voorburg,stoparea:617467,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0
+stoparea:617470,Leidschenveen,stoparea:617470,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+lls,Lelystad Centrum,stoparea:18006,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617468,Leuvehaven,stoparea:617468,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ltv,Lichtenvoorde-Groenlo,stoparea:18310,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+lc,Lochem,stoparea:18166,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+lp,Loppersum,stoparea:18172,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+dwl,Ludwigslust,stoparea:572281,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ltn,Lunteren,stoparea:18283,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+eldh,Lüdinghausen,stoparea:489921,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+elue,Lünen Hbf,stoparea:489924,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+mz,Maarheeze,stoparea:17973,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+mrn,Maarn,stoparea:18140,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,2
+mas,Maarssen,stoparea:18307,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617472,Maashaven,stoparea:617472,heuristic,2,0,2,0,0,,0,0,0,0,2,0,0,0
+stoparea:617475,Maassluis West,stoparea:617475,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+mt,Maastricht,stoparea:17969,osm-routed,8,8,56,56,0,0.00,0,0,0,0,0,0,0,0
+mtbl,Maastricht Brightlands,stoparea:642230,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+mtn,Maastricht Noord,stoparea:30382,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+mannhe,Mannheim Hbf,stoparea:17997,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+mg,Mantgum,stoparea:17967,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617471,Marconiplein,stoparea:617471,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+mrb,Mariënberg,stoparea:489909,osm-routed,3,3,6,6,4,0.67,4,0,4,0,0,0,0,0
+mth,Martenshoek,stoparea:17934,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+mes,Meerssen,stoparea:17812,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+emho,Mehrhoog,stoparea:645539,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617473,Meijersplein / Airport,stoparea:617473,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617476,Melanchthonweg,stoparea:617476,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+hmel,Melle,stoparea:638983,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+mp,Meppel,stoparea:17970,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+mdb,Middelburg,stoparea:18247,heuristic,2,2,2,0,0,,0,0,0,0,0,2,0,0
+emil,Millingen (bei Rees),stoparea:645538,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+mmlh,Mook-Molenhoek,stoparea:364239,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+mcgb,Mönchengladbach Hbf,stoparea:459108,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ndb,Naarden-Bussum,stoparea:18332,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:618216,Nesselande,stoparea:618216,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+neuss,Neuss Hbf,stoparea:18276,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+lni,Niel,stoparea:17914,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+na,Nieuw Amsterdam,stoparea:17858,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+nvp,Nieuw Vennep,stoparea:17785,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617478,Nieuw Verlaat,stoparea:617478,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0
+nwk,Nieuwerkerk a/d IJssel,stoparea:489901,osm-routed,2,2,2,2,2,1.00,2,0,0,0,0,0,0,0
+stoparea:615120,Nieuwmarkt,stoparea:615120,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+nkk,Nijkerk,stoparea:18260,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+nm,Nijmegen,stoparea:17857,osm-routed,5,5,20,20,12,0.60,0,6,0,0,0,0,0,0
+nmd,Nijmegen Dukenburg,stoparea:18095,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+nmgo,Nijmegen Goffert,stoparea:109708,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+nmh,Nijmegen Heyendaal,stoparea:18098,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+nml,Nijmegen Lent,stoparea:18100,osm-routed,2,2,2,2,2,1.00,0,2,0,0,0,0,0,0
+nvd,Nijverdal,stoparea:17778,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615085,Noord,stoparea:615085,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615099,Noorderpark,stoparea:615099,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617477,Nootdorp,stoparea:617477,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+ns,Nunspeet,stoparea:17852,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+nh,Nuth,stoparea:17856,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+obd,Obdam,stoparea:18255,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+oberh,Oberhausen Hbf,stoparea:18252,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0
+eoht,Oberhausen-Holten,stoparea:638930,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+oberhs,Oberhausen-Sterkrade,stoparea:194944,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+eop,Ochtrup,stoparea:18197,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ot,Oisterwijk,stoparea:18232,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+odz,Oldenzaal,stoparea:17915,osm-partial,3,2,6,2,0,0.00,0,0,2,1,0,0,0,0
+ost,Olst,stoparea:18165,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+omn,Ommen,stoparea:17906,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617462,Onbekend,stoparea:617462,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617474,Onbekend,stoparea:617474,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617493,Onbekend,stoparea:617493,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+stoparea:617504,Onbekend,stoparea:617504,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+otb,Oosterbeek,stoparea:18159,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0
+stoparea:617480,Oosterflank,stoparea:617480,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617479,Oostplein,stoparea:617479,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+op,Opheusden,stoparea:18229,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+hoht,Osnabrück Altstadt,stoparea:555448,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+osnh,Osnabrück Hbf,stoparea:467614,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0
+o,Oss,stoparea:18007,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+ow,Oss West,stoparea:18231,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0
+odb,Oudenbosch,stoparea:18170,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:615094,Overamstel,stoparea:615094,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+ovn,Overveen,stoparea:17898,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617486,Parkweg,stoparea:617486,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617483,Pernis,stoparea:617483,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617481,Pijnacker Centrum,stoparea:617481,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617482,Pijnacker Zuid,stoparea:617482,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617485,Poortugaal,stoparea:617485,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+stoparea:615106,Postjesweg,stoparea:615106,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+epra,Praest,stoparea:386926,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+eprn,Preussen,stoparea:18081,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617484,Prinsenlaan,stoparea:617484,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+pmr,Purmerend,stoparea:18012,osm-routed,2,2,2,2,2,1.00,2,0,0,0,0,0,0,0
+pmo,Purmerend Overwhere,stoparea:18008,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+pmw,Purmerend Weidevenne,stoparea:18014,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+pt,Putten,stoparea:17961,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+rat,Raalte,stoparea:17991,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+rvs,Ravenstein,stoparea:18155,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:615091,Reigersbos,stoparea:615091,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+rv,Reuver,stoparea:18150,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+rh,Rheden,stoparea:18156,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+rheine,Rheine,stoparea:17876,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+stoparea:617488,Rhoon,stoparea:617488,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617489,Rijnhaven,stoparea:617489,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+rsn,Rijssen,stoparea:17875,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+rsw,Rijswijk,stoparea:17958,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+rb,Rilland-Bath,stoparea:18160,heuristic,2,1,2,0,0,,0,0,0,1,0,0,0,0
+stoparea:617487,Rodenrijs,stoparea:617487,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+rm,Roermond,stoparea:18152,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615104,Rokin,stoparea:615104,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617490,Romeynshof,stoparea:617490,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0
+rsd,Roosendaal,stoparea:17963,osm-partial,7,3,42,6,4,0.67,0,0,0,4,0,0,0,0
+rs,Rosmalen,stoparea:18151,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+rta,Rotterdam Alexander,stoparea:18051,osm-partial,4,2,12,2,0,0.00,0,0,0,0,2,0,0,0
+rtb,Rotterdam Blaak,stoparea:17891,osm-partial,5,3,20,6,4,0.67,4,4,0,0,0,0,0,0
+rtd,Rotterdam Centraal,stoparea:17894,osm-routed,16,16,240,240,102,0.42,78,0,0,0,0,0,0,0
+rlb,Rotterdam Lombardijen,stoparea:18132,osm-routed,3,3,6,6,0,0.00,0,4,0,0,0,0,0,0
+rtn,Rotterdam Noord,stoparea:17888,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+rtz,Rotterdam Zuid,stoparea:17895,osm-routed,3,3,6,6,4,0.67,0,0,0,0,0,0,0,0
+rl,Ruurlo,stoparea:18153,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hsal,Salzbergen,stoparea:638952,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+sptn,Santpoort Noord,stoparea:17956,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+sptz,Santpoort Zuid,stoparea:17962,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ssh,Sassenheim,stoparea:18056,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+swd,Sauwerd,stoparea:18136,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+sgn,Schagen,stoparea:17841,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+sda,Scheemda,stoparea:17960,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+schll,Schelle,stoparea:18047,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617495,Schenkel,stoparea:617495,osm-routed,2,2,2,2,2,1.00,0,0,2,0,0,0,0,0
+sdm,Schiedam Centrum,stoparea:17964,osm-routed,7,7,42,42,32,0.76,32,0,0,0,0,0,0,0
+stoparea:617492,Schiedam Nieuwland,stoparea:617492,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+sog,Schin op Geul,stoparea:18126,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+sn,Schinnen,stoparea:18020,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+shl,Schiphol Airport,stoparea:165460,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+kswe,Schwelm,stoparea:17994,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+esrt,Schwerte (Ruhr),stoparea:17933,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hstt,Schüttorf,stoparea:638948,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+std,Sittard,stoparea:18196,osm-routed,5,5,20,20,0,0.00,0,0,0,0,0,0,0,0
+sdt,Sliedrecht,stoparea:17957,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:617496,Slinge,stoparea:617496,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0
+stoparea:617497,Slotlaan,stoparea:617497,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+sk,Sneek,stoparea:18023,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+sknd,Sneek Noord,stoparea:18228,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+st,Soest,stoparea:18019,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615105,Spaklerweg,stoparea:615105,osm-routed,4,4,12,12,8,0.67,8,0,0,0,0,0,0,0
+sbk,Spaubeek,stoparea:18212,heuristic,2,1,2,0,0,,0,0,0,1,0,0,0,0
+stoparea:617498,Spijkenisse Centrum,stoparea:617498,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617494,Stadhuis,stoparea:617494,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+swk,Steenwijk,stoparea:18295,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ebft,Steinfurt-Burgsteinfurt,stoparea:153951,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:615122,Strandvliet,stoparea:615122,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+srn,Susteren,stoparea:17878,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+tbg,Terborg,stoparea:18183,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+tl,Tiel,stoparea:18027,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+tb,Tilburg,stoparea:18288,osm-partial,4,4,12,6,0,0.00,0,0,0,0,0,0,0,0
+tbr,Tilburg Reeshof,stoparea:18021,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+tbu,Tilburg Universiteit,stoparea:18192,osm-routed,3,3,6,6,4,0.67,4,0,4,0,0,0,0,0
+stoparea:617501,Tochten,stoparea:617501,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617500,Troelstralaan,stoparea:617500,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617502,Tussenwater,stoparea:617502,osm-partial,4,4,12,8,6,0.75,6,0,0,0,0,0,0,0
+twl,Twello,stoparea:18195,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+utg,Uitgeest,stoparea:18275,osm-partial,6,6,30,12,0,0.00,0,0,0,0,0,0,0,0
+uhm,Uithuizermeeden,stoparea:18296,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+eun,Unna,stoparea:17802,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ust,Usquert,stoparea:18005,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+ut,Utrecht Centraal,stoparea:17843,osm-routed,16,16,240,240,0,0.00,0,0,0,0,0,0,0,0
+utlr,Utrecht Leidsche Rijn,stoparea:18331,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+utln,Utrecht Lunetten,stoparea:177837,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+uto,Utrecht Overvecht,stoparea:18273,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+utt,Utrecht Terwijde,stoparea:18270,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+utvr,Utrecht Vaartsche Rijn,stoparea:189107,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+utzl,Utrecht Zuilen,stoparea:18162,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+vk,Valkenburg,stoparea:18282,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:615114,Van der Madeweg,stoparea:615114,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+vsv,Varsseveld,stoparea:17977,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+vndc,Veenendaal Centrum,stoparea:18064,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+vndw,Veenendaal West,stoparea:18058,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+klp,Veenendaal-De Klomp,stoparea:17868,heuristic,2,1,2,0,0,,0,0,0,1,0,0,0,0
+vp,Velp,stoparea:18084,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+vl,Venlo,stoparea:18284,osm-routed,7,7,42,42,0,0.00,0,0,0,0,0,0,0,0
+vry,Venray,stoparea:18176,osm-partial,3,2,6,2,0,0.00,0,0,0,1,0,0,0,0
+stoparea:615102,Venserpolder,stoparea:615102,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615101,Verrijn Stuartweg,stoparea:615101,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+vlb,Vierlingsbeek,stoparea:18278,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+viers,Viersen,stoparea:18147,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:617508,Vijfsluizen,stoparea:617508,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615087,Vijzelgracht,stoparea:615087,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617505,Vlaardingen Oost,stoparea:617505,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617506,Vlaardingen West,stoparea:617506,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+vtn,Vleuten,stoparea:17855,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+vs,Vlissingen,stoparea:18286,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+vss,Vlissingen Souburg,stoparea:18297,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+evd,Voerde (Niederrhein),stoparea:638971,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+vdl,Voerendaal,stoparea:18069,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+vb,Voorburg,stoparea:18277,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617503,Voorburg 't Loo,stoparea:617503,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0
+vh,Voorhout,stoparea:18281,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+vst,Voorschoten,stoparea:17978,osm-routed,4,4,12,12,8,0.67,8,0,0,0,0,0,0,0
+stoparea:617507,Voorschoterlaan,stoparea:617507,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+vd,Vorden,stoparea:18057,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+vhp,Vroomshoop,stoparea:17796,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+vg,Vught,stoparea:18280,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+wad,Waddinxveen,stoparea:17846,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wfm,Warffum,stoparea:17893,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:615100,Waterlooplein,stoparea:615100,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wt,Weert,stoparea:18053,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0
+wp,Weesp,stoparea:18093,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+stoparea:615086,Weesperplein,stoparea:615086,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wl,Wehl,stoparea:18089,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wesel,Wesel,stoparea:194943,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ewfk,Wesel Feldmark,stoparea:638942,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+hwth,Westerhausen,stoparea:638939,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+wtv,Westervoort,stoparea:18210,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wz,Wezep,stoparea:18097,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+stoparea:615109,Wibautstraat,stoparea:615109,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wdn,Wierden,stoparea:18149,osm-routed,3,3,6,6,4,0.67,0,0,0,0,0,0,0,0
+wc,Wijchen,stoparea:18080,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+wh,Wijhe,stoparea:18087,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+stoparea:618332,Wilhelminaplein,stoparea:618332,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+ws,Winschoten,stoparea:18092,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+wsm,Winsum,stoparea:17866,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ww,Winterswijk,stoparea:18049,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+hwis,Wissingen,stoparea:638934,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+dww,Wittenberge,stoparea:572282,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+wd,Woerden,stoparea:18083,osm-routed,4,4,12,12,8,0.67,0,0,0,0,0,0,0,0
+wf,Wolfheze,stoparea:18082,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0
+wv,Wolvega,stoparea:18094,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wk,Workum,stoparea:18086,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+wm,Wormerveer,stoparea:18090,osm-partial,4,4,12,6,4,0.67,0,4,0,0,0,0,0,0
+wupph,Wuppertal Hbf,stoparea:17926,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+kwba,Wuppertal-Barmen,stoparea:18205,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+kwo,Wuppertal-Oberbarmen,stoparea:489930,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+wuppv,Wuppertal-Vohwinkel,stoparea:145404,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+zd,Zaandam,stoparea:17996,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0
+zdk,Zaandam Kogerveld,stoparea:17905,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0
+zzs,Zaandijk Zaanse Schans,stoparea:194756,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+stoparea:617510,Zalmplaat,stoparea:617510,heuristic,2,0,2,0,0,,0,0,0,0,2,0,0,0
+zbm,Zaltbommel,stoparea:18032,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0
+zvt,Zandvoort aan Zee,stoparea:17864,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+za,Zetten-Andelst,stoparea:18128,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+zv,Zevenaar,stoparea:18003,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+zvb,Zevenbergen,stoparea:17872,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0
+ztm,Zoetermeer,stoparea:18246,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+ztmo,Zoetermeer Oost,stoparea:18244,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0
+zb,Zuidbroek,stoparea:17999,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+zh,Zuidhorn,stoparea:18002,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0
+stoparea:617509,Zuidplein,stoparea:617509,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0
+zp,Zutphen,stoparea:18004,osm-routed,6,6,30,30,0,0.00,0,0,0,0,0,0,0,0
+zwd,Zwijndrecht,stoparea:18267,osm-routed,3,3,6,6,4,0.67,0,0,0,0,0,0,0,0
+zl,Zwolle,stoparea:18000,osm-partial,15,13,210,156,0,0.00,0,0,0,1,0,0,0,0

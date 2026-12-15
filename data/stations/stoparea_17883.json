@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17883",
+ "name": "Arnhem Zuid",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992020","code":"1","mode":"rail","length_m":280.8,"access_points":[{"id":"node/2006597994@1","position_m":151.9,"lat":51.9544223,"lon":5.8518346,"level":"1"},{"id":"node/2006597996","position_m":152.0,"lat":51.9544233,"lon":5.8518992,"level":null},{"id":"node/9458404528","position_m":158.9,"lat":51.9543586,"lon":5.8518348,"level":null},{"id":"node/2006597977","position_m":160.6,"lat":51.9543439,"lon":5.8518381,"level":null}]},
+  {"platform_id":"2992021","code":"2","mode":"rail","length_m":281.4,"access_points":[{"id":"node/2006597998","position_m":151.7,"lat":51.9544298,"lon":5.85201,"level":null},{"id":"node/2006598000@1","position_m":151.9,"lat":51.9544307,"lon":5.8520735,"level":"1"},{"id":"node/2726574660","position_m":158.1,"lat":51.9543749,"lon":5.8520763,"level":null},{"id":"node/2006597987","position_m":160.4,"lat":51.9543535,"lon":5.852078,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992020","to_platform_id":"2992021","paths":[{"horizontal_m":7.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":7.6,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]}]}]},
+  {"from_platform_id":"2992021","to_platform_id":"2992020","paths":[{"horizontal_m":7.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":7.6,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

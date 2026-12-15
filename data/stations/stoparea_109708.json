@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:109708",
+ "name": "Nijmegen Goffert",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993539","code":"1","mode":"rail","length_m":232.4,"access_points":[{"id":"node/2987496244","position_m":158.5,"lat":51.8273906,"lon":5.8224406,"level":null}]},
+  {"platform_id":"2993540","code":"2","mode":"rail","length_m":221.5,"access_points":[{"id":"node/2987496122","position_m":114.4,"lat":51.8271922,"lon":5.8225442,"level":null},{"id":"node/8644058912","position_m":139.1,"lat":51.8272976,"lon":5.8228732,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993539","to_platform_id":"2993540","paths":[{"horizontal_m":18.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":22.0,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":18.3,"rise_m":0.0,"label":"Neerbosscheweg (street)","safety_flags":[]}]}]},
+  {"from_platform_id":"2993540","to_platform_id":"2993539","paths":[{"horizontal_m":18.3,"stairs_up_rise_m":8.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":18.3,"rise_m":0.0,"label":"Neerbosscheweg (street)","safety_flags":[]},{"kind":"stairs","length_m":22.0,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->2, 2->1."
+ ]
+}
