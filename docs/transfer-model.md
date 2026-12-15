@@ -287,9 +287,15 @@ finite and within its bounds.
   crossing). Only legal pedestrian ways are routed; a pedestrian level crossing is legal, but
   always flagged.
 - **`segments`:** ordered, for the transfer-detail view.
-- **Candidate paths:** up to 4 per ordered platform pair. Take the fastest path under each of
-  the four default profiles and deduplicate. Profiles weigh stairs, escalators and distance
-  differently, so the best path can differ.
+- **`from_position_m` / `to_position_m`:** where the path leaves A and reaches B, as positions
+  along the platforms' axes (the axis of `AccessPoint.position_m`, from `axis_start` to
+  `axis_end`); null for same-platform paths and the heuristic.
+- **Candidate paths:** first the pair's own, up to 4: the fastest path under each of the four
+  default profiles, deduplicated. Profiles weigh stairs, escalators and distance differently,
+  so the best path can differ. Then the fastest paths from each group of access points of A
+  (`docs/station-coverage.md`, "PathFeatures"); none of them is faster than the pair's own
+  best for a default profile, so with a default profile the first path with the least
+  `pathTime` is always one of the first four.
 
 ## Heuristic fallback (engine; no artefact, or the pair is missing from it)
 

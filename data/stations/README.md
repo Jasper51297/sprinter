@@ -8,14 +8,15 @@ from OpenStreetMap by `make stations` (method, gates and coverage: `docs/station
 | `stoparea_*.json` | One station artefact per complex (contract `server/src/sprinter_contracts/station.py`; path semantics `docs/transfer-model.md`). The engine reads these. |
 | `transfer-times.csv` | One row per ordered platform pair of every artefact. |
 | `coverage.csv` | One row per artefact. |
+| `stop-boards.csv` | One row per NS stop board of every platform. |
 | `overrides/` | Corrections checked on site (`docs/station-coverage.md`, "Overrides"). |
 
-`make stations` writes the artefacts and then both tables from the artefacts.
+`make stations` writes the artefacts and then the three tables from the artefacts.
 `server/tests/test_station_artefacts.py` fails when a table differs from what the artefacts give.
 
 **Licence.** Map data © OpenStreetMap contributors, ODbL 1.0
-(<https://www.openstreetmap.org/copyright>). The artefacts and both tables are a derived database
-of OpenStreetMap, and share-alike applies to them.
+(<https://www.openstreetmap.org/copyright>). The artefacts and the three tables, stop boards
+included, are a derived database of OpenStreetMap, and share-alike applies to them.
 
 ## Terms
 
@@ -24,6 +25,10 @@ of OpenStreetMap, and share-alike applies to them.
   the pair has no path without one.
 - **Default profiles:** relaxed, brisk, running and sprint with the values of decision M1
   (`server/src/sprinter_engine/profiles.py`).
+- **Position** along a platform: distance in metres along the platform's axis, from
+  `axis_start` (position 0) towards `axis_end` (`length_m`), both in its artefact.
+- **Stop board:** an NS stop board (OSM `railway:signal:stop=NL:304`) at the platform's track.
+  A train with at most one of its coach counts stops with its front at it (decision D30).
 
 ## transfer-times.csv
 
@@ -62,3 +67,19 @@ Rows are ordered by station name.
 | `level_crossing` | Routed pairs whose running best path crosses tracks at a level crossing |
 | `gate_platform_far`, `gate_platform_ambiguous` | Platforms whose OSM match that gate rejected |
 | `gate_sanity`, `gate_detour`, `gate_slow` | Ordered pairs that gate rejected |
+| `stop_boards` | Stop boards on the station's platforms (a board for both directions counts twice) |
+| `platforms_with_boards` | Platforms with at least one stop board |
+
+## stop-boards.csv
+
+Rows are ordered by station name, then by platform as in `transfer-times.csv`, then by
+position.
+
+| Column | Meaning |
+|---|---|
+| `station`, `name`, `complex_id` | As in `coverage.csv` |
+| `platform` | Platform code |
+| `position_m` | Position of the board along the platform, m (negative before position 0) |
+| `carriages` | Coach counts on the board, separated by `;` |
+| `direction` | `increasing`: for trains travelling towards larger positions; `decreasing`: the other way |
+| `track_ref` | The track number OSM gives the board's track; empty when the board was matched as the board of the only track beside the platform |

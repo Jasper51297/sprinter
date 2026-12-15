@@ -3,7 +3,7 @@
 How the station builder (`server/src/sprinter_data/osm/`) turns OpenStreetMap into one station
 map (`StationArtefact`) per complex in `data/stations/`, what it checks, and what the current
 maps cover. The contract and the path semantics are in `docs/transfer-model.md` ("PathFeatures
-semantics"); the column meanings of the two tables are in `data/stations/README.md`.
+semantics"); the column meanings of the three tables are in `data/stations/README.md`.
 
 - **Targets:** every complex with two or more platforms in the snapshot of fixture
   `tt2027_20261214` (complex = interchange, D11): 535 of 677 complexes (142 have one platform).
@@ -16,8 +16,8 @@ semantics"); the column meanings of the two tables are in `data/stations/README.
   position GTFS gives. GTFS-NL gives (0, 0) for stops it has no position for (84 platforms of
   stations abroad); those are no clip anchor and are left unmapped.
 - **Regenerate:** `make osm-download` (once; an interrupted transfer resumes), then
-  `make stations` (every target, then both tables) or `make station STATION=rtd` (one
-  station by IFF code or complex id, then both tables from all artefacts). Clipping all targets
+  `make stations` (every target, then the tables) or `make station STATION=rtd` (one
+  station by IFF code or complex id, then the tables from all artefacts). Clipping all targets
   takes a few minutes and up to about 2.5 GiB of memory; building them takes about a minute
   with the default 8 worker processes (`--jobs`). A full build removes the artefacts of
   complexes that are no longer targets. `make osm-survey` (optionally `STATION=rtd,ut`) prints
@@ -26,7 +26,8 @@ semantics"); the column meanings of the two tables are in `data/stations/README.
 
 ## Nationwide summary
 
-Counts from `data/stations/coverage.csv` and `transfer-times.csv` (OSM of 2026-12-14):
+Counts from `data/stations/coverage.csv`, `transfer-times.csv` and `stop-boards.csv` (OSM of
+2026-12-14):
 
 | Coverage | Complexes | rail only | metro only | rail + metro |
 |---|---|---|---|---|
@@ -49,25 +50,30 @@ serve: the Netherlands extract holds no data for them.
   from mapped length in 904 pairs at 56 stations; a stair or escalator of unknown direction in
   184 pairs at 17 stations; only a lift connects 106 pairs at 11 stations (risk unknown,
   decision M4); a level crossing in 236 pairs at 103 stations (legal, flagged, M5).
+- **Paths per routed pair:** 2,135 of the 3,710 have one path, 1,224 two to four, 351 five to
+  eleven (the pair's own candidates, then the paths per access group, below).
+- **Stop boards** (below): 1,990 boards on 533 of the 1,212 GTFS rail platforms (967 of them
+  matched to an OSM platform), at 247 stations; 175 stations have four or more. 378 boards are
+  matched by track ref, 1,612 as the board of the single track beside their platform.
 
 The largest stations (all rows: `data/stations/coverage.csv`):
 
-| Station | Platforms | Mapped | Pairs routed | Coverage | What rests on estimates or was rejected |
-|---|---|---|---|---|---|
-| Amsterdam Centraal (asd) | 27 | 25 | 600/702 | `osm-partial` | metro line 52: `platform-ambiguous` (2 stops, two side platforms); 65 % of best paths have an estimated rise |
-| Rotterdam Centraal (rtd) | 16 | 16 | 240/240 | `osm-routed` | metro escalators: direction unknown (78 pairs); 42 % estimated rise |
-| Utrecht Centraal (ut) | 16 | 16 | 240/240 | `osm-routed` | none |
-| Zwolle (zl) | 15 | 13 | 156/210 | `osm-partial` | 13: `platform-far` (83 m); 4: no OSM platform with that ref |
-| Den Haag Centraal (gvc) | 13 | 13 | 136/156 | `osm-partial` | 1 ↔ 2–11: `slow` (20 pairs, an outside route); 12: lift only (24 pairs); 91 % estimated rise |
-| Amsterdam Sloterdijk (ass) | 12 | 12 | 132/132 | `osm-routed` | 12 % estimated rise |
-| 's-Hertogenbosch (ht) | 11 | 11 | 110/110 | `osm-routed` | none |
-| Arnhem Centraal (ah) | 10 | 10 | 90/90 | `osm-routed` | none |
-| Dordrecht (ddr) | 10 | 10 | 90/90 | `osm-routed` | 18 % estimated rise |
-| Leiden Centraal (ledn) | 10 | 10 | 90/90 | `osm-routed` | none |
-| Amersfoort Centraal (amf) | 8 | 7 | 42/56 | `osm-partial` | 5b: `platform-far` (142 m; the GTFS stop lies in OSM's 5a) |
-| Amsterdam Bijlmer ArenA (asb) | 8 | 8 | 16/56 | `osm-partial` | platforms 2, 3 and the metro platform touch no walkway that reaches the others |
-| Amsterdam Zuid (asdz) | 8 | 8 | 56/56 | `osm-routed` | 71 % estimated rise |
-| Haarlem (hlm) | 8 | 8 | 56/56 | `osm-routed` | none |
+| Station | Platforms | Mapped | Pairs routed | Coverage | Stop boards (platforms) | What rests on estimates or was rejected |
+|---|---|---|---|---|---|---|
+| Amsterdam Centraal (asd) | 27 | 25 | 600/702 | `osm-partial` | 4 (1) | metro line 52: `platform-ambiguous` (2 stops, two side platforms); 65 % of best paths have an estimated rise |
+| Rotterdam Centraal (rtd) | 16 | 16 | 240/240 | `osm-routed` | 39 (11) | metro escalators: direction unknown (78 pairs); 42 % estimated rise |
+| Utrecht Centraal (ut) | 16 | 16 | 240/240 | `osm-routed` | 80 (11) | none |
+| Zwolle (zl) | 15 | 13 | 156/210 | `osm-partial` | 7 (5) | 13: `platform-far` (83 m); 4: no OSM platform with that ref |
+| Den Haag Centraal (gvc) | 13 | 13 | 136/156 | `osm-partial` | 0 | 1 ↔ 2–11: `slow` (20 pairs, an outside route); 12: lift only (24 pairs); 91 % estimated rise |
+| Amsterdam Sloterdijk (ass) | 12 | 12 | 132/132 | `osm-routed` | 40 (10) | 12 % estimated rise |
+| 's-Hertogenbosch (ht) | 11 | 11 | 110/110 | `osm-routed` | 64 (11) | none |
+| Arnhem Centraal (ah) | 10 | 10 | 90/90 | `osm-routed` | 54 (9) | none |
+| Dordrecht (ddr) | 10 | 10 | 90/90 | `osm-routed` | 7 (3) | 18 % estimated rise |
+| Leiden Centraal (ledn) | 10 | 10 | 90/90 | `osm-routed` | 19 (6) | none |
+| Amersfoort Centraal (amf) | 8 | 7 | 42/56 | `osm-partial` | 37 (6) | 5b: `platform-far` (142 m; the GTFS stop lies in OSM's 5a) |
+| Amsterdam Bijlmer ArenA (asb) | 8 | 8 | 16/56 | `osm-partial` | 25 (6) | platforms 2, 3 and the metro platform touch no walkway that reaches the others |
+| Amsterdam Zuid (asdz) | 8 | 8 | 56/56 | `osm-routed` | 17 (4) | 71 % estimated rise |
+| Haarlem (hlm) | 8 | 8 | 56/56 | `osm-routed` | 42 (6) | none |
 
 ## Method
 
@@ -100,8 +106,14 @@ at a lift node on a platform area stands on that area, as any stair end does.
 
 ### PathFeatures
 
-- **Access points** are the nodes where something leaves the platform (stairs, escalator, lift,
-  walkway). `position_m` runs along the platform's main axis from its west (or south) end.
+- **Positions along a platform** (access points, stop boards, where a path leaves or reaches
+  it) are distances along the principal axis of the platform's matched OSM platforms, from
+  where their outline starts along it (`geo.PlatformAxis`). `axis_start` and `axis_end` give
+  the axis' ends (position 0 and `length_m`) as coordinates.
+- **Access points** are the nodes on the platform (or its island) where an edge leaves or
+  reaches it, or that a stair, escalator or lift edge touches. `kind` says how: `escalator`,
+  `stairs` or `lift` when such an edge touches the node (in that order), else `walk`. The top
+  of an up escalator is an access point too, although its edge only arrives there.
   Paths run access point → access point; the door → access point walk is
   `on_platform_default_m` (20 m; an override can set a measured value).
 - **Rise of stairs**, best first: override → `step_count` × 0.17 m → level difference × 4.5 m →
@@ -114,8 +126,21 @@ at a lift node on a platform area stands on that area, as any stair end does.
 - **Same physical platform** (same OSM platform, or two faces of one island): one `platform`
   segment of max(10 m, GTFS stop distance), as the engine's heuristic does.
 - **Lifts** only when no lift-free path exists; the notes list the lift-only pairs.
-- **Candidates:** for each of the four default profiles, the fastest path; duplicates are
-  removed, so a pair has one to four paths.
+- **Candidates:** first the pair's own: for each of the four default profiles, the fastest
+  path from any access point of A; duplicates are removed, so there are one to four. Each
+  default profile's best path is always one of these, so `transfer-times.csv` and every
+  search with a default profile do not depend on what follows.
+- **Paths per access group** follow (`build._group_paths`, decision D30). Access points within
+  15 m of each other along A form a group; from each group (when A has two or more), the
+  fastest path of each default profile that leaves A there and never re-enters A. Such a path
+  is left out when it repeats one already there, fails the sanity or detour check, is slower
+  than the pair's best by more than 120 s for every default profile, would be faster than the
+  pair's best for a default profile (possible only through rounding), or is never faster from
+  any door: another kept path plus the walk along both platforms between their ends is no
+  slower for every default profile (`build._dominates`). A path needs a lift ride only when
+  the pair's own candidates do.
+- **`from_position_m` / `to_position_m`:** where each path leaves A (always one of A's access
+  points) and reaches B, along their axes; null for same-platform paths.
 
 ### Plausibility gates (`quality.py`, decision D29)
 
@@ -169,11 +194,73 @@ Flagged but kept: lift-only pairs, level crossings, rises estimated from mapped 
 stairs or escalators of unknown direction. The artefact notes count each per station with
 examples; `transfer-times.csv` marks each pair (`flags`).
 
+### Stop boards (`boards.py`, decision D30)
+
+NS stop boards are OSM nodes `railway=signal` + `railway:signal:stop=NL:304` on a
+`railway=rail` way, with `railway:signal:stop:carriages` (the coach counts: `6`, or `4;6`) and
+`railway:signal:direction` (`forward` / `backward` along the way's node order, or both). A
+train of N coaches stops with its front at the board for the smallest coach count of at least
+N among the boards for its direction of travel, or at the largest when none is large enough;
+the engine applies that rule, the station map records the boards per GTFS rail platform
+(`StationPlatform.stop_boards`: position along the platform's axis, coach counts, `increasing`
+or `decreasing` direction along the axis, track ref).
+
+- **Tracks.** Track ways joined end to end, at a node where no other track way starts, ends or
+  passes, form one track. A way's ref is its own `railway:track_ref`; a way without one takes
+  the track's ref when the track's ways name exactly one value (Utrecht Centraal tags track 7
+  only on its middle ways). A board on a way without a ref on a track whose ways name several
+  values (`14` and the open-line number `214`) is not used.
+- **Tracks beside a platform.** Every 5 m along the platform's axis, a line across it meets the
+  platform's own OSM platforms and, on each side within 15 m of their edge, either a track or
+  another area of the same island. A track is beside the platform when it is the nearest thing on its
+  side on at least a quarter of those lines. An island drawn as one area per face (Rotterdam
+  "Spoor 6" + "Spoor 7") so has one track beside each face; an island drawn as one area has a
+  track on each side.
+- **Matching.** A platform gets the boards whose way's ref is its GTFS code (`4a`), else those
+  whose way's ref is the code's number (`5` for `5a`). It also gets the boards on ways without
+  a ref when it has tracks beside it on one side only, the board's track is one of them, and no
+  platform with another track number has that track beside it.
+- **Dropped:** a board more than 15 m sideways from the platform's outline or more than 30 m
+  beyond its ends; a coach count that is missing or not a whole number 1–20 (at most eight per
+  board); a missing or unknown direction; a board on ways of different tracks or on ways that
+  run against each other; a board whose way runs more than 45° off the platform's axis.
+- **Consistency.** Along the direction of travel, each board's coach counts must exceed the
+  previous board's (a longer train stops further on). When the boards of a platform and
+  direction contradict this, the platform has no boards for that direction (a direction tagged
+  the wrong way round, or boards of another section).
+
+Coverage (OSM of 2026-12-14): the 535 clips hold 3,300 distinct `NL:304` nodes; 2,537 have a
+coach count and 2,461 are valid boards. 2,409 of those lie within 15 m beside and 30 m beyond a
+mapped GTFS rail platform, and 1,948 are matched to one or more platforms: 1,990 rows in
+`stop-boards.csv`, 378 by track ref and 1,612 as the board of the single track beside the
+platform. The valid boards that no platform gets lie beside islands drawn as one area or
+between two platforms, on ways whose ref names another track (`214`, `603a`, or tracks `1`, `2`,
+`5` and `6` at Schiphol Airport, whose GTFS platforms are `1-2` and `5-6`), or in a direction
+whose boards contradict each other.
+
+| Station | Boards | Platforms with boards | By track ref |
+|---|---|---|---|
+| Utrecht Centraal (ut) | 80 | 11 of 16 | 80 |
+| 's-Hertogenbosch (ht) | 64 | 11 of 11 | 0 |
+| Arnhem Centraal (ah) | 54 | 9 of 10 | 0 |
+| Rotterdam Centraal (rtd) | 39 | 11 of 16 | 37 |
+| Leiden Centraal (ledn) | 19 | 6 of 10 | 9 |
+| Zwolle (zl) | 7 | 5 of 15 | 7 |
+| Amsterdam Centraal (asd) | 4 | 1 of 27 | 4 |
+| Den Haag Centraal (gvc) | 0 | 0 of 13 | 0 |
+
+Utrecht Centraal platform 7 has the boards 12, 10, 8, 6, 4 at 32.8–162.9 m (`decreasing`)
+and 4, 6, 8, 12, 14 at 284.7–394.2 m (`increasing`), on track 7. NS reported (Virtual Train,
+2026-12-15) a 6-coach train of 161 m on track 7 standing from 139.4 m to 300.4 m along that
+axis, its front at 139.4 m: 0.9 m from the `6` board at 140.3 m. Of the 545 platform
+directions with two or more boards, all order their coach counts along the direction of travel
+(the consistency rule keeps only those).
+
 ### Readable tables
 
 `make stations` writes `data/stations/transfer-times.csv` (one row per ordered platform pair,
-mapped or not) and `coverage.csv` (one row per station) from the artefacts
-(`sprinter_data/osm/tables.py`). The walking seconds per default profile come from the
+mapped or not), `coverage.csv` (one row per station) and `stop-boards.csv` (one row per stop
+board) from the artefacts (`sprinter_data/osm/tables.py`). The walking seconds per default profile come from the
 engine's own functions (`sprinter_engine.transfer.paths.path_times`, the engine's default
 profiles and lift policy). `server/tests/test_station_artefacts.py` fails when the committed
 tables differ from what the artefacts give, and checks the seconds against the engine's
@@ -281,8 +368,10 @@ at the station, not a guess from the map.
 
 ## Golden case: Rotterdam Centraal 6 → 14 (`data/golden/sch-utr-via-rt.yaml`)
 
-The artefact holds a single path for this pair, so all four profiles use it. It takes the
-stairs, which agrees with the case's note that the stairs are faster than the escalator:
+The pair's own candidates are a single path, so all four profiles use it; three paths per
+access group of platform 6 follow it (from the stairs at 122.9 m and the escalators at
+216.9 m). It takes the stairs at 271.1 m, which agrees with the case's note that the stairs
+are faster than the escalator:
 
 | Segment | Length | Rise |
 |---|---|---|
@@ -312,6 +401,6 @@ is not widened to make the case match.
 
 ## Licence
 
-OSM data is © OpenStreetMap contributors, ODbL 1.0. The artefacts and the two tables are a
+OSM data is © OpenStreetMap contributors, ODbL 1.0. The artefacts and the three tables are a
 derived database: each artefact carries the attribution in its `notes`, and they are
 share-alike if published (`docs/data-sources.md` §7).
