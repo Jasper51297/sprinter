@@ -7,6 +7,17 @@
           "minLength": 1,
           "type": "string"
         },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccessPointKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "lat": {
           "type": "number"
         },
@@ -35,10 +46,22 @@
         "position_m",
         "lat",
         "lon",
-        "level"
+        "level",
+        "kind"
       ],
       "title": "AccessPoint",
       "type": "object"
+    },
+    "AccessPointKind": {
+      "description": "How an access point leaves the platform.",
+      "enum": [
+        "stairs",
+        "escalator",
+        "lift",
+        "walk"
+      ],
+      "title": "AccessPointKind",
+      "type": "string"
     },
     "AccountEvent": {
       "additionalProperties": false,
@@ -2141,6 +2164,27 @@
       "title": "FeedSource",
       "type": "object"
     },
+    "GeoPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "lat": {
+          "maximum": 90,
+          "minimum": -90,
+          "type": "number"
+        },
+        "lon": {
+          "maximum": 180,
+          "minimum": -180,
+          "type": "number"
+        }
+      },
+      "required": [
+        "lat",
+        "lon"
+      ],
+      "title": "GeoPoint",
+      "type": "object"
+    },
     "GeometrySource": {
       "enum": [
         "osm",
@@ -3367,6 +3411,20 @@
           },
           "type": "array"
         },
+        "from_position_m": {
+          "anyOf": [
+            {
+              "maximum": 5000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the path leaves platform A, as a distance along A (the same axis as AccessPoint.position_m); null for heuristic paths and same-platform changes."
+        },
         "geometry": {
           "$ref": "#/$defs/GeometrySource"
         },
@@ -3402,6 +3460,20 @@
           "maximum": 100,
           "minimum": 0,
           "type": "number"
+        },
+        "to_position_m": {
+          "anyOf": [
+            {
+              "maximum": 5000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the path reaches platform B, as a distance along B; null for heuristic paths and same-platform changes."
         }
       },
       "required": [
@@ -3412,7 +3484,9 @@
         "lifts",
         "safety_flags",
         "geometry",
-        "segments"
+        "segments",
+        "from_position_m",
+        "to_position_m"
       ],
       "title": "PathFeatures",
       "type": "object"
@@ -5959,6 +6033,30 @@
           },
           "type": "array"
         },
+        "axis_end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeoPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the platform's axis reaches length_m."
+        },
+        "axis_start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeoPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the platform's axis has position 0."
+        },
         "code": {
           "anyOf": [
             {
@@ -5987,6 +6085,12 @@
         "platform_id": {
           "minLength": 1,
           "type": "string"
+        },
+        "stop_boards": {
+          "items": {
+            "$ref": "#/$defs/StopBoard"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -5994,7 +6098,10 @@
         "code",
         "mode",
         "length_m",
-        "access_points"
+        "access_points",
+        "axis_start",
+        "axis_end",
+        "stop_boards"
       ],
       "title": "StationPlatform",
       "type": "object"
@@ -6166,6 +6273,55 @@
         "calibration"
       ],
       "title": "StatusView",
+      "type": "object"
+    },
+    "StopBoard": {
+      "additionalProperties": false,
+      "description": "An NS stop board (OSM ``railway:signal:stop=NL:304``) at the platform's track: a train\nwith at most one of ``carriages`` coaches stops with its front at the board.",
+      "properties": {
+        "carriages": {
+          "items": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "direction": {
+          "description": "The direction of travel the board applies to, along the platform's axis.",
+          "enum": [
+            "increasing",
+            "decreasing"
+          ],
+          "type": "string"
+        },
+        "position_m": {
+          "description": "Distance along the platform's axis.",
+          "maximum": 5000,
+          "minimum": -50,
+          "type": "number"
+        },
+        "track_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "position_m",
+        "carriages",
+        "direction",
+        "track_ref"
+      ],
+      "title": "StopBoard",
       "type": "object"
     },
     "StopUpdate": {

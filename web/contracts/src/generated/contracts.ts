@@ -2,6 +2,13 @@
 // Boundary types keep snake_case field names: they mirror the JSON on the wire.
 
 /**
+ * How an access point leaves the platform.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccessPointKind".
+ */
+export type AccessPointKind = 'stairs' | 'escalator' | 'lift' | 'walk';
+/**
  * How an attempted tight transfer went, as logged by the traveller.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -115,6 +122,7 @@ export interface SprinterContracts {
  */
 export interface AccessPoint {
   id: string;
+  kind: AccessPointKind | null;
   lat: number;
   level: string | null;
   lon: number;
@@ -1647,6 +1655,14 @@ export interface FeedSource {
   name: string;
 }
 /**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "GeoPoint".
+ */
+export interface GeoPoint {
+  lat: number;
+  lon: number;
+}
+/**
  * ``POST /api/outcomes/import``: records whose id was new, and those already stored.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1807,6 +1823,10 @@ export interface LearnedCorrection {
  */
 export interface PathFeatures {
   escalators: Escalator[];
+  /**
+   * Where the path leaves platform A, as a distance along A (the same axis as AccessPoint.position_m); null for heuristic paths and same-platform changes.
+   */
+  from_position_m: number | null;
   geometry: GeometrySource;
   horizontal_m: number;
   lifts: number;
@@ -1814,6 +1834,10 @@ export interface PathFeatures {
   segments: PathSegment[];
   stairs_down_rise_m: number;
   stairs_up_rise_m: number;
+  /**
+   * Where the path reaches platform B, as a distance along B; null for heuristic paths and same-platform changes.
+   */
+  to_position_m: number | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2907,10 +2931,50 @@ export interface StationArtefact {
  */
 export interface StationPlatform {
   access_points: AccessPoint[];
+  /**
+   * Where the platform's axis reaches length_m.
+   */
+  axis_end: GeoPoint | null;
+  /**
+   * Where the platform's axis has position 0.
+   */
+  axis_start: GeoPoint | null;
   code: string | null;
   length_m: number | null;
   mode: Mode;
   platform_id: string;
+  stop_boards: StopBoard[];
+}
+/**
+ * An NS stop board (OSM ``railway:signal:stop=NL:304``) at the platform's track: a train
+ * with at most one of ``carriages`` coaches stops with its front at the board.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "StopBoard".
+ */
+export interface StopBoard {
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  carriages:
+    | [number]
+    | [number, number]
+    | [number, number, number]
+    | [number, number, number, number]
+    | [number, number, number, number, number]
+    | [number, number, number, number, number, number]
+    | [number, number, number, number, number, number, number]
+    | [number, number, number, number, number, number, number, number];
+  /**
+   * The direction of travel the board applies to, along the platform's axis.
+   */
+  direction: 'increasing' | 'decreasing';
+  /**
+   * Distance along the platform's axis.
+   */
+  position_m: number;
+  track_ref: string | null;
 }
 /**
  * A station picker entry (``GET /api/station-options``).
