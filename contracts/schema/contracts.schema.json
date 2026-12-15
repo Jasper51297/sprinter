@@ -36,8 +36,9 @@
           "type": "number"
         },
         "position_m": {
-          "description": "Distance along the platform.",
-          "minimum": 0,
+          "description": "Position along the platform's axis: negative before axis_start, above length_m beyond the platform's end.",
+          "maximum": 5000,
+          "minimum": -5000,
           "type": "number"
         }
       },
@@ -3727,7 +3728,7 @@
           "anyOf": [
             {
               "maximum": 5000,
-              "minimum": 0,
+              "minimum": -5000,
               "type": "number"
             },
             {
@@ -3735,7 +3736,7 @@
             }
           ],
           "default": null,
-          "description": "Where the path leaves platform A, as a distance along A (the same axis as AccessPoint.position_m); null for heuristic paths and same-platform changes."
+          "description": "Where the path leaves platform A, as a position along A (the same axis as AccessPoint.position_m); null for heuristic paths and same-platform changes."
         },
         "geometry": {
           "$ref": "#/$defs/GeometrySource"
@@ -3777,7 +3778,7 @@
           "anyOf": [
             {
               "maximum": 5000,
-              "minimum": 0,
+              "minimum": -5000,
               "type": "number"
             },
             {
@@ -3785,7 +3786,7 @@
             }
           ],
           "default": null,
-          "description": "Where the path reaches platform B, as a distance along B; null for heuristic paths and same-platform changes."
+          "description": "Where the path reaches platform B, as a position along B; null for heuristic paths and same-platform changes."
         }
       },
       "required": [

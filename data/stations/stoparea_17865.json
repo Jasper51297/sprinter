@@ -5,11 +5,11 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-3",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"2993012","code":"2","mode":"rail","length_m":285.3,"access_points":[{"id":"node/1919295591","position_m":0.0,"lat":52.9567732,"lon":4.7607756,"level":null,"kind":"walk"},{"id":"node/9778864105","position_m":0.0,"lat":52.9567519,"lon":4.7606541,"level":null,"kind":"walk"},{"id":"node/8561990633","position_m":23.9,"lat":52.9565006,"lon":4.7604011,"level":null,"kind":"walk"}],"axis_start":{"lat":52.9567395,"lon":4.7606363},"axis_end":{"lat":52.9541852,"lon":4.7612408},"stop_boards":[]},
-  {"platform_id":"2993013","code":"3","mode":"rail","length_m":285.2,"access_points":[{"id":"node/1919295591","position_m":0.0,"lat":52.9567732,"lon":4.7607756,"level":null,"kind":"walk"},{"id":"node/9778864105","position_m":0.0,"lat":52.9567519,"lon":4.7606541,"level":null,"kind":"walk"},{"id":"node/8561990633","position_m":23.8,"lat":52.9565006,"lon":4.7604011,"level":null,"kind":"walk"}],"axis_start":{"lat":52.956743,"lon":4.7606811},"axis_end":{"lat":52.9541897,"lon":4.7612949},"stop_boards":[]}
+  {"platform_id":"2993012","code":"2","mode":"rail","length_m":285.3,"access_points":[{"id":"node/9778864104","position_m":-2.8,"lat":52.9567491,"lon":4.7604501,"level":null,"kind":"walk"},{"id":"node/1919295591","position_m":-2.4,"lat":52.9567732,"lon":4.7607756,"level":null,"kind":"walk"},{"id":"node/9778864105","position_m":-1.2,"lat":52.9567519,"lon":4.7606541,"level":null,"kind":"walk"}],"axis_start":{"lat":52.9567395,"lon":4.7606363},"axis_end":{"lat":52.9541852,"lon":4.7612408},"stop_boards":[]},
+  {"platform_id":"2993013","code":"3","mode":"rail","length_m":285.2,"access_points":[{"id":"node/9778864104","position_m":-2.9,"lat":52.9567491,"lon":4.7604501,"level":null,"kind":"walk"},{"id":"node/1919295591","position_m":-2.4,"lat":52.9567732,"lon":4.7607756,"level":null,"kind":"walk"},{"id":"node/9778864105","position_m":-1.2,"lat":52.9567519,"lon":4.7606541,"level":null,"kind":"walk"}],"axis_start":{"lat":52.956743,"lon":4.7606811},"axis_end":{"lat":52.9541897,"lon":4.7612949},"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993012","to_platform_id":"2993013","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},

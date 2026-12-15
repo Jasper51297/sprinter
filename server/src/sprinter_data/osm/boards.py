@@ -55,8 +55,8 @@ from typing import Literal
 
 from sprinter_contracts.station import StopBoard
 
-from .geo import LocalProjection, PlatformAxis, Point, line_hit
-from .graph import TRACK_RAILWAYS, PlatformFeature, _lifecycle
+from .geo import LocalProjection, PlatformAxis, Point, line_hit, segments_cross
+from .graph import TRACK_RAILWAYS, PlatformFeature, _lifecycle, _same_plane
 from .model import OsmData
 from .refs import base_number, ref_tokens
 
@@ -134,6 +134,7 @@ class _Segment:
     hi_x: float
     lo_y: float
     hi_y: float
+    tags: Mapping[str, str]
 
 
 @dataclass
@@ -142,6 +143,22 @@ class TrackMap:
 
     segments: list[_Segment] = field(default_factory=list)
     boards: list[Board] = field(default_factory=list)
+
+    def crosses(self, a: Point, b: Point, plane: Mapping[str, str]) -> bool:
+        """Does the straight line a-b cross a track that may lie on the plane of a way or area
+        with the tags ``plane`` (``graph._same_plane``: a track in a tunnel under a platform, or
+        on a bridge over it, does not count)?"""
+        lo_x, hi_x = sorted((a[0], b[0]))
+        lo_y, hi_y = sorted((a[1], b[1]))
+        return any(
+            s.hi_x >= lo_x
+            and s.lo_x <= hi_x
+            and s.hi_y >= lo_y
+            and s.lo_y <= hi_y
+            and segments_cross(a, b, s.a, s.b)
+            and _same_plane(s.tags, plane)
+            for s in self.segments
+        )
 
 
 def _tracks(ways: Sequence[tuple[int, tuple[int, ...]]]) -> dict[int, int]:
@@ -217,7 +234,7 @@ def track_map(data: OsmData, proj: LocalProjection) -> TrackMap:
             a, b = at(w.nodes[i]), at(w.nodes[i + 1])
             lo_x, hi_x = sorted((a[0], b[0]))
             lo_y, hi_y = sorted((a[1], b[1]))
-            out.segments.append(_Segment(t, a, b, lo_x, hi_x, lo_y, hi_y))
+            out.segments.append(_Segment(t, a, b, lo_x, hi_x, lo_y, hi_y, w.tags))
         if w.tags.get("railway") == "rail":
             for i, nid in enumerate(w.nodes):
                 on_rail.setdefault(nid, []).append((k, i))

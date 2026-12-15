@@ -5,7 +5,7 @@
  "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-3",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992202","code":"2","mode":"rail","length_m":281.1,"access_points":[{"id":"node/2314281442","position_m":123.0,"lat":52.3607877,"lon":4.9317504,"level":null,"kind":"stairs"},{"id":"node/2313585203@area way/548981478","position_m":123.1,"lat":52.3607977,"lon":4.9317912,"level":"area way/548981478","kind":"lift"},{"id":"node/413743898","position_m":123.4,"lat":52.3608168,"lon":4.9318696,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3618177,"lon":4.9310625},"axis_end":{"lat":52.3595027,"lon":4.9327738},"stop_boards":[{"position_m":182.8,"carriages":[6],"direction":"increasing","track_ref":null}]},

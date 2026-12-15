@@ -5,11 +5,11 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-3",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2994157","code":"1","mode":"rail","length_m":220.2,"access_points":[{"id":"node/9914382031","position_m":0.0,"lat":51.8114658,"lon":5.7300231,"level":null,"kind":"walk"},{"id":"node/9914382032","position_m":15.2,"lat":51.8114803,"lon":5.7302467,"level":null,"kind":"walk"}],"axis_start":{"lat":51.811474,"lon":5.7300188},"axis_end":{"lat":51.8120592,"lon":5.7330768},"stop_boards":[]},
-  {"platform_id":"2994158","code":"2","mode":"rail","length_m":182.2,"access_points":[{"id":"node/9914382031","position_m":0.0,"lat":51.8114658,"lon":5.7300231,"level":null,"kind":"walk"},{"id":"node/9914382032","position_m":0.0,"lat":51.8114803,"lon":5.7302467,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8114762,"lon":5.7302487},"axis_end":{"lat":51.8119831,"lon":5.7327677},"stop_boards":[]},
+  {"platform_id":"2994158","code":"2","mode":"rail","length_m":182.2,"access_points":[{"id":"node/9914382031","position_m":-15.1,"lat":51.8114658,"lon":5.7300231,"level":null,"kind":"walk"},{"id":"node/9914382032","position_m":0.0,"lat":51.8114803,"lon":5.7302467,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8114762,"lon":5.7302487},"axis_end":{"lat":51.8119831,"lon":5.7327677},"stop_boards":[]},
   {"platform_id":"2994159","code":"3","mode":"rail","length_m":218.9,"access_points":[{"id":"node/9914382037","position_m":0.1,"lat":51.8113517,"lon":5.7302105,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8113549,"lon":5.7302075},"axis_end":{"lat":51.811978,"lon":5.7332259},"stop_boards":[{"position_m":60.1,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":109.9,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":174.8,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":217.4,"carriages":[8],"direction":"increasing","track_ref":null}]}
  ],
  "pairs": [

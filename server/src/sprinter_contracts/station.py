@@ -15,6 +15,9 @@ from pydantic import Field, model_validator
 from .common import FORMAT_VERSION, Contract, Mode, NonEmpty, Sha256
 
 Metres = Annotated[float, Field(ge=0, le=5000)]
+Position = Annotated[float, Field(ge=-5000, le=5000)]
+"""Distance along a platform's axis from ``StationPlatform.axis_start``: negative before it,
+above ``length_m`` beyond the platform's end (a point on an area beyond the platform)."""
 
 
 class SafetyFlag(StrEnum):
@@ -65,14 +68,14 @@ class PathFeatures(Contract):
     safety_flags: list[SafetyFlag] = Field(default_factory=list)
     geometry: GeometrySource
     segments: list[PathSegment] = Field(default_factory=list)
-    from_position_m: Metres | None = Field(
+    from_position_m: Position | None = Field(
         default=None,
-        description="Where the path leaves platform A, as a distance along A (the same axis as "
+        description="Where the path leaves platform A, as a position along A (the same axis as "
         "AccessPoint.position_m); null for heuristic paths and same-platform changes.",
     )
-    to_position_m: Metres | None = Field(
+    to_position_m: Position | None = Field(
         default=None,
-        description="Where the path reaches platform B, as a distance along B; null for "
+        description="Where the path reaches platform B, as a position along B; null for "
         "heuristic paths and same-platform changes.",
     )
 
@@ -88,7 +91,15 @@ class AccessPointKind(StrEnum):
 
 class AccessPoint(Contract):
     id: NonEmpty
-    position_m: Annotated[float, Field(ge=0, description="Distance along the platform.")]
+    position_m: Annotated[
+        float,
+        Field(
+            ge=-5000,
+            le=5000,
+            description="Position along the platform's axis: negative before axis_start, above "
+            "length_m beyond the platform's end.",
+        ),
+    ]
     lat: float
     lon: float
     level: str | None = None

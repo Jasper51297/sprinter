@@ -69,6 +69,27 @@ def point_segment_distance(p: Point, a: Point, b: Point) -> float:
     return math.dist(p, (ax + t * dx, ay + t * dy))
 
 
+def nearest_on_segment(p: Point, a: Point, b: Point) -> Point:
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    seg2 = dx * dx + dy * dy
+    if seg2 == 0:
+        return a
+    t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / seg2))
+    return (ax + t * dx, ay + t * dy)
+
+
+def segments_cross(a: Point, b: Point, c: Point, d: Point, tol: float = 0.05) -> bool:
+    """True when segment a-b crosses segment c-d at a point more than ``tol`` metres from a
+    and b (touching at an end does not count)."""
+    length = math.dist(a, b)
+    if length <= 2 * tol:
+        return False
+    n = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+    s = line_hit(a, n, c, d)
+    return s is not None and tol < s < length - tol
+
+
 def distance_to_polyline(p: Point, line: Sequence[Point]) -> float:
     if len(line) == 1:
         return math.dist(p, line[0])

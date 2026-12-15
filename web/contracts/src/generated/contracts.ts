@@ -130,7 +130,7 @@ export interface AccessPoint {
   level: string | null;
   lon: number;
   /**
-   * Distance along the platform.
+   * Position along the platform's axis: negative before axis_start, above length_m beyond the platform's end.
    */
   position_m: number;
 }
@@ -1564,7 +1564,7 @@ export interface LearnedCorrection {
 export interface PathFeatures {
   escalators: Escalator[];
   /**
-   * Where the path leaves platform A, as a distance along A (the same axis as AccessPoint.position_m); null for heuristic paths and same-platform changes.
+   * Where the path leaves platform A, as a position along A (the same axis as AccessPoint.position_m); null for heuristic paths and same-platform changes.
    */
   from_position_m: number | null;
   geometry: GeometrySource;
@@ -1575,7 +1575,7 @@ export interface PathFeatures {
   stairs_down_rise_m: number;
   stairs_up_rise_m: number;
   /**
-   * Where the path reaches platform B, as a distance along B; null for heuristic paths and same-platform changes.
+   * Where the path reaches platform B, as a position along B; null for heuristic paths and same-platform changes.
    */
   to_position_m: number | null;
 }

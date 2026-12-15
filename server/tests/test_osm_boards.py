@@ -331,6 +331,79 @@ def test_access_points_have_a_kind_and_platforms_their_axis(tmp_path: Path) -> N
         )
 
 
+def _terminus(o: OsmXml) -> None:
+    """Utrecht-like: island A (faces '1' y 0..4, '2' y 4..8) and island B (faces '3' y 18..22,
+    '4' y 22..26) with tracks 1-4 beside them; tracks 1-3 end at buffer stops at x=98. A head
+    area (ref 4, x 100..160) beyond them shares outline nodes with all four faces. A tunnel
+    (x=0, y -10..60) has stairs up to island A (x=10), island B (x=-20) and platform 5
+    (x=10, y 40..44), and a branch to stairs up to the head (x=140)."""
+    a = [o.node(-100, y) for y in (0, 4, 8)]
+    b = [o.node(100, y) for y in (0, 4, 8)]
+    c = [o.node(-100, y) for y in (18, 22, 26)]
+    d = [o.node(100, y) for y in (18, 22, 26)]
+    o.way([a[0], b[0], b[1], a[1], a[0]], {**PLATFORM, "ref": "1"})
+    o.way([a[1], b[1], b[2], a[2], a[1]], {**PLATFORM, "ref": "2"})
+    o.way([c[0], d[0], d[1], c[1], c[0]], {**PLATFORM, "ref": "3"})
+    o.way([c[1], d[1], d[2], c[2], c[1]], {**PLATFORM, "ref": "4"})
+    h0, h1 = o.node(160, 0), o.node(160, 26)
+    o.way([b[0], h0, h1, d[2], d[1], d[0], b[2], b[1], b[0]], {**PLATFORM, "ref": "4"})
+    o.rect(-100, 40, 100, 44, {**PLATFORM, "ref": "5"})
+    for y in (-2, 10, 16):
+        track(o, y, x1=98)
+    track(o, 28, x1=200)
+    ta, tb, t5 = o.node(0, 2), o.node(0, 20), o.node(0, 42)
+    o.way([o.node(0, -10), ta, tb, t5, o.node(0, 60)], TUNNEL)
+    up = {"highway": "steps", "incline": "up", "step_count": "20"}
+    for bottom, x, y in ((ta, 10, 2), (tb, -20, 20), (t5, 10, 42)):
+        o.way([bottom, o.node(x, y)], up)
+    th = o.node(130, 13)
+    o.way([tb, th], TUNNEL)
+    o.way([th, o.node(140, 13)], up)
+
+
+def test_a_platform_is_reached_only_where_no_track_lies_between(tmp_path: Path) -> None:
+    o = OsmXml()
+    _terminus(o)
+    a = _build(
+        tmp_path,
+        o,
+        platform("P1", "1", 0, 2),
+        platform("P3", "3", 0, 20),
+        platform("P5", "5", 0, 42),
+    )
+    by_id = {p.platform_id: p for p in a.platforms}
+    p1, p3 = by_id["P1"], by_id["P3"]
+    assert p1.length_m == pytest.approx(200, abs=0.5)
+    # its own stairs, and the head's stairs 40 m beyond its end (where no train of track 1
+    # stands); not island B's stairs at 80 m, across tracks 2 and 3
+    assert [ap.position_m for ap in p1.access_points] == pytest.approx([110, 240], abs=0.5)
+    assert [ap.position_m for ap in p3.access_points] == pytest.approx([80, 240], abs=0.5)
+    own, head = p1.access_points
+    assert distance_m(own.lat, own.lon, *latlon(10, 2)) < 0.5
+    assert distance_m(head.lat, head.lon, *latlon(140, 13)) < 0.5
+    (pair,) = [p for p in a.pairs if (p.from_platform_id, p.to_platform_id) == ("P1", "P5")]
+    # from its own stairs, although island B's are nearer platform 5
+    assert [pair.paths[0].from_position_m, pair.paths[0].to_position_m] == pytest.approx(
+        [110, 110], abs=0.5
+    )
+    assert {p.from_position_m for p in pair.paths} <= {ap.position_m for ap in p1.access_points}
+
+
+def test_a_section_before_the_platform_has_negative_positions(tmp_path: Path) -> None:
+    o = OsmXml()
+    w0, w1, mid0, mid1 = o.node(-100, 0), o.node(-100, 4), o.node(0, 0), o.node(0, 4)
+    e0, e1 = o.node(100, 0), o.node(100, 4)
+    o.way([mid0, e0, e1, mid1, mid0], {**PLATFORM, "ref": "1a"})
+    o.way([w0, mid0, mid1, w1, w0], {**PLATFORM, "ref": "1b"})
+    o.way([o.node(-50, 2), o.node(-50, -30)], {"highway": "footway"})  # off section 1b
+    o.way([o.node(50, 2), o.node(50, -30)], {"highway": "footway"})  # off section 1a
+    a = _build(tmp_path, o, platform("A", "1a", 50, 2), platform("B", "1b", -50, 2))
+    by_id = {p.platform_id: p for p in a.platforms}
+    assert by_id["A"].length_m == pytest.approx(100, abs=0.5)
+    assert [ap.position_m for ap in by_id["A"].access_points] == pytest.approx([-50, 50], abs=0.5)
+    assert [ap.position_m for ap in by_id["B"].access_points] == pytest.approx([50, 150], abs=0.5)
+
+
 # --- paths per access group ---------------------------------------------------------------------
 
 
