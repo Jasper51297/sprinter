@@ -1,0 +1,452 @@
+"""Refresh ``data/official/ns-change-times.csv`` from NS IFF on NDOV Loket (decision D28).
+
+For maintainers who signed the GOVI/NDOV agreement only: the command refuses to run unless
+``SPRINTER_NDOV_AGREEMENT=signed`` is set in the environment or in the server's ``.env``. Nothing
+else in Sprinter (worker, API, image build, CI) contacts NDOV; they read the committed file.
+
+What it does:
+
+1. Downloads ``ns-latest.zip`` over HTTPS (redirects only to HTTPS), at most ``MAX_ZIP_BYTES``,
+   into memory. It sends ``If-None-Match`` / ``If-Modified-Since`` from the existing file's
+   comment lines, so an unchanged IFF answers 304 and nothing is written. The User-Agent names
+   ``OVAPI_USER_AGENT_CONTACT`` when it is set, else a generic client name.
+2. Reads the ``stations.dat`` member only, in memory, at most ``MAX_MEMBER_BYTES`` uncompressed.
+   Nothing is extracted to disk.
+3. Parses the ``@`` header (company, valid from, valid until, version, description) and every
+   record, and keeps the stations NS marks as transfer stations whose standard change time is at
+   least one minute.
+4. Writes the file (atomically) and prints what changed against the previous file.
+
+On any failure it writes nothing and exits non-zero.
+
+``stations.dat`` (code page 1252, ``\\r\\n`` line ends): the header line
+``@company,DDMMYYYY,DDMMYYYY,version,description``, then one record per station with ten
+comma-separated, space-padded fields. The parser reads field 1 (transfer station: 0 or 1),
+field 2 (station code), field 3 (standard change time in minutes), field 4 (maximum change time in
+minutes), field 5 (country code) and field 10 (name); it does not read fields 6-9.
+
+Usage:
+    make ns-change-times            # = uv run python -m sprinter_data.ns.iff
+    uv run python -m sprinter_data.ns.iff [--out PATH] [--force]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import os
+import sys
+import tempfile
+import zipfile
+import zlib
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Final
+
+import httpx
+
+from sprinter_data.ns.change_times import (
+    IFF_CODE,
+    LICENCE,
+    ChangeTime,
+    ChangeTimes,
+    ChangeTimesError,
+    diff_change_times,
+    load_change_times,
+    render_change_times,
+)
+from sprinter_data.realtime.poller import user_agent
+from sprinter_data.settings import CHANGE_TIMES_FILE, Settings, load_settings
+
+IFF_URL: Final = "https://data.ndovloket.nl/ns/ns-latest.zip"
+STATIONS_MEMBER: Final = "stations.dat"
+ENCODING: Final = "cp1252"
+MAX_ZIP_BYTES: Final = 64 * 1024 * 1024
+MAX_MEMBER_BYTES: Final = 2 * 1024 * 1024
+MAX_CHANGE_MIN: Final = 15
+GENERIC_USER_AGENT: Final = "sprinter/0.1 (self-hosted journey planner; NS change times)"
+AGREEMENT_VAR: Final = "SPRINTER_NDOV_AGREEMENT"
+SOURCE_LICENCE: Final = f"{LICENCE} (NS IFF via NDOV Loket; GOVI agreement art. 3.1)"
+_MAX_VALIDATOR_CHARS: Final = 128
+
+
+class IffError(RuntimeError):
+    """The download or ``stations.dat`` can't be trusted; nothing is written."""
+
+
+class AgreementError(RuntimeError):
+    """``SPRINTER_NDOV_AGREEMENT`` is not ``signed``."""
+
+
+@dataclass(frozen=True)
+class IffHeader:
+    company: str
+    valid_from: date
+    valid_until: date
+    version: str
+    description: str
+
+
+@dataclass(frozen=True)
+class IffStation:
+    code: str
+    name: str
+    transfer: bool
+    change_min: int
+    max_change_min: int
+    country: str
+
+
+@dataclass(frozen=True)
+class IffStations:
+    header: IffHeader
+    stations: tuple[IffStation, ...]
+
+
+@dataclass(frozen=True)
+class Download:
+    content: bytes
+    etag: str | None
+    last_modified: str | None
+
+
+# ---- the zip and stations.dat ----------------------------------------------------------------
+
+
+def read_member(
+    zip_bytes: bytes, name: str = STATIONS_MEMBER, *, limit: int = MAX_MEMBER_BYTES
+) -> bytes:
+    """The bytes of the one member called exactly ``name`` (no path), read in memory."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
+    except (zipfile.BadZipFile, ValueError) as exc:
+        raise IffError("the download is not a zip file") from exc
+    with zf:
+        matches = [info for info in zf.infolist() if info.filename == name]
+        if not matches:
+            raise IffError(f"{name} is missing from the zip")
+        if len(matches) > 1:
+            raise IffError(f"{name} appears {len(matches)} times in the zip")
+        info = matches[0]
+        if info.is_dir() or info.flag_bits & 0x1:
+            raise IffError(f"{name} is a directory or encrypted")
+        if info.file_size > limit:
+            raise IffError(f"{name} is {info.file_size} bytes uncompressed; the limit is {limit}")
+        try:
+            with zf.open(info) as fh:
+                data = fh.read(limit + 1)
+        except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, zlib.error) as exc:
+            raise IffError(f"{name} can't be read: {exc}") from exc
+    if len(data) > limit:
+        raise IffError(f"{name} is larger than {limit} bytes uncompressed")
+    return data
+
+
+def _minutes(value: str, at: str, what: str) -> int:
+    text = value.strip()
+    if not text.isascii() or not text.isdigit() or not 0 <= int(text) <= MAX_CHANGE_MIN:
+        raise IffError(f"{at}: {what} {value.strip()[:8]!r} is not 0-{MAX_CHANGE_MIN} minutes")
+    return int(text)
+
+
+def _date(value: str, at: str) -> date:
+    text = value.strip()
+    try:
+        if len(text) != 8 or not text.isdigit():
+            raise ValueError(text)
+        return date(int(text[4:]), int(text[2:4]), int(text[:2]))
+    except ValueError as exc:
+        raise IffError(f"{at}: {value.strip()[:10]!r} is not a DDMMYYYY date") from exc
+
+
+def _header(line: str) -> IffHeader:
+    fields = line.split(",", 4)
+    if not line.startswith("@") or len(fields) != 5:
+        raise IffError("line 1: expected the header @company,from,until,version,description")
+    company, version = fields[0][1:].strip(), fields[3].strip()
+    if not (company.isascii() and company.isdigit() and version.isascii() and version.isdigit()):
+        raise IffError("line 1: company and version must be numbers")
+    header = IffHeader(
+        company=company,
+        valid_from=_date(fields[1], "line 1"),
+        valid_until=_date(fields[2], "line 1"),
+        version=str(int(version)),
+        description=" ".join(fields[4].split()),
+    )
+    if header.valid_until < header.valid_from or not header.description.isprintable():
+        raise IffError("line 1: the validity ends before it starts, or the description is odd")
+    return header
+
+
+def parse_stations_dat(data: bytes) -> IffStations:
+    """Parse and validate ``stations.dat``. Raises IffError naming the line on any doubt."""
+    lines = [line.removesuffix(b"\r") for line in data.split(b"\n")]
+    while lines and not lines[-1]:
+        lines.pop()
+    if not lines:
+        raise IffError(f"{STATIONS_MEMBER} is empty")
+    try:
+        text = [line.decode(ENCODING) for line in lines]
+    except UnicodeDecodeError as exc:
+        raise IffError(f"{STATIONS_MEMBER} is not {ENCODING} text") from exc
+    header = _header(text[0])
+    stations: list[IffStation] = []
+    seen: set[str] = set()
+    for number, line in enumerate(text[1:], start=2):
+        at = f"line {number}"
+        fields = line.split(",", 9)
+        if len(fields) != 10:
+            raise IffError(f"{at}: expected 10 fields, found {len(fields)}")
+        flag, code, name = fields[0].strip(), fields[1].strip(), fields[9].strip()
+        if flag not in {"0", "1"}:
+            raise IffError(f"{at}: transfer flag {flag[:4]!r} is not 0 or 1")
+        if not IFF_CODE.fullmatch(code):
+            raise IffError(f"{at}: station code {code[:12]!r} is not 1-8 of a-z 0-9")
+        if code in seen:
+            raise IffError(f"{at}: station code {code!r} appears twice")
+        seen.add(code)
+        change, longest = _minutes(fields[2], at, "change time"), _minutes(fields[3], at, "maximum")
+        if longest < change:
+            raise IffError(f"{at}: maximum change time is below the standard change time")
+        if not name or len(name) > 64 or not name.isprintable():
+            raise IffError(f"{at}: station name of {code!r} is empty or not plain text")
+        stations.append(IffStation(code, name, flag == "1", change, longest, fields[4].strip()[:8]))
+    return IffStations(header, tuple(stations))
+
+
+def change_times_from_iff(iff: IffStations) -> list[ChangeTime]:
+    """The file's rows: transfer stations whose standard change time is at least one minute."""
+    return sorted(
+        (
+            ChangeTime(s.code, s.name, s.change_min * 60)
+            for s in iff.stations
+            if s.transfer and s.change_min > 0
+        ),
+        key=lambda r: r.code,
+    )
+
+
+# ---- download ------------------------------------------------------------------------------
+
+
+def _https_only(request: httpx.Request) -> None:
+    if request.url.scheme != "https":
+        raise IffError(f"refusing a non-https URL ({request.url.scheme})")
+
+
+def _validator(value: str | None) -> str | None:
+    """An ETag or Last-Modified worth keeping in a comment line, or None."""
+    if value is None:
+        return None
+    value = value.strip()
+    if not value or len(value) > _MAX_VALIDATOR_CHARS or not value.isascii():
+        return None
+    return value if value.isprintable() else None
+
+
+def download(
+    url: str = IFF_URL,
+    *,
+    agent: str = GENERIC_USER_AGENT,
+    etag: str | None = None,
+    last_modified: str | None = None,
+    limit: int = MAX_ZIP_BYTES,
+    transport: httpx.BaseTransport | None = None,
+) -> Download | None:
+    """GET ``url`` into memory; None when the server answers 304 Not Modified."""
+    if not url.startswith("https://"):
+        raise IffError("refusing a non-https URL")
+    headers = {}
+    if etag:
+        headers["If-None-Match"] = etag
+    if last_modified:
+        headers["If-Modified-Since"] = last_modified
+    with (
+        httpx.Client(
+            headers={"User-Agent": agent},
+            timeout=httpx.Timeout(60.0, connect=15.0),
+            follow_redirects=True,
+            event_hooks={"request": [_https_only]},
+            transport=transport,
+        ) as client,
+        client.stream("GET", url, headers=headers) as response,
+    ):
+        if response.status_code == 304:
+            return None
+        if response.status_code != 200:
+            raise IffError(f"NDOV answered HTTP {response.status_code}")
+        declared = response.headers.get("Content-Length", "")
+        if declared.isdigit() and int(declared) > limit:
+            raise IffError(f"the download is {declared} bytes; the limit is {limit}")
+        buf = bytearray()
+        for chunk in response.iter_bytes(1 << 20):
+            buf += chunk
+            if len(buf) > limit:
+                raise IffError(f"the download is larger than {limit} bytes")
+        return Download(
+            bytes(buf),
+            _validator(response.headers.get("ETag")),
+            _validator(response.headers.get("Last-Modified")),
+        )
+
+
+# ---- the command ---------------------------------------------------------------------------
+
+
+def require_agreement(settings: Settings) -> None:
+    value = (settings.sprinter_ndov_agreement or "").strip().lower()
+    if value != "signed":
+        raise AgreementError(
+            f"{AGREEMENT_VAR} is not 'signed'. This command downloads NS IFF from NDOV Loket, "
+            "which needs a signed GOVI/NDOV agreement; self-hosting does not need it "
+            "(data/official/README.md)."
+        )
+
+
+def agent_for(settings: Settings) -> str:
+    contact = (settings.ovapi_user_agent_contact or "").strip()
+    return user_agent(contact) if contact else GENERIC_USER_AGENT
+
+
+def comment_lines(iff: IffHeader, dl: Download, sha256: str, url: str, now: datetime) -> list[str]:
+    lines = [
+        "NS standard change time per station (IFF stations.dat): transfer stations with a",
+        "change time of at least one minute, in seconds. Refresh: make ns-change-times.",
+        f"Source: {url}",
+        f"IFF validity: {iff.valid_from.isoformat()} to {iff.valid_until.isoformat()}; "
+        f"version {iff.version}; company {iff.company}; {iff.description}",
+        f"Retrieved: {now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+        f"Zip sha256: {sha256}",
+    ]
+    if dl.etag:
+        lines.append(f"ETag: {dl.etag}")
+    if dl.last_modified:
+        lines.append(f"Last-Modified: {dl.last_modified}")
+    lines.append(SOURCE_LICENCE)
+    return lines
+
+
+def _write_atomically(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.chmod(tmp, 0o644)  # a committed, public file
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _existing(path: Path) -> ChangeTimes | None:
+    if not path.exists():
+        return None
+    try:
+        return load_change_times(path)
+    except (ChangeTimesError, OSError) as exc:
+        print(f"note: the existing file is not valid and will be replaced ({exc})")
+        return None
+
+
+def _summary(iff: IffStations, rows: list[ChangeTime], old: ChangeTimes | None) -> list[str]:
+    h = iff.header
+    transfer = [s for s in iff.stations if s.transfer]
+    skipped = sorted(s.code for s in transfer if s.change_min == 0)
+    minutes: dict[int, int] = {}
+    for r in rows:
+        minutes[r.change_s // 60] = minutes.get(r.change_s // 60, 0) + 1
+    out = [
+        f"IFF version {h.version}, valid {h.valid_from} to {h.valid_until} ({h.description})",
+        f"{len(iff.stations)} stations, {len(transfer)} transfer stations; {len(rows)} written",
+        "  by change time: " + ", ".join(f"{m} min: {n}" for m, n in sorted(minutes.items())),
+    ]
+    if skipped:
+        out.append(f"  transfer stations with 0 min, not written: {', '.join(skipped)}")
+    if old is None:
+        out.append("no previous file: every station is new")
+        return out
+    d = diff_change_times(old.rows, rows)
+    if d.empty:
+        out.append("no differences against the previous file")
+    out += [f"  added    {r.code} ({r.name}) {r.change_s} s" for r in d.added]
+    out += [f"  removed  {r.code} ({r.name}) {r.change_s} s" for r in d.removed]
+    out += [f"  changed  {a.code} ({b.name}) {a.change_s} s → {b.change_s} s" for a, b in d.changed]
+    out += [f"  renamed  {a.code} {a.name} → {b.name}" for a, b in d.renamed]
+    out.append(
+        f"added {len(d.added)}, removed {len(d.removed)}, changed {len(d.changed)}, "
+        f"renamed {len(d.renamed)}"
+    )
+    return out
+
+
+def refresh(
+    out: Path,
+    settings: Settings,
+    *,
+    url: str = IFF_URL,
+    force: bool = False,
+    now: datetime,
+    transport: httpx.BaseTransport | None = None,
+) -> list[str]:
+    """Download, check and write the file; returns the summary lines. Raises AgreementError,
+    IffError, ChangeTimesError or httpx.HTTPError, and then writes nothing."""
+    require_agreement(settings)
+    old = _existing(out)
+    validators = (
+        (None, None)
+        if old is None or force
+        else (
+            old.comment_value("ETag"),
+            old.comment_value("Last-Modified"),
+        )
+    )
+    dl = download(
+        url,
+        agent=agent_for(settings),
+        etag=validators[0],
+        last_modified=validators[1],
+        transport=transport,
+    )
+    if dl is None:
+        return ["NS IFF is unchanged since the file was written (HTTP 304); nothing written"]
+    sha256 = hashlib.sha256(dl.content).hexdigest()
+    if old is not None and not force and old.comment_value("Zip sha256") == sha256:
+        return ["NS IFF is the zip the file was written from; nothing written"]
+    iff = parse_stations_dat(read_member(dl.content))
+    rows = change_times_from_iff(iff)
+    data = render_change_times(rows, comment_lines(iff.header, dl, sha256, url, now))
+    _write_atomically(out, data)
+    return [*_summary(iff, rows, old), f"wrote {out}"]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Refresh NS's standard change time per station from NS IFF (NDOV Loket)."
+    )
+    parser.add_argument("--out", type=Path, default=CHANGE_TIMES_FILE)
+    parser.add_argument("--url", default=IFF_URL)
+    parser.add_argument(
+        "--force", action="store_true", help="download and write even if NDOV reports no change"
+    )
+    args = parser.parse_args(argv)
+    try:
+        lines = refresh(args.out, load_settings(), url=args.url, force=args.force, now=_now())
+    except AgreementError as exc:
+        print(f"ns-change-times refused: {exc}", file=sys.stderr)
+        return 2
+    except (IffError, ChangeTimesError, httpx.HTTPError, OSError) as exc:
+        print(f"ns-change-times failed, nothing written: {exc}", file=sys.stderr)
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
