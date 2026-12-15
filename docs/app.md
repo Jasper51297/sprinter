@@ -562,7 +562,11 @@ asks `POST /api/coach` once, with the itinerary as the search returned it, the s
 `snapshotId`, profile id, deadline and window start. Each change with advice then shows its coach
 in short ("coach 3/8"). When the server worked a bet out again from the trains' positions
 (`updated`), the option shows the changes, chances and bet of that answer, with the line
-"Updated with the train's position." under the estimate label. The answer belongs to the
+"Updated with the train's position." under the estimate label. A change whose estimate uses a
+position that is not validated (a stop-board position, or an NS position few platform items
+support) shows "Chance unknown" with the reason ("the train's position from the stop boards
+(OpenStreetMap) is not yet validated against where trains stop, so the chance is not
+estimated"), while its coach advice stays. The answer belongs to the
 option as the search returned it: its transfer detail and live mode use the same answer, and a
 new answer to the search asks again. A 503 (the server has no NS key) hides the advice without a
 word and is not asked again; another failure is tried once more after 5 s and then hides it; a

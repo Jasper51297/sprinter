@@ -1047,6 +1047,9 @@ class SprinterEngine:
                 platform_confirmed=None
                 if tt.overlay is None
                 else (from_.confirmed and to.confirmed),
+                unvalidated_positions=self.personal.unvalidated_positions(ctx)
+                if needed is personal
+                else (),
             )
         )
         # Decision M11 (CLAUDE.md rule 7): say so whenever this change needs boarding after the

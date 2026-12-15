@@ -97,3 +97,28 @@ How the engine works is in `docs/engine.md`.
 - Property tests (hypothesis in `server/tests/engine`; random networks): no emitted transfer
   needs more time than is available, and pass 2 is never worse than pass 1.
 - Performance: `make bench` times ten typical queries and prints the times; no time fails it.
+
+## Train positions (`make coach-check`, decision D30)
+
+`make coach-check` compares where NS says trains stand with where the stop-board rule puts
+them, for a few stations where NS publishes positions (`server/src/sprinter_data/ns/coach_check.py`).
+It needs the NS key (`SPRINTER_ENV_FILE`) and a timetable snapshot holding today's trains, since
+NS gives a train's length only for today. It prints numbers only and writes nothing.
+
+- **The snapshot.** Without `SNAPSHOT`, it takes the snapshot the worker put in service
+  (`runtime/snapshots/current.json` under `SPRINTER_DATA_DIR`), else the first snapshot under
+  `runtime/snapshots` whose manifest lists today. A fixture snapshot holds only its own dates.
+  On the server, copy the directory that `/data/runtime/snapshots/current.json` names out of
+  the `sprinter-data` volume and pass it: `make coach-check SNAPSHOT=/path/to/copy`.
+- **Options.** `STATIONS=ut,ehv,shl` (NS codes), `TRAINS=4` (departures per station, 1–20, one
+  NS call each plus one per station), `DETAIL=1` (each comparison: the difference in metres,
+  the coaches, the direction along the platform's axis and how many NS items agreed). They reach
+  the tool through the environment, not the shell.
+- **What it reports.** Per station: trains asked, compositions, answers with NS platform items,
+  NS positions, refused alignments (too few items agreeing, or ambiguous), stop-board positions
+  and comparisons; then the median difference of the front and the share within 10 m.
+
+`STOP_BOARD_RISK_KNOWN` (false) and `TRUSTED_ALIGN_ITEMS` (4) in
+`server/src/sprinter_engine/transfer/constants.py` decide which positions give a change a known
+risk (`docs/transfer-model.md`, "Validated positions and risk").
+

@@ -33,6 +33,12 @@ ALIGN_TOLERANCE_M = 5
 """An NS platform item agrees with an access point of its kind within this distance, m."""
 ALIGN_MIN_ITEMS = 2
 """NS's published position is used when at least this many items agree."""
+TRUSTED_ALIGN_ITEMS = 4
+"""An NS position gives a known risk only when at least this many items agree; with fewer it
+places the train, but the change's risk is unknown (``position-unvalidated``)."""
+STOP_BOARD_RISK_KNOWN = False
+"""Whether a stop-board position gives a known risk. While it is False, a change whose estimate
+uses one places the train by it, but its risk is unknown (``position-unvalidated``)."""
 MIN_AXIS_TRAVEL_M = 50
 """A train's direction along a platform needs its neighbouring stops at least this far apart
 along the platform's axis, m."""

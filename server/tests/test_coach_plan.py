@@ -135,7 +135,13 @@ def test_advice_at_both_changes_and_the_unit_the_second_needs() -> None:
     leg = out["itinerary"]["legs"][1]
     onward = next(a for a in leg["personalNeeded"]["assumptions"] if a["code"] == "onward-door")
     assert onward["params"]["unit"] == second["unit"]
-    assert out["itinerary"]["bet"]["pMake"] is not None
+    # Stop-board positions are not validated yet: the chance is unknown, the advice stays.
+    leg_risk = out["itinerary"]["legs"][1]["risk"]
+    assert leg_risk["pMake"] is None and leg_risk["band"] == "unknown"
+    assert {"kind": "position-unvalidated", "code": "position-unvalidated"}.items() <= next(
+        d for d in leg_risk["drivers"] if d["code"] == "position-unvalidated"
+    ).items()
+    assert out["itinerary"]["bet"]["pMake"] is None
 
 
 def test_arrive_by_bet_is_measured_against_the_latest_official_journey() -> None:

@@ -27,6 +27,7 @@ from ..types import (
     CalibrationState,
     LearnedCorrection,
     Mode,
+    PositionSource,
     TextParam,
     TimetableSnapshot,
     TransferBreakdown,
@@ -45,6 +46,7 @@ from .constants import (
 )
 from .modes import door_lead_s, gates_s, trip_modes_of
 from .paths import DoorChoice, PathCatalog, SelectedPath
+from .vehicle import position_trusted
 
 
 class TransferModel(Protocol):
@@ -328,6 +330,23 @@ class PersonalModel:
             return fixed + movement
         start = self.best_start(ctx, movement)
         return fixed + start.wait_s + start.calibrated
+
+    def unvalidated_positions(self, ctx: TransferContext) -> tuple[PositionSource, ...]:
+        """The sources of the train positions this estimate uses that do not give a known risk
+        (``position_trusted``), each once; empty without ``ctx.vehicles``."""
+        if ctx.vehicles is None:
+            return ()
+        selected = self.catalog.select(
+            ctx.from_platform_idx, ctx.to_platform_idx, ctx.profile, ctx.vehicles
+        )
+        if selected is None:
+            return ()
+        sources: list[PositionSource] = []
+        for side in (selected.inbound, selected.onward):
+            if side is not None and not position_trusted(side.train):
+                if side.train.source not in sources:
+                    sources.append(side.train.source)
+        return tuple(sources)
 
     def required_pace_mps(self, ctx: TransferContext, available_s: float) -> float | None:
         p = self.parts(ctx)

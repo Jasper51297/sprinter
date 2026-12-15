@@ -65,6 +65,12 @@ def train(front: float) -> TrainAtPlatform:
     return train_doors(front, 1, comp, "stop-board")
 
 
+def ns_train(front: float, agreeing: int = 5) -> TrainAtPlatform:
+    """The same train placed by NS's items, ``agreeing`` of them matching the map."""
+    comp = Composition((TrainUnit(2, 50, "a"), TrainUnit(2, 50, "b")), 100, "LINKS")
+    return train_doors(front, 1, comp, "ns", agreeing)
+
+
 def calls(it: Itinerary) -> list[RideCall]:
     return [
         RideCall(
@@ -159,8 +165,9 @@ def test_refine_with_positions() -> None:
     it = engine.search(q).aggressive[0]
     rides, fallbacks = rides_and_fallbacks(engine, it)
     reference = it.arrival + (it.saving_s or 0)
-    # Far from the paths: the walk along the platforms grows, the chance falls.
-    far = TransferVehicles(train(240), train(240))
+    # Far from the paths: the walk along the platforms grows, the chance falls (positions NS
+    # published with enough items agreeing give a known chance).
+    far = TransferVehicles(ns_train(240), ns_train(240))
     refined = engine.refine(
         rides,
         [far],
@@ -191,7 +198,7 @@ def test_refine_a_change_that_no_longer_fits() -> None:
     it = engine.search(q).aggressive[0]
     rides, fallbacks = rides_and_fallbacks(engine, it)
     # The inbound train stands some 500 m from both paths: minutes more on the platforms.
-    hopeless = TransferVehicles(train(600), None)
+    hopeless = TransferVehicles(ns_train(600), None)
     refined = engine.refine(
         rides,
         [hopeless],
@@ -523,3 +530,44 @@ def test_rides_of_finds_the_call_by_its_times() -> None:
     late = engine.rides_of([RideCall(trip, w1, b1, net.time("07:25"), net.time("07:36"))])[0]
     assert (early.board_event, early.alight_event) == (first, first + 1)
     assert (late.board_event, late.alight_event) == (first + 2, first + 3)
+
+
+@pytest.mark.parametrize(
+    ("vehicles", "unvalidated"),
+    [
+        (TransferVehicles(train(120), None), ["stop-board"]),
+        (TransferVehicles(ns_train(120, agreeing=3), None), ["ns"]),
+        (TransferVehicles(ns_train(120, agreeing=3), train(120)), ["ns", "stop-board"]),
+        (TransferVehicles(ns_train(120, agreeing=4), None), []),
+        (TransferVehicles(None, ns_train(120, agreeing=4)), []),
+    ],
+)
+def test_positions_not_validated_leave_the_risk_unknown(
+    vehicles: TransferVehicles, unvalidated: list[str]
+) -> None:
+    net = tight_line()
+    engine = engine_for(net)
+    q = depart_after(net)
+    it = engine.search(q).aggressive[0]
+    rides, fallbacks = rides_and_fallbacks(engine, it)
+    refined = engine.refine(
+        rides,
+        [vehicles],
+        fallbacks,
+        profile=RUNNING,
+        overlay=None,
+        asked_at=q.depart_after,  # type: ignore[arg-type]
+        reference=it.arrival + (it.saving_s or 0),
+    )
+    leg = next(leg for leg in refined.legs if isinstance(leg, TransferLeg))
+    # The walk and the coach still come from the position.
+    assert leg.personal_needed is not None
+    assert {a.code for a in leg.personal_needed.assumptions} & {"coach", "onward-door"}
+    drivers = [d for d in leg.risk.drivers if d.code == "position-unvalidated"]
+    assert [d.params["source"] for d in drivers] == unvalidated
+    if unvalidated:
+        assert (leg.risk.p_make, leg.risk.band) == (None, "unknown")
+        assert refined.bet is not None and refined.bet.p_make is None
+    else:
+        assert leg.risk.p_make is not None and refined.bet is not None
+        assert refined.bet.p_make == leg.risk.p_make

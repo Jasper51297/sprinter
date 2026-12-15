@@ -101,7 +101,8 @@ export type RiskDriver =
   | RiskDriverOfficialOnlyChangeTime
   | RiskDriverOfficialOnlyChangeTimeNoPath
   | RiskDriverBoardsAfterWhistle
-  | RiskDriverEstimateShort;
+  | RiskDriverEstimateShort
+  | RiskDriverPositionUnvalidated;
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "DelayLevel".
@@ -1950,6 +1951,26 @@ export interface RiskDriverEstimateShort {
  */
 export interface RiskDriverEstimateShortParams {
   shortS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverPositionUnvalidated".
+ */
+export interface RiskDriverPositionUnvalidated {
+  code: 'position-unvalidated';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'position-unvalidated';
+  params: RiskDriverPositionUnvalidatedParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverPositionUnvalidatedParams".
+ */
+export interface RiskDriverPositionUnvalidatedParams {
+  source: 'ns' | 'stop-board';
 }
 /**
  * ``POST /api/coach``: the itinerary with its changes estimated again from the trains'

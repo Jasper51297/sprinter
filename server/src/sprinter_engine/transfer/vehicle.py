@@ -17,6 +17,8 @@ ones. Coaches and units are counted from the front, 1-based.
 - ``train_doors``: two doors per coach at ``DOOR_FRACTIONS`` of its length.
 - ``train_at_platform``: NS's position where it is usable, else the stop boards, else None; only
   doors within the platform (0 to its length) are kept.
+- ``position_trusted``: whether a position gives a change a known risk (``TRUSTED_ALIGN_ITEMS``,
+  ``STOP_BOARD_RISK_KNOWN``).
 """
 
 from __future__ import annotations
@@ -43,7 +45,9 @@ from .constants import (
     ALIGN_TOLERANCE_M,
     DOOR_FRACTIONS,
     MIN_AXIS_TRAVEL_M,
+    STOP_BOARD_RISK_KNOWN,
     STOP_BOARD_SPREAD_M,
+    TRUSTED_ALIGN_ITEMS,
 )
 
 Direction = Literal[1, -1]
@@ -230,7 +234,11 @@ def align_published(
 
 
 def train_doors(
-    front_m: float, direction: Direction, composition: Composition, source: PositionSource
+    front_m: float,
+    direction: Direction,
+    composition: Composition,
+    source: PositionSource,
+    agreeing: int = 0,
 ) -> TrainAtPlatform:
     """The doors of a train whose front stands at ``front_m``. With NS's drawing direction the
     units are laid out from the front with their own lengths; without it the coaches share the
@@ -259,7 +267,12 @@ def train_doors(
                 doors.append(Door(k + 1, unit_of, front_m - direction * (k + f) * length))
         unit_ids = ()
     return TrainAtPlatform(
-        source=source, coaches=total, units=len(units), doors=tuple(doors), unit_ids=unit_ids
+        source=source,
+        coaches=total,
+        units=len(units),
+        doors=tuple(doors),
+        unit_ids=unit_ids,
+        agreeing=agreeing,
     )
 
 
@@ -278,13 +291,16 @@ def train_at_platform(
         return None
     coaches = sum(u.coaches for u in composition.units)
     source: PositionSource = "ns"
-    front = align_published(items, composition, direction, platform.access_points)
+    fit = fit_published(items, composition, direction, platform.access_points)
+    front = fit.front_m
     if front is None:
         source = "stop-board"
         front = stop_board_front(platform, direction, coaches)
     if front is None:
         return None
-    train = train_doors(front, direction, composition, source)
+    train = train_doors(
+        front, direction, composition, source, fit.agreeing if source == "ns" else 0
+    )
     # A known direction means the platform has an axis, so it has a length.
     length = platform.length_m if platform.length_m is not None else _axis_length(platform) or 0
     doors = tuple(d for d in train.doors if 0 <= d.position_m <= length)
@@ -303,6 +319,15 @@ def nearest_door(
         if best is None or abs(door.position_m - position_m) < abs(best.position_m - position_m):
             best = door
     return best
+
+
+def position_trusted(train: TrainAtPlatform) -> bool:
+    """Whether a train's position gives a change a known risk: an NS position with at least
+    ``TRUSTED_ALIGN_ITEMS`` agreeing items, or a stop-board position while
+    ``STOP_BOARD_RISK_KNOWN``."""
+    if train.source == "ns":
+        return train.agreeing >= TRUSTED_ALIGN_ITEMS
+    return STOP_BOARD_RISK_KNOWN
 
 
 def unit_by_id(train: TrainAtPlatform, unit_id: str | None) -> int | None:

@@ -243,6 +243,8 @@ class TrainAtPlatform:
     doors: tuple[Door, ...]
     unit_ids: tuple[str | None, ...]
     """NS's unit numbers from the front; empty when the units' order is not known."""
+    agreeing: int = 0
+    """NS's platform items that agreed with the map (``source`` ``ns``); 0 for the stop boards."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +385,9 @@ class RiskInput:
     to_platform_idx: int | None = None
     platform_confirmed: bool | None = None
     """False when realtime data exists but did not confirm the platforms; None = no statement."""
+    unvalidated_positions: tuple[PositionSource, ...] = ()
+    """The sources of train positions the estimate used that do not give a known risk
+    (``transfer.vehicle.position_trusted``; decision D30)."""
 
 
 # ---------------------------------------------------------------------------------------------

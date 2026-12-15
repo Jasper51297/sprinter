@@ -289,6 +289,18 @@ def test_unknown_when_the_only_path_needs_a_lift() -> None:
     assert risk.drivers[0].kind == "lift-required"
 
 
+def test_unknown_when_a_train_position_is_not_validated() -> None:
+    # Decision D30: a stop-board position, or an NS position with too few agreeing items.
+    rm = create_risk_model(SNAP, ON_TIME)
+    assert rm.assess(inp()).p_make is not None
+    for sources in (("stop-board",), ("ns",), ("ns", "stop-board")):
+        risk = rm.assess(inp(unvalidated_positions=sources))
+        assert (risk.p_make, risk.band) == (None, "unknown")
+        drivers = [d for d in risk.drivers if d.code == "position-unvalidated"]
+        assert [d.params["source"] for d in drivers] == list(sources)
+        assert all("not yet validated" in d.detail for d in drivers)
+
+
 def test_unknown_when_no_histogram_applies() -> None:
     risk = create_risk_model(SNAP, model([])).assess(inp())
     assert risk.p_make is None

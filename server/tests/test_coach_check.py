@@ -107,6 +107,13 @@ def test_departures_and_snapshot_lookup(tmp_path: Path) -> None:
     )
     assert coach_check.snapshot_for(tmp_path, TODAY) == tmp_path / "b"
     assert coach_check.snapshot_for(tmp_path, "20000101") is None
+    # The worker's snapshot in service comes first, when current.json names a real one.
+    assert coach_check.current_snapshot(tmp_path) is None
+    for pointer in ("not json", '{"dir": "../b"}', '{"dir": "c"}', "[1]"):
+        (tmp_path / "current.json").write_text(pointer, encoding="utf-8")
+        assert coach_check.current_snapshot(tmp_path) is None
+    (tmp_path / "current.json").write_text('{"dir": "b"}', encoding="utf-8")
+    assert coach_check.current_snapshot(tmp_path) == tmp_path / "b"
 
 
 def test_main_refuses_bad_arguments_and_a_missing_key(

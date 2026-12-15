@@ -81,6 +81,8 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 | `STOP_BOARD_SPREAD_M` | 10 m | boards for the chosen count farther apart leave the position unknown |
 | `ALIGN_TOLERANCE_M` | 5 m | an NS platform item agrees with an access point of its kind |
 | `ALIGN_MIN_ITEMS` | 2 | items that must agree before NS's position is used |
+| `TRUSTED_ALIGN_ITEMS` | 4 | items that must agree before NS's position gives a known risk |
+| `STOP_BOARD_RISK_KNOWN` | False | whether a stop-board position gives a known risk |
 | `MIN_AXIS_TRAVEL_M` | 50 m | the neighbouring stops must lie this far apart along the platform's axis |
 
 **Uncertainty (`sigmaS`).** By geometry: `osm` 10 s, `osm+manual` 8 s, `heuristic` 30 s. It
@@ -159,6 +161,13 @@ candidate with the least `onPlatform + path` time wins (this choice is not cache
 `coach` (the coach to ride in, counted from the front, its unit, and where the position comes
 from); one that used the onward train's position adds `onward-door` (with the unit, or the
 coach, the next change needs, when it needs one).
+
+**Validated positions and risk.** A position places the train and sets the walk, σ and the coach
+advice whatever its source. It gives the change a known risk only when it is validated: an NS
+position with at least `TRUSTED_ALIGN_ITEMS` agreeing items. A stop-board position gives a known
+risk only while `STOP_BOARD_RISK_KNOWN` is true, and it is false. A change whose estimate uses
+a position that is not validated has unknown risk with the driver `position-unvalidated`
+(`docs/risk-model.md`).
 
 **Calibration and positions.** The pair correction β is fitted to the movements of logged
 outcomes, which are your estimates as the app recorded them: best-door estimates from searches

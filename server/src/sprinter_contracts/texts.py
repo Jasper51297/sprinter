@@ -28,6 +28,8 @@ from .station import GeometrySource
 _TRAIN: Final[dict[str, Any]] = {"trainNumber": str | None, "tripId": str}
 _STATION: Final[dict[str, Any]] = {"complexId": str, "stationName": str}
 
+_POSITION_SOURCE: Final[Any] = Literal["ns", "stop-board"]
+
 RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "inbound-delay.history": {
         "level": DelayLevel,
@@ -53,11 +55,10 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "official-only.change-time-no-path": {"officialS": int},
     "boards-after-whistle": {"intoS": int, "leadS": float},
     "estimate-short": {"shortS": int},
+    "position-unvalidated": {"source": _POSITION_SOURCE},
 }
 """Risk drivers (``Risk.drivers``). A code is the driver's ``kind``, or ``kind.variant`` when
 the kind has several sentences."""
-
-_POSITION_SOURCE: Final[Any] = Literal["ns", "stop-board"]
 
 ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
     "best-door": {},

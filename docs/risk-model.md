@@ -43,7 +43,12 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 2. **Heuristic geometry with fewer than one logged outcome** for the pair: the calibration's
    age-weighted counts summed over the time buckets are below 1 (`KNOWN_GEOMETRY_OUTCOMES`), so one
    years-old outcome is not enough → `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
-   (decision M4) → `pMake = null`, band `unknown`, driver `lift-required`.
+   (decision M4) → `pMake = null`, band `unknown`, driver `lift-required`. **The estimate uses a
+   train position that is not validated** (decision D30: a stop-board position while
+   `STOP_BOARD_RISK_KNOWN` is false, or an NS position with fewer than `TRUSTED_ALIGN_ITEMS` (4)
+   agreeing items; `docs/transfer-model.md`) → `pMake = null`, band `unknown`, driver
+   `position-unvalidated`, one per source. Only an itinerary refined with the trains' positions
+   has such an estimate.
 3. Otherwise, use the most specific entry with `n ≥ 30`: series_station_bucket → station_bucket
    → station, else the global entry (with any `n > 0`). With no usable entry at all →
    `pMake = null`, driver `no-delay-history`.
@@ -107,6 +112,7 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    | `official-only.change-time-no-path` | `officialS` |
    | `boards-after-whistle` | `intoS` (seconds into the lead, at most the lead), `leadS` (the door-close lead) |
    | `estimate-short` | `shortS` (seconds your estimate is longer than the time available) |
+   | `position-unvalidated` | `source` (`ns` or `stop-board`: where the position that is not validated comes from) |
 
 ## The bet
 

@@ -4724,6 +4724,7 @@
           "onward-may-wait": "#/$defs/RiskDriverOnwardMayWait",
           "platform-change-likely": "#/$defs/RiskDriverPlatformChangeLikely",
           "platform-not-confirmed": "#/$defs/RiskDriverPlatformNotConfirmed",
+          "position-unvalidated": "#/$defs/RiskDriverPositionUnvalidated",
           "realtime-stale": "#/$defs/RiskDriverRealtimeStale"
         },
         "propertyName": "code"
@@ -4788,6 +4789,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverEstimateShort"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverPositionUnvalidated"
         }
       ],
       "title": "RiskDriver"
@@ -5479,6 +5483,51 @@
         "params"
       ],
       "title": "RiskDriverPlatformNotConfirmed",
+      "type": "object"
+    },
+    "RiskDriverPositionUnvalidated": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "position-unvalidated",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "position-unvalidated",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverPositionUnvalidatedParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverPositionUnvalidated",
+      "type": "object"
+    },
+    "RiskDriverPositionUnvalidatedParams": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "RiskDriverPositionUnvalidatedParams",
       "type": "object"
     },
     "RiskDriverRealtimeStale": {

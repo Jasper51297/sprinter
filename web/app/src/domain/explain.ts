@@ -90,6 +90,17 @@ type TimeBucket = 'weekday-peak' | 'weekday-offpeak' | 'weekend';
 type DriverParams<C extends RiskDriverCode> = Extract<RiskDriver, { code: C }>['params'];
 type AssumptionParams<C extends AssumptionCode> = Extract<Assumption, { code: C }>['params'];
 
+/** 'from NS' or 'from the stop boards (OpenStreetMap)', after "the train's position". */
+function positionFrom(value: unknown): string {
+  if (value === 'ns') {
+    return t('explain.coach.fromNs');
+  }
+  if (value === 'stop-board') {
+    return t('explain.coach.fromStopBoards');
+  }
+  throw new Unwritable();
+}
+
 const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string } = {
   'inbound-delay.history': (p) =>
     t('explain.driver.inboundDelayHistory', {
@@ -132,6 +143,8 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
   'boards-after-whistle': (p) =>
     t('explain.driver.boardsAfterWhistle', { into: seconds(p.intoS), lead: seconds(p.leadS) }),
   'estimate-short': (p) => t('explain.driver.estimateShort', { short: seconds(p.shortS) }),
+  'position-unvalidated': (p) =>
+    t('explain.driver.positionUnvalidated', { source: positionFrom(p.source) }),
 };
 
 /** Where a train's position comes from, in a sentence. */

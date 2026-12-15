@@ -100,7 +100,8 @@ ns-check: ## Call NS departures/journey/trips once each; print statuses, rate-li
 
 coach-check: export COACH_STATIONS = $(STATIONS)
 coach-check: export COACH_TRAINS = $(TRAINS)
-coach-check: ## Compare NS-published train positions with the stop-board rule (needs the NS key; STATIONS=ut,ehv TRAINS=4 DETAIL=1)
+coach-check: export COACH_SNAPSHOT = $(SNAPSHOT)
+coach-check: ## Compare NS-published train positions with the stop-board rule (NS key; a snapshot with today's trains: SNAPSHOT=dir; STATIONS=ut,ehv TRAINS=4 DETAIL=1)
 	cd server && uv run python -m sprinter_data.ns.coach_check $(if $(DETAIL),--detail)
 
 verify-record: ## Record NS trips v3 answers for 50 seeded station pairs into data/baseline-recordings (needs the NS key)

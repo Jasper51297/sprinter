@@ -16,7 +16,9 @@ from sprinter_engine.transfer import create_transfer_models
 from sprinter_engine.transfer.constants import (
     BEST_DOOR_ASSUMPTION,
     SIGMA_BY_GEOMETRY_S,
+    STOP_BOARD_RISK_KNOWN,
     STOP_BOARD_SIGMA_M,
+    TRUSTED_ALIGN_ITEMS,
 )
 from sprinter_engine.transfer.paths import PathCatalog
 from sprinter_engine.transfer.vehicle import (
@@ -24,6 +26,7 @@ from sprinter_engine.transfer.vehicle import (
     align_published,
     fit_published,
     nearest_door,
+    position_trusted,
     stop_board_front,
     train_at_platform,
     train_doors,
@@ -396,6 +399,7 @@ def test_train_at_platform() -> None:
     t = train_at_platform(snap, stop_of(net, "IC 1001", "1"), p, composition())
     assert t is not None and t.source == "stop-board"
     assert t.doors[0].position_m == 120 - 6.25
+    assert t.agreeing == 0 and position_trusted(t) is STOP_BOARD_RISK_KNOWN
     # Travelling west: no board for that direction.
     assert train_at_platform(snap, stop_of(net, "IC 3003", "1"), p, composition()) is None
     assert train_at_platform(snap, stop_of(net, "IC 4004", "1"), p, composition()) is None
@@ -405,7 +409,9 @@ def test_train_at_platform() -> None:
     ns_platform = p.model_copy(update={"access_points": _access_points(0.0, 1, jitter=0)})
     comp = composition(((4, 130, "x"),), "RECHTS")
     t = train_at_platform(snap, stop_of(net, "IC 1001", "1"), ns_platform, comp, _items())
-    assert t is not None and t.source == "ns"
+    assert t is not None and t.source == "ns" and t.agreeing == 6
+    assert position_trusted(t)
+    assert not position_trusted(replace(t, agreeing=TRUSTED_ALIGN_ITEMS - 1))
     assert t.doors[0].position_m == pytest.approx(130 - 130 / 4 / 4)
 
 
@@ -569,6 +575,18 @@ def test_required_pace_uses_the_walk_along_the_platforms() -> None:
     assert p is not None
     flat = p.selected.on_platform_m + e.path.horizontal_m
     assert pace == pytest.approx(flat / (200 - p.fixed - e.breakdown.vertical))
+
+
+def test_unvalidated_positions() -> None:
+    net, models = _models()
+    model = models.aggressive
+    assert model.unvalidated_positions(_ctx(net, None)) == ()
+    both = TransferVehicles(_train(120), _train(120))
+    assert model.unvalidated_positions(_ctx(net, both)) == ("stop-board",)
+    trusted = replace(_train(120, source="ns"), agreeing=TRUSTED_ALIGN_ITEMS)
+    assert model.unvalidated_positions(_ctx(net, TransferVehicles(trusted, None))) == ()
+    other = replace(_ctx(net, both), to_platform_idx=net.platform_idx("w", "1"))
+    assert model.unvalidated_positions(other) == ()
 
 
 def test_catalog_with_vehicles() -> None:

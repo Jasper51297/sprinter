@@ -11,9 +11,20 @@ many NS items agreed with the map. It needs the NS key, today's trains in the ti
 snapshot, and station maps with access-point kinds and stop boards.
 
 Prints numbers only: never the key, train numbers or answers. Writes nothing. At most
-``--trains`` trains per station, with 1.5 s between calls. ``--stations`` and ``--trains``
-default to the environment's ``COACH_STATIONS`` and ``COACH_TRAINS`` (``make coach-check``
-passes ``STATIONS`` and ``TRAINS`` that way, without the shell reading them).
+``--trains`` trains per station, with 1.5 s between calls. ``--stations``, ``--trains`` and
+``--snapshot`` default to the environment's ``COACH_STATIONS``, ``COACH_TRAINS`` and
+``COACH_SNAPSHOT`` (``make coach-check`` passes ``STATIONS``, ``TRAINS`` and ``SNAPSHOT`` that
+way, without the shell reading them).
+
+**Today's trains.** NS answers with a train's length only for today's trains, so the snapshot
+must hold today's service date. Without ``--snapshot`` the tool takes the snapshot the worker
+put in service, ``runtime/snapshots/current.json`` in the data directory
+(``SPRINTER_DATA_DIR``), as the API does; failing that, the first snapshot under
+``runtime/snapshots`` whose manifest lists today. The worker builds a snapshot of the coming
+days every night. On the server, copy its current snapshot directory out of the data volume
+(the directory ``/data/runtime/snapshots/current.json`` names) and pass that copy with
+``--snapshot`` (``make coach-check SNAPSHOT=/path/to/copy``). A fixture snapshot holds only its
+own dates.
 
 Usage: SPRINTER_ENV_FILE=/path/to/.env uv run python -m sprinter_data.ns.coach_check
        [--stations ut,ehv,shl] [--trains 4] [--snapshot DIR] [--detail]
@@ -25,6 +36,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -74,6 +86,24 @@ class Tally:
     @property
     def differences(self) -> list[float]:
         return [c.difference_m for c in self.comparisons]
+
+
+SNAPSHOT_DIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+"""A snapshot directory name in ``current.json`` (``fullmatch``)."""
+
+
+def current_snapshot(snapshots: Path) -> Path | None:
+    """The snapshot the worker put in service: the directory ``current.json`` names, when it is
+    a plain name with a manifest."""
+    try:
+        pointer = json.loads((snapshots / "current.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    name = pointer.get("dir") if isinstance(pointer, dict) else None
+    if not isinstance(name, str) or not SNAPSHOT_DIR.fullmatch(name):
+        return None
+    folder = snapshots / name
+    return folder if (folder / "manifest.json").is_file() else None
 
 
 def snapshot_for(snapshots: Path, today: str) -> Path | None:
@@ -223,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--stations", default=os.environ.get("COACH_STATIONS") or None)
     parser.add_argument("--trains", default=os.environ.get("COACH_TRAINS") or None)
-    parser.add_argument("--snapshot", type=Path, default=None)
+    parser.add_argument("--snapshot", type=Path, default=os.environ.get("COACH_SNAPSHOT") or None)
     parser.add_argument("--detail", action="store_true")
     args = parser.parse_args(argv)
     stations_arg = args.stations or ",".join(STATIONS)
@@ -240,7 +270,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     today = datetime.now(UTC).astimezone(AMS).strftime("%Y%m%d")
-    folder = args.snapshot or snapshot_for(settings.paths.snapshots, today)
+    snapshots = settings.paths.snapshots
+    folder = args.snapshot or current_snapshot(snapshots) or snapshot_for(snapshots, today)
     if folder is None:
         print("error: no snapshot with today's trains (make cases, or --snapshot)", file=sys.stderr)
         return 2
