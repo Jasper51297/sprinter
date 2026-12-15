@@ -238,17 +238,24 @@ def test_compares_ns_recordings_with_pass_1_and_reports_differences() -> None:
     assert unknown.detail == "station not in snapshot"
     empty = compare_recording("e.json", _recording([]), NET.snapshot, engine)
     assert empty.detail == "NS returned no itineraries"
-    text = format_baseline([same, diff, unknown], format_local_time)
-    assert text.splitlines()[0] == (
-        "baseline 3 NS recordings: 1 agree (at most 0 or 1 unmatched itineraries; matched by "
-        "departure, arrival and number of rides), 2 differ (target: all)"
-    )
+    # The same NS answer within a tolerance of 1: it agrees, and is still a missed connection.
+    within = compare_recording("within.json", _recording([faster, ours]), NET.snapshot, engine)
+    assert within.agree and within.ns_faster
+    text = format_baseline([same, diff, unknown, within], format_local_time)
+    assert text.splitlines()[:2] == [
+        "baseline 4 NS recordings: 2 agree within tolerance (at most 0 or 1 unmatched "
+        "itineraries; matched by departure, arrival and number of rides), 2 differ (target: all)",
+        "         over all 4: 0 where we accept a change NS refuses, 2 where NS is faster "
+        "(would be a missed connection)",
+    ]
     assert format_baseline([same], format_local_time).splitlines()[0] == (
-        "baseline 1 NS recordings: 1 agree (at most 1 unmatched itinerary; matched by "
-        "departure, arrival and number of rides), 0 differ (target: all)"
+        "baseline 1 NS recordings: 1 agree within tolerance (at most 1 unmatched itinerary; "
+        "matched by departure, arrival and number of rides), 0 differ (target: all)"
     )
     assert "  DIFF    diff.json: NS FASTER; NS only 07:59→08:40 1>2" in text
     assert "  DIFF    x.json: station not in snapshot" in text
+    assert "  CLASS   within.json: NS FASTER; NS only 07:59→08:40 1>2" in text
+    assert "same.json" not in text
     assert format_baseline([], format_local_time) == (
         "baseline skipped: no NS recordings (make verify-record)"
     )

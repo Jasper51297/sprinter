@@ -7,7 +7,8 @@ itineraries that use trains only and leave inside that window, and compares the 
 (departure, arrival, number of rides); train numbers are shown but not compared. A recording
 agrees when at most ``tolerance`` itineraries differ. ``ns_faster``: at some departure time both
 sides have, NS's earliest arrival is earlier than ours (we miss a connection NS makes).
-``ours_faster``: the reverse (we accept a change NS refuses)."""
+``ours_faster``: the reverse (we accept a change NS refuses). Both are set for every recording,
+also one that agrees within the tolerance."""
 
 from __future__ import annotations
 
@@ -149,24 +150,33 @@ def agreement(tolerances: Sequence[int]) -> str:
 def format_baseline(
     results: Sequence[BaselineComparison], format_time: Callable[[float], str], shown: int = 8
 ) -> str:
+    """The report: agreement within tolerance, then the two classes counted over every recording
+    (a recording within tolerance may still be one where NS is faster), then a ``DIFF`` line per
+    recording outside the tolerance and a ``CLASS`` line per recording within it that has a class
+    (at most ``shown`` of each)."""
     if not results:
         return "baseline skipped: no NS recordings (make verify-record)"
     agree = sum(1 for r in results if r.agree)
     differ = [r for r in results if not r.agree]
-    ns_faster = sum(1 for r in differ if r.ns_faster)
-    ours_faster = sum(1 for r in differ if r.ours_faster)
+    classified = [r for r in results if r.agree and (r.ns_faster or r.ours_faster)]
+    ns_faster = sum(1 for r in results if r.ns_faster)
+    ours_faster = sum(1 for r in results if r.ours_faster)
     lines = [
-        f"baseline {len(results)} NS recordings: {agree} agree "
+        f"baseline {len(results)} NS recordings: {agree} agree within tolerance "
         f"({agreement([r.tolerance for r in results])}), {len(differ)} differ (target: all)",
-        f"         of those: {ours_faster} where we accept a change NS refuses, "
+        f"         over all {len(results)}: {ours_faster} where we accept a change NS refuses, "
         f"{ns_faster} where NS is faster (would be a missed connection)",
     ]
-    for r in differ[:shown]:
-        parts = [
+
+    def parts(r: BaselineComparison) -> list[str]:
+        return [
             *([] if r.detail is None else [r.detail]),
             *(["NS FASTER"] if r.ns_faster else []),
+            *(["OURS FASTER"] if r.ours_faster else []),
             *(f"NS only {describe_key(k, format_time)}" for k in r.missing),
             *(f"ours only {describe_key(k, format_time)}" for k in r.extra),
         ]
-        lines.append(f"  DIFF    {r.file}: {'; '.join(parts)}")
+
+    lines += [f"  DIFF    {r.file}: {'; '.join(parts(r))}" for r in differ[:shown]]
+    lines += [f"  CLASS   {r.file}: {'; '.join(parts(r))}" for r in classified[:shown]]
     return "\n".join(lines)

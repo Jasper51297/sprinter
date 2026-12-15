@@ -61,20 +61,27 @@ window NS answered for, with the Running profile. It keeps our baseline (pass 1)
 use trains only and leave inside that window, and compares the two sets by departure, arrival
 and number of transfers (train numbers are display only: combined trains run under two numbers).
 A pair agrees when at most one itinerary is unmatched (`tolerance`, 1 in `make verify`); the
-report states the tolerance it used. Each difference is classified:
+report states the tolerance it used. Every recording is also classified, whether it agrees
+within the tolerance or not:
 
 - **NS faster**: NS arrives earlier for the same departure: pass 1 misses a connection NS makes.
   Either the engine is wrong, or NS allows a change in less time than the conservative model
   uses. Pass 1 uses NS's published standard change time per station
   (`data/official/ns-change-times.csv`, decision D28) wherever no GTFS change rule applies; NS's
   planner sometimes plans a change below that time without such a rule (in the recordings:
-  Amsterdam Centraal, platform 1 → 2b in 3 minutes, where the station's time is 5 minutes).
+  Amsterdam Centraal, platform 1 → 2b in 3 minutes, where the station's time is 5 minutes;
+  Zevenaar, platform 3 → 1 in 2 minutes, where it is 4 minutes).
 - **ours faster**: we arrive earlier for the same departure: we accept a change NS refuses, or NS
   leaves that itinerary out because another of its own (leaving later, arriving as early)
   replaces it.
 
 A difference that is neither lists itineraries only one side has, for example alternatives NS
 shows with more changes or a later arrival than the best itinerary for the same departure.
+
+The report's first line counts the recordings that agree within the tolerance and those that
+differ; the second counts both classes over all recordings. Then a `DIFF` line follows for each
+recording outside the tolerance and a `CLASS` line for each recording within it that has a class
+(at most 8 of each), with the itineraries only one side has.
 
 The comparison is reported; it does not change the exit code (decision D13).
 
