@@ -27,6 +27,9 @@ included, are a derived database of OpenStreetMap, and share-alike applies to th
   (`server/src/sprinter_engine/profiles.py`).
 - **Position** along a platform: distance in metres along the platform's axis, from
   `axis_start` (position 0) towards `axis_end` (`length_m`), both in its artefact.
+  `[0, length_m]` is where the platform's trains stand; a point beyond its start is negative, one
+  beyond its end is above `length_m` (an access point on the head of a terminus, or on the next
+  section).
 - **Stop board:** an NS stop board (OSM `railway:signal:stop=NL:304`) at the platform's track.
   A train with at most one of its coach counts stops with its front at it (decision D30).
 

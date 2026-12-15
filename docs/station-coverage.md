@@ -50,7 +50,7 @@ serve: the Netherlands extract holds no data for them.
   from mapped length in 904 pairs at 56 stations; a stair or escalator of unknown direction in
   184 pairs at 17 stations; only a lift connects 106 pairs at 11 stations (risk unknown,
   decision M4); a level crossing in 236 pairs at 103 stations (legal, flagged, M5).
-- **Paths per routed pair:** 2,135 of the 3,710 have one path, 1,224 two to four, 351 five to
+- **Paths per routed pair:** 2,104 of the 3,710 have one path, 1,182 two to four, 424 five to
   eleven (the pair's own candidates, then the paths per access group, below).
 - **Stop boards** (below): 1,990 boards on 533 of the 1,212 GTFS rail platforms (967 of them
   matched to an OSM platform), at 247 stations; 175 stations have four or more. 378 boards are
@@ -109,11 +109,23 @@ at a lift node on a platform area stands on that area, as any stair end does.
 - **Positions along a platform** (access points, stop boards, where a path leaves or reaches
   it) are distances along the principal axis of the platform's matched OSM platforms, from
   where their outline starts along it (`geo.PlatformAxis`). `axis_start` and `axis_end` give
-  the axis' ends (position 0 and `length_m`) as coordinates.
-- **Access points** are the nodes on the platform (or its island) where an edge leaves or
-  reaches it, or that a stair, escalator or lift edge touches. `kind` says how: `escalator`,
-  `stairs` or `lift` when such an edge touches the node (in that order), else `walk`. The top
-  of an up escalator is an access point too, although its edge only arrives there.
+  the axis' ends (position 0 and `length_m`) as coordinates. `[0, length_m]` is the extent of
+  those OSM platforms, where the platform's trains stand. A point beyond either end has a
+  position below 0 or above `length_m`; nothing is clamped.
+- **The platform's nodes** (`build.platform_nodes`) are the graph nodes on its own OSM
+  platforms, and those on the other areas of its island from which the straight line to its own
+  OSM platforms crosses no track on their plane. An island is every platform area that shares
+  outline nodes with another, so it can hold areas beyond the platform's ends (the other
+  section, the head of a terminus beyond the buffer stops) and, through such an area, another
+  platform across the tracks: at Utrecht Centraal a head area beyond the buffer stops of tracks
+  1–3 touches islands 1/2 and 3/4. The nodes on island 3/4 are not platform 1's; the stairs on
+  the head area, 25–84 m beyond the end of track 1, are (positions 264.0–322.8 m on a 238.9 m
+  platform). Paths start and end only at the platform's nodes.
+- **Access points** are the platform's nodes where an edge leaves or reaches it, or that a
+  stair, escalator or lift edge touches. `kind` says how: `escalator`, `stairs` or `lift` when
+  such an edge touches the node (in that order), else `walk`. The top of an up escalator is an
+  access point too, although its edge only arrives there. Of the 3,538 access points, 228 lie
+  beyond their platform's end and 208 before its start.
   Paths run access point → access point; the door → access point walk is
   `on_platform_default_m` (20 m; an override can set a measured value).
 - **Rise of stairs**, best first: override → `step_count` × 0.17 m → level difference × 4.5 m →
