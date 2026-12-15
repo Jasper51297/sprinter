@@ -34,10 +34,11 @@ produces it.
 **Claude Code `Stop` hook** (`.claude/hooks/verify-on-stop.sh`, set in `.claude/settings.json`):
 when a Claude turn ends with uncommitted or untracked changes under `server/src/sprinter_engine`,
 `server/src/sprinter_data/{verify,cases,snapshot}`, `server/src/sprinter_contracts`,
-`data/{golden,negative,fixtures,stations,baseline-recordings,models}` or `config/modes.yaml`, it
-runs `make verify`. On failure the summary goes back to Claude, which keeps working instead of
-stopping. It blocks once per turn at most, so an unfixable failure is reported, not looped on.
-Turns that touch none of those paths skip it. Review or disable it with `/hooks`.
+`data/{golden,negative,fixtures,stations,baseline-recordings,models,official}` or
+`config/modes.yaml`, it runs `make verify`. On failure the summary goes back to Claude, which
+keeps working instead of stopping. It blocks once per turn at most, so an unfixable failure is
+reported, not looped on. Turns that touch none of those paths skip it. Review or disable it
+with `/hooks`.
 
 ## Writing cases
 
@@ -62,11 +63,18 @@ and number of transfers (train numbers are display only: combined trains run und
 A pair agrees when at most one itinerary is unmatched (`tolerance`, 1 in `make verify`); the
 report states the tolerance it used. Each difference is classified:
 
-- **NS faster**: NS arrives earlier for the same departure. That would be a missed connection,
-  an engine bug.
-- **ours faster**: we accept a change NS refuses. The snapshots have no NS station change times
-  (`standard_change_s = -1`), so the conservative model uses the 180 s rail default where NS may
-  require more.
+- **NS faster**: NS arrives earlier for the same departure: pass 1 misses a connection NS makes.
+  Either the engine is wrong, or NS allows a change in less time than the conservative model
+  uses. Pass 1 uses NS's published standard change time per station
+  (`data/official/ns-change-times.csv`, decision D28) wherever no GTFS change rule applies; NS's
+  planner sometimes plans a change below that time without such a rule (in the recordings:
+  Amsterdam Centraal, platform 1 → 2b in 3 minutes, where the station's time is 5 minutes).
+- **ours faster**: we arrive earlier for the same departure: we accept a change NS refuses, or NS
+  leaves that itinerary out because another of its own (leaving later, arriving as early)
+  replaces it.
+
+A difference that is neither lists itineraries only one side has, for example alternatives NS
+shows with more changes or a later arrival than the best itinerary for the same departure.
 
 The comparison is reported; it does not change the exit code (decision D13).
 

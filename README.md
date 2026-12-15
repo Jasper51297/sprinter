@@ -37,7 +37,8 @@ Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The 
 | `contracts/schema` | JSON Schema (generated) | Language-neutral contracts; also gives editor validation for YAML cases |
 | `config/modes.yaml` | config | Which modes are enabled and their defaults (door-close lead, change times) |
 | `data/fixtures` | data | Frozen, filtered timetables the test cases are pinned to |
-| `data/stations` | data | Station artefacts built from OpenStreetMap (`make stations`) |
+| `data/stations` | data | Station artefacts built from OpenStreetMap (`make stations`), ODbL |
+| `data/official` | data | NS's standard change time per station from NS IFF (`make ns-change-times`), CC0 |
 | `docs/` | docs | Decisions, data sources, models |
 
 ## Setup
@@ -82,11 +83,15 @@ The fixtures in `data/fixtures/timetables/` are cut from the dated OVapi GTFS-NL
 `NL-20261211`. To rebuild them, download that feed into `data/raw/gtfs-nl/NL-20261211/`
 (see `data/fixtures/timetables/README.md`) and run `make fixtures`.
 
-## Data and attribution
+## Data and licences
 
 - Timetables: GTFS-NL by [OVapi](https://gtfs.ovapi.nl), from NDOV Loket data, CC0-1.0.
+- Change times: NS's standard change time per station, from NS IFF via
+  [NDOV Loket](https://data.ndovloket.nl), CC0-1.0 (`data/official/`). Running Sprinter needs no
+  NDOV account; only refreshing that file does (`data/official/README.md`).
 - Historical delays: [Rijden de Treinen](https://www.rijdendetreinen.nl/en/open-data), CC BY 4.0.
-- Station geometry: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+- Station maps (`data/stations/`): © [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  contributors, ODbL. They are kept apart from the CC0 change times.
 - Live train information: NS Reisinformatie API. Sprinter's transfer estimates are its own,
   not NS information.
 

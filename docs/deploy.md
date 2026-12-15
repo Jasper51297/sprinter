@@ -390,7 +390,18 @@ survives updates.
 - The nightly timetable covers `SPRINTER_SNAPSHOT_DAYS` service days from today (default 5,
   1–14). More days let you plan further ahead, and make each snapshot (and the api container's
   engine) larger. The day count is part of the snapshot id, so a changed setting takes
-  effect at the next nightly run. A restart builds a snapshot only when there is no current one.
+  effect at the next nightly run. A restart builds a snapshot only when there is no current one,
+  or when the current one was built with another NS change-times file than the image holds (next
+  item).
+- NS's standard change time per station (`data/official/ns-change-times.csv`, CC0 1.0, decision
+  D28) is copied into the image at `/app/data/official/`, and the worker's snapshot build reads
+  it from there. Self-hosting needs no NDOV account or agreement: neither container contacts
+  NDOV. The file's sha256 ends the snapshot id (`-ct` and its first 8 hex digits), so a new
+  image with a refreshed file builds a new snapshot when the worker starts. When the file is
+  missing or invalid, the worker logs a warning and builds the timetable with every station's
+  change time unknown (`-ctnone`): the official options then use the defaults in
+  `config/modes.yaml`. Refreshing the file is a maintainer task (`make ns-change-times`, see
+  `data/official/README.md`).
 - `compose.yaml` limits the worker to 3 GB of memory (`mem_limit: 3g`), for the nightly
   snapshot build and the monthly refit.
 - The worker keeps the current snapshot and the most recent previous one; older snapshots are

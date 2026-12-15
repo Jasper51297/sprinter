@@ -3,8 +3,9 @@
 # Mode configuration. Copied into every snapshot manifest.
 # The snapshot builder keeps only the routes of enabled modes; enabling one takes effect at the
 # next snapshot build.
-# Pass-1 (baseline) change times here apply only where NS's official per-station time (IFF) is
-# unknown. They are documented defaults, not measurements: calibrate them, don't trust them.
+# Pass-1 (baseline) change times here apply only where NS's official per-station time is unknown
+# (data/official/ns-change-times.csv, from NS IFF, lists it for the Dutch rail stations). They
+# are documented defaults, not measurements: calibrate them, don't trust them.
 format_version: 1
 cross_mode_change_s: 300
 modes:

@@ -268,7 +268,12 @@ volume, and an export someone downloaded.
 - **Upstream etiquette as a security property.** OVapi: <= 1 request per feed per minute,
   conditional GET, User-Agent with contact, backoff on 429 (`Retry-After`, otherwise from 2 up
   to 30 minutes). NS: server-side only, within the server-wide budget of calls per minute; on
-  429 the client waits for `Retry-After` and retries a bounded number of times.
+  429 the client waits for `Retry-After` and retries a bounded number of times. NDOV Loket (NS
+  IFF): never from the containers; only the maintainer command `make ns-change-times`
+  (`sprinter_data/ns/iff.py`) downloads it, over HTTPS only (redirects included), conditionally,
+  at most 64 MiB into memory, and reads only the `stations.dat` member (at most 2 MiB
+  uncompressed, never extracted to disk, every record validated) before it writes
+  `data/official/ns-change-times.csv`.
 
 - **Favourites and settings.** `PUT /api/favourites` replaces the account's whole list (at most
   20, each from–to pair once, station ids of at most 100 characters `A–Z a–z 0–9 : . _ -`); a
