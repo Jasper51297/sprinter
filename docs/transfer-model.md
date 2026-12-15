@@ -110,7 +110,9 @@ the trains of each change on their platforms and estimates the change again with
 platform, with its coach and unit counted from the front). Positions are distances along a
 platform's axis in the station map (`StationPlatform.axis_start` is 0, `axis_end` is
 `length_m`), the axis `AccessPoint.position_m`, `StopBoard.position_m` and
-`PathFeatures.from_position_m` / `to_position_m` use.
+`PathFeatures.from_position_m` / `to_position_m` use. Access points and path ends can lie
+below 0 or above `length_m`: they are then on another area of the same island beyond the
+platform's end (another section, or the head of a terminus), with no track in between.
 
 **Direction of travel.** The trip's previous and next stops are projected on the platform's
 axis (a local flat projection); the train travels from the previous toward the next. At its
