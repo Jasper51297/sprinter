@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -197,13 +198,21 @@ def running_app(
     limits: Limits | None = None,
     wait: bool = True,
     signed_in: bool = True,
+    ns_transport: httpx.AsyncBaseTransport | None = None,
     **overrides: Any,
 ) -> Iterator[tuple[TestClient, EngineHost]]:
     """The app on ``tmp_path`` as data dir; with ``wait``, after its first engine load; with
-    ``signed_in``, its client holds the session of an admin account named ``tester``."""
+    ``signed_in``, its client holds the session of an admin account named ``tester``. NS calls
+    go to ``ns_transport`` (with ``ns_api_key`` among ``overrides``)."""
     s = settings(tmp_path, **overrides)
     host = EngineHost(s.paths, options or HostOptions(), clock=clock, warmup=warmup)
-    app = create_app(s, engine_host=host, limits=limits or Limits.build(GENEROUS), clock=clock)
+    app = create_app(
+        s,
+        engine_host=host,
+        limits=limits or Limits.build(GENEROUS),
+        clock=clock,
+        ns_transport=ns_transport,
+    )
     with TestClient(app, base_url=ORIGIN) as client:
         if wait:
             host.wait_idle(120)

@@ -76,7 +76,7 @@ describe('search → results → transfer → outcome, on the server', () => {
     const table = screen.getByRole('table');
     for (const row of [
       'Getting off the train',
-      'Along the platforms (best door)',
+      'Along the platforms',
       'Walking/running',
       'Stairs, escalators, lifts',
       'Ticket gates (train ↔ metro)',
@@ -89,6 +89,9 @@ describe('search → results → transfer → outcome, on the server', () => {
       ).toBeInTheDocument();
     }
     expect(within(table).getByRole('row', { name: /Total you need 59 s/ })).toBeInTheDocument();
+    expect(
+      within(table).getByRole('rowheader', { name: /Along the platforms.*best door/ }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/does not respect the whistle/)).toBeInTheDocument();
     expect(screen.getByText('From OpenStreetMap.')).toBeInTheDocument();
     expect(screen.getByText(/stairs down \(30 steps\)/)).toBeInTheDocument();

@@ -7,7 +7,7 @@ body is stopped at the limit too.
 
 | Route | Limit |
 |---|---|
-| ``POST /api/search``, ``POST /api/reestimate`` | 64 KiB |
+| ``POST /api/search``, ``POST /api/reestimate``, ``POST /api/coach`` | 64 KiB |
 | ``POST /api/outcomes``, ``PATCH /api/outcomes/{id}`` | 16 KiB |
 | ``POST /api/outcomes/import`` | 26 MiB |
 | the passkey ``…/finish`` routes (a credential with its attestation) | 16 KiB |
@@ -34,11 +34,13 @@ docs/deploy.md):
 
 | What | Key | Default |
 |---|---|---|
-| search and re-estimate | account | 30 per minute |
-| search and re-estimate | client address | 60 per minute |
+| search, re-estimate and coach advice | account | 30 per minute |
+| search, re-estimate and coach advice | client address | 60 per minute |
 | ``POST /api/live`` | account | 12 per minute |
 | calls to NS behind ``/api/live`` (cached answers are free) | the server | 60 per minute |
 | calls to NS behind ``/api/live`` (cached answers are free) | account | 10 per minute |
+| calls to NS behind ``/api/coach`` (cached answers are free) | the server | 30 per minute |
+| calls to NS behind ``/api/coach`` (cached answers are free) | account | 12 per minute |
 | outcome import | account | 3 per hour |
 | changes (outcomes, learning setting, profiles, favourites, settings) | account | 60 per minute |
 | reads: outcomes, status, calibration, events, favourites, settings, stations | account | 120/min |
@@ -50,7 +52,8 @@ docs/deploy.md):
 | failed passkey sign-ins, recovery codes and links | address (codes: also account) | 5 in 10 min |
 
 Once 75 % of the server's NS calls of the minute are spent, only accounts that made fewer than
-3 calls within the minute get another (``NsBudget``).
+3 calls within the minute get another (``NsBudget``); live data and coach advice each have their
+own ``NsBudget``.
 
 Five failures within 10 minutes lock the key out for 15 minutes (``auth.FailureThrottle``).
 Sign-ups within 24 hours and the number of accounts are counted in the database
@@ -88,6 +91,7 @@ FAVOURITES_BODY_BYTES = 16 * 1024
 _POST_LIMITS = {
     "/api/search": ROUTING_BODY_BYTES,
     "/api/reestimate": ROUTING_BODY_BYTES,
+    "/api/coach": ROUTING_BODY_BYTES,
     "/api/outcomes": OUTCOME_BODY_BYTES,
     "/api/outcomes/import": IMPORT_BODY_BYTES,
     "/api/auth/signup/finish": PASSKEY_BODY_BYTES,
@@ -233,10 +237,11 @@ FAIR_SHARE_CALLS = 3
 
 
 class NsBudget:
-    """The NS calls behind ``/api/live``: each account at most its own per-minute limit, all
-    accounts together the server's; once ``FAIR_SHARE_FROM`` of the server's minute is spent,
-    only an account that made fewer than ``FAIR_SHARE_CALLS`` calls within the minute gets one,
-    so a few busy accounts cannot spend the minute for everyone. Thread-safe."""
+    """The NS calls behind one route (``/api/live``, ``/api/coach``): each account at most its
+    own per-minute limit, all accounts together the server's; once ``FAIR_SHARE_FROM`` of the
+    server's minute is spent, only an account that made fewer than ``FAIR_SHARE_CALLS`` calls
+    within the minute gets one, so a few busy accounts cannot spend the minute for everyone.
+    Thread-safe."""
 
     def __init__(self, server: RateLimiter, per_account: RateLimiter) -> None:
         self._server = server
@@ -271,6 +276,8 @@ class LimitSettings:
     live_per_account_minute: int = 12
     live_ns_calls_per_minute: int = 60
     live_ns_calls_per_account_minute: int = 10
+    coach_ns_calls_per_minute: int = 30
+    coach_ns_calls_per_account_minute: int = 12
     import_per_account_hour: int = 3
     sign_up_options_per_address_hour: int = 10
     sign_in_options_per_address_minute: int = 30
@@ -290,6 +297,8 @@ class Limits:
     live_account: RateLimiter
     live_ns: RateLimiter
     live_ns_account: RateLimiter
+    coach_ns: RateLimiter
+    coach_ns_account: RateLimiter
     import_account: RateLimiter
     write_account: RateLimiter
     read_account: RateLimiter
@@ -310,6 +319,8 @@ class Limits:
     )
     live_ns_budget: NsBudget = field(init=False)
     """The NS budget over ``live_ns`` and ``live_ns_account``."""
+    coach_ns_budget: NsBudget = field(init=False)
+    """The NS budget over ``coach_ns`` and ``coach_ns_account``."""
     recovering: set[str] = field(default_factory=set)
     """Client addresses with a recovery attempt in flight (one at a time each)."""
     recovering_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -319,6 +330,7 @@ class Limits:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "live_ns_budget", NsBudget(self.live_ns, self.live_ns_account))
+        object.__setattr__(self, "coach_ns_budget", NsBudget(self.coach_ns, self.coach_ns_account))
 
     @classmethod
     def build(
@@ -331,6 +343,8 @@ class Limits:
             live_account=RateLimiter(s.live_per_account_minute, 60, clock=clock),
             live_ns=RateLimiter(s.live_ns_calls_per_minute, 60, clock=clock),
             live_ns_account=RateLimiter(s.live_ns_calls_per_account_minute, 60, clock=clock),
+            coach_ns=RateLimiter(s.coach_ns_calls_per_minute, 60, clock=clock),
+            coach_ns_account=RateLimiter(s.coach_ns_calls_per_account_minute, 60, clock=clock),
             import_account=RateLimiter(s.import_per_account_hour, 3600, clock=clock),
             write_account=RateLimiter(s.writes_per_account_minute, 60, clock=clock),
             read_account=RateLimiter(s.reads_per_account_minute, 60, clock=clock),

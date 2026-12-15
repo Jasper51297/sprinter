@@ -135,15 +135,22 @@ export const MODE_LABEL: Readonly<Record<Mode, string>> = {
 /**
  * Rows of the time breakdown, in the order of docs/transfer-model.md. The learned correction's
  * note says what it rests on (`learned` of the estimate; a search saved by an earlier app version
- * has none).
+ * has none); the walk along the platforms says where it starts (`alongPlatforms`: the best door,
+ * or the coach of the advice).
  */
 export function breakdownRows(
   b: TransferBreakdown,
   learned?: LearnedCorrection | null,
+  alongPlatforms: string = t('results.row.onPlatformBestDoor'),
 ): readonly { key: keyof TransferBreakdown; label: string; seconds: Seconds; note?: string }[] {
   return [
     { key: 'alight', label: t('results.row.alight'), seconds: b.alight },
-    { key: 'onPlatform', label: t('results.row.onPlatform'), seconds: b.onPlatform },
+    {
+      key: 'onPlatform',
+      label: t('results.row.onPlatform'),
+      seconds: b.onPlatform,
+      note: alongPlatforms,
+    },
     { key: 'horizontal', label: t('results.row.horizontal'), seconds: b.horizontal },
     { key: 'vertical', label: t('results.row.vertical'), seconds: b.vertical },
     { key: 'gates', label: t('results.row.gates'), seconds: b.gates },

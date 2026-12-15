@@ -52,6 +52,16 @@ export const explain = {
 
   'explain.assumption.bestDoor':
     'gaat ervan uit dat je bij de beste deur staat (waar de trein langs het perron stopt, is onbekend)',
+  'explain.assumption.coach':
+    'gaat ervan uit dat je in rijtuig {coach} van {coaches} zit, geteld vanaf de voorkant{unit}, en uitstapt bij de deur die het dichtst bij je route is; {source}',
+  'explain.assumption.onwardDoor':
+    'gaat ervan uit dat je de volgende trein instapt bij de deur die het dichtst bij je route is{unit}; {source}',
+  'explain.coach.unit': ' (treinstel {unit} van {units})',
+  'explain.coach.onwardUnit':
+    ' van treinstel {unit} van {units}, dat je volgende overstap nodig heeft',
+  'explain.coach.sourceNs': 'de positie van de trein komt van NS',
+  'explain.coach.sourceStopBoards':
+    'de positie van de trein is geschat uit de stopborden (OpenStreetMap)',
   'explain.assumption.heuristicGeometry':
     'geschatte indeling van het station: geen stationskaart voor deze twee sporen',
   'explain.assumption.lift': 'gaat met een lift: er is geen route met trappen of roltrappen',

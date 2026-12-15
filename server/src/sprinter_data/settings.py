@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     sprinter_live_per_account_minute: int = Field(default=12, ge=1, le=10_000)
     sprinter_live_ns_calls_per_minute: int = Field(default=60, ge=1, le=10_000)
     sprinter_live_ns_calls_per_account_minute: int = Field(default=10, ge=1, le=10_000)
+    # Calls to NS Virtual Train behind /api/coach (decision D30); cached answers are free.
+    sprinter_coach_ns_calls_per_minute: int = Field(default=30, ge=1, le=10_000)
+    sprinter_coach_ns_calls_per_account_minute: int = Field(default=12, ge=1, le=10_000)
     sprinter_imports_per_account_hour: int = Field(default=3, ge=1, le=1000)
     sprinter_writes_per_account_minute: int = Field(default=60, ge=1, le=10_000)
     sprinter_reads_per_account_minute: int = Field(default=120, ge=1, le=10_000)
