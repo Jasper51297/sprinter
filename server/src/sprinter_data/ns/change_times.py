@@ -5,10 +5,14 @@ The file is UTF-8 text with ``\\n`` line ends:
 
 - ``#`` comment lines first. They name the source, the IFF validity and version, the retrieval
   time, the zip's sha256, the HTTP validators of the download and the licence. A
-  ``# Licence: CC0 1.0`` line is required.
+  ``# Licence: CC0 1.0`` line is required. Comment lines hold no comma, so a spreadsheet that
+  opens the file keeps each of them in its first cell.
 - Then the header ``code,name,change_s``, then one row per station, sorted by code.
   ``code`` is the NS/IFF station code (``ut``), ``name`` the IFF name, ``change_s`` the change
-  time in whole minutes, as seconds (60-900).
+  time in whole minutes, as seconds (120-900).
+- A name starts with a letter or an apostrophe and holds only letters (including Latin-1 ones
+  such as ``â`` and ``ø``), digits, spaces and ``' . ( ) / -``. No cell can start with ``=``,
+  ``+``, ``-`` or ``@``, so a spreadsheet never reads one as a formula.
 
 ``load_change_times`` refuses any file that breaks one of these rules, so the snapshot builder
 never reads a half-written or hand-mangled file. ``sprinter_data.ns.iff`` writes the file with
@@ -31,13 +35,14 @@ IFF_CODE: Final = re.compile(r"^[a-z0-9]{1,8}$")
 
 HEADER: Final = ("code", "name", "change_s")
 LICENCE: Final = "Licence: CC0 1.0"
-MIN_CHANGE_S: Final = 60
+MIN_CHANGE_S: Final = 120
 MAX_CHANGE_S: Final = 900
 MIN_STATIONS: Final = 300
 """Fewer rows than this means a truncated or wrong source; NS lists about 400 such stations."""
 MAX_FILE_BYTES: Final = 1024 * 1024
 MAX_NAME_CHARS: Final = 64
 _DIGITS: Final = re.compile(r"^[0-9]{1,4}$")
+_NAME: Final = re.compile(r"^['A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9 '.()/-]*$")
 
 
 class ChangeTimesError(ValueError):
@@ -95,13 +100,12 @@ def check_rows(rows: Sequence[ChangeTime], *, where: Sequence[str] | None = None
         at = where[i] if where is not None else f"row {i + 1}"
         if not IFF_CODE.fullmatch(row.code):
             raise ChangeTimesError(f"{at}: station code {row.code!r} is not 1-8 of a-z 0-9")
-        if (
-            not row.name
-            or row.name != row.name.strip()
-            or len(row.name) > MAX_NAME_CHARS
-            or not row.name.isprintable()
-        ):
-            raise ChangeTimesError(f"{at}: station name of {row.code!r} is empty or not plain text")
+        if len(row.name) > MAX_NAME_CHARS or not _NAME.fullmatch(row.name):
+            raise ChangeTimesError(
+                f"{at}: station name of {row.code!r} is empty, too long or holds characters "
+                "other than letters, digits, spaces and ' . ( ) / -, or does not start with a "
+                "letter or '"
+            )
         if not (MIN_CHANGE_S <= row.change_s <= MAX_CHANGE_S) or row.change_s % 60:
             raise ChangeTimesError(
                 f"{at}: change_s of {row.code!r} is {row.change_s}; it must be whole minutes "
@@ -113,6 +117,12 @@ def check_rows(rows: Sequence[ChangeTime], *, where: Sequence[str] | None = None
         previous = row.code
     if len(rows) < MIN_STATIONS:
         raise ChangeTimesError(f"only {len(rows)} stations; at least {MIN_STATIONS} are expected")
+
+
+def check_comment(line: str) -> None:
+    """A comment line's text (without ``# ``): one line of printable text without a comma."""
+    if not line.isprintable() or "," in line:
+        raise ChangeTimesError(f"comment line {line[:40]!r} is not one line of text without commas")
 
 
 def parse_change_times(data: bytes) -> ChangeTimes:
@@ -132,6 +142,10 @@ def parse_change_times(data: bytes) -> ChangeTimes:
     n = 0
     while n < len(lines) and lines[n].startswith("#"):
         comments.append(lines[n][1:].strip())
+        try:
+            check_comment(comments[-1])
+        except ChangeTimesError as exc:
+            raise ChangeTimesError(f"line {n + 1}: {exc}") from exc
         n += 1
     if not any(c.startswith(LICENCE) for c in comments):
         raise ChangeTimesError(f"the comment line '# {LICENCE}' is missing")
@@ -176,8 +190,7 @@ def render_change_times(rows: Iterable[ChangeTime], comments: Sequence[str]) -> 
     check_rows(ordered)
     out = io.StringIO()
     for line in comments:
-        if not line.isprintable():
-            raise ChangeTimesError("comment lines must be plain text on one line")
+        check_comment(line)
         out.write(f"# {line}\n")
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(HEADER)

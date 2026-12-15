@@ -51,11 +51,33 @@ def test_round_trip_keeps_rows_comments_and_hash(tmp_path: Path) -> None:
     assert times.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def test_names_with_commas_and_accents_round_trip() -> None:
-    rows = [*change_time_rows({}), ChangeTime("fwd", "Feanwâlden, Fr", 120)]
-    data = render_change_times(rows, ["Licence: CC0 1.0"])
-    assert '"Feanwâlden, Fr"' in data.decode("utf-8")
-    assert parse_change_times(data).rows[0] == ChangeTime("fwd", "Feanwâlden, Fr", 120)
+def test_names_with_accents_and_punctuation_round_trip() -> None:
+    names = {"fwd": "Feanwâlden", "hde": "'t Harde", "kkdgl": "Köln Messe/De Gl.11-12"}
+    rows = [*change_time_rows({}), *(ChangeTime(c, n, 120) for c, n in names.items())]
+    times = parse_change_times(render_change_times(rows, ["Licence: CC0 1.0"]))
+    assert {r.code: r.name for r in times.rows if r.code in names} == names
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        '=HYPERLINK("https://evil.example","Utrecht")',
+        "@SUM(1+1)",
+        "+31 Station",
+        "-2+3",
+        "Utrecht, Centraal",
+        'Utrecht "CS"',
+        "A&B",
+        "Tab\there",
+        " Leading space",
+        "",
+        "x" * 65,
+    ],
+)
+def test_names_a_spreadsheet_could_misread_are_refused(name: str) -> None:
+    """Formula injection: no cell may start with = + - @, and no name may hold , or quotes."""
+    with pytest.raises(ChangeTimesError, match="station name of 'aa'"):
+        render_change_times([ChangeTime("aa", name, 120), *FILLER], ["Licence: CC0 1.0"])
 
 
 @pytest.mark.parametrize(
@@ -67,7 +89,10 @@ def test_names_with_commas_and_accents_round_trip() -> None:
         (GOOD_HEAD + "UT,Utrecht,300\n" + _filler_csv(), "station code"),
         (GOOD_HEAD + "utrechtcs,Utrecht,300\n" + _filler_csv(), "station code"),
         (GOOD_HEAD + "aa,A,150\n" + _filler_csv(), "whole minutes"),
+        (GOOD_HEAD + "aa,A,60\n" + _filler_csv(), "whole minutes from 120"),
         (GOOD_HEAD + "aa,A,0\n" + _filler_csv(), "whole minutes"),
+        (GOOD_HEAD + "aa,=1+1,120\n" + _filler_csv(), "station name"),
+        ("# Licence: CC0 1.0\n# a,=1+1\ncode,name,change_s\n" + _filler_csv(), "line 2: comment"),
         (GOOD_HEAD + "aa,A,960\n" + _filler_csv(), "whole minutes"),
         (GOOD_HEAD + "aa,A,5m\n" + _filler_csv(), "not a number"),
         (GOOD_HEAD + "aa,A,-60\n" + _filler_csv(), "not a number"),
@@ -101,8 +126,10 @@ def test_non_utf8_and_oversized_files_are_refused(tmp_path: Path) -> None:
 
 
 def test_render_validates_its_input() -> None:
-    with pytest.raises(ChangeTimesError, match="plain text"):
+    with pytest.raises(ChangeTimesError, match="one line of text without commas"):
         render_change_times(change_time_rows(), ["Licence: CC0 1.0", "two\nlines"])
+    with pytest.raises(ChangeTimesError, match="one line of text without commas"):
+        render_change_times(change_time_rows(), ["Licence: CC0 1.0", 'ETag: "a",=1+1'])
     with pytest.raises(ChangeTimesError, match="Licence"):
         render_change_times(change_time_rows(), ["no licence"])
     with pytest.raises(ChangeTimesError, match="duplicate"):

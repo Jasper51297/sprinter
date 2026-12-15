@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import io
+import lzma
+import struct
 import zipfile
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -26,6 +29,7 @@ from sprinter_data.settings import Settings, load_settings
 NOW = datetime(2026, 12, 15, 7, 30, tzinfo=UTC)
 URL = "https://ndov.example/ns/ns-latest.zip"
 EXTRA = [
+    record("ah", "Arnhem Centraal", 5),
     record("ut", "Utrecht Centraal", 5),
     record("fwd", "Feanwâlden", 2),
     record("ehst", "Eindhoven Stadion", 0),  # a transfer station without a time: not written
@@ -99,6 +103,9 @@ def test_bad_records_are_refused_with_their_line(line: str, message: str) -> Non
         ("@100,31022026,11122027,0016,x", "DDMMYYYY"),
         ("@100,2026-12-07,11122027,0016,x", "DDMMYYYY"),
         ("@100,11122027,07122026,0016,x", "ends before it starts"),
+        ('@100,07122026,11122027,16,IFF,=HYPERLINK("https://evil.example","x")', "without ,"),
+        ('@100,07122026,11122027,16,IFF "x"', "without ,"),
+        ("@100,07122026,11122027,16," + "x" * 81, "without ,"),
     ],
 )
 def test_bad_headers_are_refused(header: str, message: str) -> None:
@@ -109,6 +116,10 @@ def test_bad_headers_are_refused(header: str, message: str) -> None:
 def test_undecodable_and_empty_files_are_refused() -> None:
     with pytest.raises(iff.IffError, match="cp1252"):
         iff.parse_stations_dat(_dat() + b"1,zz,02,02,NL  ,0000,  ,0,0,\x81\r\n")
+    # A file that turned into UTF-8 would decode as cp1252 too, into mojibake: refused.
+    utf8 = _dat().decode("cp1252").encode("utf-8")
+    with pytest.raises(iff.IffError, match="is UTF-8, not cp1252"):
+        iff.parse_stations_dat(utf8)
     with pytest.raises(iff.IffError, match="empty"):
         iff.parse_stations_dat(b"\r\n")
 
@@ -145,6 +156,31 @@ def _zip_with_duplicate() -> bytes:
     return buf.getvalue()
 
 
+@pytest.mark.parametrize("method", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_members_compressed_other_than_deflate_are_refused(method: int) -> None:
+    """zipfile decompresses whole bzip2 and LZMA blocks before a read limit applies."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=method) as zf:
+        zf.writestr("stations.dat", _dat())
+    with pytest.raises(iff.IffError, match=f"compression method {method}, not deflate"):
+        iff.read_member(buf.getvalue())
+
+
+def test_a_member_that_compresses_implausibly_well_is_refused() -> None:
+    with pytest.raises(iff.IffError, match="more than 100 to 1"):
+        iff.read_member(iff_zip({"stations.dat": b"\0" * (1024 * 1024)}))
+
+
+def test_a_member_that_lies_about_its_size_stops_at_the_declared_size() -> None:
+    """A deflate member declaring 1000 bytes but holding 4 MiB: reading stops at the declared
+    size and the checksum fails; at no point is more than the limit inflated."""
+    data = bytearray(iff_zip({"stations.dat": b"\0" * (4 * 1024 * 1024)}))
+    for signature, offset in ((b"PK\x03\x04", 22), (b"PK\x01\x02", 24)):
+        struct.pack_into("<I", data, data.index(signature) + offset, 1000)
+    with pytest.raises(iff.IffError, match="can't be read: BadZipFile"):
+        iff.read_member(bytes(data))
+
+
 def test_a_member_whose_data_is_corrupt_is_refused() -> None:
     data = bytearray(iff_zip({"stations.dat": _dat()}))
     start = data.index(b"stations.dat") + len("stations.dat") + 10
@@ -171,17 +207,22 @@ def _serve(body: bytes, seen: list[httpx.Request] | None = None) -> httpx.MockTr
     return httpx.MockTransport(handler)
 
 
+LAST_MODIFIED = datetime(2026, 12, 8, 13, 20, 7, tzinfo=UTC)
+
+
 def test_download_is_conditional_and_identifies_itself() -> None:
     seen: list[httpx.Request] = []
     got = iff.download(URL, transport=_serve(b"zip", seen))
-    assert got == iff.Download(b"zip", '"v1"', "Tue, 08 Dec 2026 13:20:07 GMT")
+    assert got == iff.Download(b"zip", '"v1"', LAST_MODIFIED)
     assert seen[0].headers["User-Agent"] == iff.GENERIC_USER_AGENT
+    assert seen[0].headers["Accept-Encoding"] == "identity"
     assert "If-None-Match" not in seen[0].headers
-    again = iff.download(
-        URL, agent="ua", etag='"v1"', last_modified="x", transport=_serve(b"zip", seen)
-    )
+    again = iff.download(URL, etag='"v1"', last_modified=LAST_MODIFIED, transport=_serve(b"", seen))
     assert again is None
-    assert seen[1].headers["If-Modified-Since"] == "x"
+    assert seen[1].headers["If-Modified-Since"] == "Tue, 08 Dec 2026 13:20:07 GMT"
+    # A validator that is not a plain ETag (here: one read back from a tampered file) is not sent.
+    iff.download(URL, etag='"é"', transport=_serve(b"zip", seen))
+    assert "If-None-Match" not in seen[2].headers
 
 
 def test_download_refuses_plain_http_redirects_errors_and_size() -> None:
@@ -205,13 +246,57 @@ def test_download_refuses_plain_http_redirects_errors_and_size() -> None:
         iff.download(URL, limit=10, transport=httpx.MockTransport(chunked))
 
 
-def test_odd_validators_are_not_kept() -> None:
-    assert iff._validator(None) is None
-    assert iff._validator("  ") is None
-    assert iff._validator("x" * 200) is None
-    assert iff._validator("tag\x01") is None
-    assert iff._validator('W/"é"') is None
-    assert iff._validator(' "v1" ') == '"v1"'
+def test_download_refuses_compressed_transfer_encodings() -> None:
+    def gzipped(request: httpx.Request) -> httpx.Response:
+        # A stream, so httpx does not decode the body before the check.
+        return httpx.Response(
+            200, headers={"Content-Encoding": "gzip"}, stream=httpx.ByteStream(b"\x1f\x8b")
+        )
+
+    with pytest.raises(iff.IffError, match="Content-Encoding 'gzip'"):
+        iff.download(URL, transport=httpx.MockTransport(gzipped))
+
+
+def test_download_has_an_overall_deadline() -> None:
+    class Slow(httpx.SyncByteStream):
+        def __iter__(self) -> Iterator[bytes]:
+            yield from (b"x" * (1 << 20),) * 3  # one chunk per MiB
+
+    ticks = iter([0.0, 10.0, 400.0, 800.0])
+
+    def trickle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=Slow())
+
+    with pytest.raises(iff.IffError, match="longer than 300 s"):
+        iff.download(URL, clock=lambda: next(ticks), transport=httpx.MockTransport(trickle))
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [
+        (None, None),
+        ("  ", None),
+        ('"v1"', '"v1"'),
+        (' W/"v-1" ', 'W/"v-1"'),
+        ('"a",=1+1', None),  # a comma would start a new cell in the file
+        ('"a"b"', None),
+        ('"é"', None),
+        ("v1", None),
+        ('"' + "x" * 200 + '"', None),
+    ],
+)
+def test_only_plain_etags_are_kept(value: str | None, kept: str | None) -> None:
+    assert iff.etag_or_none(value) == kept
+
+
+def test_last_modified_is_parsed_and_stored_in_a_fixed_format() -> None:
+    assert iff.last_modified_or_none("Tue, 08 Dec 2026 13:20:07 GMT") == LAST_MODIFIED
+    assert iff.last_modified_or_none("Tue, 08 Dec 2026 14:20:07 +0100") == LAST_MODIFIED
+    for odd in (None, "yesterday", "Tue, 08 Dec 2026 13:20:07", "x" * 100, "Dï, 08 Dec 2026"):
+        assert iff.last_modified_or_none(odd) is None
+    assert iff.stored_time_or_none("2026-12-08T13:20:07Z") == LAST_MODIFIED
+    for odd in (None, "Tue, 08 Dec 2026 13:20:07 GMT", "2026-12-08 13:20:07"):
+        assert iff.stored_time_or_none(odd) is None
 
 
 # ---- the agreement guard ---------------------------------------------------------------------
@@ -236,9 +321,16 @@ def test_the_agreement_comes_from_the_environment_or_the_env_file(
     iff.require_agreement(load_settings(tmp_path / "absent.env"))
 
 
-def test_user_agent_names_the_contact_only_when_configured() -> None:
-    assert iff.agent_for(_settings()) == iff.GENERIC_USER_AGENT
-    assert "ops@example.org" in iff.agent_for(_settings(ovapi_user_agent_contact="ops@example.org"))
+def test_no_contact_details_go_to_ndov(tmp_path: Path) -> None:
+    """OVAPI_USER_AGENT_CONTACT is for OVapi only: NDOV gets the generic client name."""
+    seen: list[httpx.Request] = []
+    settings = _settings(
+        sprinter_ndov_agreement="signed", ovapi_user_agent_contact="ops@example.org"
+    )
+    zip_bytes = iff_zip({"stations.dat": _dat()})
+    iff.refresh(tmp_path / "ct.csv", settings, url=URL, now=NOW, transport=_serve(zip_bytes, seen))
+    assert seen[0].headers["User-Agent"] == iff.GENERIC_USER_AGENT
+    assert "example.org" not in str(seen[0].headers)
 
 
 # ---- the command -----------------------------------------------------------------------------
@@ -256,6 +348,8 @@ def test_refresh_writes_the_file_then_asks_conditionally(tmp_path: Path) -> None
     assert times.comment_value("Zip sha256") == hashlib.sha256(zip_bytes).hexdigest()
     assert times.comment_value("Retrieved") == "2026-12-15T07:30:00Z"
     assert times.comment_value("ETag") == '"v1"'
+    assert times.comment_value("Last-Modified") == "2026-12-08T13:20:07Z"
+    assert all("," not in line for line in times.comments)
     assert times.comment_value("IFF validity") == (
         "2026-12-07 to 2027-12-11; version 16; company 100; IFF Standaard uit RIF"
     )
@@ -268,20 +362,35 @@ def test_refresh_writes_the_file_then_asks_conditionally(tmp_path: Path) -> None
     before = out.read_bytes()
     lines = iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(zip_bytes, seen))
     assert seen[-1].headers["If-None-Match"] == '"v1"'
+    assert seen[-1].headers["If-Modified-Since"] == "Tue, 08 Dec 2026 13:20:07 GMT"
     assert "HTTP 304" in lines[0]
     assert out.read_bytes() == before
+    assert not any("WARNING" in line for line in lines)
 
 
-def test_refresh_reports_differences(tmp_path: Path) -> None:
-    out = write_change_times(tmp_path / "ct.csv", {"ut": 240, "zl": 300, "fwd": 120})
+def test_refresh_warns_when_the_iff_is_not_valid_today(tmp_path: Path) -> None:
+    zip_bytes = iff_zip({"stations.dat": _dat()})
+    later = datetime(2028, 1, 1, tzinfo=UTC)
+    lines = iff.refresh(
+        tmp_path / "ct.csv", SIGNED, url=URL, now=later, transport=_serve(zip_bytes)
+    )
+    assert "WARNING: this IFF is not valid today (2028-01-01); check NDOV's file" in lines
+    assert load_change_times(tmp_path / "ct.csv").seconds_by_code()["ut"] == 300  # still written
+
+
+def test_refresh_reports_differences_shorter_times_first(tmp_path: Path) -> None:
+    out = write_change_times(tmp_path / "ct.csv", {"ah": 300, "fwd": 240, "ut": 240, "zl": 300})
     zip_bytes = iff_zip({"stations.dat": _dat()})
     plain = httpx.MockTransport(lambda _: httpx.Response(200, content=zip_bytes))
     lines = iff.refresh(out, SIGNED, url=URL, now=NOW, transport=plain)
     text = "\n".join(lines)
-    assert "changed  ut (Utrecht Centraal) 240 s → 300 s" in text
+    assert "SHORTER change times at 1 stations: pass 1 and every fallback" in text
+    assert "  SHORTER  fwd (Feanwâlden) 240 s → 120 s" in lines
+    assert text.index("SHORTER") < text.index("removed") < text.index("longer")
+    assert "longer   ut (Utrecht Centraal) 240 s → 300 s" in text
     assert "removed  zl (ZL) 300 s" in text
-    assert "renamed  fwd FWD → Feanwâlden" in text
-    assert "added 0, removed 1, changed 1, renamed 1" in text
+    assert "renamed  ah AH → Arnhem Centraal" in text
+    assert "added 0, removed 1, shorter 1, longer 1, renamed 1" in text
     assert load_change_times(out).comment_value("ETag") is None
     # The same zip again (a server without validators): nothing written.
     before = out.read_bytes()
@@ -313,6 +422,12 @@ def test_refresh_writes_nothing_on_bad_data(tmp_path: Path) -> None:
     bad = iff_zip({"stations.dat": _dat([record("ut", "Utrecht", 20)])})
     with pytest.raises(iff.IffError, match="0-15 minutes"):
         iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(bad))
+    one_minute = iff_zip({"stations.dat": _dat([record("ut", "Utrecht", 1)])})
+    with pytest.raises(ChangeTimesError, match="whole minutes from 120 to 900 s"):
+        iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(one_minute))
+    formula = iff_zip({"stations.dat": _dat([record("ut", "=1+1", 5)])})
+    with pytest.raises(ChangeTimesError, match="station name of 'ut'"):
+        iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(formula))
     with pytest.raises(iff.IffError, match="missing"):
         iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(iff_zip({"x.dat": b""})))
     assert out.read_bytes() == before
@@ -341,3 +456,29 @@ def test_main_exit_codes(
     assert iff.main(out) == 0
     assert capsys.readouterr().out == "done\n"
     assert iff._now().tzinfo is UTC
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ConnectError("no route"),
+        httpx.InvalidURL("bad host"),
+        UnicodeEncodeError("ascii", "é", 0, 1, "not ascii"),
+        lzma.LZMAError("corrupt"),
+        MemoryError(),
+        OSError("disk full"),
+    ],
+)
+def test_main_turns_every_failure_into_a_message(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: BaseException,
+) -> None:
+    def fail(*args: object, **kwargs: object) -> list[str]:
+        raise error
+
+    monkeypatch.setattr(iff, "load_settings", lambda: SIGNED)
+    monkeypatch.setattr(iff, "refresh", fail)
+    assert iff.main(["--out", str(tmp_path / "ct.csv")]) == 1
+    assert "nothing written" in capsys.readouterr().err

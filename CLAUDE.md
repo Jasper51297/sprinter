@@ -74,7 +74,7 @@ code being written, delete it.
 10. **Data etiquette.**
     - OVapi: ≤1 request per feed per minute, conditional GET, User-Agent contact string from `.env`, back off on 429.
     - NS API: only via the server, cached.
-    - NDOV (NS IFF): only through `make ns-change-times`, run by a maintainer who signed the GOVI agreement (`SPRINTER_NDOV_AGREEMENT=signed`). Nothing else (worker, API, image build, CI, tests) contacts NDOV.
+    - NDOV (NS IFF): only through `make ns-change-times`, run by a maintainer who signed the GOVI agreement (`SPRINTER_NDOV_AGREEMENT=signed`), with a generic User-Agent (the OVapi contact is not sent). Nothing else (worker, API, image build, CI, tests) contacts NDOV.
     - Never scrape consumer apps or websites.
 11. **Licences.**
     - GTFS-NL is CC0, but its `shapes.txt` is ODbL and ticketing files are NC-ND, so they are excluded from fixtures and snapshots.

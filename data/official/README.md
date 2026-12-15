@@ -6,17 +6,23 @@ overstaptijd" in NS IFF `stations.dat`), decision D28.
 ## What the file contains
 
 - `#` comment lines: the source URL, the IFF validity, version and company, the retrieval time
-  (UTC), the sha256 of the downloaded zip, the download's `ETag` and `Last-Modified`, and the
-  licence.
+  (UTC), the sha256 of the downloaded zip, the download's `ETag` and `Last-Modified` (stored as
+  `2026-12-08T13:20:07Z`), and the licence. No comment line holds a comma.
 - A header `code,name,change_s`, then one row per station, sorted by code:
   - `code`: the NS/IFF station code, as GTFS-NL's `stop_code` of the station's stop area (`ut`);
   - `name`: the station name in IFF;
   - `change_s`: the standard change time in seconds (IFF gives whole minutes).
-- Only stations IFF marks as transfer stations, with a change time of at least one minute.
+- Only stations IFF marks as transfer stations, with a change time above zero.
 
-`sprinter_data.ns.change_times.load_change_times` checks every rule above (codes `a-z0-9`, 1-8
-characters; 60-900 s in whole minutes; no duplicates; at least 300 stations; the licence line)
-and refuses the whole file otherwise.
+`sprinter_data.ns.change_times.load_change_times` checks every rule above and refuses the whole
+file otherwise:
+
+- codes are 1-8 characters `a-z0-9`, sorted, without duplicates; at least 300 stations;
+- `change_s` is 120-900 s in whole minutes;
+- a name starts with a letter or `'` and holds only letters (Latin-1 included), digits, spaces
+  and `' . ( ) / -`, at most 64 characters. No cell starts with `=`, `+`, `-` or `@`, so a
+  spreadsheet never reads one as a formula;
+- comment lines hold no comma, and one of them is the licence line.
 
 ## How Sprinter uses it
 
@@ -50,11 +56,15 @@ SPRINTER_NDOV_AGREEMENT=signed make ns-change-times
 (or set `SPRINTER_NDOV_AGREEMENT=signed` in the server's `.env`). Without it the command refuses
 to run. It:
 
-1. downloads the zip over HTTPS, conditionally: when NDOV reports no change since the file's
-   `ETag` / `Last-Modified`, or the zip has the sha256 in the file, it writes nothing;
+1. downloads the zip over HTTPS with a generic User-Agent (no contact details), conditionally:
+   when NDOV reports no change since the file's `ETag` / `Last-Modified`, or the zip has the
+   sha256 in the file, it writes nothing;
 2. reads only `stations.dat`, in memory;
-3. checks every record and writes the file only when all checks pass;
-4. prints the stations added, removed, changed (old → new seconds) and renamed.
+3. checks every record and writes the file only when all checks pass (a transfer station of one
+   minute, for example, stops the refresh);
+4. prints the stations whose change time gets shorter first (pass 1 and every fallback will
+   accept quicker changes there), then those added, removed, made longer and renamed, and a
+   warning when the IFF's validity does not cover today.
 
 `--force` (`cd server && uv run python -m sprinter_data.ns.iff --force`) downloads and writes
 even when NDOV reports no change.
