@@ -3,6 +3,11 @@
 Each job is a plain function (run in a thread by the scheduler) so it can be tested and run by
 hand. Upstream etiquette: every download sends an identifying User-Agent, and the GTFS download
 is a conditional GET.
+
+The snapshot build reads NS's standard change times from the committed file
+(``DataPaths.change_times``, decision D28); the worker never downloads them. When that file is
+missing or invalid, it logs a warning and builds the timetable with every station's change time
+unknown, so pass 1 uses the defaults of ``config/modes.yaml``.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ import httpx
 from sprinter_contracts.modes import load_mode_config
 from sprinter_data.delays.download import archive_path, ensure_recent_months
 from sprinter_data.delays.fit import build_model, write_model
+from sprinter_data.ns.change_times import ChangeTimes, ChangeTimesError, load_change_times
 from sprinter_data.realtime.archive import compact_day
 from sprinter_data.realtime.poller import user_agent
 from sprinter_data.settings import DataPaths
@@ -89,13 +95,38 @@ def current_snapshot_dir(paths: DataPaths) -> Path | None:
     return folder if (folder / "manifest.json").is_file() else None
 
 
+def official_change_times(paths: DataPaths) -> ChangeTimes | None:
+    """The committed change-times file, or None (with a warning) when it is missing or invalid."""
+    try:
+        return load_change_times(paths.change_times)
+    except (ChangeTimesError, OSError) as exc:
+        log.warning("official change times not used; pass 1 uses the mode defaults: %s", exc)
+        return None
+
+
+def change_times_tag(change_times: ChangeTimes | None) -> str:
+    """The last part of a snapshot id: which change-times file the snapshot was built with."""
+    return "ctnone" if change_times is None else f"ct{change_times.sha256[:8]}"
+
+
+def needs_snapshot(paths: DataPaths) -> bool:
+    """True when there is no current snapshot, or the current one was built with another
+    change-times file than ``paths.change_times`` holds now (e.g. after a new image)."""
+    folder = current_snapshot_dir(paths)
+    if folder is None:
+        return True
+    return not folder.name.endswith(f"-{change_times_tag(official_change_times(paths))}")
+
+
 def build_daily_snapshot(
     paths: DataPaths, feed_zip: Path, today: date, *, days: int = DEFAULT_SNAPSHOT_DAYS
 ) -> str:
     """Build the snapshot for ``days`` service days from today (if not built yet), make it
-    current. The day count is part of the id, so changing the setting builds a new one."""
+    current. The day count, the feed's sha256 and the change-times file's sha256 are part of the
+    id, so a change in any of them builds a new one."""
     sha = file_sha256(feed_zip)
-    snapshot_id = f"nl-{today:%Y%m%d}-{days}d-{sha[:12]}"
+    change_times = official_change_times(paths)
+    snapshot_id = f"nl-{today:%Y%m%d}-{days}d-{sha[:12]}-{change_times_tag(change_times)}"
     out = paths.snapshots / snapshot_id
     if not (out / "manifest.json").is_file():
         work = paths.runtime / "tmp"
@@ -110,6 +141,7 @@ def build_daily_snapshot(
             snapshot_id=snapshot_id,
             created_at=int(time.time()),
             workdir=work,
+            change_times=change_times,
         )
         staging.replace(out)
     write_current_pointer(paths, snapshot_id)

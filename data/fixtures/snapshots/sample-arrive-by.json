@@ -97,7 +97,7 @@
             },
             "availableS": 360,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -106,7 +106,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -186,24 +186,25 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:17894",
+                    "stationName": "Rotterdam Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Rotterdam Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 180,
+            "conservativeNeededS": 300,
+            "slackS": 60,
             "requiredPaceMps": 0.31263327004527525,
             "tight": false,
             "risk": {
-              "pMake": 0.8904228559864253,
-              "band": "medium",
+              "pMake": 0.6697394936196376,
+              "band": "low",
               "drivers": [
                 {
                   "kind": "inbound-delay",
@@ -356,7 +357,7 @@
         "departure": 1797232200,
         "arrival": 1797235020,
         "transfers": 1,
-        "worstSlackBand": 0,
+        "worstSlackBand": 1,
         "savingS": null,
         "bet": null,
         "label": "baseline"
@@ -498,7 +499,7 @@
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
+            "conservativeNeededS": 300,
             "slackS": 60.821022727272734,
             "requiredPaceMps": 1.0665670154459392,
             "tight": true,
@@ -684,9 +685,9 @@
     ],
     "diagnostics": {
       "runs": 235,
-      "rounds": 840,
-      "labels": 12891,
-      "boardings": 150272
+      "rounds": 839,
+      "labels": 12598,
+      "boardings": 143466
     },
     "window": {
       "start": 1797222060,

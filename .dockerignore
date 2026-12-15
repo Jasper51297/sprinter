@@ -16,5 +16,7 @@
 data/*
 # Station artefacts are reviewed in git and ship as the image's read-only default (SPRINTER_STATIONS_DIR).
 !data/stations
+# NS's standard change times (CC0), read by the worker's snapshot build.
+!data/official
 docs/
 *.md

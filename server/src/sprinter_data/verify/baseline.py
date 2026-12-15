@@ -158,9 +158,8 @@ def format_baseline(
     lines = [
         f"baseline {len(results)} NS recordings: {agree} agree "
         f"({agreement([r.tolerance for r in results])}), {len(differ)} differ (target: all)",
-        f"         of those: {ours_faster} where we accept a change NS refuses "
-        f"(NS change times not loaded yet), {ns_faster} where NS is faster "
-        "(would be a missed connection)",
+        f"         of those: {ours_faster} where we accept a change NS refuses, "
+        f"{ns_faster} where NS is faster (would be a missed connection)",
     ]
     for r in differ[:shown]:
         parts = [

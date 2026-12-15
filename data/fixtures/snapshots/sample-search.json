@@ -97,7 +97,7 @@
             },
             "availableS": 360,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -106,7 +106,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -186,24 +186,25 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:17894",
+                    "stationName": "Rotterdam Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Rotterdam Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 180,
+            "conservativeNeededS": 300,
+            "slackS": 60,
             "requiredPaceMps": 0.31263327004527525,
             "tight": false,
             "risk": {
-              "pMake": 0.8904228559864253,
-              "band": "medium",
+              "pMake": 0.6697394936196376,
+              "band": "low",
               "drivers": [
                 {
                   "kind": "inbound-delay",
@@ -356,7 +357,7 @@
         "departure": 1797232200,
         "arrival": 1797235020,
         "transfers": 1,
-        "worstSlackBand": 0,
+        "worstSlackBand": 1,
         "savingS": null,
         "bet": null,
         "label": "baseline"
@@ -399,7 +400,7 @@
             },
             "availableS": 480,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -408,7 +409,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -488,24 +489,25 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:17894",
+                    "stationName": "Rotterdam Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Rotterdam Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 300,
+            "conservativeNeededS": 300,
+            "slackS": 180,
             "requiredPaceMps": 0.2256350795825867,
             "tight": false,
             "risk": {
-              "pMake": 0.9006816955337567,
-              "band": "high",
+              "pMake": 0.7852702969023672,
+              "band": "medium",
               "drivers": [
                 {
                   "kind": "inbound-delay",
@@ -763,7 +765,7 @@
             },
             "availableS": 360,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -772,7 +774,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -852,24 +854,25 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:17894",
+                    "stationName": "Rotterdam Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Rotterdam Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 180,
+            "conservativeNeededS": 300,
+            "slackS": 60,
             "requiredPaceMps": 0.31263327004527525,
             "tight": false,
             "risk": {
-              "pMake": 0.8904228559864253,
-              "band": "medium",
+              "pMake": 0.6697394936196376,
+              "band": "low",
               "drivers": [
                 {
                   "kind": "inbound-delay",
@@ -1022,7 +1025,7 @@
         "departure": 1797234000,
         "arrival": 1797236820,
         "transfers": 1,
-        "worstSlackBand": 0,
+        "worstSlackBand": 1,
         "savingS": null,
         "bet": null,
         "label": "baseline"
@@ -1065,7 +1068,7 @@
             },
             "availableS": 480,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -1074,7 +1077,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -1140,24 +1143,25 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:17894",
+                    "stationName": "Rotterdam Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Rotterdam Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 300,
+            "conservativeNeededS": 300,
+            "slackS": 180,
             "requiredPaceMps": 0.17971961631706546,
             "tight": false,
             "risk": {
-              "pMake": 0.9006816955337567,
-              "band": "high",
+              "pMake": 0.7852702969023672,
+              "band": "medium",
               "drivers": [
                 {
                   "kind": "inbound-delay",
@@ -1370,7 +1374,7 @@
             },
             "availableS": 1020,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -1379,7 +1383,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -1459,23 +1463,24 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:17894",
+                    "stationName": "Rotterdam Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Rotterdam Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 840,
+            "conservativeNeededS": 300,
+            "slackS": 720,
             "requiredPaceMps": 0.10018252445359667,
             "tight": false,
             "risk": {
-              "pMake": 0.9942031769572349,
+              "pMake": 0.9913282572127751,
               "band": "high",
               "drivers": [
                 {
@@ -1672,7 +1677,7 @@
             },
             "availableS": 420,
             "needed": {
-              "seconds": 180,
+              "seconds": 240,
               "sigmaS": 30,
               "breakdown": {
                 "alight": 0,
@@ -1681,7 +1686,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 240,
                 "calibration": 0
               },
               "path": {
@@ -1697,19 +1702,20 @@
               "geometry": "heuristic",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 240,
+                    "complexId": "stoparea:343749",
+                    "stationName": "Delft Campus"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 240 s (NS standard change time at Delft Campus)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 240,
+            "conservativeNeededS": 240,
+            "slackS": 180,
             "requiredPaceMps": 0.4618424302296863,
             "tight": false,
             "risk": {
@@ -1807,7 +1813,7 @@
             },
             "availableS": 660,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -1816,7 +1822,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -1896,23 +1902,24 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:17894",
+                    "stationName": "Rotterdam Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Rotterdam Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 480,
+            "conservativeNeededS": 300,
+            "slackS": 360,
             "requiredPaceMps": 0.15918792295679332,
             "tight": false,
             "risk": {
-              "pMake": 0.98700609921926,
+              "pMake": 0.9785810333954273,
               "band": "high",
               "drivers": [
                 {
@@ -2109,7 +2116,7 @@
             },
             "availableS": 960,
             "needed": {
-              "seconds": 180,
+              "seconds": 300,
               "sigmaS": 10,
               "breakdown": {
                 "alight": 0,
@@ -2118,7 +2125,7 @@
                 "vertical": 0,
                 "gates": 0,
                 "doorLead": 0,
-                "reserve": 180,
+                "reserve": 300,
                 "calibration": 0
               },
               "path": {
@@ -2156,23 +2163,24 @@
               "geometry": "osm",
               "assumptions": [
                 {
-                  "code": "official.default-for-mode",
+                  "code": "official.station-time",
                   "params": {
-                    "seconds": 180,
-                    "mode": "rail"
+                    "seconds": 300,
+                    "complexId": "stoparea:18217",
+                    "stationName": "Den Haag Centraal"
                   },
-                  "text": "official NS-style change time: 180 s (default for rail without an official station time)"
+                  "text": "official NS-style change time: 300 s (NS standard change time at Den Haag Centraal)"
                 }
               ],
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
-            "slackS": 780,
+            "conservativeNeededS": 300,
+            "slackS": 660,
             "requiredPaceMps": 0.04760735783703803,
             "tight": false,
             "risk": {
-              "pMake": 0.9919795222036557,
+              "pMake": 0.9892491467719277,
               "band": "high",
               "drivers": [
                 {
@@ -2426,7 +2434,7 @@
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
+            "conservativeNeededS": 300,
             "slackS": 60.821022727272734,
             "requiredPaceMps": 1.0665670154459392,
             "tight": true,
@@ -2744,7 +2752,7 @@
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
+            "conservativeNeededS": 300,
             "slackS": 60.821022727272734,
             "requiredPaceMps": 1.0665670154459392,
             "tight": true,
@@ -3062,7 +3070,7 @@
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
+            "conservativeNeededS": 300,
             "slackS": 60.821022727272734,
             "requiredPaceMps": 1.0665670154459392,
             "tight": true,
@@ -3380,7 +3388,7 @@
               "safetyFlags": [],
               "learned": null
             },
-            "conservativeNeededS": 180,
+            "conservativeNeededS": 300,
             "slackS": 0.8210227272727337,
             "requiredPaceMps": 3.1158660844250363,
             "tight": true,
@@ -3576,8 +3584,8 @@
     "diagnostics": {
       "runs": 112,
       "rounds": 398,
-      "labels": 9265,
-      "boardings": 334069
+      "labels": 9004,
+      "boardings": 316112
     },
     "window": {
       "start": 1797231600,
