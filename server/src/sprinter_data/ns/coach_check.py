@@ -1,0 +1,229 @@
+"""``make coach-check``: how well the stop-board rule predicts where trains stop (decision D30).
+
+For a few stations where NS publishes train positions, it takes the next departures (NS
+departures), asks NS Virtual Train for each train's composition and platform items there, places
+the train by NS's items (aligned to the station map) and by the stop-board rule, and compares the
+two positions of the front. It prints, per station, how many trains had each kind of position,
+then the median difference and the share within 10 m. It needs the NS key, today's trains in the
+timetable snapshot, and station maps with access-point kinds and stop boards.
+
+Prints numbers only: never the key, train numbers or answers. Writes nothing. At most
+``--trains`` trains per station, with 1.5 s between calls.
+
+Usage: SPRINTER_ENV_FILE=/path/to/.env uv run python -m sprinter_data.ns.coach_check
+       [--stations ut,ehv,shl] [--trains 4] [--snapshot DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from statistics import median
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from sprinter_contracts.station import StationArtefact, StationPlatform
+from sprinter_data.settings import SettingsError, load_settings
+from sprinter_data.verify.load import load_snapshot, load_station_artefacts
+from sprinter_engine.transfer.geometry import base_number
+from sprinter_engine.transfer.vehicle import align_published, stop_board_front, travel_direction
+from sprinter_engine.types import TimetableSnapshot
+
+from .client import STATION_CODE, TRAIN_NUMBER, NsApiError, NsClient
+from .virtual_train import parse_virtual_train
+
+AMS = ZoneInfo("Europe/Amsterdam")
+STATIONS = ("ut", "ehv", "shl")
+"""Stations where NS published positions when sampled on 2026-12-15."""
+WITHIN_M = 10.0
+
+
+@dataclass
+class Tally:
+    trains: int = 0
+    composition: int = 0
+    ns_position: int = 0
+    board_position: int = 0
+    differences: list[float] = field(default_factory=list)
+
+
+def snapshot_for(snapshots: Path, today: str) -> Path | None:
+    """A snapshot directory under ``snapshots`` whose manifest lists ``today``."""
+    for manifest in sorted(snapshots.glob("*/manifest.json")):
+        try:
+            dates = json.loads(manifest.read_text(encoding="utf-8")).get("service_dates", [])
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(dates, list) and today in dates:
+            return manifest.parent
+    return None
+
+
+def departures_of(body: Any) -> list[tuple[str, str | None]]:
+    """(train number, track) of each departure in an ``/api/v2/departures`` answer."""
+    payload = body.get("payload", {}) if isinstance(body, dict) else {}
+    out: list[tuple[str, str | None]] = []
+    for dep in payload.get("departures", []) if isinstance(payload, dict) else []:
+        if not isinstance(dep, dict):
+            continue
+        product = dep.get("product")
+        number = product.get("number") if isinstance(product, dict) else None
+        track = dep.get("actualTrack") or dep.get("plannedTrack")
+        if isinstance(number, str) and TRAIN_NUMBER.match(number):
+            out.append((number, track if isinstance(track, str) else None))
+    return out
+
+
+def _platform(
+    snapshot: TimetableSnapshot,
+    stations: dict[str, StationArtefact],
+    complex_idx: int,
+    track: str | None,
+) -> tuple[int, StationPlatform] | None:
+    artefact = stations.get(snapshot.complexes[complex_idx].id)
+    if artefact is None or track is None:
+        return None
+    for i, p in enumerate(snapshot.platforms):
+        if p.complex_idx == complex_idx and p.code is not None and p.code.lower() == track.lower():
+            mapped = next((m for m in artefact.platforms if m.platform_id == p.id), None)
+            if mapped is not None:
+                return i, mapped
+    for i, p in enumerate(snapshot.platforms):
+        if p.complex_idx == complex_idx and base_number(p.code) == base_number(track):
+            mapped = next((m for m in artefact.platforms if m.platform_id == p.id), None)
+            if mapped is not None:
+                return i, mapped
+    return None
+
+
+def _event(snapshot: TimetableSnapshot, number: str, today: str, complex_idx: int) -> int | None:
+    events = snapshot.events
+    for trip in snapshot.trips:
+        if trip.train_number != number or trip.service_date != today:
+            continue
+        for e in range(trip.first_event, trip.first_event + trip.event_count - 1):
+            if snapshot.platforms[int(events.platform_idx[e])].complex_idx == complex_idx:
+                return e
+    return None
+
+
+async def check_station(
+    client: NsClient,
+    snapshot: TimetableSnapshot,
+    stations: dict[str, StationArtefact],
+    code: str,
+    trains: int,
+    today: str,
+) -> Tally:
+    tally = Tally()
+    complex_idx = next(
+        (i for i, c in enumerate(snapshot.complexes) if (c.iff_code or "").lower() == code), None
+    )
+    if complex_idx is None:
+        return tally
+    deps = await client.departures(code.upper())
+    for number, track in departures_of(deps.json)[:trains]:
+        tally.trains += 1
+        try:
+            response = await client.virtual_train(number, code)
+        except NsApiError:
+            continue
+        vt = parse_virtual_train(response.json)
+        if vt is None:
+            continue
+        tally.composition += 1
+        event = _event(snapshot, number, today, complex_idx)
+        found = _platform(snapshot, stations, complex_idx, vt.track or track)
+        if event is None or found is None:
+            continue
+        _, platform = found
+        direction = travel_direction(snapshot, event, platform)
+        if direction is None:
+            continue
+        coaches = sum(u.coaches for u in vt.composition.units)
+        ns_front = align_published(vt.items, vt.composition, direction, platform.access_points)
+        board_front = stop_board_front(platform, direction, coaches)
+        tally.ns_position += ns_front is not None
+        tally.board_position += board_front is not None
+        if ns_front is not None and board_front is not None:
+            tally.differences.append(abs(ns_front - board_front))
+    return tally
+
+
+def report(tallies: dict[str, Tally]) -> list[str]:
+    lines = ["station  trains  composition  NS position  stop-board position  compared"]
+    differences: list[float] = []
+    for code, t in tallies.items():
+        lines.append(
+            f"{code:<8} {t.trains:>6}  {t.composition:>11}  {t.ns_position:>11}  "
+            f"{t.board_position:>19}  {len(t.differences):>8}"
+        )
+        differences += t.differences
+    if differences:
+        within = sum(1 for d in differences if d <= WITHIN_M) / len(differences)
+        lines.append(
+            f"front of the train, NS vs stop boards: median {median(differences):.1f} m, "
+            f"{within:.0%} within {WITHIN_M:.0f} m (n = {len(differences)})"
+        )
+    else:
+        lines.append("no train had both positions: nothing to compare")
+    return lines
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--stations", default=",".join(STATIONS))
+    parser.add_argument("--trains", type=int, default=4)
+    parser.add_argument("--snapshot", type=Path, default=None)
+    args = parser.parse_args(argv)
+    codes = [c.strip().lower() for c in args.stations.split(",") if c.strip()]
+    if not codes or not all(STATION_CODE.match(c) for c in codes) or not 1 <= args.trains <= 20:
+        print("error: stations are NS codes (ut,ehv) and --trains is 1-20", file=sys.stderr)
+        return 2
+    try:
+        settings = load_settings()
+        key = settings.require_ns_key()
+    except SettingsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    today = datetime.now(UTC).astimezone(AMS).strftime("%Y%m%d")
+    folder = args.snapshot or snapshot_for(settings.paths.snapshots, today)
+    if folder is None:
+        print("error: no snapshot with today's trains (make cases, or --snapshot)", file=sys.stderr)
+        return 2
+    snapshot = load_snapshot(folder)
+    if today not in snapshot.service_dates:
+        print("error: the snapshot has no trains for today", file=sys.stderr)
+        return 2
+    stations = load_station_artefacts(settings.paths.stations)
+
+    async def run() -> dict[str, Tally]:
+        out: dict[str, Tally] = {}
+        async with NsClient(key, min_interval_s=1.5) as client:
+            for code in codes:
+                out[code] = await check_station(
+                    client, snapshot, stations, code, args.trains, today
+                )
+        return out
+
+    try:
+        tallies = asyncio.run(run())
+    except NsApiError as exc:
+        print(f"error: NS answered HTTP {exc.status}", file=sys.stderr)
+        return 1
+    except httpx.HTTPError as exc:
+        print(f"error: {type(exc).__name__} talking to the NS API", file=sys.stderr)
+        return 1
+    print("\n".join(report(tallies)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
