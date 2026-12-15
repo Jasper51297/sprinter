@@ -19,6 +19,10 @@ Steps per complex:
 Positions along a platform (access points, stop boards, where a path leaves or reaches it)
 are distances along the principal axis of its matched OSM platforms (``geo.PlatformAxis``),
 from where their outline starts along it; ``axis_start`` / ``axis_end`` are the axis' ends.
+``[0, length_m]`` is the extent of those OSM platforms, where the platform's trains stand. A
+position before 0 is negative, and one beyond ``length_m`` is above it: a point on another area
+of the platform's island beyond its ends (a section, the head of a terminus), which is part of
+the platform when no track lies between it and the platform (``platform_nodes``).
 
 Without ``--stations`` every target is built (``targets.load_targets``), and artefacts of
 complexes that are no longer targets are removed.
@@ -30,13 +34,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import os
 import sys
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -63,7 +68,7 @@ from ..verify.load import load_station_artefacts
 from .boards import RailPlatform, TrackMap, station_boards, track_map
 from .download import DEFAULT_DIR, PBF_NAME, DownloadError, OsmSource
 from .extract import DEFAULT_CLIP_DIR, ensure_clips
-from .geo import PlatformAxis, distance_m
+from .geo import PlatformAxis, Point, distance_m, nearest_on_segment, point_in_polygon
 from .graph import PedestrianGraph, PlatformFeature, build_graph
 from .model import OsmData, load_osm
 from .overrides import StationOverrides, empty_overrides, load_overrides
@@ -100,7 +105,7 @@ from .targets import (
 )
 
 # Bump when the output for the same inputs changes.
-BUILDER_VERSION = "osm-3"
+BUILDER_VERSION = "osm-4"
 ON_PLATFORM_DEFAULT_M = 20.0  # docs/transfer-model.md HEURISTIC_ON_PLATFORM_M; nothing measured
 SAME_PLATFORM_MIN_M = 10.0  # as the engine's heuristic for the same physical platform
 RAIL_MATCH_M = 300.0
@@ -128,10 +133,14 @@ class PlatformMatch:
     gate: tuple[Gate, str] | None = None  # (rule, note) when a gate rejected the match
     axis: PlatformAxis | None = None  # of the matched OSM platforms (``features``)
     access_groups: list[frozenset[int]] = field(default_factory=list)  # graph nodes, by position
+    on: set[int] | None = None  # ``platform_nodes``, once computed
 
     @property
     def nodes(self) -> set[int]:
-        """Graph nodes on the platform, including the other faces of its island."""
+        """Graph nodes on the platform (``platform_nodes``); before that is computed, every
+        node of its island."""
+        if self.on is not None:
+            return self.on
         return {n for f in (self.island or self.features) for n in f.nodes}
 
     @property
@@ -305,18 +314,54 @@ def access_kind(edges: set[SegmentKind]) -> AccessPointKind:
     return AccessPointKind.WALK
 
 
+def platform_nodes(g: PedestrianGraph, tracks: TrackMap, m: PlatformMatch) -> set[int]:
+    """The graph nodes that stand on the platform: those on its own OSM platforms, and those
+    on the other areas of its island from which the straight line to its own OSM platforms
+    crosses no track (on their plane). Areas join an island when they share outline nodes, so
+    an island can hold areas beyond the platform's ends (a section, the head of a terminus
+    beyond the buffer stops) and, through such an area, another platform across the tracks;
+    nodes on that other platform are not this platform's."""
+    own = {n for f in m.features for n in f.nodes}
+    out = set(own)
+    for f in m.island:
+        for n in f.nodes - own:
+            if n in out:
+                continue
+            p = g.xy[n]
+            near = min(
+                (_nearest_point(f_own, p) for f_own in m.features),
+                key=lambda q: math.dist(p, q[0]),
+            )
+            if near[1] or not tracks.crosses(p, near[0], near[2]):
+                out.add(n)
+    return out
+
+
+def _nearest_point(f: PlatformFeature, p: Point) -> tuple[Point, bool, Mapping[str, str]]:
+    """The point of ``f``'s outline (or line) nearest ``p``, whether ``p`` lies inside the
+    area, and ``f``'s tags."""
+    if f.area and f.rings:
+        if any(len(r) >= 3 and point_in_polygon(p, r) for r in f.rings):
+            return p, True, f.tags
+        edges = [(r[i], r[(i + 1) % len(r)]) for r in f.rings for i in range(len(r))]
+    else:
+        edges = list(itertools.pairwise(f.points)) or [(f.points[0], f.points[0])]
+    best = min((nearest_on_segment(p, a, b) for a, b in edges), key=lambda q: math.dist(p, q))
+    return best, False, f.tags
+
+
 def position_m(m: PlatformMatch, g: PedestrianGraph, node: int) -> float | None:
-    """A graph node's distance along the platform's axis (0 before its start); None without
-    a matched OSM platform."""
+    """A graph node's distance along the platform's axis: negative before position 0, above
+    ``length_m`` beyond the platform's end; None without a matched OSM platform."""
     if m.axis is None:
         return None
-    return round(max(0.0, m.axis.position(g.xy[node])), 1)
+    return round(m.axis.position(g.xy[node]) + 0.0, 1)
 
 
 def _access_points(g: PedestrianGraph, m: PlatformMatch) -> list[tuple[int, AccessPoint]]:
-    """(graph node, access point) of every node on the platform where an edge leaves or
-    reaches it (the top of an up escalator only reaches it), or that a stair, escalator or
-    lift edge touches; by position."""
+    """(graph node, access point) of every node on the platform (``platform_nodes``) where an
+    edge leaves or reaches it (the top of an up escalator only reaches it), or that a stair,
+    escalator or lift edge touches; by position, unclamped (``position_m``)."""
     if m.axis is None:
         return []
     on = m.nodes
@@ -339,7 +384,7 @@ def _access_points(g: PedestrianGraph, m: PlatformMatch) -> list[tuple[int, Acce
                 n,
                 AccessPoint(
                     id=ident,
-                    position_m=round(max(0.0, m.axis.position(g.xy[n])), 1),
+                    position_m=round(m.axis.position(g.xy[n]) + 0.0, 1),  # = position_m()
                     lat=round(lat, 7),
                     lon=round(lon, 7),
                     level=g.level.get(n),
@@ -599,10 +644,12 @@ def build_station(
     g = build_graph(data, (target.lat, target.lon), ov)
     matches = match_platforms(target, g, ov)
     finder = PathFinder(g)
+    tracks = track_map(data, g.proj)
     for m in matches:
         if m.features:
             m.axis = PlatformAxis.of([p for f in m.features for p in f.points])
-    boards = stop_boards(track_map(data, g.proj), matches)
+            m.on = platform_nodes(g, tracks, m)
+    boards = stop_boards(tracks, matches)
     platforms = [_platform(g, m, boards.get(m.platform.platform_id, [])) for m in matches]
 
     pairs: list[PlatformPair] = []

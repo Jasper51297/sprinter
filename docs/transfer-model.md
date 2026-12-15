@@ -373,7 +373,9 @@ finite and within its bounds.
 - **`segments`:** ordered, for the transfer-detail view.
 - **`from_position_m` / `to_position_m`:** where the path leaves A and reaches B, as positions
   along the platforms' axes (the axis of `AccessPoint.position_m`, from `axis_start` to
-  `axis_end`); null for same-platform paths and the heuristic. The engine uses them only with
+  `axis_end`); null for same-platform paths and the heuristic. A path leaves A at one of its
+  access points, which can lie beyond the platform's ends (below 0 or above `length_m`) where
+  no train door is: the walk from a door to it runs along the axis. The engine uses them only with
   the trains' positions ("Trains on the platform").
 - **Candidate paths:** first the pair's own, up to 4: the fastest path under each of the four
   default profiles, deduplicated. Profiles weigh stairs, escalators and distance differently,
