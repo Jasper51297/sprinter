@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-3",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"2992519","code":"1","mode":"rail","length_m":211.2,"access_points":[{"id":"node/1095035456","position_m":0.1,"lat":51.9334025,"lon":6.1325963,"level":null},{"id":"node/11751653997","position_m":7.9,"lat":51.9334492,"lon":6.1326876,"level":null},{"id":"node/11751654169","position_m":45.4,"lat":51.9336188,"lon":6.1331624,"level":null},{"id":"node/11751856025","position_m":96.3,"lat":51.933793,"lon":6.1338497,"level":null}]},
-  {"platform_id":"2992520","code":"2","mode":"rail","length_m":177.9,"access_points":[{"id":"node/1095035726","position_m":0.0,"lat":51.9334113,"lon":6.133011,"level":null}]}
+  {"platform_id":"2992519","code":"1","mode":"rail","length_m":211.2,"access_points":[{"id":"node/1095035456","position_m":0.1,"lat":51.9334025,"lon":6.1325963,"level":null,"kind":"walk"},{"id":"node/11751653997","position_m":7.9,"lat":51.9334492,"lon":6.1326876,"level":null,"kind":"walk"},{"id":"node/11751654169","position_m":45.4,"lat":51.9336188,"lon":6.1331624,"level":null,"kind":"walk"},{"id":"node/11751856025","position_m":96.3,"lat":51.933793,"lon":6.1338497,"level":null,"kind":"walk"}],"axis_start":{"lat":51.933427,"lon":6.1325767},"axis_end":{"lat":51.934232,"lon":6.1353676},"stop_boards":[]},
+  {"platform_id":"2992520","code":"2","mode":"rail","length_m":177.9,"access_points":[{"id":"node/1095035726","position_m":0.0,"lat":51.9334113,"lon":6.133011,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9334146,"lon":6.1330083},"axis_end":{"lat":51.9341015,"lon":6.1353529},"stop_boards":[{"position_m":65.6,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":121.3,"carriages":[6],"direction":"increasing","track_ref":null}]}
  ],
  "pairs": [
-  {"from_platform_id":"2992519","to_platform_id":"2992520","paths":[{"horizontal_m":105.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":38.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":57.2,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
-  {"from_platform_id":"2992520","to_platform_id":"2992519","paths":[{"horizontal_m":105.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":57.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":38.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+  {"from_platform_id":"2992519","to_platform_id":"2992520","paths":[{"horizontal_m":105.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":38.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":57.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.0}]},
+  {"from_platform_id":"2992520","to_platform_id":"2992519","paths":[{"horizontal_m":105.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":57.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":38.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.1}]}
  ],
  "unmapped_platforms": [],
  "notes": [

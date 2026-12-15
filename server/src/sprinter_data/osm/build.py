@@ -5,13 +5,20 @@ Steps per complex:
 2. GTFS platform -> OSM platform(s): rail by ``platform_code`` vs OSM ``ref`` (sections and
    island refs handled in ``refs.py``); metro platforms have no GTFS code, so they take the
    nearest OSM metro platform (and the artefact notes say so);
-3. for every ordered platform pair, up to four candidate paths (``paths.py``), sanity-checked;
-4. the plausibility gates (decision D29): a rail platform matched far from its GTFS stop, a
+3. each rail platform's NS stop boards (``boards.py``);
+4. for every ordered platform pair, up to four candidate paths (``paths.py``), sanity-checked,
+   then the per-group candidates (``_group_paths``) after them;
+5. the plausibility gates (decision D29): a rail platform matched far from its GTFS stop, a
    path that detours far beyond the straight line, a pair whose best running path is too slow
    for a change inside one station. What a gate rejects is left to the engine's heuristic and
    recorded as one ``gate`` note per item (``gate_note`` / ``parse_gate_note``);
-5. ``data/stations/<complex_id with ':' -> '_'>.json``, then the readable tables
-   (``tables.py``: ``transfer-times.csv`` and ``coverage.csv``) from every artefact there.
+6. ``data/stations/<complex_id with ':' -> '_'>.json``, then the readable tables
+   (``tables.py``: ``transfer-times.csv``, ``coverage.csv`` and ``stop-boards.csv``) from
+   every artefact there.
+
+Positions along a platform (access points, stop boards, where a path leaves or reaches it)
+are distances along the principal axis of its matched OSM platforms (``geo.PlatformAxis``),
+from where their outline starts along it; ``axis_start`` / ``axis_end`` are the axis' ends.
 
 Without ``--stations`` every target is built (``targets.load_targets``), and artefacts of
 complexes that are no longer targets are removed.
@@ -37,8 +44,10 @@ from pathlib import Path
 from sprinter_contracts.common import Mode
 from sprinter_contracts.station import (
     AccessPoint,
+    AccessPointKind,
     Coverage,
     GeometrySource,
+    GeoPoint,
     PathFeatures,
     PathSegment,
     PlatformPair,
@@ -46,12 +55,15 @@ from sprinter_contracts.station import (
     SegmentKind,
     StationArtefact,
     StationPlatform,
+    StopBoard,
 )
+from sprinter_engine.transfer.paths import path_times
 
 from ..verify.load import load_station_artefacts
+from .boards import RailPlatform, TrackMap, station_boards, track_map
 from .download import DEFAULT_DIR, PBF_NAME, DownloadError, OsmSource
 from .extract import DEFAULT_CLIP_DIR, ensure_clips
-from .geo import distance_m, extent_along, principal_axis
+from .geo import PlatformAxis, distance_m
 from .graph import PedestrianGraph, PlatformFeature, build_graph
 from .model import OsmData, load_osm
 from .overrides import StationOverrides, empty_overrides, load_overrides
@@ -62,6 +74,7 @@ from .quality import (
     GATE_RUNNING_S,
     MAX_LIFTS,
     MAX_PATH_M,
+    PROFILES,
     RUNNING,
     Gate,
     Mark,
@@ -87,11 +100,16 @@ from .targets import (
 )
 
 # Bump when the output for the same inputs changes.
-BUILDER_VERSION = "osm-2"
+BUILDER_VERSION = "osm-3"
 ON_PLATFORM_DEFAULT_M = 20.0  # docs/transfer-model.md HEURISTIC_ON_PLATFORM_M; nothing measured
 SAME_PLATFORM_MIN_M = 10.0  # as the engine's heuristic for the same physical platform
 RAIL_MATCH_M = 300.0
 METRO_MATCH_M = 150.0
+ACCESS_GROUP_M = 15.0
+"""Access points of a platform within this distance of each other along it form one group."""
+GROUP_SLACK_S = 120.0
+"""A per-group path slower than the pair's best by more than this for every default profile
+is left out."""
 STATIONS_DIR = REPO_ROOT / "data" / "stations"
 OVERRIDES_DIR = STATIONS_DIR / "overrides"
 ATTRIBUTION = (
@@ -108,6 +126,8 @@ class PlatformMatch:
     island: list[PlatformFeature] = field(default_factory=list)
     distance_m: float | None = None  # GTFS stop -> nearest matched OSM platform
     gate: tuple[Gate, str] | None = None  # (rule, note) when a gate rejected the match
+    axis: PlatformAxis | None = None  # of the matched OSM platforms (``features``)
+    access_groups: list[frozenset[int]] = field(default_factory=list)  # graph nodes, by position
 
     @property
     def nodes(self) -> set[int]:
@@ -269,36 +289,122 @@ def _ambiguous(
 # --- artefact pieces -------------------------------------------------------------------------
 
 
-def _access_points(g: PedestrianGraph, m: PlatformMatch) -> tuple[list[AccessPoint], float | None]:
-    if not m.features:
-        return [], None
-    pts = [p for f in m.features for p in f.points]
-    origin, axis = principal_axis(pts)
-    lo, hi = extent_along(pts, origin, axis)
+_ACCESS_KINDS = (
+    (SegmentKind.ESCALATOR, AccessPointKind.ESCALATOR),
+    (SegmentKind.STAIRS, AccessPointKind.STAIRS),
+    (SegmentKind.LIFT, AccessPointKind.LIFT),
+)
+
+
+def access_kind(edges: set[SegmentKind]) -> AccessPointKind:
+    """How an access point leaves or reaches its platform, from the kinds of its edges that do:
+    escalator, stairs or lift when one of them does (in that order), else walk."""
+    for segment, kind in _ACCESS_KINDS:
+        if segment in edges:
+            return kind
+    return AccessPointKind.WALK
+
+
+def position_m(m: PlatformMatch, g: PedestrianGraph, node: int) -> float | None:
+    """A graph node's distance along the platform's axis (0 before its start); None without
+    a matched OSM platform."""
+    if m.axis is None:
+        return None
+    return round(max(0.0, m.axis.position(g.xy[node])), 1)
+
+
+def _access_points(g: PedestrianGraph, m: PlatformMatch) -> list[tuple[int, AccessPoint]]:
+    """(graph node, access point) of every node on the platform where an edge leaves or
+    reaches it (the top of an up escalator only reaches it), or that a stair, escalator or
+    lift edge touches; by position."""
+    if m.axis is None:
+        return []
     on = m.nodes
-    aps: list[AccessPoint] = []
-    for n in sorted(on):
-        if not any(
-            e.v not in on or e.kind not in (SegmentKind.PLATFORM, SegmentKind.WALK)
-            for e in g.adj.get(n, ())
+    touching: dict[int, set[SegmentKind]] = {}
+    for e in g.edges():
+        if (e.u in on) == (e.v in on) and (
+            e.u not in on or e.kind in (SegmentKind.PLATFORM, SegmentKind.WALK)
         ):
             continue
-        x, y = g.xy[n]
-        pos = (x - origin[0]) * axis[0] + (y - origin[1]) * axis[1] - lo
+        for n in (e.u, e.v):
+            if n in on:
+                touching.setdefault(n, set()).add(e.kind)
+    aps: list[tuple[int, AccessPoint]] = []
+    for n in sorted(touching):
         lat, lon = g.latlon[n]
         osm = g.osm_node[n]
         ident = f"node/{osm}" if n == osm else f"node/{osm}@{g.level.get(n) or 'port'}"
         aps.append(
-            AccessPoint(
-                id=ident,
-                position_m=round(max(0.0, pos), 1),
-                lat=round(lat, 7),
-                lon=round(lon, 7),
-                level=g.level.get(n),
+            (
+                n,
+                AccessPoint(
+                    id=ident,
+                    position_m=round(max(0.0, m.axis.position(g.xy[n])), 1),
+                    lat=round(lat, 7),
+                    lon=round(lon, 7),
+                    level=g.level.get(n),
+                    kind=access_kind(touching[n]),
+                ),
             )
         )
-    aps.sort(key=lambda a: (a.position_m, a.id))
-    return aps, round(hi - lo, 1) if hi > lo else None
+    aps.sort(key=lambda x: (x[1].position_m, x[1].id))
+    return aps
+
+
+def access_groups(aps: Sequence[tuple[int, AccessPoint]]) -> list[frozenset[int]]:
+    """Access points (sorted by position) within ``ACCESS_GROUP_M`` of the previous one along
+    the platform form one group."""
+    groups: list[list[int]] = []
+    last = -math.inf
+    for n, ap in aps:
+        if groups and ap.position_m - last <= ACCESS_GROUP_M:
+            groups[-1].append(n)
+        else:
+            groups.append([n])
+        last = ap.position_m
+    return [frozenset(grp) for grp in groups]
+
+
+def _axis_ends(g: PedestrianGraph, axis: PlatformAxis) -> tuple[GeoPoint, GeoPoint]:
+    def at(position: float) -> GeoPoint:
+        lat, lon = g.proj.latlon(axis.point(position))
+        return GeoPoint(lat=round(lat, 7), lon=round(lon, 7))
+
+    return at(0.0), at(axis.length)
+
+
+def stop_boards(tracks: TrackMap, matches: Sequence[PlatformMatch]) -> dict[str, list[StopBoard]]:
+    """GTFS platform id -> its stop boards, for the rail platforms with a code and an axis."""
+    ids: list[str] = []
+    platforms: list[RailPlatform] = []
+    for m in matches:
+        code, axis = m.platform.code, m.axis
+        if m.platform.mode != Mode.RAIL or not code or axis is None or axis.hi <= axis.lo:
+            continue
+        keys = {f.key for f in m.features}
+        others = [f for f in m.island if f.key not in keys]
+        ids.append(m.platform.platform_id)
+        platforms.append(RailPlatform(code, m.features, others, axis))
+    return dict(zip(ids, station_boards(tracks, platforms), strict=True))
+
+
+def _platform(g: PedestrianGraph, m: PlatformMatch, boards: list[StopBoard]) -> StationPlatform:
+    """The artefact's platform; sets the match's access groups."""
+    aps = _access_points(g, m)
+    m.access_groups = access_groups(aps)
+    axis = m.axis
+    length = round(axis.length, 1) if axis is not None and axis.hi > axis.lo else None
+    ends = _axis_ends(g, axis) if axis is not None and length is not None else (None, None)
+    return StationPlatform(
+        platform_id=m.platform.platform_id,
+        code=m.platform.code,
+        mode=m.platform.mode,
+        length_m=length,
+        access_points=[ap for _, ap in aps],
+        axis_start=ends[0],
+        axis_end=ends[1],
+        stop_boards=boards,
+    )
 
 
 def same_physical_platform(a: PlatformMatch, b: PlatformMatch) -> str | None:
@@ -385,7 +491,7 @@ def _route_pair(
         found.append(p)
     paths: list[PathFeatures] = []
     for p in found:
-        f = features(p.edges)
+        f = _features(g, a, b, p)
         if f not in paths:
             paths.append(f)
     dropped = [f"{rule.value}: {detail}" for rule, detail, _ in removed]
@@ -402,7 +508,83 @@ def _route_pair(
             f"(limit {GATE_RUNNING_S:.0f} s)"
         )
         return _Routed([], found, (Gate.SLOW, detail), dropped)
-    return _Routed(paths, found, None, dropped)
+    return _Routed([*paths, *_group_paths(g, finder, a, b, paths, found)], found, None, dropped)
+
+
+def _features(g: PedestrianGraph, a: PlatformMatch, b: PlatformMatch, p: FoundPath) -> PathFeatures:
+    return features(p.edges, position_m(a, g, p.start), position_m(b, g, p.end))
+
+
+def _seconds(path: PathFeatures) -> tuple[float, ...]:
+    """pathTime of each default profile, as the engine computes it."""
+    return tuple(sum(path_times(path, profile)) for profile in PROFILES)
+
+
+def _dominates(
+    d: PathFeatures, d_s: Sequence[float], c: PathFeatures, c_s: Sequence[float]
+) -> bool:
+    """From any door on A to any door on B, path ``d`` is no slower than ``c`` for every
+    default profile: its path time plus the walk along both platforms between their ends is
+    at most ``c``'s path time (``d_s``, ``c_s``: path times per default profile)."""
+    d_from, d_to, c_from, c_to = (
+        d.from_position_m,
+        d.to_position_m,
+        c.from_position_m,
+        c.to_position_m,
+    )
+    if d_from is None or d_to is None or c_from is None or c_to is None:
+        return False
+    gap = abs(d_from - c_from) + abs(d_to - c_to)
+    return all(
+        ds + gap / profile.flat_pace_mps <= cs
+        for ds, cs, profile in zip(d_s, c_s, PROFILES, strict=True)
+    )
+
+
+def _group_paths(
+    g: PedestrianGraph,
+    finder: PathFinder,
+    a: PlatformMatch,
+    b: PlatformMatch,
+    paths: Sequence[PathFeatures],
+    found: Sequence[FoundPath],
+) -> list[PathFeatures]:
+    """The fastest path of each default profile from each access group of A
+    (``PathFinder.from_groups``), after the pair's own candidates. A path is left out when:
+
+    - a pair candidate has the same edges or features;
+    - it fails the sanity or detour check;
+    - it is slower than the pair's best by more than ``GROUP_SLACK_S`` for every default
+      profile;
+    - it is faster than the pair's best for a default profile (possible only through
+      rounding), so each default profile keeps the path it has without them;
+    - another kept path is no slower from any door (``_dominates``).
+
+    Paths with a lift ride count only when the pair's candidates need one too (the engine's
+    lift policy)."""
+    if len(a.access_groups) < 2:
+        return []
+    lifts = all(p.lifts for p in paths)
+    best = [sum(path_times(best_path(paths, profile), profile)) for profile in PROFILES]
+    known = {tuple((e.u, e.v, e.source) for e in p.edges) for p in found}
+    pair = [(p, _seconds(p)) for p in paths]
+    out: list[tuple[PathFeatures, tuple[float, ...]]] = []
+    for p in finder.from_groups(a.access_groups, a.nodes, b.nodes, lifts=lifts):
+        if tuple((e.u, e.v, e.source) for e in p.edges) in known or _sane(g, p) or _detour(g, p):
+            continue
+        f = _features(g, a, b, p)
+        if f in paths or any(f == x for x, _ in out):
+            continue
+        seconds = _seconds(f)
+        if any(s < x for s, x in zip(seconds, best, strict=True)):
+            continue
+        if all(s - x > GROUP_SLACK_S for s, x in zip(seconds, best, strict=True)):
+            continue
+        if any(_dominates(d, d_s, f, seconds) for d, d_s in [*pair, *out]):
+            continue
+        out = [(x, x_s) for x, x_s in out if not _dominates(f, seconds, x, x_s)]
+        out.append((f, seconds))
+    return [f for f, _ in out]
 
 
 def build_station(
@@ -417,19 +599,11 @@ def build_station(
     g = build_graph(data, (target.lat, target.lon), ov)
     matches = match_platforms(target, g, ov)
     finder = PathFinder(g)
-
-    platforms: list[StationPlatform] = []
     for m in matches:
-        aps, length = _access_points(g, m)
-        platforms.append(
-            StationPlatform(
-                platform_id=m.platform.platform_id,
-                code=m.platform.code,
-                mode=m.platform.mode,
-                length_m=length,
-                access_points=aps,
-            )
-        )
+        if m.features:
+            m.axis = PlatformAxis.of([p for f in m.features for p in f.points])
+    boards = stop_boards(track_map(data, g.proj), matches)
+    platforms = [_platform(g, m, boards.get(m.platform.platform_id, [])) for m in matches]
 
     pairs: list[PlatformPair] = []
     missing: list[tuple[str, str]] = []

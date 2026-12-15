@@ -181,7 +181,9 @@
                     "label": "stairs up (30 steps)",
                     "safety_flags": []
                   }
-                ]
+                ],
+                "from_position_m": 271.1,
+                "to_position_m": 396.9
               },
               "geometry": "osm",
               "assumptions": [
@@ -319,7 +321,9 @@
                     "label": "stairs up (30 steps)",
                     "safety_flags": []
                   }
-                ]
+                ],
+                "from_position_m": 271.1,
+                "to_position_m": 396.9
               },
               "geometry": "osm",
               "assumptions": [
@@ -486,7 +490,9 @@
                     "label": "stairs up (30 steps)",
                     "safety_flags": []
                   }
-                ]
+                ],
+                "from_position_m": 258.1,
+                "to_position_m": 396.9
               },
               "geometry": "osm",
               "assumptions": [
@@ -632,7 +638,9 @@
                     "label": "stairs up (30 steps)",
                     "safety_flags": []
                   }
-                ]
+                ],
+                "from_position_m": 258.1,
+                "to_position_m": 396.9
               },
               "geometry": "osm",
               "assumptions": [

@@ -5,11 +5,11 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-3",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"2993807","code":"1","mode":"rail","length_m":166.8,"access_points":[{"id":"node/5323495686","position_m":0.1,"lat":50.9435144,"lon":5.8492045,"level":null}]},
-  {"platform_id":"2993808","code":"2","mode":"rail","length_m":null,"access_points":[]}
+  {"platform_id":"2993807","code":"1","mode":"rail","length_m":166.8,"access_points":[{"id":"node/5323495686","position_m":0.1,"lat":50.9435144,"lon":5.8492045,"level":null,"kind":"walk"}],"axis_start":{"lat":50.9434972,"lon":5.8491952},"axis_end":{"lat":50.9430485,"lon":5.8514654},"stop_boards":[{"position_m":78.1,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":133.3,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":169.7,"carriages":[6],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"2993808","code":"2","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [

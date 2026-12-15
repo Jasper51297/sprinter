@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-3",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"3980811","code":"1","mode":"metro","length_m":130.1,"access_points":[]},
-  {"platform_id":"3981245","code":"2","mode":"metro","length_m":130.1,"access_points":[]}
+  {"platform_id":"3980811","code":"1","mode":"metro","length_m":130.1,"access_points":[],"axis_start":{"lat":52.3706965,"lon":4.90064},"axis_end":{"lat":52.3718164,"lon":4.9012273},"stop_boards":[]},
+  {"platform_id":"3981245","code":"2","mode":"metro","length_m":130.1,"access_points":[],"axis_start":{"lat":52.3706965,"lon":4.90064},"axis_end":{"lat":52.3718164,"lon":4.9012273},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3980811","to_platform_id":"3981245","paths":[{"horizontal_m":13.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.3,"rise_m":0.0,"label":"same platform (Nieuwmarkt): along/across it, GTFS stop distance","safety_flags":[]}]}]},
-  {"from_platform_id":"3981245","to_platform_id":"3980811","paths":[{"horizontal_m":13.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.3,"rise_m":0.0,"label":"same platform (Nieuwmarkt): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+  {"from_platform_id":"3980811","to_platform_id":"3981245","paths":[{"horizontal_m":13.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.3,"rise_m":0.0,"label":"same platform (Nieuwmarkt): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3981245","to_platform_id":"3980811","paths":[{"horizontal_m":13.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.3,"rise_m":0.0,"label":"same platform (Nieuwmarkt): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
  "unmapped_platforms": [],
  "notes": [

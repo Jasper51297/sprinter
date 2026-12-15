@@ -9,6 +9,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 LAT_M = 110_540.0
 LON_M_AT_EQUATOR = 111_320.0
@@ -32,6 +33,10 @@ class LocalProjection:
 
     def xy(self, lat: float, lon: float) -> Point:
         return ((lon - self.lon0) * self._kx, (lat - self.lat0) * LAT_M)
+
+    def latlon(self, p: Point) -> tuple[float, float]:
+        """The inverse of ``xy``."""
+        return self.lat0 + p[1] / LAT_M, self.lon0 + p[0] / self._kx
 
 
 def polyline_length(points: Sequence[Point]) -> float:
@@ -106,3 +111,51 @@ def principal_axis(points: Sequence[Point]) -> tuple[Point, Point]:
 def extent_along(points: Sequence[Point], origin: Point, axis: Point) -> tuple[float, float]:
     proj = [(p[0] - origin[0]) * axis[0] + (p[1] - origin[1]) * axis[1] for p in points]
     return min(proj), max(proj)
+
+
+@dataclass(frozen=True)
+class PlatformAxis:
+    """A platform's principal axis, measured from its first point along the axis: position 0
+    is where the platform's outline starts along it, ``length`` where it ends."""
+
+    origin: Point
+    direction: Point  # unit vector
+    lo: float
+    hi: float
+
+    @classmethod
+    def of(cls, points: Sequence[Point]) -> PlatformAxis:
+        origin, direction = principal_axis(points)
+        lo, hi = extent_along(points, origin, direction)
+        return cls(origin, direction, lo, hi)
+
+    @property
+    def length(self) -> float:
+        return self.hi - self.lo
+
+    @property
+    def normal(self) -> Point:
+        return (-self.direction[1], self.direction[0])
+
+    def position(self, p: Point) -> float:
+        """Distance along the axis from position 0; negative before it."""
+        o, d = self.origin, self.direction
+        return (p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1] - self.lo
+
+    def point(self, position: float) -> Point:
+        t = position + self.lo
+        return (self.origin[0] + t * self.direction[0], self.origin[1] + t * self.direction[1])
+
+
+def line_hit(c: Point, n: Point, a: Point, b: Point) -> float | None:
+    """Where the line ``c + s·n`` crosses the segment a-b: its ``s``, or None when it misses
+    the segment or runs parallel to it."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    denom = n[0] * dy - n[1] * dx
+    if abs(denom) < 1e-12:
+        return None
+    ex, ey = a[0] - c[0], a[1] - c[1]
+    u = (ex * n[1] - ey * n[0]) / denom
+    if not 0.0 <= u <= 1.0:
+        return None
+    return (ex * dy - ey * dx) / denom
