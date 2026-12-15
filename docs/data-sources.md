@@ -9,7 +9,7 @@ Every fact below is tagged with how it was established:
 
 Re-check anything [secondary] or [unverified] before building on it, and update this file when you do.
 
-Facts were last checked on **2026-12-11**, the NS API facts against the live API; NS IFF (section 3) on **2026-12-15**.
+Facts were last checked on **2026-12-11**, the NS API facts against the live API; NS IFF (section 3) and NS Virtual Train (section 4) on **2026-12-15**.
 
 ## 1. GTFS-NL static timetable (OVapi)
 
@@ -99,8 +99,9 @@ The NS portal hides API listings, quotas and OpenAPI definitions behind a login.
 verify-record` (about 60 calls in total). Everything else is [secondary].
 
 Sprinter uses the API server-side only: `POST /api/live` calls the journey endpoint (and
-`/api/v2/stations` once a day for the UIC → station code map), and `make ns-check` and
-`make verify-record` call the endpoints below.
+`/api/v2/stations` once a day for the UIC → station code map), `POST /api/coach` calls Virtual
+Train (below), and `make ns-check`, `make coach-check` and `make verify-record` call the
+endpoints below.
 
 - **Base URL:** `https://gateway.apiportal.ns.nl/reisinformatie-api`, auth header
   `Ocp-Apim-Subscription-Key`. [primary: live API 2026-12-11]
@@ -150,7 +151,44 @@ Sprinter uses the API server-side only: `POST /api/live` calls the journey endpo
   - Respect server capacity; NS may cut off access.
   - **No NS logo.**
   - Don't manipulate data so that incorrect information spreads. The app labels its estimates as Sprinter's, not NS information.
-- **Composition:** Virtual Train API `/virtual-train-api/api/v1/trein/{number}/{station}`, with fields `materieeldelen`, `lengteInMeters`, `perronVoorzieningen` (PERRONLETTER sectors), reportedly on the free tier. [secondary] Sprinter does not call it. Journey stops expose `plannedStock` / `actualStock` (`trainType`, `numberOfParts`, `trainParts[]`) and `platformFeatures`. [primary: live API 2026-12-11]
+- **Composition: NS Virtual Train** [primary: live API 2026-12-15, with the server's key]:
+  - `GET https://gateway.apiportal.ns.nl/virtual-train-api/api/v1/trein/{number}/{STATION}?features=zitplaats,platformitems`,
+    the same gateway and `Ocp-Apim-Subscription-Key` as Reisinformatie; the station code in upper
+    case (the snapshot's IFF codes are lower case). HTTP 200 with the key.
+  - Top-level fields: `bron` (`DVS` for today's trains), `ritnummer`, `station`, `type`,
+    `vervoerder`, `spoor` (the track), `ingekort`, `lengte` (coaches), `lengteInMeters`,
+    `lengteInPixels`, `materieeldelen[]`, `debug`; at some stations also `rijrichting`
+    (`RECHTS`/`LINKS`/null), `bakbord` (null seen) and `perronVoorzieningen[]`. The last three
+    can be absent altogether.
+  - `materieeldelen[]`: `materieelnummer` (the unit's number), `type` (e.g. `VIRMm2 VI`, `ICNG`),
+    `faciliteiten`, `breedte` and `hoogte` (pixels), `zitplaatsen` (`zitplaatsEersteKlas`,
+    `zitplaatsTweedeKlas`, `klapstoelEersteKlas`, `klapstoelTweedeKlas`, `fietsplekken`),
+    `bakken` (one entry per coach) and `afbeelding` (an image URL, which Sprinter never reads).
+  - `perronVoorzieningen[]`: `type` (`PERRONLETTER`, `TRAP`, `ROLTRAP`, `LIFT`), `paddingLeft`
+    and `width` (pixels) and `description` (a sector letter). Positions are in the train's
+    drawing: the train spans 0 to `lengteInPixels`, items may lie beyond it; metres are
+    `lengteInMeters / lengteInPixels` per pixel. With `RECHTS` the front of the train is the
+    drawing's right end.
+  - Worked example: Utrecht Centraal track 7, train 2734, a 6-coach VIRM of 161 m drawn as
+    3,376 px, `RECHTS`. Its items at 847 (TRAP), 1103 (ROLTRAP), 1810 (LIFT), 2311 (ROLTRAP),
+    2674 (TRAP) and 3139 (TRAP) px matched the station map's access points at position
+    300.4 − x m to within 0–4 m: the train stood from 139.4 to 300.4 m with its front at
+    139.4 m, travelling toward decreasing positions.
+  - Coverage: a published position (`rijrichting` and items) at 3 of 15 large stations sampled
+    (Utrecht Centraal, Eindhoven Centraal and one Schiphol track); elsewhere the composition
+    only. Coverage varies by track: one of the Utrecht answers sampled had no position.
+  - Date: the endpoint accepts `dateTime` (ISO 8601 with offset; an invalid value answers HTTP
+    500, while unknown parameters such as `datum` are ignored). With the current time it answers
+    as without the parameter; for the next day it answers from another source (`bron` not
+    `DVS`) with `lengteInMeters` 0 and without `spoor` and `vervoerder`. Sprinter therefore asks
+    only for trains whose service date is today (Europe/Amsterdam) and sends no date.
+  - The order of `materieeldelen` is taken to be the drawing's order, left to right
+    [unverified]; it matters only for trains of unequal units with a known drawing direction.
+  - Use in Sprinter (decision D30): `POST /api/coach` asks for the trains of each change of an
+    opened itinerary, through its own NS budget and an in-memory cache (`docs/security.md`);
+    `make coach-check` compares NS's positions with the stop-board rule. Nothing NS returns is
+    stored on disk or committed.
+- Journey stops expose `plannedStock` / `actualStock` (`trainType`, `numberOfParts`, `trainParts[]`) and `platformFeatures`. [primary: live API 2026-12-11]
 
 ## 5. Door closing (NS)
 

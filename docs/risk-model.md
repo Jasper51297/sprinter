@@ -136,3 +136,14 @@ freeBet                 = every F_i exists and F_i ≤ deadline
 The itinerary itself arrives by the deadline, so making every transfer costs no lateness.
 Without an official option arriving in time, `savingIfMadeS`, `costIfMissedVsBaselineS` and
 `expectedSavingS` are null and the other fields are as above.
+
+**The refined bet** (decision D30). When an itinerary is opened with the trains' positions
+(`POST /api/coach`), each change's `p_i` is assessed again by the same risk model from the slack
+of the estimate that uses the positions, and the bet is computed again with the formulas above
+(the same code). The fallbacks `F_i` are those the search found; the reference is the one the
+search used: `baselineArrival` = the itinerary's arrival + its `savingS` (leaving after), or,
+arriving by, `baselineDeparture` = its departure − its `savingS` and `baselineArrival` = a
+fallback's arrival − its `costVsBaselineS` (unknown, and so `costIfMissedVsBaselineS` null, when
+no fallback has both). A change that the positions make longer than the time available, while
+the official time does not fit either, keeps a negative slack: its `p_i` is the risk model's
+chance at that slack, and it has no `boards-after-whistle` driver.

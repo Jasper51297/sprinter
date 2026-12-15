@@ -52,6 +52,18 @@ export const RISK_DRIVER_PARAMS = {
 /** Every code of an assumption (`TransferEstimate.assumptions[].code`). */
 export const ASSUMPTION_PARAMS = {
   "best-door": [],
+  "coach": [
+    "coach",
+    "coaches",
+    "unit",
+    "units",
+    "source"
+  ],
+  "onward-door": [
+    "source",
+    "unit",
+    "units"
+  ],
   "heuristic-geometry": [],
   "lift": [],
   "gates": [

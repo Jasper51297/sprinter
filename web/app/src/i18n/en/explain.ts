@@ -53,6 +53,15 @@ export const explain = {
   // Assumptions of a transfer estimate (TransferEstimate.assumptions[].code).
   'explain.assumption.bestDoor':
     "assumes you are at the best door (the train's position along the platform is unknown)",
+  'explain.assumption.coach':
+    'assumes you ride in coach {coach} of {coaches}, counted from the front{unit}, and leave by its door nearest the path; {source}',
+  'explain.assumption.onwardDoor':
+    'assumes you board the onward train at its door nearest the path{unit}; {source}',
+  'explain.coach.unit': ' (unit {unit} of {units})',
+  'explain.coach.onwardUnit': ' of unit {unit} of {units}, which your next change needs',
+  'explain.coach.sourceNs': "the train's position is from NS",
+  'explain.coach.sourceStopBoards':
+    "the train's position is estimated from the stop boards (OpenStreetMap)",
   'explain.assumption.heuristicGeometry':
     'estimated station layout: no station map for this platform pair',
   'explain.assumption.lift': 'uses a lift: no path with stairs or escalators exists',

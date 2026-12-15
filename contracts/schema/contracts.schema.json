@@ -475,6 +475,7 @@
         "mapping": {
           "best-door": "#/$defs/AssumptionBestDoor",
           "calibration-wait": "#/$defs/AssumptionCalibrationWait",
+          "coach": "#/$defs/AssumptionCoach",
           "gates": "#/$defs/AssumptionGates",
           "heuristic-geometry": "#/$defs/AssumptionHeuristicGeometry",
           "learned.speed": "#/$defs/AssumptionLearnedSpeed",
@@ -485,13 +486,20 @@
           "official.designated": "#/$defs/AssumptionOfficialDesignated",
           "official.minimum": "#/$defs/AssumptionOfficialMinimum",
           "official.station-time": "#/$defs/AssumptionOfficialStationTime",
-          "official.timed": "#/$defs/AssumptionOfficialTimed"
+          "official.timed": "#/$defs/AssumptionOfficialTimed",
+          "onward-door": "#/$defs/AssumptionOnwardDoor"
         },
         "propertyName": "code"
       },
       "oneOf": [
         {
           "$ref": "#/$defs/AssumptionBestDoor"
+        },
+        {
+          "$ref": "#/$defs/AssumptionCoach"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOnwardDoor"
         },
         {
           "$ref": "#/$defs/AssumptionHeuristicGeometry"
@@ -596,6 +604,69 @@
         "until"
       ],
       "title": "AssumptionCalibrationWaitParams",
+      "type": "object"
+    },
+    "AssumptionCoach": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "coach",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionCoachParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionCoach",
+      "type": "object"
+    },
+    "AssumptionCoachParams": {
+      "additionalProperties": false,
+      "properties": {
+        "coach": {
+          "type": "integer"
+        },
+        "coaches": {
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "units": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "coach",
+        "coaches",
+        "unit",
+        "units",
+        "source"
+      ],
+      "title": "AssumptionCoachParams",
       "type": "object"
     },
     "AssumptionGates": {
@@ -985,6 +1056,61 @@
         "text"
       ],
       "title": "AssumptionOfficialTimed",
+      "type": "object"
+    },
+    "AssumptionOnwardDoor": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "onward-door",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOnwardDoorParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOnwardDoor",
+      "type": "object"
+    },
+    "AssumptionOnwardDoorParams": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "units": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source",
+        "unit",
+        "units"
+      ],
+      "title": "AssumptionOnwardDoorParams",
       "type": "object"
     },
     "AuditEntry": {
@@ -1633,6 +1759,178 @@
         "acceptPrivacy"
       ],
       "title": "ClaimStart",
+      "type": "object"
+    },
+    "CoachAdvice": {
+      "additionalProperties": false,
+      "description": "Where to ride for one change: the coach, counted from the front of the arriving train.",
+      "properties": {
+        "coach": {
+          "description": "The coach to ride in; 1 is the front coach.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "coaches": {
+          "description": "Coaches of the train.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "doorToPathM": {
+          "description": "Metres along the platform from that coach's nearest door to where your path leaves the platform.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "source": {
+          "description": "Where the train's position comes from: published by NS, or estimated from the stop boards in OpenStreetMap.",
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The unit (a part of the train you cannot walk through to the next) the coach belongs to, counted from the front; null when the order of the units is not known."
+        },
+        "units": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "coach",
+        "coaches",
+        "unit",
+        "units",
+        "source",
+        "doorToPathM"
+      ],
+      "title": "CoachAdvice",
+      "type": "object"
+    },
+    "CoachChange": {
+      "additionalProperties": false,
+      "description": "The advice for one change of the itinerary.",
+      "properties": {
+        "advice": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoachAdvice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "leg": {
+          "description": "The change's index in itinerary.legs.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "enum": [
+                "no-train-number",
+                "not-today",
+                "no-composition",
+                "no-station-map",
+                "no-position",
+                "no-path-position"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why there is no advice; null when there is."
+        }
+      },
+      "required": [
+        "leg",
+        "advice",
+        "unavailable"
+      ],
+      "title": "CoachChange",
+      "type": "object"
+    },
+    "CoachRequest": {
+      "additionalProperties": false,
+      "description": "``POST /api/coach``: which coach to ride in on ``itinerary`` (one itinerary of the\nsearch, as it was returned), with the signed-in account's stored profile ``profileId``.\n``snapshotId`` is the search's: the server refuses (409) when its timetable has changed\nsince.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Arriving by: the search's deadline (SearchView.deadline); null when leaving after."
+        },
+        "itinerary": {
+          "$ref": "#/$defs/Itinerary"
+        },
+        "profileId": {
+          "$ref": "#/$defs/ProfileId"
+        },
+        "snapshotId": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "windowStart": {
+          "description": "The search's result.window.start: realtime data is as old as at that moment, as in the search.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "snapshotId",
+        "profileId",
+        "itinerary",
+        "deadline",
+        "windowStart"
+      ],
+      "title": "CoachRequest",
+      "type": "object"
+    },
+    "CoachView": {
+      "additionalProperties": false,
+      "description": "``POST /api/coach``: the itinerary with its changes estimated again from the trains'\npositions (a bet: time needed, slack, risk and the bet; an official option: only\n``personalNeeded``), and per change the coach to ride in.",
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/CoachChange"
+          },
+          "type": "array"
+        },
+        "itinerary": {
+          "$ref": "#/$defs/Itinerary"
+        },
+        "updated": {
+          "description": "True when at least one estimate used a train's position: the chance and the bet were worked out again.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "itinerary",
+        "changes",
+        "updated"
+      ],
+      "title": "CoachView",
       "type": "object"
     },
     "ComplexInfo": {
@@ -4018,7 +4316,7 @@
     },
     "ReestimateRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change,\nwith the signed-in account's stored profile ``profileId``. Indices are those of a search\nresult, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is\nno longer the one the indices came from.",
+      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change,\nwith the signed-in account's stored profile ``profileId``. Indices are those of a search\nresult, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is\nno longer the one the indices came from. With ``trainNumbers`` and ``serviceDate`` (both or\nneither; they must be the two trips' own) the estimate uses the trains' positions from the\ncompositions the server already holds for ``POST /api/coach`` (decision D30); it never asks\nNS for one.",
       "properties": {
         "at": {
           "maximum": 4294967295,
@@ -4044,6 +4342,19 @@
         "profileId": {
           "$ref": "#/$defs/ProfileId"
         },
+        "serviceDate": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The trains' service date (YYYYMMDD)."
+        },
         "snapshotId": {
           "maxLength": 100,
           "minLength": 1,
@@ -4054,6 +4365,24 @@
           "maxLength": 16,
           "minLength": 1,
           "type": "string"
+        },
+        "trainNumbers": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^\\d{1,6}$",
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The inbound and the onward train's numbers."
         }
       },
       "required": [

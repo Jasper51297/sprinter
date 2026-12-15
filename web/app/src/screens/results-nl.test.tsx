@@ -43,14 +43,10 @@ describe('results in Dutch', () => {
     ).toBeVisible();
     expect(screen.getByText('spoor 6 → spoor 14')).toBeInTheDocument();
     const table = screen.getByRole('table');
-    for (const row of [
-      'Uitstappen',
-      'Langs de perrons (beste deur)',
-      'Je reserve',
-      'Totaal nodig',
-    ]) {
+    for (const row of ['Uitstappen', 'Langs de perrons', 'Je reserve', 'Totaal nodig']) {
       expect(within(table).getByText(row)).toBeInTheDocument();
     }
+    expect(within(table).getByText('(beste deur)')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Waar de tijd heen gaat' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Als je hem mist' })).toBeInTheDocument();
     expect(

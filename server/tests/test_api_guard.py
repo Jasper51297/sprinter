@@ -214,7 +214,7 @@ def test_every_api_route_needs_a_session(tmp_path: Path) -> None:
         ("PATCH", "/api/outcomes/{outcome_id}"), ("DELETE", "/api/outcomes/{outcome_id}"),
         ("GET", "/api/outcomes/export"), ("POST", "/api/outcomes/import"),
         ("POST", "/api/search"), ("POST", "/api/reestimate"), ("GET", "/api/status"),
-        ("GET", "/api/station-options"), ("POST", "/api/live"),
+        ("GET", "/api/station-options"), ("POST", "/api/live"), ("POST", "/api/coach"),
         ("GET", "/api/calibration"), ("GET", "/api/calibration/settings"),
         ("PUT", "/api/calibration/settings"),
         ("POST", "/api/auth/signout"), ("POST", "/api/auth/step-up/options"),

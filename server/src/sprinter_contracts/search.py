@@ -413,11 +413,17 @@ class SearchView(ApiContract):
     calibration: SearchCalibration
 
 
+TrainNumber = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{1,6}$")]
+
+
 class ReestimateRequest(ApiContract):
     """``POST /api/reestimate``: the personal estimate for one transfer after a platform change,
     with the signed-in account's stored profile ``profileId``. Indices are those of a search
     result, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is
-    no longer the one the indices came from."""
+    no longer the one the indices came from. With ``trainNumbers`` and ``serviceDate`` (both or
+    neither; they must be the two trips' own) the estimate uses the trains' positions from the
+    compositions the server already holds for ``POST /api/coach`` (decision D30); it never asks
+    NS for one."""
 
     complex_idx: Index
     from_platform_idx: Index
@@ -429,6 +435,18 @@ class ReestimateRequest(ApiContract):
     at: StrictEpoch
     profile_id: ProfileId
     snapshot_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    train_numbers: Annotated[list[TrainNumber], Field(min_length=2, max_length=2)] | None = Field(
+        default=None, description="The inbound and the onward train's numbers."
+    )
+    service_date: Annotated[str, StringConstraints(strict=True, pattern=r"^\d{8}$")] | None = Field(
+        default=None, description="The trains' service date (YYYYMMDD)."
+    )
+
+    @model_validator(mode="after")
+    def _trains_with_date(self) -> Self:
+        if (self.train_numbers is None) != (self.service_date is None):
+            raise ValueError("give trainNumbers and serviceDate together")
+        return self
 
 
 class StationOption(ApiContract):

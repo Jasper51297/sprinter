@@ -1,5 +1,6 @@
 /**
- * `AppEngine` over the server's API: status, station options, search and re-estimate.
+ * `AppEngine` over the server's API: status, station options, search, re-estimate and coach
+ * advice.
  *
  * Each answer's shape is checked before the screens see it (the fields they rely on exist and
  * have the right JSON type); an answer that fails the check is an `ApiFailure` of kind
@@ -7,6 +8,8 @@
  * the screens build wrongly comes back as a 422 with the failing field names.
  */
 import type {
+  CoachRequest,
+  CoachView,
   ReestimateRequest,
   SearchRequest,
   SearchView,
@@ -117,6 +120,37 @@ function checkEstimate(v: unknown): TransferEstimate | null {
   return v as unknown as TransferEstimate;
 }
 
+const isCount = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 1;
+
+function isAdvice(v: unknown): boolean {
+  return (
+    v === null ||
+    (isObject(v) &&
+      isCount(v['coach']) &&
+      isCount(v['coaches']) &&
+      (v['unit'] === null || isCount(v['unit'])) &&
+      isCount(v['units']) &&
+      (v['source'] === 'ns' || v['source'] === 'stop-board') &&
+      typeof v['doorToPathM'] === 'number' &&
+      Number.isFinite(v['doorToPathM']))
+  );
+}
+
+/** The coach advice: the itinerary has legs, and each change names a leg and its advice. */
+export function checkCoachView(v: unknown): CoachView {
+  if (
+    !isObject(v) ||
+    typeof v['updated'] !== 'boolean' ||
+    !isObject(v['itinerary']) ||
+    !Array.isArray(v['itinerary']['legs']) ||
+    !Array.isArray(v['changes']) ||
+    !v['changes'].every((c) => isObject(c) && Number.isInteger(c['leg']) && isAdvice(c['advice']))
+  ) {
+    throw badResponse();
+  }
+  return v as unknown as CoachView;
+}
+
 export function createRemoteEngine(http: Http): AppEngine {
   return {
     status: async () => checkStatus(await http.call('GET', '/api/status')),
@@ -131,6 +165,10 @@ export function createRemoteEngine(http: Http): AppEngine {
           json: request,
           timeoutMs: PLANNING_TIMEOUT_MS,
         }),
+      ),
+    coach: async (request: CoachRequest) =>
+      checkCoachView(
+        await http.call('POST', '/api/coach', { json: request, timeoutMs: PLANNING_TIMEOUT_MS }),
       ),
   };
 }

@@ -14,6 +14,8 @@ import {
   type AuthState,
   type CalibrationSettings,
   type CalibrationView,
+  type CoachRequest,
+  type CoachView,
   type Favourite,
   type FavouriteView,
   type LinkCreated,
@@ -49,6 +51,7 @@ import {
 export interface FixtureEngine extends AppEngine {
   readonly searches: SearchRequest[];
   readonly reestimates: ReestimateRequest[];
+  readonly coaches: CoachRequest[];
   statusCalls: number;
   /** Set to make the next calls fail. */
   failure: ApiFailure | null;
@@ -60,7 +63,13 @@ export interface FixtureOptions {
   /** The answer to the n-th search (0-based); default: the sample, with the request's query. */
   readonly view?: (request: SearchRequest, n: number) => SearchView;
   readonly reestimate?: (request: ReestimateRequest) => Promise<TransferEstimate | null>;
+  /** Coach advice; default: 503 `not-configured`, as a server without an NS key answers. */
+  readonly coach?: (request: CoachRequest) => Promise<CoachView>;
 }
+
+/** The server's answer to coach advice without an NS key. */
+export const NOT_CONFIGURED = (): ApiFailure =>
+  new ApiFailure('unavailable', 'not configured', 503, 'not-configured');
 
 /** The sample's answer to `request` (the arrive-by sample for an `arriveBy` request): its
  * results, with the query that was asked and the stored profile `request.profileId` names (the
@@ -92,6 +101,7 @@ export function fixtureEngine(options: FixtureOptions = {}): FixtureEngine {
   const engine: FixtureEngine = {
     searches: [],
     reestimates: [],
+    coaches: [],
     statusCalls: 0,
     failure: null,
     async status() {
@@ -121,6 +131,13 @@ export function fixtureEngine(options: FixtureOptions = {}): FixtureEngine {
         throw engine.failure;
       }
       return options.reestimate === undefined ? null : options.reestimate(request);
+    },
+    async coach(request) {
+      engine.coaches.push(request);
+      if (options.coach === undefined) {
+        throw NOT_CONFIGURED();
+      }
+      return options.coach(request);
     },
   };
   return engine;

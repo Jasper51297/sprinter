@@ -168,3 +168,65 @@ STATIONS_BODY: dict[str, Any] = {
         {"land": "NL"},
     ]
 }
+
+
+# NS Virtual Train (field names confirmed live on 2026-12-15; values invented). Utrecht track 7,
+# train 2734: a 6-coach VIRM of 161 m drawn as 3376 px, travelling to the right, with its
+# platform items at these left edges (px).
+UTRECHT_ITEMS_PX = (
+    ("TRAP", 847),
+    ("ROLTRAP", 1103),
+    ("LIFT", 1810),
+    ("ROLTRAP", 2311),
+    ("TRAP", 2674),
+    ("TRAP", 3139),
+)
+
+
+def virtual_train(
+    units: tuple[tuple[int, float, str], ...] = ((6, 3376, "9501"),),
+    *,
+    length_m: float = 161,
+    pixels: float = 3376,
+    rijrichting: str | None = "RECHTS",
+    items: tuple[tuple[str, float], ...] = UTRECHT_ITEMS_PX,
+    track: str | None = "7",
+    **over: Any,
+) -> dict[str, Any]:
+    """An answer of ``/virtual-train-api/api/v1/trein/{number}/{station}``: units as (coaches,
+    drawn width in px, unit number)."""
+    body: dict[str, Any] = {
+        "bron": "DVS",
+        "ritnummer": 2734,
+        "station": "UT",
+        "type": "VIRM",
+        "vervoerder": "NS",
+        "ingekort": False,
+        "lengte": sum(c for c, _, _ in units),
+        "lengteInMeters": length_m,
+        "lengteInPixels": pixels,
+        "rijrichting": rijrichting,
+        "bakbord": None,
+        "materieeldelen": [
+            {
+                "materieelnummer": number,
+                "type": "VIRMm2 VI",
+                "faciliteiten": ["TOILET"],
+                "breedte": width,
+                "hoogte": 80,
+                "zitplaatsen": {"zitplaatsEersteKlas": 70, "zitplaatsTweedeKlas": 400},
+                "bakken": [{} for _ in range(coaches)],
+                "afbeelding": "https://example.invalid/never-read.png",
+            }
+            for coaches, width, number in units
+        ],
+        "perronVoorzieningen": [
+            {"type": kind, "paddingLeft": left, "width": 40, "description": ""}
+            for kind, left in items
+        ]
+        + [{"type": "PERRONLETTER", "paddingLeft": 100, "width": 20, "description": "A"}],
+    }
+    if track is not None:
+        body["spoor"] = track
+    body.update(over)
+    return body

@@ -31,6 +31,8 @@ export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
  */
 export type Assumption =
   | AssumptionBestDoor
+  | AssumptionCoach
+  | AssumptionOnwardDoor
   | AssumptionHeuristicGeometry
   | AssumptionLift
   | AssumptionGates
@@ -55,16 +57,6 @@ export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
  * via the `definition` "JsonValue".
  */
 export type JsonValue = unknown;
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Coverage".
- */
-export type Coverage = 'osm-routed' | 'osm-partial' | 'heuristic';
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "DelayLevel".
- */
-export type DelayLevel = 'series_station_bucket' | 'station_bucket' | 'station' | 'global';
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "GeometrySource".
@@ -109,6 +101,16 @@ export type RiskDriver =
   | RiskDriverOfficialOnlyChangeTime
   | RiskDriverOfficialOnlyChangeTimeNoPath
   | RiskDriverBoardsAfterWhistle;
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DelayLevel".
+ */
+export type DelayLevel = 'series_station_bucket' | 'station_bucket' | 'station' | 'global';
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Coverage".
+ */
+export type Coverage = 'osm-routed' | 'osm-partial' | 'heuristic';
 
 /**
  * All Sprinter boundary contracts. Generated from pydantic models; do not edit.
@@ -683,6 +685,50 @@ export interface AssumptionBestDoor {
  * via the `definition` "NoParams".
  */
 export interface NoParams {}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionCoach".
+ */
+export interface AssumptionCoach {
+  code: 'coach';
+  params: AssumptionCoachParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionCoachParams".
+ */
+export interface AssumptionCoachParams {
+  coach: number;
+  coaches: number;
+  source: 'ns' | 'stop-board';
+  unit: number | null;
+  units: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOnwardDoor".
+ */
+export interface AssumptionOnwardDoor {
+  code: 'onward-door';
+  params: AssumptionOnwardDoorParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOnwardDoorParams".
+ */
+export interface AssumptionOnwardDoorParams {
+  source: 'ns' | 'stop-board';
+  unit: number | null;
+  units: number;
+}
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "AssumptionHeuristicGeometry".
@@ -1263,421 +1309,81 @@ export interface ClaimStart {
   username: string;
 }
 /**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "ComplexInfo".
- */
-export interface ComplexInfo {
-  id: string;
-  iffCode: string | null;
-  name: string;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "DatasetStatus".
- */
-export interface DatasetStatus {
-  /**
-   * Server time minus built_at; null if unknown.
-   */
-  ageS: number | null;
-  /**
-   * When the dataset was built; null if unknown.
-   */
-  builtAt: number | null;
-  source: 'network' | 'missing';
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "DelayEntry".
- */
-export interface DelayEntry {
-  arrival_delay_counts: number[];
-  /**
-   * Time bucket, e.g. 'weekday-peak'.
-   */
-  bucket: string | null;
-  level: DelayLevel;
-  n: number;
-  p_platform_change: number | null;
-  series: string | null;
-  /**
-   * IFF station code.
-   */
-  station: string | null;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "DelayModel".
- */
-export interface DelayModel {
-  /**
-   * k+1 strictly increasing edges -> k bins. Values outside are clipped into the first/last bin.
-   *
-   * @minItems 2
-   */
-  bin_edges_s: [number, number, ...number[]];
-  /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
-   */
-  built_at: number;
-  entries: DelayEntry[];
-  format_version: 1;
-  months: string[];
-  source: string;
-}
-/**
- * ``POST /api/account/delete``: the account's username, typed again as confirmation.
+ * Where to ride for one change: the coach, counted from the front of the arriving train.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "DeleteAccount".
+ * via the `definition` "CoachAdvice".
  */
-export interface DeleteAccount {
-  confirmUsername: string;
+export interface CoachAdvice {
+  /**
+   * The coach to ride in; 1 is the front coach.
+   */
+  coach: number;
+  /**
+   * Coaches of the train.
+   */
+  coaches: number;
+  /**
+   * Metres along the platform from that coach's nearest door to where your path leaves the platform.
+   */
+  doorToPathM: number;
+  /**
+   * Where the train's position comes from: published by NS, or estimated from the stop boards in OpenStreetMap.
+   */
+  source: 'ns' | 'stop-board';
+  /**
+   * The unit (a part of the train you cannot walk through to the next) the coach belongs to, counted from the front; null when the order of the units is not known.
+   */
+  unit: number | null;
+  units: number;
 }
 /**
- * The departures from the origin a search considered (both ends included).
+ * The advice for one change of the itinerary.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "DepartureWindow".
+ * via the `definition` "CoachChange".
  */
-export interface DepartureWindow {
+export interface CoachChange {
+  advice: CoachAdvice | null;
   /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
+   * The change's index in itinerary.legs.
    */
-  end: number;
+  leg: number;
   /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
+   * Why there is no advice; null when there is.
    */
-  start: number;
+  unavailable:
+    | (
+        | 'no-train-number'
+        | 'not-today'
+        | 'no-composition'
+        | 'no-station-map'
+        | 'no-position'
+        | 'no-path-position'
+      )
+    | null;
 }
 /**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "DisabledUpdate".
- */
-export interface DisabledUpdate {
-  disabled: boolean;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Escalator".
- */
-export interface Escalator {
-  direction: 'up' | 'down';
-  length_m: number;
-  rise_m: number;
-}
-/**
- * What happens if a transfer is missed (computed with the conservative model).
+ * ``POST /api/coach``: which coach to ride in on ``itinerary`` (one itinerary of the
+ * search, as it was returned), with the signed-in account's stored profile ``profileId``.
+ * ``snapshotId`` is the search's: the server refuses (409) when its timetable has changed
+ * since.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Fallback".
+ * via the `definition` "CoachRequest".
  */
-export interface Fallback {
-  arrival: number | null;
-  costVsBaselineS: number | null;
-  costVsPlanS: number | null;
-  itinerary: ItinerarySummary | null;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "ItinerarySummary".
- */
-export interface ItinerarySummary {
+export interface CoachRequest {
   /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
+   * Arriving by: the search's deadline (SearchView.deadline); null when leaving after.
    */
-  arrival: number;
+  deadline: number | null;
+  itinerary: Itinerary;
+  profileId: ProfileId;
+  snapshotId: string;
   /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
+   * The search's result.window.start: realtime data is as old as at that moment, as in the search.
    */
-  departure: number;
-  trainNumbers: (string | null)[];
-  transfers: number;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "FavouriteView".
- */
-export interface FavouriteView {
-  /**
-   * False when the timetable in service has no station with one of the ids (the favourite is kept: a later timetable may have it again), or no timetable is loaded.
-   */
-  available: boolean;
-  /**
-   * Station complex id of the origin.
-   */
-  fromId: string;
-  label: string | null;
-  /**
-   * Station complex id of the destination.
-   */
-  toId: string;
-}
-/**
- * ``PUT /api/favourites``: the whole list, in the order to show it (at most 20, each
- * from–to pair once). It replaces the stored list.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "FavouritesUpdate".
- */
-export interface FavouritesUpdate {
-  /**
-   * @maxItems 20
-   */
-  favourites:
-    | []
-    | [Favourite]
-    | [Favourite, Favourite]
-    | [Favourite, Favourite, Favourite]
-    | [Favourite, Favourite, Favourite, Favourite]
-    | [Favourite, Favourite, Favourite, Favourite, Favourite]
-    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
-    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
-    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ]
-    | [
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-        Favourite,
-      ];
-}
-/**
- * ``GET``/``PUT /api/favourites``: the account's favourites in their order.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "FavouritesView".
- */
-export interface FavouritesView {
-  favourites: FavouriteView[];
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "FeedSource".
- */
-export interface FeedSource {
-  feed_timestamp: number | null;
-  /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
-   */
-  fetched_at: number;
-  name: string;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "GeoPoint".
- */
-export interface GeoPoint {
-  lat: number;
-  lon: number;
-}
-/**
- * ``POST /api/outcomes/import``: records whose id was new, and those already stored.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "ImportResult".
- */
-export interface ImportResult {
-  added: number;
-  skipped: number;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "InviteCreate".
- */
-export interface InviteCreate {
-  validHours?: number;
+  windowStart: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1753,6 +1459,34 @@ export interface TransferLeg {
   slackS: number;
   tight: boolean;
   to: PlatformState;
+}
+/**
+ * What happens if a transfer is missed (computed with the conservative model).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Fallback".
+ */
+export interface Fallback {
+  arrival: number | null;
+  costVsBaselineS: number | null;
+  costVsPlanS: number | null;
+  itinerary: ItinerarySummary | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ItinerarySummary".
+ */
+export interface ItinerarySummary {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  arrival: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  departure: number;
+  trainNumbers: (string | null)[];
+  transfers: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1838,6 +1572,15 @@ export interface PathFeatures {
    * Where the path reaches platform B, as a distance along B; null for heuristic paths and same-platform changes.
    */
   to_position_m: number | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Escalator".
+ */
+export interface Escalator {
+  direction: 'up' | 'down';
+  length_m: number;
+  rise_m: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2181,6 +1924,402 @@ export interface RiskDriverBoardsAfterWhistle {
 export interface RiskDriverBoardsAfterWhistleParams {
   intoS: number;
   leadS: number;
+}
+/**
+ * ``POST /api/coach``: the itinerary with its changes estimated again from the trains'
+ * positions (a bet: time needed, slack, risk and the bet; an official option: only
+ * ``personalNeeded``), and per change the coach to ride in.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "CoachView".
+ */
+export interface CoachView {
+  changes: CoachChange[];
+  itinerary: Itinerary;
+  /**
+   * True when at least one estimate used a train's position: the chance and the bet were worked out again.
+   */
+  updated: boolean;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ComplexInfo".
+ */
+export interface ComplexInfo {
+  id: string;
+  iffCode: string | null;
+  name: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DatasetStatus".
+ */
+export interface DatasetStatus {
+  /**
+   * Server time minus built_at; null if unknown.
+   */
+  ageS: number | null;
+  /**
+   * When the dataset was built; null if unknown.
+   */
+  builtAt: number | null;
+  source: 'network' | 'missing';
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DelayEntry".
+ */
+export interface DelayEntry {
+  arrival_delay_counts: number[];
+  /**
+   * Time bucket, e.g. 'weekday-peak'.
+   */
+  bucket: string | null;
+  level: DelayLevel;
+  n: number;
+  p_platform_change: number | null;
+  series: string | null;
+  /**
+   * IFF station code.
+   */
+  station: string | null;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DelayModel".
+ */
+export interface DelayModel {
+  /**
+   * k+1 strictly increasing edges -> k bins. Values outside are clipped into the first/last bin.
+   *
+   * @minItems 2
+   */
+  bin_edges_s: [number, number, ...number[]];
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  built_at: number;
+  entries: DelayEntry[];
+  format_version: 1;
+  months: string[];
+  source: string;
+}
+/**
+ * ``POST /api/account/delete``: the account's username, typed again as confirmation.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DeleteAccount".
+ */
+export interface DeleteAccount {
+  confirmUsername: string;
+}
+/**
+ * The departures from the origin a search considered (both ends included).
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DepartureWindow".
+ */
+export interface DepartureWindow {
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  end: number;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  start: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "DisabledUpdate".
+ */
+export interface DisabledUpdate {
+  disabled: boolean;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "FavouriteView".
+ */
+export interface FavouriteView {
+  /**
+   * False when the timetable in service has no station with one of the ids (the favourite is kept: a later timetable may have it again), or no timetable is loaded.
+   */
+  available: boolean;
+  /**
+   * Station complex id of the origin.
+   */
+  fromId: string;
+  label: string | null;
+  /**
+   * Station complex id of the destination.
+   */
+  toId: string;
+}
+/**
+ * ``PUT /api/favourites``: the whole list, in the order to show it (at most 20, each
+ * from–to pair once). It replaces the stored list.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "FavouritesUpdate".
+ */
+export interface FavouritesUpdate {
+  /**
+   * @maxItems 20
+   */
+  favourites:
+    | []
+    | [Favourite]
+    | [Favourite, Favourite]
+    | [Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite, Favourite]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ]
+    | [
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+        Favourite,
+      ];
+}
+/**
+ * ``GET``/``PUT /api/favourites``: the account's favourites in their order.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "FavouritesView".
+ */
+export interface FavouritesView {
+  favourites: FavouriteView[];
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "FeedSource".
+ */
+export interface FeedSource {
+  feed_timestamp: number | null;
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  fetched_at: number;
+  name: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "GeoPoint".
+ */
+export interface GeoPoint {
+  lat: number;
+  lon: number;
+}
+/**
+ * ``POST /api/outcomes/import``: records whose id was new, and those already stored.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "ImportResult".
+ */
+export interface ImportResult {
+  added: number;
+  skipped: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "InviteCreate".
+ */
+export interface InviteCreate {
+  validHours?: number;
 }
 /**
  * An invite or recovery link's token, shown once (the server keeps only its SHA-256).
@@ -2555,7 +2694,10 @@ export interface RecoveryCodes {
  * ``POST /api/reestimate``: the personal estimate for one transfer after a platform change,
  * with the signed-in account's stored profile ``profileId``. Indices are those of a search
  * result, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is
- * no longer the one the indices came from.
+ * no longer the one the indices came from. With ``trainNumbers`` and ``serviceDate`` (both or
+ * neither; they must be the two trips' own) the estimate uses the trains' positions from the
+ * compositions the server already holds for ``POST /api/coach`` (decision D30); it never asks
+ * NS for one.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "ReestimateRequest".
@@ -2567,11 +2709,19 @@ export interface ReestimateRequest {
   inboundTripIdx: number;
   onwardTripIdx: number;
   profileId: ProfileId;
+  /**
+   * The trains' service date (YYYYMMDD).
+   */
+  serviceDate?: string | null;
   snapshotId: string;
   /**
    * The newly assigned platform code of the onward train ('7a').
    */
   toPlatformCode: string;
+  /**
+   * The inbound and the onward train's numbers.
+   */
+  trainNumbers?: [string, string] | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema

@@ -56,8 +56,18 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
 """Risk drivers (``Risk.drivers``). A code is the driver's ``kind``, or ``kind.variant`` when
 the kind has several sentences."""
 
+_POSITION_SOURCE: Final[Any] = Literal["ns", "stop-board"]
+
 ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
     "best-door": {},
+    "coach": {
+        "coach": int,
+        "coaches": int,
+        "unit": int | None,
+        "units": int,
+        "source": _POSITION_SOURCE,
+    },
+    "onward-door": {"source": _POSITION_SOURCE, "unit": int | None, "units": int},
     "heuristic-geometry": {},
     "lift": {},
     "gates": {"seconds": float},

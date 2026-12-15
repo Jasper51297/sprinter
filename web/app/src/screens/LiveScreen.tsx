@@ -4,7 +4,10 @@
  * door-close moment and the currently assigned platform, readable at arm's length in sunlight.
  * Polls /api/live every 15 s and keeps the screen on while open. After a platform change it asks
  * the server to re-estimate the walk to the new platform; when the server's timetable has changed
- * since the search, it offers a new search instead.
+ * since the search, it offers a new search instead. It shows which coach to ride in (decision
+ * D30) in one line, asking the server again at most every `COACH_EVERY_MS`; with that advice the
+ * verdict uses the estimate from the trains' positions, and a re-estimate sends the two train
+ * numbers so the server can use the positions it already has.
  */
 import type { Itinerary, RideLeg, SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { useEffect, useMemo, useState } from 'react';
@@ -23,12 +26,17 @@ import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/tim
 import { t } from '../i18n/index.ts';
 import { pollErrorText, startLivePolling, type LivePollState } from '../live/poller.ts';
 import { retryText, useReestimate } from '../live/reestimate.ts';
+import { adviceFor, shownItinerary, useCoach } from '../live/coach.ts';
+import { coachText } from '../domain/coach.ts';
 import { useWakeLock } from '../live/wake-lock.ts';
 import { href, navigate, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
 import { NotFound } from './ItineraryScreen.tsx';
 
 const NO_LEADS: Readonly<Record<string, number | undefined>> = {};
+/** Live mode asks for coach advice again at most this often. */
+export const COACH_EVERY_MS = 120_000;
+const TRAIN_NUMBER = /^\d{1,6}$/;
 
 const VERDICT_CLASS: Readonly<Record<Verdict, string>> = {
   GO: 'go',
@@ -152,7 +160,10 @@ export function LiveScreen(props: {
   readonly leg: number;
 }) {
   const app = useApp();
-  const it = pickItinerary(app, props.group, props.index);
+  const picked = pickItinerary(app, props.group, props.index);
+  const coach = useCoach(app.engine, app.search, picked, app.now, COACH_EVERY_MS);
+  const it = picked === null ? null : shownItinerary(picked, coach);
+  const advice = adviceFor(coach, props.leg);
   const candidate = it?.legs[props.leg];
   const leg = candidate?.kind === 'transfer' ? candidate : null;
   const lookup = app.search?.lookup ?? null;
@@ -183,6 +194,24 @@ export function LiveScreen(props: {
   const snapshotId = app.search?.snapshotId ?? null;
   const engine = app.engine;
   const arrivalAt = target?.inbound.plannedArrival ?? null;
+  // With coach advice the server holds both trains' compositions: name them, so the re-estimate
+  // uses their positions (it never asks NS for them).
+  const inTrip = leg === null ? undefined : lookup?.trips[leg.inboundTripIdx];
+  const outTrip = leg === null ? undefined : lookup?.trips[leg.onwardTripIdx];
+  const trains =
+    coach !== null &&
+    inTrip !== undefined &&
+    outTrip !== undefined &&
+    inTrip.trainNumber !== null &&
+    outTrip.trainNumber !== null &&
+    TRAIN_NUMBER.test(inTrip.trainNumber) &&
+    TRAIN_NUMBER.test(outTrip.trainNumber) &&
+    inTrip.serviceDate === outTrip.serviceDate
+      ? {
+          trainNumbers: [inTrip.trainNumber, outTrip.trainNumber] as [string, string],
+          serviceDate: inTrip.serviceDate,
+        }
+      : {};
   const reRequest =
     changedCode === null ||
     leg === null ||
@@ -199,6 +228,7 @@ export function LiveScreen(props: {
           at: arrivalAt,
           profileId: profile.id,
           snapshotId,
+          ...trains,
         };
   const re = useReestimate(engine, reRequest, app.now);
 
@@ -322,6 +352,7 @@ export function LiveScreen(props: {
           })}
         </li>
         {a.slackS !== null && <li>{t('live.slack', { s: Math.round(a.slackS) })}</li>}
+        {advice !== null && <li data-testid="coach">{coachText(advice)}</li>}
         <li data-testid="age">
           {a.ageS === null ? t('live.noDataYet') : t('live.dataAge', { age: a.ageS })}
           {poll.error !== null && ` ${pollErrorText(poll.error)}`}
