@@ -47,6 +47,7 @@ export const explain = {
     'haalt de overstaptijd van NS ({official}), maar je profiel heeft {needed} nodig en er is {available}',
   'explain.driver.officialOnlyChangeTimeNoPath':
     'haalt de overstaptijd van NS ({official}); je profiel heeft hier geen looproute',
+  'explain.driver.estimateShort': 'je schatting heeft {short} meer nodig dan de beschikbare tijd',
   'explain.driver.boardsAfterWhistle':
     'instappen {into} binnen de laatste {lead} voor vertrek: de vervoerder staat dat niet toe en de deuren kunnen al sluiten',
 
@@ -59,6 +60,7 @@ export const explain = {
   'explain.coach.unit': ' (treinstel {unit} van {units})',
   'explain.coach.onwardUnit':
     ' van treinstel {unit} van {units}, dat je volgende overstap nodig heeft',
+  'explain.coach.onwardCoach': ' van rijtuig {coach}, dat je volgende overstap nodig heeft',
   'explain.coach.sourceNs': 'de positie van de trein komt van NS',
   'explain.coach.sourceStopBoards':
     'de positie van de trein is geschat uit de stopborden (OpenStreetMap)',

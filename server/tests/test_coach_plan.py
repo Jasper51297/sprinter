@@ -15,6 +15,7 @@ from ns_samples import virtual_train
 from sprinter_api.coach import TrainKey, answer, plan, reestimate_vehicles
 from sprinter_api.errors import ApiProblem
 from sprinter_contracts.coach import CoachRequest
+from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.search import ReestimateRequest
 from sprinter_contracts.station import StationArtefact
 from sprinter_data.ns.virtual_train import VirtualTrain, parse_virtual_train
@@ -97,14 +98,14 @@ def request(it: Itinerary, window_start: int, deadline: int | None = None) -> Co
     )
 
 
-def two_units(**over: Any) -> VirtualTrain:
+def two_units(rijrichting: Any = "LINKS", **over: Any) -> VirtualTrain:
     """A train of two 2-coach units ('a' then 'b' in the drawing), travelling left."""
     vt = parse_virtual_train(
         virtual_train(
             ((2, 50, "a"), (2, 50, "b")),
             length_m=100,
             pixels=100,
-            rijrichting="LINKS",
+            rijrichting=rijrichting,
             items=(),
             **over,
         )
@@ -219,9 +220,13 @@ def test_official_option_keeps_all_but_your_estimate() -> None:
     legs = out["itinerary"]["legs"]
     assert legs[3] == sent["legs"][3]  # no position at C: the leg as sent
     assert legs[1]["personalNeeded"] != sent["legs"][1]["personalNeeded"]
-    assert {k: v for k, v in legs[1].items() if k != "personalNeeded"} == {
-        k: v for k, v in sent["legs"][1].items() if k != "personalNeeded"
+    # Your estimate, and what follows from it: the pace you would need.
+    mine = ("personalNeeded", "requiredPaceMps")
+    assert legs[1]["requiredPaceMps"] != sent["legs"][1]["requiredPaceMps"]
+    assert {k: v for k, v in legs[1].items() if k not in mine} == {
+        k: v for k, v in sent["legs"][1].items() if k not in mine
     }
+    assert out["itinerary"]["bet"] is None and out["itinerary"]["kind"] == "baseline"
 
 
 def test_plan_refuses_an_itinerary_of_another_timetable() -> None:
@@ -280,3 +285,53 @@ def test_reestimate_positions_from_held_compositions() -> None:
     elsewhere = _re(net, onwardTripIdx=net.trip_idx("IC 3003"), trainNumbers=["1001", "3003"])
     v = reestimate_vehicles(snap, maps(), elsewhere, to_idx, held.get)
     assert v is not None and v.onward is None
+
+
+def overlay_of(trips: list[dict[str, Any]]) -> RealtimeOverlay:
+    return RealtimeOverlay.model_validate(
+        {"format_version": 1, "as_of": 0, "snapshot_id": "dsl", "sources": [], "trips": trips}
+    )
+
+
+@pytest.mark.parametrize(
+    ("update", "reasons"),
+    [
+        ({"trip_id": "IC 3003@20261211", "cancelled": True}, [None, "cancelled"]),
+        (
+            {"trip_id": "IC 2002@20261211", "stops": [{"seq": 2, "skipped": True}]},
+            ["cancelled", "cancelled"],
+        ),
+    ],
+)
+def test_a_cancelled_ride_echoes_the_itinerary(update: dict[str, Any], reasons: list[Any]) -> None:
+    net = two_changes()
+    engine = engine_of(net, maps())
+    it, start = bet(engine, net)
+    cancelled = overlay_of([update])
+    p = plan(engine, maps(), request(it, start), cancelled, net.time("07:00"))
+    assert p.blocked
+    # Nothing is asked of NS for the changes next to the cancelled ride.
+    assert all(c.inbound.key is None and c.onward.key is None for c in p.changes if c.cancelled)
+    out = answer(p, everyone(net), RUNNING)
+    assert out["updated"] is False and out["itinerary"] == to_json(it)
+    got = [c["unavailable"] for c in out["changes"]]
+    assert [g if g == "cancelled" else None for g in got] == reasons
+    if reasons[0] is None:
+        assert out["changes"][0]["advice"] is not None
+
+
+def test_several_units_of_unknown_order_board_the_advised_coach() -> None:
+    net = two_changes()
+    engine = engine_of(net, maps())
+    it, start = bet(engine, net)
+    p = plan(engine, maps(), request(it, start), None, net.time("07:00"))
+    trains: dict[TrainKey, VirtualTrain | None] = {
+        k: two_units(rijrichting=None) for k in everyone(net)
+    }
+    out = answer(p, trains, RUNNING)
+    first, second = (c["advice"] for c in out["changes"])
+    assert first is not None and second is not None
+    assert second["unit"] is None and second["units"] == 2
+    leg = out["itinerary"]["legs"][1]
+    onward = next(a for a in leg["personalNeeded"]["assumptions"] if a["code"] == "onward-door")
+    assert onward["params"]["coach"] == second["coach"] and onward["params"]["unit"] is None

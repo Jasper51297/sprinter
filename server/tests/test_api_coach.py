@@ -23,7 +23,9 @@ from api_helpers import (
     STATIONS,
     install_delay_model,
     install_snapshot,
+    make_account,
     running_app,
+    use_session,
 )
 from ns_samples import virtual_train
 from sprinter_api.coach import (
@@ -176,8 +178,8 @@ def test_coach_advice_for_a_bet(
     assert change["leg"] == 1 and change["unavailable"] is None
     advice = change["advice"]
     assert advice["source"] == "stop-board"
-    assert (advice["coaches"], advice["units"]) == (6, 1)
-    assert 1 <= advice["coach"] <= 6 and advice["unit"] == 1
+    assert (advice["coaches"], advice["units"]) == (5, 1)
+    assert 1 <= advice["coach"] <= 5 and advice["unit"] == 1
     leg = answer["itinerary"]["legs"][1]
     codes = [a["code"] for a in leg["personalNeeded"]["assumptions"]]
     assert "coach" in codes and "best-door" not in codes
@@ -247,8 +249,10 @@ def test_coach_for_an_official_option_changes_only_your_estimate(
     answer = r.json()
     assert answer["updated"] is True
     before, after = official["legs"][1], answer["itinerary"]["legs"][1]
-    assert {k: v for k, v in before.items() if k != "personalNeeded"} == {
-        k: v for k, v in after.items() if k != "personalNeeded"
+    # Your estimate and what depends on it: the pace you would need, the official-only check.
+    mine = ("personalNeeded", "requiredPaceMps", "risk")
+    assert {k: v for k, v in before.items() if k not in mine} == {
+        k: v for k, v in after.items() if k not in mine
     }
     assert after["personalNeeded"]["assumptions"][0]["code"] == "coach"
     # A direct train has no change, so no advice and no change at all.
@@ -362,8 +366,8 @@ def _service(handler: Any, clock: Clock, **kw: Any) -> CoachService:
     return CoachService(ns, monotonic=clock, **kw)
 
 
-KEY_UT = TrainKey("20261215", "2734", "ut")
-KEY_ASD = TrainKey("20261215", "2734", "asd")
+KEY_UT = TrainKey("20261215", "9876", "ut")
+KEY_ASD = TrainKey("20261215", "9876", "asd")
 
 
 def test_cache_keeps_answers_and_refusals_for_their_time() -> None:
@@ -382,15 +386,15 @@ def test_cache_keeps_answers_and_refusals_for_their_time() -> None:
     async def go() -> None:
         found = await service.trains([KEY_UT, KEY_UT], "a")
         assert found[KEY_UT] is not None and len(calls) == 1
-        assert service.cached(KEY_UT) is not None
+        assert service.cached(KEY_UT, "a") is not None
         clock.t += COMPOSITION_TTL_S - 1
         await service.trains([KEY_UT], "a")
         assert len(calls) == 1
         clock.t += 2
-        assert service.cached(KEY_UT) is None
+        assert service.cached(KEY_UT, "a") is None
         status["code"] = 500
         assert (await service.trains([KEY_UT], "a"))[KEY_UT] is None
-        assert service.cached(KEY_UT) is None
+        assert service.cached(KEY_UT, "a") is None
         clock.t += REFUSAL_TTL_S - 1
         await service.trains([KEY_UT], "a")
         assert len(calls) == 2  # the refusal was kept
@@ -466,4 +470,96 @@ def test_budget_refusal_and_cache_cap(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in keys:
         clock.t += 1
         asyncio.run(service.trains([key], "a"))
-    assert [service.cached(k) is not None for k in keys] == [False, False, True, True]
+    assert [service.cached(k, "a") is not None for k in keys] == [False, False, True, True]
+
+
+def test_cached_entries_are_seen_only_by_who_asked() -> None:
+    calls: list[str] = []
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json=virtual_train())
+
+    clock = Clock()
+    charged: list[str] = []
+    budgets = {"a": None, "b": None, "c": 9}
+
+    def budget(account: str) -> int | None:
+        charged.append(account)
+        return budgets[account]
+
+    service = _service(ok, clock, budget=budget)
+
+    async def go() -> None:
+        await service.trains([KEY_UT], "a")
+        assert service.cached(KEY_UT, "a") is not None
+        # Another account sees nothing of what "a" asked (the re-estimate reads this).
+        assert service.cached(KEY_UT, "b") is None
+        # Its first use of that entry costs it a call from its budget, like an NS call would;
+        # after that it is free for it too.
+        assert (await service.trains([KEY_UT], "b"))[KEY_UT] is not None
+        assert charged == ["a", "b"] and len(calls) == 1
+        assert service.cached(KEY_UT, "b") is not None
+        await service.trains([KEY_UT], "b")
+        assert charged == ["a", "b"]
+        # An account whose budget is spent gets 429 for a cached entry as for an uncached one.
+        with pytest.raises(CoachBudgetSpent):
+            await service.trains([KEY_UT], "c")
+        with pytest.raises(CoachBudgetSpent):
+            await service.trains([KEY_ASD], "c")
+        # What an account asked for is forgotten with the entry.
+        clock.t += COMPOSITION_TTL_S + 1
+        assert service.cached(KEY_UT, "a") is None
+
+    asyncio.run(go())
+
+
+def test_a_reestimate_never_sees_another_accounts_trains(
+    app: TestClient, ns: FakeVirtualTrain, fixture_snapshot: Path
+) -> None:
+    view = search(app, ids_by_code(fixture_snapshot))
+    it = rotterdam_bet(view)
+    assert app.post("/api/coach", json=coach_body(view, it), headers=AUTH).status_code == 200
+    transfer = it["legs"][1]
+    lookup = view["lookup"]
+    body = {
+        "complexIdx": transfer["complexIdx"],
+        "fromPlatformIdx": transfer["from"]["plannedIdx"],
+        "toPlatformCode": lookup["platforms"][str(transfer["to"]["plannedIdx"])]["code"],
+        "inboundTripIdx": transfer["inboundTripIdx"],
+        "onwardTripIdx": transfer["onwardTripIdx"],
+        "at": it["legs"][0]["arrival"],
+        "profileId": "running",
+        "snapshotId": view["snapshotId"],
+        "trainNumbers": [
+            lookup["trips"][str(transfer[k])]["trainNumber"]
+            for k in ("inboundTripIdx", "onwardTripIdx")
+        ],
+        "serviceDate": "20261214",
+    }
+    mine = app.post("/api/reestimate", json=body, headers=AUTH).json()
+    assert mine["assumptions"][0]["code"] == "coach"
+    _, token = make_account(app, "someone-else")
+    use_session(app, token)
+    theirs = app.post("/api/reestimate", json=body, headers=AUTH).json()
+    assert theirs["assumptions"][0]["code"] == "best-door"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '"savingS": NaN',
+        '"savingS": Infinity',
+        '"savingS": 1e400',
+        '"savingS": 9007199254740993',
+        '"savingS": 700000',
+    ],
+)
+def test_coach_refuses_numbers_that_are_not_finite_or_too_large(
+    app: TestClient, fixture_snapshot: Path, raw: str
+) -> None:
+    view = search(app, ids_by_code(fixture_snapshot))
+    it = {**rotterdam_bet(view), "savingS": 123456789}
+    text = json.dumps(coach_body(view, it)).replace('"savingS": 123456789', raw)
+    r = app.post("/api/coach", content=text.encode(), headers=AUTH)
+    assert (r.status_code, r.json()["code"]) == (422, "invalid-request")

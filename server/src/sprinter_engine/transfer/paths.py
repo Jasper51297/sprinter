@@ -8,9 +8,9 @@ Without the trains' positions, the walk along the platforms is the pair's ``on_p
 best-door assumption) and the fastest path is cached per profile. With them (decision D30,
 ``select(..., vehicles)``, never cached), each candidate's walk along the platforms runs from the
 inbound train's door nearest where the path leaves platform A, and from where it reaches
-platform B to the onward train's nearest door (of the unit the next change needs, when one is
-named); a side whose train or path position is unknown counts half of ``on_platform_m``. The
-candidate with the least walking time wins.
+platform B to the onward train's nearest door (of the unit, or the coach, the next change needs,
+when one is named); a side whose train or path position is unknown, or whose train has no such
+door, counts half of ``on_platform_m``. The candidate with the least walking time wins.
 """
 
 from __future__ import annotations
@@ -65,6 +65,8 @@ class SelectedPath:
     """The onward train's door (None: its position is not used)."""
     onward_unit: int | None = None
     """The unit ``onward``'s door had to belong to (the next change needs it)."""
+    onward_coach: int | None = None
+    """The coach ``onward``'s door had to belong to (the next change advises it)."""
 
 
 def _seconds_for(metres: float, speed: float) -> float:
@@ -186,11 +188,14 @@ def _fastest(pair: PairGeometry, profile: MobilityProfile) -> SelectedPath:
 
 
 def _door_choice(
-    train: TrainAtPlatform | None, position_m: float | None, unit: int | None
+    train: TrainAtPlatform | None,
+    position_m: float | None,
+    unit: int | None = None,
+    coach: int | None = None,
 ) -> DoorChoice | None:
     if train is None or position_m is None:
         return None
-    door = nearest_door(train, position_m, unit)
+    door = nearest_door(train, position_m, unit, coach)
     if door is None:
         return None
     return DoorChoice(train, door, abs(door.position_m - position_m))
@@ -206,8 +211,10 @@ def _nearest_doors(
     best_total = 0.0
     for path in pair.paths:
         horizontal_s, vertical_s = path_times(path, profile)
-        inbound = _door_choice(vehicles.inbound, path.from_position_m, None)
-        onward = _door_choice(vehicles.onward, path.to_position_m, vehicles.onward_unit)
+        inbound = _door_choice(vehicles.inbound, path.from_position_m)
+        onward = _door_choice(
+            vehicles.onward, path.to_position_m, vehicles.onward_unit, vehicles.onward_coach
+        )
         on_platform_m = (half if inbound is None else inbound.distance_m) + (
             half if onward is None else onward.distance_m
         )
@@ -225,6 +232,7 @@ def _nearest_doors(
                 inbound,
                 onward,
                 None if onward is None else vehicles.onward_unit,
+                None if onward is None else vehicles.onward_coach,
             )
     assert best is not None  # paths is never empty
     return best

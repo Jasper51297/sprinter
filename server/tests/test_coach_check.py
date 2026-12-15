@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from engine.test_vehicle import _access_points, _items, line, station
-from ns_samples import UTRECHT_ITEMS_PX, virtual_train
+from ns_samples import SAMPLE_ITEMS_PX, virtual_train
 from sprinter_data.ns import coach_check
 from sprinter_data.ns.client import NsClient
 from test_ns import KEY
@@ -21,10 +21,10 @@ TODAY = "20261211"
 
 
 def _station() -> Any:
-    """Station B with NS-matching access points (front at 161 m travelling east) and a stop
-    board for 6 coaches at 165 m."""
+    """Station B with NS-matching access points (front at 130 m travelling east) and a stop
+    board for 5 coaches at 134 m."""
     points = [p.model_dump(mode="json") for p in _access_points(0.0, 1, jitter=0)]
-    board = {"position_m": 165, "carriages": [6], "direction": "increasing"}
+    board = {"position_m": 134, "carriages": [5], "direction": "increasing"}
     return station(**{"1": {"access_points": points, "stop_boards": [board]}})
 
 
@@ -72,7 +72,11 @@ def test_compares_ns_and_the_stop_boards() -> None:
     assert "median 4.0 m, 100% within 10 m (n = 1)" in lines[-1]
     assert not any("1001" in line_ for line_ in lines)
     assert calls[0].endswith("/departures")
-    assert len(UTRECHT_ITEMS_PX) == len(_items())
+    assert len(SAMPLE_ITEMS_PX) == len(_items())
+    assert (tally.ns_items, tally.rejected_few, tally.rejected_ambiguous) == (1, 0, 0)
+    detail = coach_check.report({"b": tally}, detail=True)
+    assert detail[2] == "station  difference (m)  coaches  direction  NS items agreeing"
+    assert detail[3].split() == ["b", "4.0", "5", "+1", "6"]
 
 
 def test_station_without_a_map_or_complex() -> None:
@@ -115,3 +119,28 @@ def test_main_refuses_bad_arguments_and_a_missing_key(
     assert coach_check.main([]) == 2
     err = capsys.readouterr().err
     assert "NS_API_KEY" in err
+
+
+def test_counts_refused_alignments() -> None:
+    net = line()
+    calls: list[str] = []
+
+    async def go(points: list[Any]) -> coach_check.Tally:
+        art = station(**{"1": {"access_points": points}})
+        client = NsClient(KEY, transport=httpx.MockTransport(_handler(calls)))
+        async with client:
+            return await coach_check.check_station(
+                client, net.snapshot, {"stoparea:b": art}, "b", 1, TODAY
+            )
+
+    # One staircase only: too few items agree.
+    few = asyncio.run(go([{"id": "s", "position_m": 10, "lat": 52, "lon": 5, "kind": "stairs"}]))
+    assert (few.ns_items, few.rejected_few, few.rejected_ambiguous) == (1, 1, 0)
+    # Stairs every 10 m: many offsets fit as well.
+    many = [
+        {"id": f"s{i}", "position_m": 10 * i, "lat": 52, "lon": 5, "kind": kind}
+        for i in range(30)
+        for kind in ("stairs", "escalator", "lift")
+    ]
+    ambiguous = asyncio.run(go(many))
+    assert (ambiguous.rejected_few, ambiguous.rejected_ambiguous) == (0, 1)

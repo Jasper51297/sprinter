@@ -62,18 +62,21 @@ class FastTransferModel(TransferModel, Protocol):
 def sigma_s(
     selected: SelectedPath, calibration: PairCalibration, flat_pace_mps: float | None = None
 ) -> float:
-    """σ of an estimate: by geometry source, with ``STOP_BOARD_SIGMA_M`` at ``flat_pace_mps``
-    added (in quadrature) per side whose train position comes from the stop boards, shrinking
-    with logged outcomes for the pair."""
-    base = SIGMA_BY_GEOMETRY_S[str(selected.path.geometry)]
+    """σ of an estimate: by geometry source, shrinking with logged outcomes for the pair; then
+    ``STOP_BOARD_SIGMA_M`` at ``flat_pace_mps`` added (in quadrature) per side whose train
+    position comes from the stop boards. Where a train stops does not depend on the pair, so the
+    outcomes do not shrink that term."""
+    shrunk = SIGMA_BY_GEOMETRY_S[str(selected.path.geometry)] / math.sqrt(
+        1 + calibration.n / CALIBRATION_SHRINK_N
+    )
     boards = sum(
         1
         for side in (selected.inbound, selected.onward)
         if side is not None and side.train.source == "stop-board"
     )
-    if boards > 0 and flat_pace_mps is not None:
-        base = math.sqrt(base**2 + boards * (STOP_BOARD_SIGMA_M / flat_pace_mps) ** 2)
-    return base / math.sqrt(1 + calibration.n / CALIBRATION_SHRINK_N)
+    if boards == 0 or flat_pace_mps is None:
+        return shrunk
+    return math.sqrt(shrunk**2 + boards * (STOP_BOARD_SIGMA_M / flat_pace_mps) ** 2)
 
 
 _SOURCE_TEXT = {
@@ -100,18 +103,24 @@ def coach_assumption(choice: DoorChoice) -> Assumption:
     )
 
 
-def onward_door_assumption(choice: DoorChoice, unit: int | None) -> Assumption:
-    """Where the estimate assumes you board the onward train (decision D30)."""
+def onward_door_assumption(
+    choice: DoorChoice, unit: int | None, coach: int | None = None
+) -> Assumption:
+    """Where the estimate assumes you board the onward train (decision D30): at the door
+    nearest the path, of the unit or the coach the next change needs when it needs one."""
     train = choice.train
-    which = (
-        ""
-        if unit is None
-        else f" of unit {unit} of {train.units} (counted from the front), which your next "
-        "change needs"
-    )
+    if unit is not None:
+        which = (
+            f" of unit {unit} of {train.units} (counted from the front), which your next "
+            "change needs"
+        )
+    elif coach is not None:
+        which = f" of coach {coach} (counted from the front), which your next change needs"
+    else:
+        which = ""
     return Assumption(
         "onward-door",
-        {"source": train.source, "unit": unit, "units": train.units},
+        {"source": train.source, "unit": unit, "units": train.units, "coach": coach},
         f"assumes you board the onward train at its door nearest the path{which}; "
         f"{_SOURCE_TEXT[train.source]}",
     )
@@ -341,7 +350,9 @@ class PersonalModel:
             BEST_DOOR_ASSUMPTION if selected.inbound is None else coach_assumption(selected.inbound)
         ]
         if selected.onward is not None:
-            assumptions.append(onward_door_assumption(selected.onward, selected.onward_unit))
+            assumptions.append(
+                onward_door_assumption(selected.onward, selected.onward_unit, selected.onward_coach)
+            )
         if selected.path.geometry == "heuristic":
             assumptions.append(HEURISTIC_ASSUMPTION)
         if selected.path.lifts > 0:

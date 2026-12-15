@@ -1084,6 +1084,16 @@
     "AssumptionOnwardDoorParams": {
       "additionalProperties": false,
       "properties": {
+        "coach": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "source": {
           "enum": [
             "ns",
@@ -1108,7 +1118,8 @@
       "required": [
         "source",
         "unit",
-        "units"
+        "units",
+        "coach"
       ],
       "title": "AssumptionOnwardDoorParams",
       "type": "object"
@@ -1838,6 +1849,7 @@
           "anyOf": [
             {
               "enum": [
+                "cancelled",
                 "no-train-number",
                 "not-today",
                 "no-composition",
@@ -2597,11 +2609,13 @@
           "type": "integer"
         },
         "worstSlackBand": {
+          "description": "The worst change's slack band: 0 two minutes or more, 1 one to two minutes, 2 30–60 s, 3 under 30 s, 4 below 0 s (the change does not fit; only an itinerary refined with the trains' positions, never a search).",
           "enum": [
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "type": "integer"
         }
@@ -4345,7 +4359,7 @@
         "serviceDate": {
           "anyOf": [
             {
-              "pattern": "^\\d{8}$",
+              "pattern": "^[0-9]{8}$",
               "type": "string"
             },
             {
@@ -4370,7 +4384,7 @@
           "anyOf": [
             {
               "items": {
-                "pattern": "^\\d{1,6}$",
+                "pattern": "^[0-9]{1,6}$",
                 "type": "string"
               },
               "maxItems": 2,
@@ -4692,6 +4706,7 @@
       "discriminator": {
         "mapping": {
           "boards-after-whistle": "#/$defs/RiskDriverBoardsAfterWhistle",
+          "estimate-short": "#/$defs/RiskDriverEstimateShort",
           "heuristic-geometry.few-outcomes": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes",
           "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
           "inbound-delay.history": "#/$defs/RiskDriverInboundDelayHistory",
@@ -4770,6 +4785,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverBoardsAfterWhistle"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverEstimateShort"
         }
       ],
       "title": "RiskDriver"
@@ -4817,6 +4835,47 @@
         "leadS"
       ],
       "title": "RiskDriverBoardsAfterWhistleParams",
+      "type": "object"
+    },
+    "RiskDriverEstimateShort": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "estimate-short",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "estimate-short",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverEstimateShortParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverEstimateShort",
+      "type": "object"
+    },
+    "RiskDriverEstimateShortParams": {
+      "additionalProperties": false,
+      "properties": {
+        "shortS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shortS"
+      ],
+      "title": "RiskDriverEstimateShortParams",
       "type": "object"
     },
     "RiskDriverHeuristicGeometryFewOutcomes": {

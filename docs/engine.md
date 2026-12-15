@@ -537,22 +537,40 @@ When an itinerary is opened, the API places each change's trains on their platfo
 build the itinerary again with those positions. The search itself never passes positions, so its
 results, caches and benchmark do not depend on them.
 
-- `rides_of` finds an itinerary's rides in the snapshot from each ride's trip and planned
-  boarding and alighting platforms (the trip's first stop at the one, its first stop after that
-  at the other), and `change_stops` gives each change's station, stops and platforms (realtime
-  platforms with an overlay). Both raise `ValueError` for rides that do not belong to the
-  snapshot or do not meet.
-- `refine` builds an aggressive itinerary for those rides with the search's own leg builder
+- `rides_of` finds an itinerary's rides in the snapshot from each ride's trip, planned boarding
+  and alighting platforms, departure and arrival (`RideCall`): the trip's stop at the boarding
+  platform whose planned departure lies nearest the ride's departure, and its later stop at the
+  alighting platform whose planned arrival lies nearest the ride's arrival, each at most
+  `MAX_RIDE_SHIFT_S` (6 h) away and only where the timetable lets passengers board and alight.
+  `change_stops` gives each change's station, stops and platforms (realtime platforms with an
+  overlay). Both raise `ValueError` for rides that do not belong to the snapshot or do not meet.
+- `unusable_rides` says, per ride, whether the timetable with an overlay cancels its trip or
+  skips (or closes to passengers) its boarding or alighting stop, as the search reads the
+  overlay.
+- `refine` builds an itinerary for those rides with the search's own leg builder
   (`_transfer_leg`, the same code `_builder` uses), on the timetable with the given overlay and
   realtime data as old as at the given moment (the search's window start), with one
-  `TransferVehicles` per change. Each change keeps the fallback it had: missing it still leads
-  there. The bet uses the search's formulas (`bet_of`, and the deadline bet with the latest
-  official journey's departure and arrival; the probability and lateness sums are one shared
-  helper). A change that neither your estimate nor the official time fits in the time available
-  keeps your estimate with its negative slack, a risk from the same risk model and no
-  `boards-after-whistle` driver; a search never builds such a change.
-- `personal_estimates` gives your estimate of each change with the trains' positions, which an
-  official itinerary gets as its `personalNeeded`.
+  `TransferVehicles` per change. It builds a bet (`stage` aggressive: needed, slack, risk, bet)
+  or an official itinerary (`stage` baseline: the official time with your estimate, the pace
+  you would need and the official-only check from it). A bet's change keeps the fallback it
+  had: missing it still leads there. A change that needs a fallback and has none (it became
+  tight or official-only) gets the conservative continuation the search's fallback code finds
+  (`_fallback`, decision D9, with up to `DEFAULT_MAX_TRIPS` rides). The bet uses the search's
+  formulas (`bet_of`, and the deadline bet with the latest official journey's departure and
+  arrival; the probability and lateness sums are one shared helper). `refine` raises
+  `ValueError` when the rides do not meet or one of them cannot be taken (`unusable_rides`).
+- **A change that does not fit.** When neither your estimate nor the official time fits in the
+  time available, the refined change keeps your estimate with its negative slack, a risk from
+  the same risk model, the driver `estimate-short` (how many seconds your estimate is short)
+  and slack band 4. A search never builds such a change.
+- **Boarding after the whistle** (decision M11, CLAUDE.md rule 7). On a tight change of a bet,
+  the driver `boards-after-whistle` appears whenever the change needs boarding after the
+  whistle: with a profile that ignores the whistle when the slack is shorter than the door-close
+  lead, with one that respects it (its estimate holds the lead) when the slack is negative. Its
+  seconds into the lead are capped at the lead. In a search only the first case can occur.
+- **Slack bands.** A change's band is 0 (2 minutes or more), 1 (1–2 min), 2 (30–60 s), 3 (under
+  30 s) or 4 (below 0 s: it does not fit, which live mode calls NO-GO); `worst_slack_band` is
+  the worst of an itinerary's changes. Only a refined itinerary can have band 4.
 
 ## The code (`server/src/sprinter_engine`)
 
@@ -650,10 +668,10 @@ outcome log (decision D19).
   422 for rides or changes that do not belong to it) on the timetable with the overlay a search
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary
-  built again by `refine` (a bet) or with `personal_estimates` as its `personalNeeded` (an
-  official option), and per change the coach to ride in, or why there is none. When no position
-  was used, the itinerary is answered as it was sent. `docs/security.md` describes its NS
-  budget and cache.
+  built again by `refine` (as a bet or as an official itinerary), and per change the coach to
+  ride in, or why there is none. When no position was used, or the overlay cancels a ride or
+  skips one of its stops (those changes: `cancelled`), the itinerary is answered as it was
+  sent. `docs/security.md` describes its NS budget and cache.
 - **Reloads.** Every 30 s the API compares the snapshot pointer, the manifest's modification
   time and the delay model's modification time and size with those of the engine in service.
   On a change it builds a new engine in a background thread, runs one warm-up search on it and

@@ -57,7 +57,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
+import json
 import logging
+import math
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -89,6 +92,7 @@ from sprinter_contracts.realtime import LiveRequest, LiveResponse
 from sprinter_contracts.search import ReestimateRequest, SearchRequest
 from sprinter_data.logsetup import configure_logging
 from sprinter_data.ns.client import NsApiError, NsClient
+from sprinter_data.ns.virtual_train import VirtualTrain
 from sprinter_data.settings import Settings, load_settings
 
 from .accounts.admin import admin_router
@@ -98,7 +102,7 @@ from .accounts.routes import account_router, auth_router, favourites_router, pro
 from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
 from .calibration import read_settings, write_settings
-from .coach import NS_TIMEOUT_S, CoachBudgetSpent, CoachService
+from .coach import NS_TIMEOUT_S, CoachBudgetSpent, CoachService, TrainKey
 from .deps import Services, client, full_session, store_call
 from .engine_host import CalibrationPending, EngineHost, HostOptions, ViewUnavailable
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
@@ -182,9 +186,44 @@ SECURITY_HEADERS = {
 }
 
 
+def _held(service: CoachService, account: str, key: TrainKey) -> VirtualTrain | None:
+    """A composition ``account`` itself asked for, still held (never a call to NS)."""
+    return service.cached(key, account)
+
+
+MAX_JSON_INT = 2**53
+"""The largest integer a strictly read body may hold (JavaScript's exact integers)."""
+
+
+def _finite(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("not a finite number")
+    return value
+
+
+def _bounded(text: str) -> int:
+    value = int(text)
+    if abs(value) > MAX_JSON_INT:
+        raise ValueError("integer out of range")
+    return value
+
+
+def _no_constant(name: str) -> Any:
+    raise ValueError("NaN and Infinity are not JSON")
+
+
 def strict_body[M: BaseModel](model: type[M], raw: bytes) -> M:
     """``raw`` read as ``model`` in strict mode (nested models too): no numbers as text, no 0/1
-    as booleans. A refusal is a 422 naming the fields, like FastAPI's own checks."""
+    as booleans. Before that, the JSON itself must hold only finite numbers (no ``NaN``,
+    ``Infinity`` or a float that overflows, like ``1e400``) and integers within ±2⁵³. A refusal
+    is a 422 naming the fields, like FastAPI's own checks."""
+    try:
+        json.loads(raw, parse_constant=_no_constant, parse_float=_finite, parse_int=_bounded)
+    except (ValueError, RecursionError):
+        raise RequestValidationError(
+            [{"loc": ("body",), "msg": "not JSON with finite numbers", "type": "json_invalid"}]
+        ) from None
     try:
         return model.model_validate_json(raw, strict=True)
     except ValidationError as exc:
@@ -415,7 +454,11 @@ def create_app(
         await host.fit_for(account_id, loaded)
 
         service: CoachService | None = state.get("coach")
-        held = None if service is None or body.train_numbers is None else service.cached
+        held = (
+            None
+            if service is None or body.train_numbers is None
+            else functools.partial(_held, service, account_id)
+        )
 
         def estimate() -> bytes:
             return host.reestimate(host.planner(account_id, loaded), body, profile, held)

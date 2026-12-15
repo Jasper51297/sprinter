@@ -20,7 +20,9 @@ from sprinter_engine.transfer.constants import (
 )
 from sprinter_engine.transfer.paths import PathCatalog
 from sprinter_engine.transfer.vehicle import (
+    AlignmentFit,
     align_published,
+    fit_published,
     nearest_door,
     stop_board_front,
     train_at_platform,
@@ -236,21 +238,21 @@ def test_stop_board_rule_unknown() -> None:
 
 # -- NS's published position ---------------------------------------------------------------------
 
-M_PER_PX = 161 / 3376
-"""Utrecht track 7, train 2734 (6-coach VIRM, 161 m drawn as 3376 px; measured 2026-12-15)."""
-UTRECHT_ITEMS = (
-    ("stairs", 847),
-    ("escalator", 1103),
-    ("lift", 1810),
-    ("escalator", 2311),
-    ("stairs", 2674),
-    ("stairs", 3139),
+M_PER_PX = 130 / 2600
+"""An invented train: one 5-coach unit of 130 m drawn as 2600 px (0.05 m per px)."""
+SAMPLE_ITEMS = (
+    ("stairs", 300),
+    ("escalator", 760),
+    ("lift", 1150),
+    ("stairs", 1720),
+    ("escalator", 2050),
+    ("stairs", 2480),
 )
 WIDTH_PX = 40
 
 
 def _items() -> list[PlatformItem]:
-    return [PlatformItem(kind, (px + WIDTH_PX / 2) * M_PER_PX) for kind, px in UTRECHT_ITEMS]  # type: ignore[arg-type]
+    return [PlatformItem(kind, (px + WIDTH_PX / 2) * M_PER_PX) for kind, px in SAMPLE_ITEMS]  # type: ignore[arg-type]
 
 
 def _access_points(offset: float, sign: int, jitter: float = 1.5) -> list[AccessPoint]:
@@ -269,38 +271,69 @@ def _access_points(offset: float, sign: int, jitter: float = 1.5) -> list[Access
     return points
 
 
-VIRM6 = composition(((6, 161, "9501"),), "RECHTS")
+TRAIN5 = composition(((5, 130, "4321"),), "RECHTS")
 
 
-def test_align_published_utrecht_track_7() -> None:
+def test_align_published() -> None:
     # Travelling toward decreasing positions with the front at the drawing's right end: an item
-    # at x lies at 300.4 − x, and the front (x = 161) at 139.4.
-    front = align_published(_items(), VIRM6, -1, _access_points(300.4, -1))
-    assert front is not None and abs(front - 139.4) < 1.6
+    # at x lies at 250 − x, and the front (x = 130) at 120.
+    fit = fit_published(_items(), TRAIN5, -1, _access_points(250.0, -1))
+    assert fit.front_m is not None and abs(fit.front_m - 120) < 1.6
+    assert (fit.agreeing, fit.ambiguous) == (6, False)
 
 
 def test_align_published_flip_follows_the_direction() -> None:
-    left = replace(VIRM6, rijrichting="LINKS")
+    left = replace(TRAIN5, rijrichting="LINKS")
     # LINKS: the front is the drawing's left end; travelling toward increasing positions an
     # item at x lies at offset − x.
     front = align_published(_items(), left, 1, _access_points(400.0, -1, jitter=0))
     assert front == pytest.approx(400.0)
-    # RECHTS travelling toward increasing positions: offset + x, front at offset + 161.
-    front = align_published(_items(), VIRM6, 1, _access_points(50.0, 1, jitter=0))
-    assert front == pytest.approx(211.0)
+    # RECHTS travelling toward increasing positions: offset + x, front at offset + 130.
+    front = align_published(_items(), TRAIN5, 1, _access_points(50.0, 1, jitter=0))
+    assert front == pytest.approx(180.0)
     # LINKS travelling toward decreasing positions: offset + x, front at x = 0.
     front = align_published(_items(), left, -1, _access_points(50.0, 1, jitter=0))
     assert front == pytest.approx(50.0)
 
 
 def test_align_published_refuses() -> None:
-    points = _access_points(300.4, -1)
-    assert align_published(_items(), replace(VIRM6, rijrichting=None), -1, points) is None
+    points = _access_points(250.0, -1)
+    assert align_published(_items(), replace(TRAIN5, rijrichting=None), -1, points) is None
     # One item agreeing is not enough.
-    assert align_published(_items()[:1], VIRM6, -1, points) is None
+    assert align_published(_items()[:1], TRAIN5, -1, points) is None
     # No access point of a matching kind.
     walk = [p.model_copy(update={"kind": "walk"}) for p in points]
-    assert align_published(_items(), VIRM6, -1, walk) is None
+    assert align_published(_items(), TRAIN5, -1, walk) is None
+    assert fit_published([], TRAIN5, -1, points) == AlignmentFit(None, 0, False)
+
+
+def _stairs(*positions: float) -> list[AccessPoint]:
+    return [
+        AccessPoint(id=f"s{i}", position_m=p, lat=LAT, lon=LON, kind="stairs")  # type: ignore[arg-type]
+        for i, p in enumerate(positions)
+    ]
+
+
+def test_align_published_refuses_an_ambiguous_fit() -> None:
+    # Two stairs 50 m apart in the drawing, beside four stairs 50 m apart on the platform: the
+    # train fits at three offsets equally well.
+    items = [PlatformItem("stairs", 10.0), PlatformItem("stairs", 60.0)]
+    fit = fit_published(items, TRAIN5, 1, _stairs(100, 150, 200, 250))
+    assert (fit.front_m, fit.agreeing, fit.ambiguous) == (None, 2, True)
+    # A third item only one offset explains settles it.
+    items.append(PlatformItem("stairs", 125.0))
+    fit = fit_published(items, TRAIN5, 1, _stairs(100, 150, 200, 250, 315))
+    assert fit.front_m == pytest.approx(190 + 130) and fit.agreeing == 3
+
+
+def test_align_published_matches_one_to_one() -> None:
+    # Two items 2 m apart cannot both use the one staircase: only one agrees, too few.
+    items = [PlatformItem("stairs", 10.0), PlatformItem("stairs", 12.0)]
+    assert fit_published(items, TRAIN5, 1, _stairs(100)).agreeing == 1
+    assert align_published(items, TRAIN5, 1, _stairs(100)) is None
+    # With a second staircase each item has its own.
+    fit = fit_published(items, TRAIN5, 1, _stairs(100, 102))
+    assert fit.agreeing == 2 and fit.front_m == pytest.approx(90 + 130)
 
 
 # -- doors ----------------------------------------------------------------------------------------
@@ -324,10 +357,18 @@ def test_doors_with_the_drawing_direction() -> None:
 
 
 def test_doors_without_the_drawing_direction() -> None:
+    # Without the drawing direction the units' order is unknown: no coach has a unit.
     same = train_doors(100, 1, composition(), "stop-board")
     assert same.unit_ids == ()
-    assert [(d.coach, d.unit) for d in same.doors[::2]] == [(1, 1), (2, 1), (3, 2), (4, 2)]
+    assert [(d.coach, d.unit) for d in same.doors[::2]] == [
+        (1, None),
+        (2, None),
+        (3, None),
+        (4, None),
+    ]
     assert [d.position_m for d in same.doors[:2]] == [93.75, 81.25]
+    single = train_doors(100, 1, composition(((4, 100, "a"),)), "stop-board")
+    assert {d.unit for d in single.doors} == {1}
     mixed = train_doors(100, -1, composition(((2, 50, None), (4, 100, None))), "stop-board")
     assert {d.unit for d in mixed.doors} == {None}
     assert mixed.doors[0].position_m == 100 + 0.25 * 25
@@ -340,6 +381,9 @@ def test_nearest_door_and_units() -> None:
     in_unit = nearest_door(t, 20, unit=1)
     assert in_unit is not None and in_unit.coach == 2
     assert nearest_door(t, 20, unit=3) is None
+    in_coach = nearest_door(t, 20, coach=1)
+    assert in_coach is not None and in_coach.coach == 1
+    assert nearest_door(t, 20, unit=1, coach=4) is None
     assert unit_by_id(t, "b") == 2
     assert unit_by_id(t, "z") is None
     assert unit_by_id(t, None) is None
@@ -359,10 +403,37 @@ def test_train_at_platform() -> None:
     assert train_at_platform(snap, stop_of(net, "IC 1001", "1"), p, empty) is None
     # NS's items, when they agree with the map, win over the boards.
     ns_platform = p.model_copy(update={"access_points": _access_points(0.0, 1, jitter=0)})
-    comp = composition(((4, 161, "x"),), "RECHTS")
+    comp = composition(((4, 130, "x"),), "RECHTS")
     t = train_at_platform(snap, stop_of(net, "IC 1001", "1"), ns_platform, comp, _items())
     assert t is not None and t.source == "ns"
-    assert t.doors[0].position_m == pytest.approx(161 - 161 / 4 / 4)
+    assert t.doors[0].position_m == pytest.approx(130 - 130 / 4 / 4)
+
+
+def test_doors_off_the_platform_are_not_used() -> None:
+    net = line()
+    snap = net.snapshot
+    # The platform is 137.3 m long; a 100 m train whose front stops at 160 has its first coach
+    # beyond the end, and one whose front stops at 300 stands wholly beyond it.
+    p = StationPlatform.model_validate(_platform("1", stop_boards=[board(160, [4])]))
+    t = train_at_platform(snap, stop_of(net, "IC 1001", "1"), p, composition())
+    assert t is not None and min(d.coach for d in t.doors) == 2
+    assert all(0 <= d.position_m <= 137.3 for d in t.doors)
+    beyond = StationPlatform.model_validate(_platform("1", stop_boards=[board(300, [4])]))
+    assert train_at_platform(snap, stop_of(net, "IC 1001", "1"), beyond, composition()) is None
+    # Without a length the axis gives the extent; without an axis there is none.
+    no_length = p.model_copy(update={"length_m": None})
+    assert train_at_platform(snap, stop_of(net, "IC 1001", "1"), no_length, composition())
+
+
+def test_units_need_coaches_and_a_length() -> None:
+    with pytest.raises(ValueError):
+        TrainUnit(0, 50, None)
+    with pytest.raises(ValueError):
+        TrainUnit(2, 0, None)
+    with pytest.raises(ValueError):
+        TrainUnit(2, math.inf, None)
+    with pytest.raises(ValueError):
+        Composition((TrainUnit(2, 50, None),), math.nan, None)
 
 
 # -- the estimate with the trains' positions -----------------------------------------------------
@@ -426,7 +497,7 @@ def test_coach_choice_picks_the_quickest_door_to_door_walk() -> None:
     assert "coach 4 of 4" in coach.text and "stop boards" in coach.text
     onward = e.assumptions[1]
     assert onward.code == "onward-door"
-    assert dict(onward.params) == {"source": "stop-board", "unit": None, "units": 2}
+    assert dict(onward.params) == {"source": "stop-board", "unit": None, "units": 2, "coach": None}
     # Two stop-board sides add to σ.
     extra = (STOP_BOARD_SIGMA_M / RUNNING.flat_pace_mps) ** 2
     assert e.sigma_s == pytest.approx(math.sqrt(SIGMA_BY_GEOMETRY_S["osm"] ** 2 + 2 * extra))
@@ -458,9 +529,16 @@ def test_onward_unit_restriction() -> None:
     assert e_free is not None and e_bound is not None
     assert e_free.assumptions[0] == BEST_DOOR_ASSUMPTION
     onward = next(a for a in e_bound.assumptions if a.code == "onward-door")
-    assert dict(onward.params) == {"source": "stop-board", "unit": 1, "units": 2}
+    assert dict(onward.params) == {"source": "stop-board", "unit": 1, "units": 2, "coach": None}
     assert "unit 1 of 2" in onward.text
     assert e_bound.seconds >= e_free.seconds
+    # The units cannot be told apart: the door of the coach the next change advises.
+    coached = models.aggressive.estimate(_ctx(net, TransferVehicles(None, _train(120), None, 1)))
+    assert coached is not None
+    onward = next(a for a in coached.assumptions if a.code == "onward-door")
+    assert dict(onward.params) == {"source": "stop-board", "unit": None, "units": 2, "coach": 1}
+    assert "of coach 1" in onward.text
+    assert coached.seconds > e_free.seconds
     # A unit the train does not have: that side counts as unknown.
     none = models.aggressive.estimate(_ctx(net, TransferVehicles(None, _train(120), 3)))
     assert none is not None and all(a.code != "onward-door" for a in none.assumptions)

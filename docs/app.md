@@ -504,7 +504,9 @@ below):
   bet that saves no time against an official option (decision M12). Every bet card shows:
   - the time saved if you make it;
   - the slack in seconds and its band (under 30 s, 30–60 s, 1–2 min, 2 min or more), with a
-    meter of four dots (●●●● for 2 min or more down to ●○○○ under 30 s);
+    meter of four dots (●●●● for 2 min or more down to ●○○○ under 30 s). A change whose coach
+    advice makes it longer than the time available has the band "does not fit" (○○○○; the
+    server's band 4);
   - the chance of making it, or **"Chance unknown"** when Sprinter cannot estimate it honestly.
     An unknown chance is never shown as a number. The band in brackets is the server's band of
     the chance: high (90 % or more), medium (70 % or more) or low. An icon repeats it: ✓ high,

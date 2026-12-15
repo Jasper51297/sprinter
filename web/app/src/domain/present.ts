@@ -48,9 +48,10 @@ const SLACK_BAND_KEY = {
   1: 'results.slackBand.1',
   2: 'results.slackBand.2',
   3: 'results.slackBand.3',
+  4: 'results.slackBand.4',
 } as const satisfies Record<SlackBand, Key>;
 
-/** '2 min or more', '1–2 min', '30–60 s', 'under 30 s'. */
+/** '2 min or more', '1–2 min', '30–60 s', 'under 30 s', 'does not fit'. */
 export function slackBandText(band: SlackBand): string {
   return t(SLACK_BAND_KEY[band]);
 }

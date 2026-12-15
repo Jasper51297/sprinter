@@ -14,6 +14,7 @@ Conventions:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
@@ -193,6 +194,10 @@ class TrainUnit:
     unit_id: str | None
     """NS's unit number (``materieelnummer``), when known: the same unit at another station."""
 
+    def __post_init__(self) -> None:
+        if self.coaches < 1 or not (math.isfinite(self.length_m) and self.length_m > 0):
+            raise ValueError("a unit has at least one coach and a finite positive length")
+
 
 @dataclass(frozen=True, slots=True)
 class Composition:
@@ -203,6 +208,10 @@ class Composition:
     rijrichting: Rijrichting | None
     """Which end is the front in the drawing; None when NS does not say (then the units' order
     from the front is not known)."""
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.length_m) and self.length_m > 0):
+            raise ValueError("a composition has a finite positive length")
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,6 +254,9 @@ class TransferVehicles:
     onward_unit: int | None = None
     """Board only this unit of the onward train (counted from its front): the next change needs
     it. None: any door."""
+    onward_coach: int | None = None
+    """Board only this coach of the onward train (counted from its front): the next change
+    advises it, and the train's units cannot be told apart. None: any door (or ``onward_unit``)."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -450,7 +462,8 @@ class RideLeg:
 
 
 SlackBand = int
-"""0: slack ≥ 120 s, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s."""
+"""0: slack ≥ 120 s, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s, 4: below 0 s (the change does not fit;
+only an itinerary refined with the trains' positions has it, a search never)."""
 
 
 @dataclass(frozen=True, slots=True)

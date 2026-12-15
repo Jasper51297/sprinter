@@ -170,36 +170,36 @@ STATIONS_BODY: dict[str, Any] = {
 }
 
 
-# NS Virtual Train (field names confirmed live on 2026-12-15; values invented). Utrecht track 7,
-# train 2734: a 6-coach VIRM of 161 m drawn as 3376 px, travelling to the right, with its
-# platform items at these left edges (px).
-UTRECHT_ITEMS_PX = (
-    ("TRAP", 847),
-    ("ROLTRAP", 1103),
-    ("LIFT", 1810),
-    ("ROLTRAP", 2311),
-    ("TRAP", 2674),
-    ("TRAP", 3139),
+# NS Virtual Train (field names confirmed live on 2026-12-15; every value invented): train 9876,
+# a 5-coach unit of 130 m drawn as 2600 px, travelling to the right, with its platform items at
+# these left edges (px).
+SAMPLE_ITEMS_PX = (
+    ("TRAP", 300),
+    ("ROLTRAP", 760),
+    ("LIFT", 1150),
+    ("TRAP", 1720),
+    ("ROLTRAP", 2050),
+    ("TRAP", 2480),
 )
 
 
 def virtual_train(
-    units: tuple[tuple[int, float, str], ...] = ((6, 3376, "9501"),),
+    units: tuple[tuple[int, float, str], ...] = ((5, 2600, "4321"),),
     *,
-    length_m: float = 161,
-    pixels: float = 3376,
+    length_m: float = 130,
+    pixels: float = 2600,
     rijrichting: str | None = "RECHTS",
-    items: tuple[tuple[str, float], ...] = UTRECHT_ITEMS_PX,
-    track: str | None = "7",
+    items: tuple[tuple[str, float], ...] = SAMPLE_ITEMS_PX,
+    track: str | None = "3",
     **over: Any,
 ) -> dict[str, Any]:
     """An answer of ``/virtual-train-api/api/v1/trein/{number}/{station}``: units as (coaches,
     drawn width in px, unit number)."""
     body: dict[str, Any] = {
         "bron": "DVS",
-        "ritnummer": 2734,
-        "station": "UT",
-        "type": "VIRM",
+        "ritnummer": 9876,
+        "station": "XYZ",
+        "type": "TESTTYPE",
         "vervoerder": "NS",
         "ingekort": False,
         "lengte": sum(c for c, _, _ in units),
@@ -210,7 +210,7 @@ def virtual_train(
         "materieeldelen": [
             {
                 "materieelnummer": number,
-                "type": "VIRMm2 VI",
+                "type": "TEST 5",
                 "faciliteiten": ["TOILET"],
                 "breedte": width,
                 "hoogte": 80,

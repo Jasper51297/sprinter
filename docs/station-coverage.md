@@ -250,9 +250,9 @@ whose boards contradict each other.
 | Den Haag Centraal (gvc) | 0 | 0 of 13 | 0 |
 
 Utrecht Centraal platform 7 has the boards 12, 10, 8, 6, 4 at 32.8–162.9 m (`decreasing`)
-and 4, 6, 8, 12, 14 at 284.7–394.2 m (`increasing`), on track 7. NS reported (Virtual Train,
-2026-12-15) a 6-coach train of 161 m on track 7 standing from 139.4 m to 300.4 m along that
-axis, its front at 139.4 m: 0.9 m from the `6` board at 140.3 m. Of the 545 platform
+and 4, 6, 8, 12, 14 at 284.7–394.2 m (`increasing`), on track 7. The front of a train on track
+7 whose position NS published (Virtual Train, 2026-12-15) lay within 1 m of the board for its
+coach count. Of the 545 platform
 directions with two or more boards, all order their coach counts along the direction of travel
 (the consistency rule keeps only those).
 

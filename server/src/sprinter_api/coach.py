@@ -4,21 +4,26 @@
 **Compositions** come from NS Virtual Train (``sprinter_data.ns``) with the server's NS key, one
 call per train and station, through ``CoachService``: answers are kept in memory for
 ``COMPOSITION_TTL_S`` and NS's refusals (and answers the parser refuses) for ``REFUSAL_TTL_S``,
-with one call per train and station at a time. Each call first asks ``budget`` with the account
-it is made for (the coach advice's own NS budget, ``limits.py``); when it is spent the request
-answers 429. All calls of one request together wait at most ``FETCH_DEADLINE_S``; a train whose
-answer did not come in time has no advice. NS answers with a length only for today's trains
-(Europe/Amsterdam), so only trains whose service date is today are asked for.
+at most ``MAX_CACHED``, with one call per train and station at a time. Each call first asks
+``budget`` with the account it is made for (the coach advice's own NS budget, ``limits.py``);
+when it is spent the request answers 429. An account sees a cached entry only for a train and
+station it asked for itself; its first use of an entry another account fetched is charged to its
+budget like a call. All calls of one request together wait at most ``FETCH_DEADLINE_S``; a train
+whose answer did not come in time has no advice. NS answers with a length only for today's
+trains (Europe/Amsterdam), so only trains whose service date is today are asked for.
 
 **A request** (``plan`` then ``answer``, both in the engine's threadpool): the itinerary's rides
-are found in the timetable in service (409 ``snapshot-changed`` for another snapshot, 422 when a
-ride or change does not belong to it). For each change the arriving train is placed on its
-platform and the departing one on its own (``sprinter_engine.transfer.vehicle``), from the last
-change to the first, so that boarding a train whose next change needs one of its units counts
-the walk to a door of that unit (matched by NS's unit number). A bet is then built again by the
-engine's own code (``SprinterEngine.refine``): estimates, slack, risk and bet; an official
-option gets only its ``personalNeeded`` again. When no position was used, the itinerary is
-answered as it was sent.
+are found in the timetable in service, each by its own departure and arrival (409
+``snapshot-changed`` for another snapshot, 422 when a ride or change does not belong to it).
+When the realtime overlay cancels a ride or skips one of its stops, the changes next to it get
+no advice (``cancelled``) and the itinerary is answered as it was sent. For each change the
+arriving train is placed on its platform and the departing one on its own
+(``sprinter_engine.transfer.vehicle``), from the last change to the first, so that boarding a
+train whose next change advises a coach counts the walk to a door of that coach's unit (matched
+by NS's unit number), or of that coach itself when the units cannot be told apart. The
+itinerary is then built again by the engine's own code (``SprinterEngine.refine``): a bet with
+its estimates, slack, risk and bet, an official option with your estimate, required pace and
+official-only check. When no position was used, the itinerary is answered as it was sent.
 
 Train numbers stay in POST bodies and in memory; nothing here logs them.
 """
@@ -28,8 +33,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -42,7 +48,7 @@ from sprinter_contracts.search import ReestimateRequest, RideLeg, TransferLeg
 from sprinter_contracts.station import StationArtefact, StationPlatform
 from sprinter_data.ns.client import STATION_CODE, TRAIN_NUMBER, NsApiError, NsClient
 from sprinter_data.ns.virtual_train import VirtualTrain, parse_virtual_train
-from sprinter_engine.engine import ChangeStops, SprinterEngine
+from sprinter_engine.engine import ChangeStops, RideCall, SprinterEngine
 from sprinter_engine.search.journey import Ride
 from sprinter_engine.serialize import to_json
 from sprinter_engine.transfer.geometry import base_number
@@ -66,6 +72,8 @@ FETCH_DEADLINE_S = 8.0
 NS_TIMEOUT_S = 5.0
 MAX_CACHED = 2000
 """Compositions kept at most (the oldest go first)."""
+MAX_ASKED = 20_000
+"""(account, train and station) pairs remembered at most (the oldest go first)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +95,13 @@ class CoachBudgetSpent(Exception):
 
 
 class CoachService:
-    """Compositions from NS Virtual Train, cached in memory (see the module docstring)."""
+    """Compositions from NS Virtual Train, cached in memory (see the module docstring).
+
+    An account sees a cached entry only for a train and station it asked for itself within
+    ``COMPOSITION_TTL_S``: the re-estimate reads ``cached`` with the account, and an account's
+    first use of an entry another account had fetched costs it one call from its budget, as a
+    call to NS would. So whether another account asked for a train cannot be told from an
+    answer or from the budget."""
 
     def __init__(
         self,
@@ -102,14 +116,30 @@ class CoachService:
         self._monotonic = monotonic
         self._deadline_s = deadline_s
         self._cache: dict[TrainKey, tuple[float, VirtualTrain | None]] = {}
-        self._locks: dict[TrainKey, asyncio.Lock] = {}
+        self._asked: OrderedDict[tuple[str, TrainKey], float] = OrderedDict()
+        self._locks: dict[TrainKey, _Lock] = {}
 
-    def cached(self, key: TrainKey) -> VirtualTrain | None:
-        """A composition already held and still fresh; never asks NS."""
+    def _has_asked(self, account: str, key: TrainKey, now: float) -> bool:
+        at = self._asked.get((account, key))
+        return at is not None and now - at < COMPOSITION_TTL_S
+
+    def _note_asked(self, account: str, key: TrainKey, now: float) -> None:
+        self._asked.pop((account, key), None)
+        self._asked[(account, key)] = now
+        while self._asked:
+            first, at = next(iter(self._asked.items()))
+            if now - at < COMPOSITION_TTL_S and len(self._asked) <= MAX_ASKED:
+                break
+            del self._asked[first]
+
+    def cached(self, key: TrainKey, account: str) -> VirtualTrain | None:
+        """A composition still fresh that ``account`` itself asked for; never asks NS and
+        costs nothing."""
+        now = self._monotonic()
         hit = self._cache.get(key)
-        if hit is None or hit[1] is None:
+        if hit is None or hit[1] is None or not self._has_asked(account, key, now):
             return None
-        return hit[1] if self._monotonic() - hit[0] < COMPOSITION_TTL_S else None
+        return hit[1] if now - hit[0] < COMPOSITION_TTL_S else None
 
     def _fresh(self, key: TrainKey, now: float) -> tuple[bool, VirtualTrain | None]:
         hit = self._cache.get(key)
@@ -131,47 +161,72 @@ class CoachService:
                 del self._cache[old]
         self._cache[key] = (now, value)
 
+    def _charge(self, account: str) -> None:
+        retry_after = self._budget(account)
+        if retry_after is not None:
+            raise CoachBudgetSpent(retry_after)
+
+    def _from_cache(self, key: TrainKey, account: str) -> tuple[bool, VirtualTrain | None]:
+        """A fresh entry, charged to ``account`` unless it asked for it itself."""
+        now = self._monotonic()
+        known, value = self._fresh(key, now)
+        if known:
+            if not self._has_asked(account, key, now):
+                self._charge(account)
+            self._note_asked(account, key, now)
+        return known, value
+
     async def _one(self, key: TrainKey, account: str) -> VirtualTrain | None:
-        known, value = self._fresh(key, self._monotonic())
+        known, value = self._from_cache(key, account)
         if known:
             return value
-        lock = self._locks.setdefault(key, asyncio.Lock())
+        entry = self._locks.get(key)
+        if entry is None:
+            entry = self._locks[key] = _Lock()
+        entry.users += 1
         try:
-            async with lock:  # one NS call per train and station even under concurrent requests
-                known, value = self._fresh(key, self._monotonic())
+            async with entry.lock:  # one NS call per train and station at a time
+                known, value = self._from_cache(key, account)
                 if known:
                     return value
-                retry_after = self._budget(account)
-                if retry_after is not None:
-                    raise CoachBudgetSpent(retry_after)
+                self._charge(account)
+                self._note_asked(account, key, self._monotonic())
                 try:
                     response = await self._ns.virtual_train(key.number, key.station)
                 except NsApiError:
                     self._keep(key, self._monotonic(), None)
                     return None
-                except (httpx.HTTPError, ValueError) as exc:
+                except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                     log.info("composition not fetched (%s)", type(exc).__name__)
                     return None
-                parsed = parse_virtual_train(response.json)
+                try:
+                    parsed = parse_virtual_train(response.json)
+                except Exception as exc:  # any surprise in NS's answer is a refusal
+                    log.warning("composition not readable (%s)", type(exc).__name__)
+                    parsed = None
                 self._keep(key, self._monotonic(), parsed)
                 return parsed
         finally:
-            if not lock.locked() and self._locks.get(key) is lock:
+            entry.users -= 1
+            if entry.users == 0 and self._locks.get(key) is entry:
                 del self._locks[key]
 
     async def trains(
         self, keys: Sequence[TrainKey], account: str
     ) -> dict[TrainKey, VirtualTrain | None]:
         """The compositions of ``keys`` for ``account`` (None where there is none, or none in
-        time). ``CoachBudgetSpent`` when the NS budget refused a call."""
+        time). ``CoachBudgetSpent`` when the NS budget refused a call. Every task's outcome is
+        collected, so none is left unread."""
         if not keys:
             return {}
         tasks = {key: asyncio.create_task(self._one(key, account)) for key in dict.fromkeys(keys)}
         done, pending = await asyncio.wait(tasks.values(), timeout=self._deadline_s)
         for task in pending:
+            task.add_done_callback(_consume)
             task.cancel()
         out: dict[TrainKey, VirtualTrain | None] = {}
         spent: list[int] = []
+        failure: BaseException | None = None
         for key, task in tasks.items():
             if task not in done:
                 out[key] = None
@@ -180,12 +235,30 @@ class CoachService:
             if isinstance(exc, CoachBudgetSpent):
                 spent.append(exc.retry_after_s)
             elif exc is not None:
-                raise exc
+                failure = failure or exc
             else:
                 out[key] = task.result()
+        if failure is not None:
+            raise failure
         if spent:
             raise CoachBudgetSpent(max(spent))
         return out
+
+
+class _Lock:
+    """A lock per train and station, with the number of calls using it (dropped at zero)."""
+
+    __slots__ = ("lock", "users")
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.users = 0
+
+
+def _consume(task: asyncio.Task[Any]) -> None:
+    """Read a cancelled task's outcome, so asyncio never reports it as unread."""
+    if not task.cancelled():
+        task.exception()
 
 
 # -- one request ------------------------------------------------------------------------------
@@ -209,6 +282,8 @@ class ChangePlan:
     stops: ChangeStops
     inbound: Side
     onward: Side
+    cancelled: bool = False
+    """The inbound or the onward ride cannot be taken (cancelled, or its stop skipped)."""
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -219,6 +294,8 @@ class CoachPlan:
     changes: tuple[ChangePlan, ...]
     overlay: Any
     """The realtime overlay the rides were placed with (None: planned times)."""
+    blocked: bool = False
+    """A ride cannot be taken on that timetable: the itinerary is not built again."""
 
     @property
     def keys(self) -> tuple[TrainKey, ...]:
@@ -258,14 +335,14 @@ def _side(
         return Side(None, reason, platform, event, platform_idx)
 
     number = trip.train_number
-    if number is None or not TRAIN_NUMBER.match(number):
+    if number is None or not TRAIN_NUMBER.fullmatch(number):
         return without("no-train-number")
     if trip.service_date != today:
         return without("not-today")
     if platform is None:
         return without("no-station-map")
     code = complex_.iff_code
-    if code is None or not STATION_CODE.match(code):
+    if code is None or not STATION_CODE.fullmatch(code):
         return without("no-composition")
     return Side(
         TrainKey(trip.service_date, number, code.lower()), None, platform, event, platform_idx
@@ -280,19 +357,25 @@ def plan(
     now: float,
 ) -> CoachPlan:
     """The rides and changes of ``request``'s itinerary in ``engine``'s timetable, and the
-    trains to ask NS about (422 ``invalid-request`` when they do not belong to it)."""
+    trains to ask NS about (422 ``invalid-request`` when they do not belong to it). Changes next
+    to a ride that ``overlay`` cancels or whose stop it skips are marked ``cancelled`` and ask
+    NS nothing."""
     legs = request.itinerary.legs
     rides_in = [leg for leg in legs if isinstance(leg, RideLeg)]
     changes_in = [(i, leg) for i, leg in enumerate(legs) if isinstance(leg, TransferLeg)]
     try:
         rides = engine.rides_of(
-            [(r.trip_idx, r.from_.planned_idx, r.to.planned_idx) for r in rides_in]
+            [
+                RideCall(r.trip_idx, r.from_.planned_idx, r.to.planned_idx, r.departure, r.arrival)
+                for r in rides_in
+            ]
         )
         stops = engine.change_stops(rides, overlay)
     except (ValueError, IndexError):
         raise ApiProblem(
             422, "invalid-request", "the itinerary does not belong to the current timetable"
         ) from None
+    unusable = engine.unusable_rides(rides, overlay)
     snapshot = engine.snapshot
     today = today_of(now)
     changes: list[ChangePlan] = []
@@ -307,29 +390,18 @@ def plan(
             raise ApiProblem(
                 422, "invalid-request", "the itinerary does not belong to the current timetable"
             )
-        changes.append(
-            ChangePlan(
-                leg=leg_idx,
-                stops=stop,
-                inbound=_side(
-                    snapshot,
-                    stations,
-                    rides[k].trip,
-                    stop.alight_event,
-                    stop.from_platform_idx,
-                    today,
-                ),
-                onward=_side(
-                    snapshot,
-                    stations,
-                    rides[k + 1].trip,
-                    stop.board_event,
-                    stop.to_platform_idx,
-                    today,
-                ),
-            )
+        cancelled = unusable[k] or unusable[k + 1]
+        inbound = _side(
+            snapshot, stations, rides[k].trip, stop.alight_event, stop.from_platform_idx, today
         )
-    return CoachPlan(request, engine, rides, tuple(changes), overlay)
+        onward = _side(
+            snapshot, stations, rides[k + 1].trip, stop.board_event, stop.to_platform_idx, today
+        )
+        if cancelled:
+            inbound = replace(inbound, key=None, unavailable="cancelled")
+            onward = replace(onward, key=None, unavailable="cancelled")
+        changes.append(ChangePlan(leg_idx, stop, inbound, onward, cancelled))
+    return CoachPlan(request, engine, rides, tuple(changes), overlay, any(unusable))
 
 
 def place(
@@ -364,7 +436,12 @@ def _fallback(f: FallbackContract | None) -> Fallback | None:
 def answer(
     p: CoachPlan, trains: Mapping[TrainKey, VirtualTrain | None], profile: MobilityProfile
 ) -> dict[str, Any]:
-    """The ``CoachView`` (camelCase JSON) for a plan and the compositions fetched for it."""
+    """The ``CoachView`` (camelCase JSON) for a plan and the compositions fetched for it.
+
+    The changes are placed from the last to the first: boarding a train whose next change
+    advises a coach counts the walk to a door of that coach's unit, matched by NS's unit
+    number, or, when the units cannot be told apart and the train has several, to a door of
+    that coach itself."""
     engine = p.engine
     snapshot = engine.snapshot
     catalog = engine.personal.catalog
@@ -372,7 +449,9 @@ def answer(
     vehicles: list[TransferVehicles | None] = [None] * n
     out: list[dict[str, Any]] = [{}] * n
     used = False
-    next_unit_id: str | None = None  # the unit the following change needs of its arriving train
+    # What the following change advises of its arriving train (this change's onward train).
+    next_unit_id: str | None = None
+    next_coach: int | None = None
     for k in reversed(range(n)):
         change = p.changes[k]
         inbound = (
@@ -386,7 +465,12 @@ def answer(
             else place(snapshot, change.onward, trains.get(change.onward.key))
         )
         unit = None if onward is None else unit_by_id(onward, next_unit_id)
-        v = None if inbound is None and onward is None else TransferVehicles(inbound, onward, unit)
+        coach = next_coach if unit is None and onward is not None and onward.units > 1 else None
+        v = (
+            None
+            if inbound is None and onward is None
+            else TransferVehicles(inbound, onward, unit, coach)
+        )
         vehicles[k] = v
         selected = (
             None
@@ -398,7 +482,7 @@ def answer(
         used = used or (
             selected is not None and (selected.inbound is not None or selected.onward is not None)
         )
-        next_unit_id = None
+        next_unit_id, next_coach = None, None
         advice: dict[str, Any] | None = None
         if selected is not None and selected.inbound is not None:
             door, train = selected.inbound.door, selected.inbound.train
@@ -410,6 +494,7 @@ def answer(
                 "source": train.source,
                 "doorToPathM": round(selected.inbound.distance_m, 1),
             }
+            next_coach = door.coach
             if door.unit is not None and len(train.unit_ids) >= door.unit:
                 next_unit_id = train.unit_ids[door.unit - 1]
         reason: CoachUnavailable | None = None
@@ -426,7 +511,8 @@ def answer(
     request = p.request
     original = request.itinerary
     itinerary: Any = original.model_dump(mode="json", by_alias=True, exclude_unset=True)
-    if used and original.kind == "aggressive":
+    refine = used and not p.blocked
+    if refine and original.kind == "aggressive":
         transfers = [leg for leg in original.legs if isinstance(leg, TransferLeg)]
         saving = original.saving_s
         latest: tuple[float, float | None] | None = None
@@ -453,12 +539,17 @@ def answer(
             latest=latest,
         )
         itinerary = to_json(refined)
-    elif used:
-        estimates = engine.personal_estimates(p.rides, vehicles, profile=profile, overlay=p.overlay)
-        for change, v, estimate in zip(p.changes, vehicles, estimates, strict=True):
-            if v is not None:
-                itinerary["legs"][change.leg]["personalNeeded"] = to_json(estimate)
-    return {"itinerary": itinerary, "changes": out, "updated": used}
+    elif refine:
+        refined = engine.refine(
+            p.rides,
+            vehicles,
+            profile=profile,
+            overlay=p.overlay,
+            asked_at=request.window_start,
+            stage="baseline",
+        )
+        itinerary = to_json(refined)
+    return {"itinerary": itinerary, "changes": out, "updated": refine}
 
 
 def reestimate_vehicles(

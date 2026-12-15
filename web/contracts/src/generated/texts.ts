@@ -46,6 +46,9 @@ export const RISK_DRIVER_PARAMS = {
   "boards-after-whistle": [
     "intoS",
     "leadS"
+  ],
+  "estimate-short": [
+    "shortS"
   ]
 } as const;
 
@@ -62,7 +65,8 @@ export const ASSUMPTION_PARAMS = {
   "onward-door": [
     "source",
     "unit",
-    "units"
+    "units",
+    "coach"
   ],
   "heuristic-geometry": [],
   "lift": [],

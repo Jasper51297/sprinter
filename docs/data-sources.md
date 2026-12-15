@@ -169,11 +169,9 @@ endpoints below.
     drawing: the train spans 0 to `lengteInPixels`, items may lie beyond it; metres are
     `lengteInMeters / lengteInPixels` per pixel. With `RECHTS` the front of the train is the
     drawing's right end.
-  - Worked example: Utrecht Centraal track 7, train 2734, a 6-coach VIRM of 161 m drawn as
-    3,376 px, `RECHTS`. Its items at 847 (TRAP), 1103 (ROLTRAP), 1810 (LIFT), 2311 (ROLTRAP),
-    2674 (TRAP) and 3139 (TRAP) px matched the station map's access points at position
-    300.4 − x m to within 0–4 m: the train stood from 139.4 to 300.4 m with its front at
-    139.4 m, travelling toward decreasing positions.
+  - At one Utrecht Centraal track, the items of a train's answer matched the station map's
+    access points of the same kind to within 0–4 m once the drawing was turned the way the train
+    travelled.
   - Coverage: a published position (`rijrichting` and items) at 3 of 15 large stations sampled
     (Utrecht Centraal, Eindhoven Centraal and one Schiphol track); elsewhere the composition
     only. Coverage varies by track: one of the Utrecht answers sampled had no position.

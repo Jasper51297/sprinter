@@ -239,7 +239,11 @@ class Itinerary(ApiContract):
     departure: Epoch
     arrival: Epoch
     transfers: int
-    worst_slack_band: Literal[0, 1, 2, 3]
+    worst_slack_band: Literal[0, 1, 2, 3, 4] = Field(
+        description="The worst change's slack band: 0 two minutes or more, 1 one to two "
+        "minutes, 2 30–60 s, 3 under 30 s, 4 below 0 s (the change does not fit; only an "
+        "itinerary refined with the trains' positions, never a search)."
+    )
     saving_s: float | None = Field(
         description="Aggressive options: the earlier arrival (leaving after) or the later "
         "departure (arriving by) against the official reference; null without one."
@@ -413,7 +417,7 @@ class SearchView(ApiContract):
     calibration: SearchCalibration
 
 
-TrainNumber = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{1,6}$")]
+TrainNumber = Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9]{1,6}$")]
 
 
 class ReestimateRequest(ApiContract):
@@ -438,8 +442,8 @@ class ReestimateRequest(ApiContract):
     train_numbers: Annotated[list[TrainNumber], Field(min_length=2, max_length=2)] | None = Field(
         default=None, description="The inbound and the onward train's numbers."
     )
-    service_date: Annotated[str, StringConstraints(strict=True, pattern=r"^\d{8}$")] | None = Field(
-        default=None, description="The trains' service date (YYYYMMDD)."
+    service_date: Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9]{8}$")] | None = (
+        Field(default=None, description="The trains' service date (YYYYMMDD).")
     )
 
     @model_validator(mode="after")

@@ -127,6 +127,7 @@ export const results = {
   'results.slackBand.1': '1–2 min',
   'results.slackBand.2': '30–60 s',
   'results.slackBand.3': 'minder dan 30 s',
+  'results.slackBand.4': 'past niet',
   'results.riskBand.high': 'groot',
   'results.riskBand.medium': 'redelijk',
   'results.riskBand.low': 'klein',

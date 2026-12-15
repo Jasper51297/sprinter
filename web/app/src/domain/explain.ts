@@ -131,6 +131,7 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
     t('explain.driver.officialOnlyChangeTimeNoPath', { official: seconds(p.officialS) }),
   'boards-after-whistle': (p) =>
     t('explain.driver.boardsAfterWhistle', { into: seconds(p.intoS), lead: seconds(p.leadS) }),
+  'estimate-short': (p) => t('explain.driver.estimateShort', { short: seconds(p.shortS) }),
 };
 
 /** Where a train's position comes from, in a sentence. */
@@ -155,7 +156,12 @@ const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => 
     }),
   'onward-door': (p) =>
     t('explain.assumption.onwardDoor', {
-      unit: p.unit === null ? '' : t('explain.coach.onwardUnit', { unit: p.unit, units: p.units }),
+      unit:
+        p.unit !== null
+          ? t('explain.coach.onwardUnit', { unit: p.unit, units: p.units })
+          : p.coach !== null
+            ? t('explain.coach.onwardCoach', { coach: p.coach })
+            : '',
       source: source(p.source),
     }),
   'heuristic-geometry': () => t('explain.assumption.heuristicGeometry'),
@@ -210,7 +216,7 @@ const ASSUMPTION_TEXT: ReadonlyMap<string, (p: Assumption['params']) => string> 
 );
 
 /** Parameters that may be null (the server says so in its catalogue). */
-const NULLABLE: ReadonlySet<string> = new Set(['bucket', 'trainNumber', 'unit']);
+const NULLABLE: ReadonlySet<string> = new Set(['bucket', 'trainNumber', 'unit', 'coach']);
 
 /** Every parameter the code names is there, a finite number or text (null where allowed). */
 function complete(params: unknown, names: readonly string[]): boolean {

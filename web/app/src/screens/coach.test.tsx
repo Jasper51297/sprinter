@@ -132,6 +132,57 @@ describe('coach advice', () => {
     expect(screen.queryByText(/assumes you are at the best door/)).toBeNull();
   });
 
+  it('says when a change no longer fits, and which coach the next change needs', async () => {
+    const view = refined();
+    const leg = view.itinerary.legs[1] as TransferLeg;
+    const short: TransferLeg = {
+      ...leg,
+      slackS: -7,
+      needed: {
+        ...leg.needed,
+        assumptions: [
+          ...leg.needed.assumptions,
+          {
+            code: 'onward-door',
+            params: { source: 'ns', unit: null, units: 2, coach: 4 },
+            text: 'assumes you board …',
+          },
+        ],
+      },
+      risk: {
+        pMake: 0.3,
+        band: 'low',
+        drivers: [
+          {
+            kind: 'estimate-short',
+            code: 'estimate-short',
+            detail: 'your estimate needs 7 s more …',
+            params: { shortS: 7 },
+          },
+          ...leg.risk.drivers,
+        ],
+      },
+    };
+    const answer: CoachView = {
+      ...view,
+      itinerary: {
+        ...view.itinerary,
+        legs: [BEST.legs[0]!, short, BEST.legs[2]!],
+        worstSlackBand: 4,
+      },
+    };
+    const store = await withSearch();
+    const engine = fixtureEngine({ coach: async () => answer });
+    await renderApp({ store, engine, hash: '#/bet/0/transfer/1' });
+    expect(await screen.findByText(/−7 s \(does not fit\)/)).toBeVisible();
+    expect(
+      screen.getByText('your estimate needs 7 s more than the time available'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/at its door nearest the path of coach 4, which your next change needs/),
+    ).toBeVisible();
+  });
+
   it('in Dutch', async () => {
     setLanguageChoice('nl');
     const store = await withSearch();

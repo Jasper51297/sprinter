@@ -15,7 +15,8 @@ ones. Coaches and units are counted from the front, 1-based.
   matched to the map's access points of the same kind, the drawing's direction fixed by the
   travel direction, the offset the median of the agreeing items.
 - ``train_doors``: two doors per coach at ``DOOR_FRACTIONS`` of its length.
-- ``train_at_platform``: NS's position where it is usable, else the stop boards, else None.
+- ``train_at_platform``: NS's position where it is usable, else the stop boards, else None; only
+  doors within the platform (0 to its length) are kept.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from __future__ import annotations
 import bisect
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from statistics import median
 from typing import Literal
 
@@ -135,10 +137,75 @@ def stop_board_front(platform: StationPlatform, direction: Direction, coaches: i
     return sum(positions) / len(positions)
 
 
-def _nearest(sorted_positions: Sequence[float], target: float) -> float:
-    i = bisect.bisect_left(sorted_positions, target)
-    candidates = sorted_positions[max(0, i - 1) : i + 1]
-    return min(candidates, key=lambda p: abs(p - target))
+@dataclass(frozen=True, slots=True)
+class AlignmentFit:
+    """How NS's platform items fit the map: the front's position (None when refused), how many
+    items agreed, and whether another offset fitted as well (``ambiguous``; only said of a fit
+    with enough items)."""
+
+    front_m: float | None
+    agreeing: int
+    ambiguous: bool
+
+
+def _matches(
+    usable: Sequence[PlatformItem], by_kind: dict[str, list[float]], offset: float, s: int
+) -> list[tuple[float, int, float]]:
+    """A one-to-one matching of items to access points for ``offset``: every pair within
+    ``ALIGN_TOLERANCE_M``, closest first, each item and access point used once. Returns
+    (distance, item index, the offset that item implies) per matched item."""
+    pairs: list[tuple[float, int, str, float]] = []
+    for i, item in enumerate(usable):
+        target = offset + s * item.x_m
+        positions = by_kind[item.kind]
+        lo = bisect.bisect_left(positions, target - ALIGN_TOLERANCE_M)
+        hi = bisect.bisect_right(positions, target + ALIGN_TOLERANCE_M)
+        for position in positions[lo:hi]:
+            pairs.append((abs(position - target), i, item.kind, position))
+    pairs.sort()
+    used_items: set[int] = set()
+    used_points: set[tuple[str, float]] = set()
+    out: list[tuple[float, int, float]] = []
+    for distance, i, kind, position in pairs:
+        if i in used_items or (kind, position) in used_points:
+            continue
+        used_items.add(i)
+        used_points.add((kind, position))
+        out.append((distance, i, position - s * usable[i].x_m))
+    return out
+
+
+def fit_published(
+    items: Sequence[PlatformItem],
+    composition: Composition,
+    direction: Direction,
+    access_points: Sequence[AccessPoint],
+) -> AlignmentFit:
+    """NS's platform items fitted to the map's access points (see ``align_published``)."""
+    if composition.rijrichting is None:
+        return AlignmentFit(None, 0, False)
+    s = direction if composition.rijrichting == "RECHTS" else -direction
+    by_kind: dict[str, list[float]] = {}
+    for ap in access_points:
+        if ap.kind is not None and str(ap.kind) in ("stairs", "escalator", "lift"):
+            by_kind.setdefault(str(ap.kind), []).append(ap.position_m)
+    for positions in by_kind.values():
+        positions.sort()
+    usable = [it for it in items if it.kind in by_kind][:MAX_ALIGN_ITEMS]
+    offsets = sorted({round(p - s * item.x_m, 3) for item in usable for p in by_kind[item.kind]})
+    fits = [(offset, _matches(usable, by_kind, offset, s)) for offset in offsets]
+    if not fits:
+        return AlignmentFit(None, 0, False)
+    best_offset, best = max(fits, key=lambda f: (len(f[1]), -sum(d for d, _, _ in f[1]), -f[0]))
+    count = len(best)
+    ambiguous = count >= ALIGN_MIN_ITEMS and any(
+        len(m) >= count and abs(o - best_offset) > ALIGN_TOLERANCE_M for o, m in fits
+    )
+    if count < ALIGN_MIN_ITEMS or ambiguous:
+        return AlignmentFit(None, count, ambiguous)
+    offset = median(implied for _, _, implied in best)
+    front_x = composition.length_m if composition.rijrichting == "RECHTS" else 0.0
+    return AlignmentFit(offset + s * front_x, count, False)
 
 
 def align_published(
@@ -148,43 +215,18 @@ def align_published(
     access_points: Sequence[AccessPoint],
 ) -> float | None:
     """The front's position from NS's platform items, or None when NS gives no drawing
-    direction or fewer than ``ALIGN_MIN_ITEMS`` items agree with the map within
-    ``ALIGN_TOLERANCE_M``.
+    direction, fewer than ``ALIGN_MIN_ITEMS`` items agree with the map within
+    ``ALIGN_TOLERANCE_M``, or the fit is ambiguous.
 
     In the drawing the train spans 0 to its length; with ``RECHTS`` its front is the right end.
     An item at ``x`` lies at ``offset + s × x`` along the platform, ``s`` = +1 when the drawing's
     x grows in the direction of travel and −1 otherwise. Every pairing of an item with an access
-    point of its kind proposes an offset; the one most items agree with (then the smallest
-    total distance) wins, refined to the median of its agreeing items."""
-    if composition.rijrichting is None:
-        return None
-    s = direction if composition.rijrichting == "RECHTS" else -direction
-    by_kind: dict[str, list[float]] = {}
-    for ap in access_points:
-        if ap.kind is not None and str(ap.kind) in ("stairs", "escalator", "lift"):
-            by_kind.setdefault(str(ap.kind), []).append(ap.position_m)
-    for positions in by_kind.values():
-        positions.sort()
-    usable = [it for it in items if it.kind in by_kind][:MAX_ALIGN_ITEMS]
-    best: tuple[int, float, list[float]] | None = None
-    for item in usable:
-        for position in by_kind[item.kind]:
-            offset = position - s * item.x_m
-            agreeing: list[float] = []
-            residual = 0.0
-            for other in usable:
-                target = offset + s * other.x_m
-                nearest = _nearest(by_kind[other.kind], target)
-                if abs(nearest - target) <= ALIGN_TOLERANCE_M:
-                    agreeing.append(nearest - s * other.x_m)
-                    residual += abs(nearest - target)
-            if best is None or (len(agreeing), -residual) > (best[0], -best[1]):
-                best = (len(agreeing), residual, agreeing)
-    if best is None or best[0] < ALIGN_MIN_ITEMS:
-        return None
-    offset = median(best[2])
-    front_x = composition.length_m if composition.rijrichting == "RECHTS" else 0.0
-    return offset + s * front_x
+    point of its kind proposes an offset. For each, items and access points of the same kind
+    are matched one to one (closest pairs first, within the tolerance). The offset with the most
+    matched items (then the smallest total distance) wins, refined to the median of what its
+    matched items imply; it is refused when an offset more than the tolerance away matches as
+    many items (equally spaced stairs, for example)."""
+    return fit_published(items, composition, direction, access_points).front_m
 
 
 def train_doors(
@@ -192,7 +234,7 @@ def train_doors(
 ) -> TrainAtPlatform:
     """The doors of a train whose front stands at ``front_m``. With NS's drawing direction the
     units are laid out from the front with their own lengths; without it the coaches share the
-    length equally, and a coach's unit is known only when every unit has as many coaches."""
+    length equally, and a coach's unit is known only for a train of one unit."""
     units = composition.units
     total = sum(u.coaches for u in units)
     doors: list[Door] = []
@@ -211,9 +253,8 @@ def train_doors(
         unit_ids = tuple(u.unit_id for u in ordered)
     else:
         length = composition.length_m / total
-        same = len({u.coaches for u in units}) == 1
+        unit_of: int | None = 1 if len(units) == 1 else None
         for k in range(total):
-            unit_of: int | None = k // units[0].coaches + 1 if same else None
             for f in DOOR_FRACTIONS:
                 doors.append(Door(k + 1, unit_of, front_m - direction * (k + f) * length))
         unit_ids = ()
@@ -230,8 +271,8 @@ def train_at_platform(
     items: Sequence[PlatformItem] = (),
 ) -> TrainAtPlatform | None:
     """The train of stop ``event_idx`` on ``platform`` (decision D30): NS's published position
-    where its items agree with the map, otherwise the stop boards; None when neither gives one
-    or the direction is unknown."""
+    where its items agree with the map, otherwise the stop boards; None when neither gives one,
+    the direction is unknown, or no door lies on the platform (within 0 and its length)."""
     direction = travel_direction(snapshot, event_idx, platform)
     if direction is None or not composition.units:
         return None
@@ -243,15 +284,21 @@ def train_at_platform(
         front = stop_board_front(platform, direction, coaches)
     if front is None:
         return None
-    return train_doors(front, direction, composition, source)
+    train = train_doors(front, direction, composition, source)
+    # A known direction means the platform has an axis, so it has a length.
+    length = platform.length_m if platform.length_m is not None else _axis_length(platform) or 0
+    doors = tuple(d for d in train.doors if 0 <= d.position_m <= length)
+    return None if not doors else replace(train, doors=doors)
 
 
-def nearest_door(train: TrainAtPlatform, position_m: float, unit: int | None = None) -> Door | None:
-    """The door nearest ``position_m`` (of ``unit`` when given; None when the train has no door
-    of that unit)."""
+def nearest_door(
+    train: TrainAtPlatform, position_m: float, unit: int | None = None, coach: int | None = None
+) -> Door | None:
+    """The door nearest ``position_m`` (of ``unit`` and of ``coach`` when given; None when the
+    train has no such door)."""
     best: Door | None = None
     for door in train.doors:
-        if unit is not None and door.unit != unit:
+        if (unit is not None and door.unit != unit) or (coach is not None and door.coach != coach):
             continue
         if best is None or abs(door.position_m - position_m) < abs(best.position_m - position_m):
             best = door

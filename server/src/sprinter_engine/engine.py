@@ -111,6 +111,28 @@ class Builder:
     arrive-by plan, the latest official journey arriving in time, whatever the departure."""
 
 
+MAX_RIDE_SHIFT_S = 6 * 3600
+"""``rides_of`` finds a ride's stops at most this far from its departure and arrival."""
+
+
+@dataclass(frozen=True, slots=True)
+class RideCall:
+    """A ride of an itinerary as the search returned it: the trip, its planned boarding and
+    alighting platforms, and its departure and arrival (realtime times when it had them)."""
+
+    trip_idx: int
+    board_platform_idx: int
+    alight_platform_idx: int
+    departure: float
+    arrival: float
+
+
+def leg_band(slack_s: float) -> int:
+    """A change's slack band: ``slack_band`` (0–3), and 4 below 0 s, a change that does not fit
+    (only in an itinerary refined with the trains' positions; live mode says NO-GO)."""
+    return 4 if slack_s < 0 else slack_band(slack_s)
+
+
 @dataclass(frozen=True, slots=True)
 class ChangeStops:
     """One change of an itinerary: its station, the inbound train's stop and platform, and the
@@ -300,33 +322,52 @@ class SprinterEngine:
 
     # -- refining an itinerary with the trains' positions (decision D30) ----------------------
 
-    def rides_of(self, rides: Sequence[tuple[int, int, int]]) -> tuple[Ride, ...]:
-        """The rides of an itinerary in this snapshot, from each ride's (trip, planned boarding
-        platform, planned alighting platform): the trip's first stop at the boarding platform
-        and its first stop after that at the alighting platform. ``ValueError`` when a trip or
-        stop is not in the snapshot."""
+    def rides_of(self, rides: Sequence[RideCall]) -> tuple[Ride, ...]:
+        """The rides of an itinerary in this snapshot, from each ride's trip, planned boarding
+        and alighting platforms, departure and arrival (``RideCall``): the trip's stop at the
+        boarding platform whose planned departure lies nearest the ride's departure, and its
+        later stop at the alighting platform whose planned arrival lies nearest the ride's
+        arrival, each at most ``MAX_RIDE_SHIFT_S`` away, where the timetable lets passengers
+        board and alight. ``ValueError`` when a trip or such a stop is not in the snapshot."""
         snapshot = self.snapshot
         events = snapshot.events
+
+        def nearest(span: range, platform: int, times: Any, flags: Any, at: float) -> int:
+            best, best_d = -1, float(MAX_RIDE_SHIFT_S)
+            for e in span:
+                d = abs(float(times[e]) - at)
+                if events.platform_idx[e] == platform and flags[e] == 0 and d <= best_d:
+                    if best < 0 or d < best_d:
+                        best, best_d = e, d
+            return best
+
         out: list[Ride] = []
-        for trip_idx, board_platform, alight_platform in rides:
-            if not 0 <= trip_idx < len(snapshot.trips):
+        for call in rides:
+            if not 0 <= call.trip_idx < len(snapshot.trips):
                 raise ValueError("unknown trip")
-            trip = snapshot.trips[trip_idx]
+            trip = snapshot.trips[call.trip_idx]
             first, end = trip.first_event, trip.first_event + trip.event_count
-            board = next(
-                (e for e in range(first, end - 1) if events.platform_idx[e] == board_platform), -1
+            board = nearest(
+                range(first, end - 1),
+                call.board_platform_idx,
+                events.departure,
+                events.pickup,
+                call.departure,
             )
             alight = (
                 -1
                 if board < 0
-                else next(
-                    (e for e in range(board + 1, end) if events.platform_idx[e] == alight_platform),
-                    -1,
+                else nearest(
+                    range(board + 1, end),
+                    call.alight_platform_idx,
+                    events.arrival,
+                    events.drop_off,
+                    call.arrival,
                 )
             )
             if alight < 0:
-                raise ValueError("the trip does not call at these platforms")
-            out.append(Ride(trip_idx, board, alight))
+                raise ValueError("the trip does not call at these platforms then")
+            out.append(Ride(call.trip_idx, board, alight))
         return tuple(out)
 
     def change_stops(
@@ -347,33 +388,85 @@ class SprinterEngine:
             )
         return tuple(out)
 
+    def unusable_rides(
+        self, rides: Sequence[Ride], overlay: RealtimeOverlay | None = None
+    ) -> tuple[bool, ...]:
+        """Per ride, whether it cannot be taken on the timetable with ``overlay``, as the search
+        sees it: the trip is cancelled, or its boarding or alighting stop is skipped (or does not
+        let passengers board or alight)."""
+        tt = self.timetable(overlay)
+        return tuple(
+            bool(
+                tt.ev.trip_cancelled[r.trip] == 1
+                or tt.pickup[r.board_event] != 0
+                or tt.drop_off[r.alight_event] != 0
+            )
+            for r in rides
+        )
+
     def refine(
         self,
         rides: Sequence[Ride],
         vehicles: Sequence[TransferVehicles | None],
-        fallbacks: Sequence[Fallback | None],
+        fallbacks: Sequence[Fallback | None] | None = None,
         *,
         profile: MobilityProfile,
         overlay: RealtimeOverlay | None,
         asked_at: float,
+        stage: Pass = "aggressive",
         reference: float | None = None,
         deadline: Epoch | None = None,
         latest: tuple[float, float | None] | None = None,
     ) -> Itinerary:
-        """An aggressive itinerary built again for ``rides`` with the trains' positions at each
-        change (``vehicles``, one per change; decision D30), by the search's own code: the same
-        legs, slack, risk and bet, on the timetable with ``overlay``, realtime data being as old
-        as at ``asked_at``. Each change keeps its ``fallbacks`` entry (missing a change still
-        leads there). The bet is measured as in the search: leaving after, against the official
-        ``reference`` arrival; arriving by ``deadline``, against ``latest`` (the latest official
-        journey's departure and arrival). A change your estimate no longer fits in the time
-        available keeps that estimate with its negative slack."""
+        """An itinerary built again for ``rides`` with the trains' positions at each change
+        (``vehicles``, one per change; decision D30), by the search's own code: the same legs,
+        slack, risk and (a bet) bet, on the timetable with ``overlay``, realtime data being as
+        old as at ``asked_at``. ``stage`` says whether it is a bet or an official itinerary.
+
+        A bet's change keeps its ``fallbacks`` entry (missing it still leads there); a change
+        that needs one and has none (it became tight or official-only) gets the conservative
+        continuation the search would find (``DEFAULT_MAX_TRIPS`` rides). The bet is measured as
+        in the search: leaving after, against the official ``reference`` arrival; arriving by
+        ``deadline``, against ``latest`` (the latest official journey's departure and arrival).
+        A change your estimate no longer fits in the time available keeps that estimate with its
+        negative slack, the driver ``estimate-short`` and the slack band 4.
+
+        ``ValueError`` when the lists do not match ``rides``, two rides do not meet, or a ride
+        cannot be taken (``unusable_rides``)."""
         validate_profile(profile)
-        if not rides or len(vehicles) != len(rides) - 1 or len(fallbacks) != len(rides) - 1:
+        n = len(rides) - 1
+        if n < 0 or len(vehicles) != n or (fallbacks is not None and len(fallbacks) != n):
             raise ValueError("one vehicles and one fallback entry per change")
+        self.change_stops(rides, overlay)
+        if any(self.unusable_rides(rides, overlay)):
+            raise ValueError("a ride of the itinerary cannot be taken")
         tt = self.timetable(overlay)
         live_age_s = _live_age_s(tt, asked_at)
         whistle_on = _whistle_on(profile)
+        dep = float(tt.departure[rides[0].board_event])
+        arr = float(tt.arrival[rides[-1].alight_event])
+        target = int(tt.platform_complex[tt.platform_idx[rides[-1].alight_event]])
+        cost_reference = reference if deadline is None else (None if latest is None else latest[1])
+        found: dict[tuple[int, int], Journey | None] = {}
+        stats = Stats()
+
+        def fallback_of(i: int) -> Fallback | None:
+            given = None if fallbacks is None else fallbacks[i]
+            if given is not None:
+                return given
+            return self._fallback(
+                tt,
+                rides[i],
+                rides[i + 1],
+                target,
+                DEFAULT_MAX_TRIPS,
+                profile,
+                arr,
+                cost_reference,
+                stats,
+                found,
+            )
+
         legs: list[Leg] = []
         for i, r in enumerate(rides):
             if i > 0:
@@ -382,58 +475,37 @@ class SprinterEngine:
                         tt,
                         rides[i - 1],
                         r,
-                        "aggressive",
+                        stage,
                         profile,
                         whistle_on,
                         live_age_s,
-                        functools.partial(_same, fallbacks[i - 1]),
+                        functools.partial(fallback_of, i - 1),
                         vehicles[i - 1],
                         refining=True,
                     )
                 )
             legs.append(self._ride_leg(tt, r))
         transfers = [leg for leg in legs if isinstance(leg, TransferLeg)]
-        dep = float(tt.departure[rides[0].board_event])
-        arr = float(tt.arrival[rides[-1].alight_event])
-        if deadline is None:
+        saving: float | None = None
+        bet: Bet | None = None
+        if stage == "aggressive" and deadline is None:
             saving = None if reference is None else _num(reference - arr)
-            bet: Bet | None = bet_of(arr, transfers, reference)
-        else:
+            bet = bet_of(arr, transfers, reference)
+        elif stage == "aggressive":
+            assert deadline is not None
             saving = None if latest is None else _num(dep - latest[0])
             bet = _deadline_bet(dep, transfers, latest, deadline)
         return Itinerary(
-            kind="aggressive",
+            kind=stage,
             legs=tuple(legs),
             departure=_num(dep),
             arrival=_num(arr),
-            transfers=len(rides) - 1,
-            worst_slack_band=max((slack_band(leg.slack_s) for leg in transfers), default=0),
+            transfers=n,
+            worst_slack_band=max((leg_band(leg.slack_s) for leg in transfers), default=0),
             saving_s=saving,
             bet=bet,
-            label="sprinter-estimate",
+            label="sprinter-estimate" if stage == "aggressive" else "baseline",
         )
-
-    def personal_estimates(
-        self,
-        rides: Sequence[Ride],
-        vehicles: Sequence[TransferVehicles | None],
-        *,
-        profile: MobilityProfile,
-        overlay: RealtimeOverlay | None,
-    ) -> tuple[TransferEstimate | None, ...]:
-        """Your estimate of each change between ``rides`` with the trains' positions (one
-        ``vehicles`` entry per change), as an official itinerary's ``personal_needed``."""
-        validate_profile(profile)
-        if len(vehicles) != max(0, len(rides) - 1):
-            raise ValueError("one vehicles entry per change")
-        tt = self.timetable(overlay)
-        out: list[TransferEstimate | None] = []
-        for (in_ride, out_ride), v in zip(itertools.pairwise(rides), vehicles, strict=True):
-            ctx = self._context(tt, in_ride, out_ride, profile)
-            out.append(self.personal.estimate(ctx if v is None else replace(ctx, vehicles=v)))
-        return tuple(out)
-
-    # -- planning -----------------------------------------------------------------------------
 
     def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
         """The timetable this engine searches (``ValueError`` when its source gives one of
@@ -758,7 +830,6 @@ class SprinterEngine:
         time (None when there is none), the reference of every bet, and ``asked_at`` the start
         of its departure window. Realtime data is as old as its ``as_of`` before ``asked_at``,
         or before ``depart_after`` in a depart-after query."""
-        snapshot = self.snapshot
         deadline = query.arrive_by
         fallbacks: dict[tuple[int, int], Journey | None] = {}
         if asked_at is None:
@@ -784,40 +855,20 @@ class SprinterEngine:
         def ride_leg(r: Ride) -> RideLeg:
             return self._ride_leg(tt, r)
 
-        def summary(j: Journey) -> ItinerarySummary:
-            return ItinerarySummary(
-                departure=_num(j.dep),
-                arrival=_num(j.arr),
-                transfers=j.transfers,
-                train_numbers=tuple(snapshot.trips[r.trip].train_number for r in j.rides),
-            )
-
         def fallback_for(
             in_ride: Ride, out_ride: Ride, plan_arrival: float, reference: float | None
         ) -> Fallback:
-            key = (in_ride.alight_event, out_ride.trip)
-            if key in fallbacks:
-                j = fallbacks[key]
-            else:
-                j = self._continuation(
-                    tt,
-                    int(tt.platform_idx[in_ride.alight_event]),
-                    float(tt.arrival[in_ride.alight_event]),
-                    in_ride.trip,
-                    tuple(dict.fromkeys((in_ride.trip, out_ride.trip))),
-                    target,
-                    max_trips,
-                    query.profile,
-                    stats,
-                )
-                fallbacks[key] = j
-            return Fallback(
-                itinerary=None if j is None else summary(j),
-                arrival=None if j is None else _num(j.arr),
-                cost_vs_plan_s=None if j is None else _num(j.arr - plan_arrival),
-                cost_vs_baseline_s=None
-                if j is None or reference is None
-                else _num(j.arr - reference),
+            return self._fallback(
+                tt,
+                in_ride,
+                out_ride,
+                target,
+                max_trips,
+                query.profile,
+                plan_arrival,
+                reference,
+                stats,
+                fallbacks,
             )
 
         def transfer_leg(
@@ -868,6 +919,55 @@ class SprinterEngine:
 
         return Builder(itinerary=itinerary, reference=reference)
 
+    def _fallback(
+        self,
+        tt: Timetable,
+        in_ride: Ride,
+        out_ride: Ride,
+        target: int,
+        max_trips: int,
+        profile: MobilityProfile,
+        plan_arrival: float,
+        reference: float | None,
+        stats: Stats,
+        cache: dict[tuple[int, int], Journey | None],
+    ) -> Fallback:
+        """Decision D9: the best conservative continuation after missing ``out_ride``, standing
+        where ``in_ride`` arrives at its arrival (both trips excluded), with its cost against the
+        plan's arrival and the official ``reference`` arrival; cached in ``cache``."""
+        key = (in_ride.alight_event, out_ride.trip)
+        if key in cache:
+            j = cache[key]
+        else:
+            j = self._continuation(
+                tt,
+                int(tt.platform_idx[in_ride.alight_event]),
+                float(tt.arrival[in_ride.alight_event]),
+                in_ride.trip,
+                tuple(dict.fromkeys((in_ride.trip, out_ride.trip))),
+                target,
+                max_trips,
+                profile,
+                stats,
+            )
+            cache[key] = j
+        summary = (
+            None
+            if j is None
+            else ItinerarySummary(
+                departure=_num(j.dep),
+                arrival=_num(j.arr),
+                transfers=j.transfers,
+                train_numbers=tuple(self.snapshot.trips[r.trip].train_number for r in j.rides),
+            )
+        )
+        return Fallback(
+            itinerary=summary,
+            arrival=None if j is None else _num(j.arr),
+            cost_vs_plan_s=None if j is None else _num(j.arr - plan_arrival),
+            cost_vs_baseline_s=None if j is None or reference is None else _num(j.arr - reference),
+        )
+
     def _ride_leg(self, tt: Timetable, r: Ride) -> RideLeg:
         trip = self.snapshot.trips[r.trip]
         return RideLeg(
@@ -902,7 +1002,7 @@ class SprinterEngine:
         judges pass-1 changes. With ``vehicles`` (decision D30, never in a search) your estimate
         uses the trains' positions. When ``refining`` an itinerary, a change that neither your
         estimate nor the official time fits in the time available keeps your estimate with its
-        negative slack (a search never builds such a change)."""
+        negative slack and the driver ``estimate-short`` (a search never builds such a change)."""
         snapshot = self.snapshot
         events = snapshot.events
         ctx = self._context(tt, in_ride, out_ride, profile)
@@ -949,12 +1049,27 @@ class SprinterEngine:
                 else (from_.confirmed and to.confirmed),
             )
         )
-        # Decision M11: say so when this change only works by boarding after the whistle;
-        # only for changes your estimate made possible. p_make is kept.
+        # Decision M11 (CLAUDE.md rule 7): say so whenever this change needs boarding after the
+        # whistle: a profile that ignores it has less slack than the lead; one that respects it
+        # (its estimate holds the lead) has negative slack. Only for changes your estimate made
+        # possible; p_make is kept. Seconds into the lead are capped at the lead (departure).
         whistle_s = door_lead_s(snapshot.modes, tt.trip_mode[out_ride.trip])
-        into_s = math.ceil(whistle_s - slack)
-        after_whistle: tuple[RiskDriver, ...] = (
-            (
+        lead_used = 0 if profile.respect_door_close_lead else whistle_s
+        into_s = min(math.ceil(lead_used - slack), math.ceil(whistle_s))
+        extra: list[RiskDriver] = []
+        if slack < 0:
+            short_s = math.ceil(-slack)
+            extra.append(
+                RiskDriver(
+                    "estimate-short",
+                    f"your estimate needs {num_str(short_s)} s more than the "
+                    f"{num_str(available)} s available",
+                    "estimate-short",
+                    {"shortS": short_s},
+                )
+            )
+        if stage == "aggressive" and tight and slack < lead_used:
+            extra.append(
                 RiskDriver(
                     "boards-after-whistle",
                     f"boarding {num_str(into_s)} s into the last "
@@ -962,16 +1077,9 @@ class SprinterEngine:
                     "and the doors may already be closing",
                     "boards-after-whistle",
                     {"intoS": into_s, "leadS": whistle_s},
-                ),
+                )
             )
-            if stage == "aggressive"
-            and tight
-            and not missed
-            and not profile.respect_door_close_lead
-            and slack < whistle_s
-            else ()
-        )
-        with_driver = Risk(assessed.p_make, assessed.band, (*after_whistle, *assessed.drivers))
+        with_driver = Risk(assessed.p_make, assessed.band, (*extra, *assessed.drivers))
         risk = (
             Risk(
                 p_make=None,

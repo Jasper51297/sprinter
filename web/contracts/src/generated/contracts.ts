@@ -100,7 +100,8 @@ export type RiskDriver =
   | RiskDriverOfficialOnlyDesignatedNoPath
   | RiskDriverOfficialOnlyChangeTime
   | RiskDriverOfficialOnlyChangeTimeNoPath
-  | RiskDriverBoardsAfterWhistle;
+  | RiskDriverBoardsAfterWhistle
+  | RiskDriverEstimateShort;
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "DelayLevel".
@@ -725,6 +726,7 @@ export interface AssumptionOnwardDoor {
  * via the `definition` "AssumptionOnwardDoorParams".
  */
 export interface AssumptionOnwardDoorParams {
+  coach: number | null;
   source: 'ns' | 'stop-board';
   unit: number | null;
   units: number;
@@ -1354,6 +1356,7 @@ export interface CoachChange {
    */
   unavailable:
     | (
+        | 'cancelled'
         | 'no-train-number'
         | 'not-today'
         | 'no-composition'
@@ -1407,7 +1410,10 @@ export interface Itinerary {
    */
   savingS: number | null;
   transfers: number;
-  worstSlackBand: 0 | 1 | 2 | 3;
+  /**
+   * The worst change's slack band: 0 two minutes or more, 1 one to two minutes, 2 30–60 s, 3 under 30 s, 4 below 0 s (the change does not fit; only an itinerary refined with the trains' positions, never a search).
+   */
+  worstSlackBand: 0 | 1 | 2 | 3 | 4;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1924,6 +1930,26 @@ export interface RiskDriverBoardsAfterWhistle {
 export interface RiskDriverBoardsAfterWhistleParams {
   intoS: number;
   leadS: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverEstimateShort".
+ */
+export interface RiskDriverEstimateShort {
+  code: 'estimate-short';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'estimate-short';
+  params: RiskDriverEstimateShortParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverEstimateShortParams".
+ */
+export interface RiskDriverEstimateShortParams {
+  shortS: number;
 }
 /**
  * ``POST /api/coach``: the itinerary with its changes estimated again from the trains'

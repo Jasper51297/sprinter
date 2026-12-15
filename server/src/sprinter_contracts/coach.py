@@ -21,8 +21,16 @@ from .search import MAX_TRANSFERS, Itinerary, RideLeg, StrictEpoch, TransferLeg
 
 MAX_LEGS = 2 * (MAX_TRANSFERS + 1) - 1
 """Rides and changes of the longest itinerary a search returns."""
+MAX_SECONDS = 7 * 86400
+"""The saving and the fallbacks' costs a request may carry, either way."""
+
+
+def _within_a_week(value: float) -> bool:
+    return math.isfinite(value) and abs(value) <= MAX_SECONDS
+
 
 CoachUnavailable = Literal[
+    "cancelled",
     "no-train-number",
     "not-today",
     "no-composition",
@@ -30,7 +38,8 @@ CoachUnavailable = Literal[
     "no-position",
     "no-path-position",
 ]
-"""Why a change has no coach advice: a train without an NS train number (metro); a train not
+"""Why a change has no coach advice: the realtime data cancels the inbound or onward train or
+skips its stop; a train without an NS train number (metro); a train not
 running today (NS gives compositions with a length for today's trains only); NS gave no usable
 composition (or none in time); the station or platform has no map; neither NS nor the stop
 boards place the arriving train; the walking path has no position along the platform
@@ -64,12 +73,12 @@ class CoachRequest(ApiContract):
             if isinstance(leg, RideLeg) != (i % 2 == 0):
                 raise ValueError("an itinerary alternates rides and changes")
             if isinstance(leg, TransferLeg) and leg.fallback is not None:
-                cost = leg.fallback.cost_vs_baseline_s
-                if cost is not None and not math.isfinite(cost):
-                    raise ValueError("a fallback's cost must be a finite number")
+                for cost in (leg.fallback.cost_vs_baseline_s, leg.fallback.cost_vs_plan_s):
+                    if cost is not None and not _within_a_week(cost):
+                        raise ValueError("a fallback's cost must be finite, within 7 days")
         saving = self.itinerary.saving_s
-        if saving is not None and not math.isfinite(saving):
-            raise ValueError("the saving must be a finite number")
+        if saving is not None and not _within_a_week(saving):
+            raise ValueError("the saving must be finite, within 7 days")
         return self
 
 

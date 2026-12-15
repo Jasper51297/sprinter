@@ -34,8 +34,10 @@ MAX_ITEMS: Final = 100
 MIN_LENGTH_M: Final = 10.0
 MAX_LENGTH_M: Final = 500.0
 ITEM_KINDS: Final = {"TRAP": "stairs", "ROLTRAP": "escalator", "LIFT": "lift"}
-_UNIT_ID = re.compile(r"^[A-Za-z0-9-]{1,16}$")
-_TRACK = re.compile(r"^[A-Za-z0-9-]{1,16}$")
+_UNIT_ID = re.compile(r"[A-Za-z0-9-]{1,16}")
+_TRACK = re.compile(r"[A-Za-z0-9-]{1,16}")
+MIN_WIDTH_PX: Final = 1.0
+"""A unit's drawn width below this is not used (the units then share the length by coaches)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,18 +52,23 @@ class VirtualTrain:
 
 
 def _number(value: Any) -> float | None:
-    """A finite JSON number (never a boolean or text)."""
+    """A finite JSON number (never a boolean or text, nor an integer too large for a float)."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    f = float(value)
+    try:
+        f = float(value)
+    except OverflowError:
+        return None
     return f if math.isfinite(f) else None
 
 
 def _unit_id(value: Any) -> str | None:
     if isinstance(value, bool) or not isinstance(value, int | str):
         return None
+    if isinstance(value, int) and not 0 <= value < 10**16:
+        return None
     text = str(value)
-    return text if _UNIT_ID.match(text) else None
+    return text if _UNIT_ID.fullmatch(text) else None
 
 
 def _units(raw: Any, length_m: float) -> tuple[TrainUnit, ...] | None:
@@ -78,17 +85,19 @@ def _units(raw: Any, length_m: float) -> tuple[TrainUnit, ...] | None:
             return None
         counts.append(len(coaches))
         width = _number(unit.get("breedte"))
-        widths.append(width if width is not None and width > 0 else None)
+        widths.append(width if width is not None and width >= MIN_WIDTH_PX else None)
         ids.append(_unit_id(unit.get("materieelnummer")))
     total = sum(counts)
     if total > MAX_COACHES:
         return None
     drawn = [w for w in widths if w is not None]
-    if len(drawn) == len(widths):
-        scale = length_m / sum(drawn)
+    scale = length_m / sum(drawn) if drawn else 0.0
+    if len(drawn) == len(widths) and math.isfinite(scale) and scale > 0:
         lengths = [w * scale for w in drawn]
     else:
         lengths = [length_m * c / total for c in counts]
+    if not all(math.isfinite(m) and m > 0 for m in lengths):
+        return None
     return tuple(TrainUnit(c, m, i) for c, m, i in zip(counts, lengths, ids, strict=True))
 
 
@@ -104,11 +113,14 @@ def _items(body: dict[str, Any], length_m: float) -> tuple[PlatformItem, ...]:
     ):
         return ()
     per_px = length_m / pixels
+    if not (math.isfinite(per_px) and per_px > 0):
+        return ()
     out: list[PlatformItem] = []
     for item in raw:
         if not isinstance(item, dict):
             continue
-        kind = ITEM_KINDS.get(item.get("type"))  # type: ignore[arg-type]
+        kind_name = item.get("type")
+        kind = ITEM_KINDS.get(kind_name) if isinstance(kind_name, str) else None
         left = _number(item.get("paddingLeft"))
         width = _number(item.get("width"))
         if kind is None or left is None or width is None or width < 0:
@@ -142,5 +154,5 @@ def parse_virtual_train(body: Any) -> VirtualTrain | None:
     return VirtualTrain(
         composition=Composition(units=units, length_m=length_m, rijrichting=rijrichting),
         items=_items(body, length_m),
-        track=track.lower() if isinstance(track, str) and _TRACK.match(track) else None,
+        track=track.lower() if isinstance(track, str) and _TRACK.fullmatch(track) else None,
     )

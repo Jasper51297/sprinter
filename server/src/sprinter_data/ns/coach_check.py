@@ -3,15 +3,20 @@
 For a few stations where NS publishes train positions, it takes the next departures (NS
 departures), asks NS Virtual Train for each train's composition and platform items there, places
 the train by NS's items (aligned to the station map) and by the stop-board rule, and compares the
-two positions of the front. It prints, per station, how many trains had each kind of position,
-then the median difference and the share within 10 m. It needs the NS key, today's trains in the
-timetable snapshot, and station maps with access-point kinds and stop boards.
+two positions of the front. It prints, per station, how many trains had each kind of position
+and how many NS alignments were refused (too few items agreeing, or an ambiguous fit), then the
+median difference and the share within 10 m. With ``--detail`` it also prints each comparison:
+the difference in metres, the train's coaches, its direction along the platform's axis and how
+many NS items agreed with the map. It needs the NS key, today's trains in the timetable
+snapshot, and station maps with access-point kinds and stop boards.
 
 Prints numbers only: never the key, train numbers or answers. Writes nothing. At most
-``--trains`` trains per station, with 1.5 s between calls.
+``--trains`` trains per station, with 1.5 s between calls. ``--stations`` and ``--trains``
+default to the environment's ``COACH_STATIONS`` and ``COACH_TRAINS`` (``make coach-check``
+passes ``STATIONS`` and ``TRAINS`` that way, without the shell reading them).
 
 Usage: SPRINTER_ENV_FILE=/path/to/.env uv run python -m sprinter_data.ns.coach_check
-       [--stations ut,ehv,shl] [--trains 4] [--snapshot DIR]
+       [--stations ut,ehv,shl] [--trains 4] [--snapshot DIR] [--detail]
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -33,7 +39,7 @@ from sprinter_contracts.station import StationArtefact, StationPlatform
 from sprinter_data.settings import SettingsError, load_settings
 from sprinter_data.verify.load import load_snapshot, load_station_artefacts
 from sprinter_engine.transfer.geometry import base_number
-from sprinter_engine.transfer.vehicle import align_published, stop_board_front, travel_direction
+from sprinter_engine.transfer.vehicle import fit_published, stop_board_front, travel_direction
 from sprinter_engine.types import TimetableSnapshot
 
 from .client import STATION_CODE, TRAIN_NUMBER, NsApiError, NsClient
@@ -45,13 +51,29 @@ STATIONS = ("ut", "ehv", "shl")
 WITHIN_M = 10.0
 
 
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    difference_m: float
+    coaches: int
+    direction: int
+    agreeing: int
+
+
 @dataclass
 class Tally:
     trains: int = 0
     composition: int = 0
+    ns_items: int = 0
+    """Answers with a drawing direction and platform items (an alignment was tried)."""
     ns_position: int = 0
+    rejected_few: int = 0
+    rejected_ambiguous: int = 0
     board_position: int = 0
-    differences: list[float] = field(default_factory=list)
+    comparisons: list[Comparison] = field(default_factory=list)
+
+    @property
+    def differences(self) -> list[float]:
+        return [c.difference_m for c in self.comparisons]
 
 
 def snapshot_for(snapshots: Path, today: str) -> Path | None:
@@ -76,7 +98,7 @@ def departures_of(body: Any) -> list[tuple[str, str | None]]:
         product = dep.get("product")
         number = product.get("number") if isinstance(product, dict) else None
         track = dep.get("actualTrack") or dep.get("plannedTrack")
-        if isinstance(number, str) and TRAIN_NUMBER.match(number):
+        if isinstance(number, str) and TRAIN_NUMBER.fullmatch(number):
             out.append((number, track if isinstance(track, str) else None))
     return out
 
@@ -148,24 +170,44 @@ async def check_station(
         if direction is None:
             continue
         coaches = sum(u.coaches for u in vt.composition.units)
-        ns_front = align_published(vt.items, vt.composition, direction, platform.access_points)
+        fit = fit_published(vt.items, vt.composition, direction, platform.access_points)
+        if vt.items and vt.composition.rijrichting is not None:
+            tally.ns_items += 1
+            if fit.front_m is None and fit.ambiguous:
+                tally.rejected_ambiguous += 1
+            elif fit.front_m is None:
+                tally.rejected_few += 1
         board_front = stop_board_front(platform, direction, coaches)
-        tally.ns_position += ns_front is not None
+        tally.ns_position += fit.front_m is not None
         tally.board_position += board_front is not None
-        if ns_front is not None and board_front is not None:
-            tally.differences.append(abs(ns_front - board_front))
+        if fit.front_m is not None and board_front is not None:
+            tally.comparisons.append(
+                Comparison(abs(fit.front_m - board_front), coaches, direction, fit.agreeing)
+            )
     return tally
 
 
-def report(tallies: dict[str, Tally]) -> list[str]:
-    lines = ["station  trains  composition  NS position  stop-board position  compared"]
+def report(tallies: dict[str, Tally], detail: bool = False) -> list[str]:
+    lines = [
+        "station  trains  composition  NS items  NS position  refused (few/ambiguous)  "
+        "stop-board position  compared"
+    ]
     differences: list[float] = []
     for code, t in tallies.items():
         lines.append(
-            f"{code:<8} {t.trains:>6}  {t.composition:>11}  {t.ns_position:>11}  "
-            f"{t.board_position:>19}  {len(t.differences):>8}"
+            f"{code:<8} {t.trains:>6}  {t.composition:>11}  {t.ns_items:>8}  {t.ns_position:>11}  "
+            f"{t.rejected_few:>10} / {t.rejected_ambiguous:<9}  {t.board_position:>19}  "
+            f"{len(t.comparisons):>8}"
         )
         differences += t.differences
+    if detail:
+        lines.append("station  difference (m)  coaches  direction  NS items agreeing")
+        for code, t in tallies.items():
+            for c in sorted(t.comparisons, key=lambda c: c.difference_m):
+                lines.append(
+                    f"{code:<8} {c.difference_m:>14.1f}  {c.coaches:>7}  {c.direction:>+9}  "
+                    f"{c.agreeing:>17}"
+                )
     if differences:
         within = sum(1 for d in differences if d <= WITHIN_M) / len(differences)
         lines.append(
@@ -179,13 +221,17 @@ def report(tallies: dict[str, Tally]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--stations", default=",".join(STATIONS))
-    parser.add_argument("--trains", type=int, default=4)
+    parser.add_argument("--stations", default=os.environ.get("COACH_STATIONS") or None)
+    parser.add_argument("--trains", default=os.environ.get("COACH_TRAINS") or None)
     parser.add_argument("--snapshot", type=Path, default=None)
+    parser.add_argument("--detail", action="store_true")
     args = parser.parse_args(argv)
-    codes = [c.strip().lower() for c in args.stations.split(",") if c.strip()]
-    if not codes or not all(STATION_CODE.match(c) for c in codes) or not 1 <= args.trains <= 20:
-        print("error: stations are NS codes (ut,ehv) and --trains is 1-20", file=sys.stderr)
+    stations_arg = args.stations or ",".join(STATIONS)
+    codes = [c.strip().lower() for c in stations_arg.split(",") if c.strip()]
+    trains_arg = str(args.trains or 4)
+    trains = int(trains_arg) if trains_arg.isascii() and trains_arg.isdigit() else 0
+    if not codes or not all(STATION_CODE.fullmatch(c) for c in codes) or not 1 <= trains <= 20:
+        print("error: stations are NS codes (ut,ehv) and trains is 1-20", file=sys.stderr)
         return 2
     try:
         settings = load_settings()
@@ -208,9 +254,7 @@ def main(argv: list[str] | None = None) -> int:
         out: dict[str, Tally] = {}
         async with NsClient(key, min_interval_s=1.5) as client:
             for code in codes:
-                out[code] = await check_station(
-                    client, snapshot, stations, code, args.trains, today
-                )
+                out[code] = await check_station(client, snapshot, stations, code, trains, today)
         return out
 
     try:
@@ -221,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     except httpx.HTTPError as exc:
         print(f"error: {type(exc).__name__} talking to the NS API", file=sys.stderr)
         return 1
-    print("\n".join(report(tallies)))
+    print("\n".join(report(tallies, args.detail)))
     return 0
 
 

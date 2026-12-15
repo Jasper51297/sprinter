@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from ns_samples import UTRECHT_ITEMS_PX, virtual_train
+from ns_samples import SAMPLE_ITEMS_PX, virtual_train
 from sprinter_data.ns.client import NsApiError, NsClient
 from sprinter_data.ns.virtual_train import MAX_ITEMS, parse_virtual_train
 from test_ns import KEY, FakeClock, make_client
@@ -27,23 +27,31 @@ def test_client_calls_the_virtual_train_api(caplog: pytest.LogCaptureFixture) ->
         return httpx.Response(200, json=virtual_train())
 
     caplog.set_level("INFO", logger="sprinter.ns")
-    r = asyncio.run(_call(make_client(handler), "2734", "ut"))
+    r = asyncio.run(_call(make_client(handler), "9876", "ut"))
     assert r.status == 200
     url = seen[0].url
     assert url.host == "gateway.apiportal.ns.nl"
-    assert url.path == "/virtual-train-api/api/v1/trein/2734/UT"
+    assert url.path == "/virtual-train-api/api/v1/trein/9876/UT"
     assert url.params["features"] == "zitplaats,platformitems"
     assert seen[0].headers["Ocp-Apim-Subscription-Key"] == KEY.get_secret_value()
     # Logs name the route template, never the train or the station.
     text = caplog.text
-    assert "{number}/{station}" in text and "2734" not in text and "/UT" not in text
+    assert "{number}/{station}" in text and "9876" not in text and "/UT" not in text
 
 
 def test_client_refuses_odd_numbers_and_codes() -> None:
     def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover - never called
         raise AssertionError("no call")
 
-    for number, station in (("27a4", "ut"), ("1234567", "ut"), ("2734", "u/t"), ("2734", "")):
+    for number, station in (
+        ("98a6", "ut"),
+        ("1234567", "ut"),
+        ("9876", "u/t"),
+        ("9876", ""),
+        ("9876\n", "ut"),  # a trailing newline (``$`` would match before it)
+        ("٩٨٧٦", "ut"),  # Arabic-Indic digits are digits to ``\d``, not to Sprinter
+        ("9876", "ut\n"),
+    ):
         with pytest.raises(ValueError):
             asyncio.run(_call(make_client(handler), number, station))
 
@@ -57,21 +65,21 @@ def test_client_errors_name_the_template_and_retry_once() -> None:
 
     clock = FakeClock()
     with pytest.raises(NsApiError) as err:
-        asyncio.run(_call(make_client(handler, clock), "2734", "ut", extra={"dateTime": "x"}))
-    assert err.value.status == 429 and "{number}" in str(err.value) and "2734" not in str(err.value)
+        asyncio.run(_call(make_client(handler, clock), "9876", "ut"))
+    assert err.value.status == 429 and "{number}" in str(err.value) and "9876" not in str(err.value)
     assert len(calls) == 2 and clock.sleeps == [1.0]
 
 
-def test_parse_the_utrecht_answer() -> None:
+def test_parse_an_answer_with_a_position() -> None:
     vt = parse_virtual_train(virtual_train())
     assert vt is not None
     c = vt.composition
-    assert (c.length_m, c.rijrichting, vt.track) == (161, "RECHTS", "7")
-    assert [(u.coaches, u.length_m, u.unit_id) for u in c.units] == [(6, 161, "9501")]
+    assert (c.length_m, c.rijrichting, vt.track) == (130, "RECHTS", "3")
+    assert [(u.coaches, u.length_m, u.unit_id) for u in c.units] == [(5, 130, "4321")]
     kinds = [i.kind for i in vt.items]
-    assert kinds == ["stairs", "escalator", "lift", "escalator", "stairs", "stairs"]
+    assert kinds == ["stairs", "escalator", "lift", "stairs", "escalator", "stairs"]
     first = vt.items[0]
-    assert first.x_m == pytest.approx((UTRECHT_ITEMS_PX[0][1] + 20) * 161 / 3376)
+    assert first.x_m == pytest.approx((SAMPLE_ITEMS_PX[0][1] + 20) * 130 / 2600)
 
 
 def test_unit_lengths_from_drawn_widths_or_coaches() -> None:
@@ -141,7 +149,7 @@ def test_drops_items_that_are_off() -> None:
     many = virtual_train(items=tuple(("TRAP", 10 * i) for i in range(MAX_ITEMS + 1)))
     vt = parse_virtual_train(many)
     assert vt is not None and vt.items == ()
-    for pixels in (0, -5, "3376", None):
+    for pixels in (0, -5, "2600", None, 1e-320):
         vt = parse_virtual_train(virtual_train(pixels=pixels))  # type: ignore[arg-type]
         assert vt is not None and vt.items == ()
     odd = virtual_train()
@@ -153,7 +161,7 @@ def test_drops_items_that_are_off() -> None:
         {"type": "TRAP", "paddingLeft": 100_000, "width": 4},
     ]
     vt = parse_virtual_train(odd)
-    assert vt is not None and len(vt.items) == len(UTRECHT_ITEMS_PX)
+    assert vt is not None and len(vt.items) == len(SAMPLE_ITEMS_PX)
     not_a_list = virtual_train(perronVoorzieningen={"type": "TRAP"})
     vt = parse_virtual_train(not_a_list)
     assert vt is not None and vt.items == ()
@@ -163,3 +171,50 @@ def test_track_must_be_a_plain_code() -> None:
     for track, expected in (("5b", "5b"), ("14", "14"), ("<b>", None), (7, None)):
         vt = parse_virtual_train(virtual_train(spoor=track))
         assert vt is not None and vt.track == expected
+
+
+def test_odd_values_are_refused_not_raised() -> None:
+    # A type that is not text, an integer too large for a float, a subnormal drawn width.
+    odd = virtual_train()
+    odd["perronVoorzieningen"] += [{"type": ["TRAP"], "paddingLeft": 1, "width": 1}]
+    vt = parse_virtual_train(odd)
+    assert vt is not None and len(vt.items) == len(SAMPLE_ITEMS_PX)
+    assert parse_virtual_train(virtual_train(lengteInMeters=10**400)) is None
+    tiny = virtual_train(((2, 1e-310, "a"), (3, 1e-310, "b")), length_m=100)
+    vt = parse_virtual_train(tiny)
+    assert vt is not None
+    assert [u.length_m for u in vt.composition.units] == [40, 60]  # shared by coaches
+    huge_id = virtual_train()
+    huge_id["materieeldelen"][0]["materieelnummer"] = 10**30
+    vt = parse_virtual_train(huge_id)
+    assert vt is not None and vt.composition.units[0].unit_id is None
+    assert parse_virtual_train(virtual_train(spoor="3\n")).track is None  # type: ignore[union-attr]
+
+
+def test_client_refuses_deep_and_large_answers() -> None:
+    deep = b"[" * 100_000 + b"]" * 100_000
+
+    def nested(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=deep, headers={"Content-Type": "application/json"})
+
+    with pytest.raises(NsApiError) as err:
+        asyncio.run(_call(make_client(nested), "9876", "ut"))
+    assert err.value.code in ("invalid-json", "too-large")
+
+    big = b'{"x": "' + b"a" * (300 * 1024) + b'"}'
+
+    def large(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=big)
+
+    with pytest.raises(NsApiError) as err:
+        asyncio.run(_call(make_client(large), "9876", "ut"))
+    assert err.value.code == "too-large"
+
+    deep_small = b"[" * 50_000 + b"]" * 50_000  # 100 KB: under the cap, too deep to read
+
+    def nested_small(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=deep_small)
+
+    with pytest.raises(NsApiError) as err:
+        asyncio.run(_call(make_client(nested_small), "9876", "ut"))
+    assert err.value.code == "invalid-json"
