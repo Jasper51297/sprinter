@@ -7,17 +7,24 @@ else in Sprinter (worker, API, image build, CI) contacts NDOV; they read the com
 What it does:
 
 1. Downloads ``ns-latest.zip`` into memory: HTTPS only (redirects too), ``Accept-Encoding:
-   identity`` (any other ``Content-Encoding`` is refused), at most ``MAX_ZIP_BYTES``, within
-   ``DOWNLOAD_DEADLINE_S`` overall. It sends ``If-None-Match`` / ``If-Modified-Since`` from the
-   existing file's comment lines, so an unchanged IFF answers 304 and nothing is written. The
-   User-Agent is the generic ``GENERIC_USER_AGENT``: no contact details go to NDOV. The client
-   ignores proxy and ``.netrc`` settings from the environment (``trust_env=False``).
+   identity`` (any other ``Content-Encoding`` is refused), at most ``MAX_ZIP_BYTES``. It sends
+   ``If-None-Match`` / ``If-Modified-Since`` from the existing file's comment lines, so an
+   unchanged IFF answers 304 and nothing is written. The User-Agent is the generic
+   ``GENERIC_USER_AGENT``: no contact details go to NDOV. The client ignores proxy, ``.netrc``
+   and ``SSL_CERT_*`` settings from the environment (``trust_env=False``) and verifies TLS with
+   certifi's certificates.
+   ``DOWNLOAD_DEADLINE_S`` bounds the download: it is checked before every request (redirects
+   included), when each response's headers have arrived and after every chunk of the body as it
+   comes off the network. While a status line and headers arrive, only the read timeout
+   (``READ_TIMEOUT_S`` per read) applies: httpx has no overall timeout.
 2. Reads the ``stations.dat`` member only, in memory: stored or deflated (other compression
    methods are refused), at most ``MAX_MEMBER_BYTES`` uncompressed and at most
    ``MAX_RATIO`` times its compressed size. Nothing is extracted to disk.
 3. Parses the ``@`` header (company, valid from, valid until, version, description) and every
-   record, and keeps the stations NS marks as transfer stations with a standard change time
-   above zero.
+   record, and keeps the stations NS marks as transfer stations with a standard change time of
+   at least two minutes. Transfer stations with less are left out (their changes use the mode
+   default) and listed in the summary. Characters of the description outside the name
+   allowlist become spaces, and the summary says so.
 4. Writes the file (atomically, synced to disk) and prints what changed against the previous
    file, shorter change times first.
 
@@ -61,6 +68,7 @@ import httpx
 from sprinter_data.ns.change_times import (
     IFF_CODE,
     LICENCE,
+    MIN_CHANGE_S,
     ChangeTime,
     ChangeTimes,
     ChangeTimesError,
@@ -78,14 +86,17 @@ MAX_MEMBER_BYTES: Final = 2 * 1024 * 1024
 MAX_RATIO: Final = 100
 """Uncompressed size over compressed size; ``stations.dat`` compresses about 4 to 1."""
 DOWNLOAD_DEADLINE_S: Final = 300.0
+READ_TIMEOUT_S: Final = 30.0
 MAX_CHANGE_MIN: Final = 15
 GENERIC_USER_AGENT: Final = "sprinter/0.1 (self-hosted journey planner; NS change times)"
 AGREEMENT_VAR: Final = "SPRINTER_NDOV_AGREEMENT"
-SOURCE_LICENCE: Final = f"{LICENCE} (NS IFF via NDOV Loket; GOVI agreement art. 3.1)"
+SOURCE_LICENCE: Final = f"{LICENCE} (NS IFF via NDOV Loket under GOVI agreement art. 3.1)"
 AMS: Final = ZoneInfo("Europe/Amsterdam")
 _ALLOWED_COMPRESSION: Final = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
-_ETAG: Final = re.compile(r'^(W/)?"[\x21\x23-\x2b\x2d-\x7e]{0,120}"$')
-"""An ETag as RFC 9110 writes it, without commas (the file's comment lines hold none)."""
+_ETAG: Final = re.compile(r'^(W/)?"[\x21\x23-\x2b\x2d-\x3a\x3c-\x7e]{0,120}"$')
+"""An ETag as RFC 9110 writes it, without , or ; (the file's comment lines hold neither)."""
+_NOT_IN_DESCRIPTION: Final = re.compile(r"[^A-Za-zÀ-ÿ0-9 .()/-]")
+MAX_DESCRIPTION_CHARS: Final = 80
 _STORED_TIME: Final = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -104,6 +115,8 @@ class IffHeader:
     valid_until: date
     version: str
     description: str
+    description_cleaned: bool = False
+    """Characters outside the allowlist were replaced by spaces."""
 
 
 @dataclass(frozen=True)
@@ -199,18 +212,20 @@ def _header(line: str) -> IffHeader:
     company, version = fields[0][1:].strip(), fields[3].strip()
     if not (company.isascii() and company.isdigit() and version.isascii() and version.isdigit()):
         raise IffError("line 1: company and version must be numbers")
+    raw = " ".join(fields[4].split())
+    # The description goes into a comment line of the published file: only the characters a
+    # station name may hold, so no spreadsheet separator (, ; tab) and no quote reach it.
+    description = " ".join(_NOT_IN_DESCRIPTION.sub(" ", raw).split())[:MAX_DESCRIPTION_CHARS]
     header = IffHeader(
         company=company,
         valid_from=_date(fields[1], "line 1"),
         valid_until=_date(fields[2], "line 1"),
         version=str(int(version)),
-        description=" ".join(fields[4].split()),
+        description=description.strip() or "(none)",
+        description_cleaned=description != raw,
     )
     if header.valid_until < header.valid_from:
         raise IffError("line 1: the validity ends before it starts")
-    d = header.description
-    if len(d) > 80 or not d.isprintable() or "," in d or '"' in d:
-        raise IffError('line 1: the description is not short plain text without , or "')
     return header
 
 
@@ -258,15 +273,24 @@ def parse_stations_dat(data: bytes) -> IffStations:
 
 
 def change_times_from_iff(iff: IffStations) -> list[ChangeTime]:
-    """The file's rows: transfer stations with a standard change time above zero. The file's
-    rules (``check_rows``) then require at least two minutes and a plain-text name."""
+    """The file's rows: transfer stations with a standard change time of at least
+    ``MIN_CHANGE_S``. Transfer stations with less are left out (``too_short``); their changes use
+    the mode default."""
     return sorted(
         (
             ChangeTime(s.code, s.name, s.change_min * 60)
             for s in iff.stations
-            if s.transfer and s.change_min > 0
+            if s.transfer and s.change_min * 60 >= MIN_CHANGE_S
         ),
         key=lambda r: r.code,
+    )
+
+
+def too_short(iff: IffStations) -> list[IffStation]:
+    """Transfer stations left out of the file: a standard change time under ``MIN_CHANGE_S``."""
+    return sorted(
+        (s for s in iff.stations if s.transfer and s.change_min * 60 < MIN_CHANGE_S),
+        key=lambda s: s.code,
     )
 
 
@@ -331,13 +355,19 @@ def download(
             last_modified.astimezone(UTC), usegmt=True
         )
     started = clock()
+
+    def in_time(_: object = None) -> None:
+        if clock() - started > deadline_s:
+            raise IffError(f"the download took longer than {deadline_s:.0f} s")
+
     with (
         httpx.Client(
             headers={"User-Agent": GENERIC_USER_AGENT},
-            timeout=httpx.Timeout(60.0, connect=15.0),
+            timeout=httpx.Timeout(READ_TIMEOUT_S, connect=15.0),
             follow_redirects=True,
             trust_env=False,
-            event_hooks={"request": [_https_only]},
+            # Before every request (redirects too) and when each response's headers arrive.
+            event_hooks={"request": [_https_only, in_time], "response": [in_time]},
             transport=transport,
         ) as client,
         client.stream("GET", url, headers=headers) as response,
@@ -353,13 +383,14 @@ def download(
         if declared.isascii() and declared.isdigit() and int(declared) > limit:
             raise IffError(f"the download is {declared} bytes; the limit is {limit}")
         buf = bytearray()
-        # Only identity is accepted above, so iter_bytes decodes nothing: bytes in, bytes out.
-        for chunk in response.iter_bytes(1 << 20):
+        # Only identity is accepted above, so iter_bytes decodes nothing, and without a chunk
+        # size it yields every chunk as it comes off the network: the deadline is checked after
+        # each of them, however small.
+        for chunk in response.iter_bytes():
             buf += chunk
             if len(buf) > limit:
                 raise IffError(f"the download is larger than {limit} bytes")
-            if clock() - started > deadline_s:
-                raise IffError(f"the download took longer than {deadline_s:.0f} s")
+            in_time()
         return Download(
             bytes(buf),
             etag_or_none(response.headers.get("ETag")),
@@ -384,10 +415,10 @@ def comment_lines(iff: IffHeader, dl: Download, sha256: str, url: str, now: date
     """The file's comment lines. None holds a comma (``check_comment``)."""
     lines = [
         "NS standard change time per station (IFF stations.dat) in seconds: transfer stations",
-        "with a change time above zero. Refresh: make ns-change-times.",
+        "with a change time of at least two minutes. Refresh: make ns-change-times.",
         f"Source: {url}",
-        f"IFF validity: {iff.valid_from.isoformat()} to {iff.valid_until.isoformat()}; "
-        f"version {iff.version}; company {iff.company}; {iff.description}",
+        f"IFF validity: {iff.valid_from.isoformat()} to {iff.valid_until.isoformat()} | "
+        f"version {iff.version} | company {iff.company} | {iff.description}",
         f"Retrieved: {now.astimezone(UTC).strftime(_STORED_TIME)}",
         f"Zip sha256: {sha256}",
     ]
@@ -429,7 +460,7 @@ def _summary(
 ) -> list[str]:
     h = iff.header
     transfer = [s for s in iff.stations if s.transfer]
-    skipped = sorted(s.code for s in transfer if s.change_min == 0)
+    skipped = too_short(iff)
     minutes: dict[int, int] = {}
     for r in rows:
         minutes[r.change_s // 60] = minutes.get(r.change_s // 60, 0) + 1
@@ -441,8 +472,14 @@ def _summary(
     today = now.astimezone(AMS).date()
     if not h.valid_from <= today <= h.valid_until:
         out.append(f"WARNING: this IFF is not valid today ({today}); check NDOV's file")
+    if h.description_cleaned:
+        out.append(
+            "  the IFF description was cleaned: characters a station name may not hold became "
+            "spaces (and it is cut at 80)"
+        )
     if skipped:
-        out.append(f"  transfer stations with 0 min, not written: {', '.join(skipped)}")
+        listed = ", ".join(f"{s.code} ({s.change_min} min)" for s in skipped)
+        out.append(f"  transfer stations under 2 min, not written (mode default): {listed}")
     if old is None:
         out.append("no previous file: every station is new")
         return out

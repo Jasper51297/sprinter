@@ -103,14 +103,39 @@ def test_bad_records_are_refused_with_their_line(line: str, message: str) -> Non
         ("@100,31022026,11122027,0016,x", "DDMMYYYY"),
         ("@100,2026-12-07,11122027,0016,x", "DDMMYYYY"),
         ("@100,11122027,07122026,0016,x", "ends before it starts"),
-        ('@100,07122026,11122027,16,IFF,=HYPERLINK("https://evil.example","x")', "without ,"),
-        ('@100,07122026,11122027,16,IFF "x"', "without ,"),
-        ("@100,07122026,11122027,16," + "x" * 81, "without ,"),
     ],
 )
 def test_bad_headers_are_refused(header: str, message: str) -> None:
     with pytest.raises(iff.IffError, match=message):
         iff.parse_stations_dat(stations_dat(filler_records(), header=header))
+
+
+@pytest.mark.parametrize(
+    ("description", "cleaned", "reported"),
+    [
+        ("IFF Standaard uit RIF", "IFF Standaard uit RIF", False),
+        ("IFF  Standaard\tuit RIF", "IFF Standaard uit RIF", False),  # whitespace only
+        ("IFF Standaard;=1+1", "IFF Standaard 1 1", True),  # ; splits cells in Dutch Excel
+        (
+            'IFF,=HYPERLINK("https://evil.example","x")',
+            "IFF HYPERLINK( https //evil.example x )",
+            True,
+        ),
+        ("@SUM(1)", "SUM(1)", True),
+        ("x" * 100, "x" * 80, True),
+        (";;;", "(none)", True),
+    ],
+)
+def test_descriptions_keep_only_name_characters(
+    description: str, cleaned: str, reported: bool
+) -> None:
+    """The description reaches a comment line: other characters become spaces, the refresh
+    goes on, and the summary says so."""
+    header = iff.parse_stations_dat(
+        stations_dat(filler_records(), header=f"@100,07122026,11122027,16,{description}")
+    ).header
+    assert header.description == cleaned
+    assert header.description_cleaned is reported
 
 
 def test_undecodable_and_empty_files_are_refused() -> None:
@@ -257,18 +282,50 @@ def test_download_refuses_compressed_transfer_encodings() -> None:
         iff.download(URL, transport=httpx.MockTransport(gzipped))
 
 
-def test_download_has_an_overall_deadline() -> None:
-    class Slow(httpx.SyncByteStream):
+class _Clock:
+    """A clock that moves ``step`` seconds every time it is read."""
+
+    def __init__(self, step: float) -> None:
+        self.now, self.step, self.reads = 0.0, step, 0
+
+    def __call__(self) -> float:
+        self.reads += 1
+        self.now += self.step
+        return self.now
+
+
+def test_the_deadline_stops_a_server_that_sends_a_byte_at_a_time() -> None:
+    sent: list[int] = []
+
+    class Drip(httpx.SyncByteStream):
         def __iter__(self) -> Iterator[bytes]:
-            yield from (b"x" * (1 << 20),) * 3  # one chunk per MiB
+            for _ in range(10_000):  # 10 kB, one byte per network read
+                sent.append(1)
+                yield b"x"
 
-    ticks = iter([0.0, 10.0, 400.0, 800.0])
+    clock = _Clock(1.0)  # each read of the clock: one more second
+    with pytest.raises(iff.IffError, match="longer than 300 s"):
+        iff.download(
+            URL,
+            clock=clock,
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, stream=Drip())),
+        )
+    assert len(sent) < 300  # stopped long before the body was complete
 
-    def trickle(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, stream=Slow())
+
+def test_the_deadline_covers_redirects_and_the_time_to_the_headers() -> None:
+    hops: list[str] = []
+
+    def hop(request: httpx.Request) -> httpx.Response:
+        hops.append(request.url.path)
+        return httpx.Response(302, headers={"Location": f"https://ndov.example/{len(hops)}"})
 
     with pytest.raises(iff.IffError, match="longer than 300 s"):
-        iff.download(URL, clock=lambda: next(ticks), transport=httpx.MockTransport(trickle))
+        iff.download(URL, clock=_Clock(50.0), transport=httpx.MockTransport(hop))
+    assert len(hops) <= 4  # not the 20 redirects httpx would follow
+    headers_late = _Clock(400.0)  # the first response's headers arrive after the deadline
+    with pytest.raises(iff.IffError, match="longer than 300 s"):
+        iff.download(URL, clock=headers_late, transport=_serve(b"zip"))
 
 
 @pytest.mark.parametrize(
@@ -279,6 +336,7 @@ def test_download_has_an_overall_deadline() -> None:
         ('"v1"', '"v1"'),
         (' W/"v-1" ', 'W/"v-1"'),
         ('"a",=1+1', None),  # a comma would start a new cell in the file
+        ('"x;=1+1"', None),  # so would a semicolon (Excel in Dutch splits on ;)
         ('"a"b"', None),
         ('"é"', None),
         ("v1", None),
@@ -350,13 +408,14 @@ def test_refresh_writes_the_file_then_asks_conditionally(tmp_path: Path) -> None
     assert times.comment_value("ETag") == '"v1"'
     assert times.comment_value("Last-Modified") == "2026-12-08T13:20:07Z"
     assert all("," not in line for line in times.comments)
+    assert all(";" not in line and "\t" not in line for line in times.comments)
     assert times.comment_value("IFF validity") == (
-        "2026-12-07 to 2027-12-11; version 16; company 100; IFF Standaard uit RIF"
+        "2026-12-07 to 2027-12-11 | version 16 | company 100 | IFF Standaard uit RIF"
     )
     assert times.comment_value("Licence") == (
-        "CC0 1.0 (NS IFF via NDOV Loket; GOVI agreement art. 3.1)"
+        "CC0 1.0 (NS IFF via NDOV Loket under GOVI agreement art. 3.1)"
     )
-    assert "transfer stations with 0 min, not written: ehst" in "\n".join(lines)
+    assert "  transfer stations under 2 min, not written (mode default): ehst (0 min)" in lines
     assert "no previous file: every station is new" in lines
     # The next run sends the file's ETag and writes nothing on 304.
     before = out.read_bytes()
@@ -422,9 +481,6 @@ def test_refresh_writes_nothing_on_bad_data(tmp_path: Path) -> None:
     bad = iff_zip({"stations.dat": _dat([record("ut", "Utrecht", 20)])})
     with pytest.raises(iff.IffError, match="0-15 minutes"):
         iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(bad))
-    one_minute = iff_zip({"stations.dat": _dat([record("ut", "Utrecht", 1)])})
-    with pytest.raises(ChangeTimesError, match="whole minutes from 120 to 900 s"):
-        iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(one_minute))
     formula = iff_zip({"stations.dat": _dat([record("ut", "=1+1", 5)])})
     with pytest.raises(ChangeTimesError, match="station name of 'ut'"):
         iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(formula))
@@ -432,6 +488,44 @@ def test_refresh_writes_nothing_on_bad_data(tmp_path: Path) -> None:
         iff.refresh(out, SIGNED, url=URL, now=NOW, transport=_serve(iff_zip({"x.dat": b""})))
     assert out.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["ct.csv"]  # no temporary files left
+
+
+def test_a_one_minute_station_is_left_out_not_fatal(tmp_path: Path) -> None:
+    """Under the file's 2-minute floor: listed, left out (the mode default applies), and the
+    refresh still writes every other station."""
+    data = _dat([*EXTRA, record("ac", "Abcoude", 1)])
+    lines = iff.refresh(
+        tmp_path / "ct.csv",
+        SIGNED,
+        url=URL,
+        now=NOW,
+        transport=_serve(iff_zip({"stations.dat": data})),
+    )
+    assert (
+        "  transfer stations under 2 min, not written (mode default): ac (1 min), ehst (0 min)"
+        in lines
+    )
+    times = load_change_times(tmp_path / "ct.csv").seconds_by_code()
+    assert "ac" not in times and times["ut"] == 300
+
+
+def test_a_description_with_separators_is_cleaned_and_reported(tmp_path: Path) -> None:
+    header = '@100,07122026,11122027,16,IFF Standaard;=1+1\t"x"'
+    data = stations_dat([*filler_records(), *EXTRA], header=header)
+    lines = iff.refresh(
+        tmp_path / "ct.csv",
+        SIGNED,
+        url=URL,
+        now=NOW,
+        transport=_serve(iff_zip({"stations.dat": data})),
+    )
+    assert (
+        "  the IFF description was cleaned: characters a station name may not hold became "
+        "spaces (and it is cut at 80)"
+    ) in lines
+    text = (tmp_path / "ct.csv").read_text(encoding="utf-8")
+    assert ";" not in text and "=" not in text and "\t" not in text and '"x"' not in text
+    assert "| IFF Standaard 1 1 x" in text
 
 
 def test_refresh_asks_nothing_without_the_agreement(tmp_path: Path) -> None:

@@ -272,17 +272,21 @@ volume, and an export someone downloaded.
   IFF): never from the containers; only the maintainer command `make ns-change-times`
   (`sprinter_data/ns/iff.py`) downloads it:
   - over HTTPS only (redirects included), conditionally, with a generic User-Agent (no contact
-    details) and without proxy or `.netrc` settings from the environment;
+    details), without proxy, `.netrc` or `SSL_CERT_*` settings from the environment, verifying
+    TLS with certifi's certificates;
   - `Accept-Encoding: identity` (any other `Content-Encoding` is refused), at most 64 MiB into
-    memory, within 300 s overall;
+    memory. A 300 s deadline is checked before every request (redirects included), when each
+    response's headers arrive and after every chunk of the body as it arrives; while a status
+    line and headers arrive, only the 30 s read timeout per read applies;
   - it reads only the `stations.dat` member, stored or deflated (bzip2 and LZMA members are
     refused: zipfile would decompress whole blocks before any limit), at most 2 MiB
     uncompressed and at most 100 times its compressed size, never extracted to disk, every
     record validated;
   - the file it writes (`data/official/ns-change-times.csv`, synced to disk, then renamed into
     place) holds no cell a spreadsheet could read as a formula: names come from an allowlist
-    that cannot start with `= + - @`, and comment lines hold no comma (the IFF description,
-    ETag and Last-Modified are checked or reformatted before they are written).
+    that cannot start with `= + - @`, and comment lines hold no comma, semicolon or tab (the
+    IFF description keeps only the characters a name may hold, the ETag must be a plain quoted
+    tag without `,` or `;`, and Last-Modified is reformatted before they are written).
 
 - **Favourites and settings.** `PUT /api/favourites` replaces the account's whole list (at most
   20, each from–to pair once, station ids of at most 100 characters `A–Z a–z 0–9 : . _ -`); a

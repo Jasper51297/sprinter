@@ -12,7 +12,9 @@ overstaptijd" in NS IFF `stations.dat`), decision D28.
   - `code`: the NS/IFF station code, as GTFS-NL's `stop_code` of the station's stop area (`ut`);
   - `name`: the station name in IFF;
   - `change_s`: the standard change time in seconds (IFF gives whole minutes).
-- Only stations IFF marks as transfer stations, with a change time above zero.
+- Only stations IFF marks as transfer stations, with a change time of at least two minutes.
+  Transfer stations with less are left out (their changes use the default of
+  `config/modes.yaml`), and the refresh lists them.
 
 `sprinter_data.ns.change_times.load_change_times` checks every rule above and refuses the whole
 file otherwise:
@@ -22,7 +24,8 @@ file otherwise:
 - a name starts with a letter or `'` and holds only letters (Latin-1 included), digits, spaces
   and `' . ( ) / -`, at most 64 characters. No cell starts with `=`, `+`, `-` or `@`, so a
   spreadsheet never reads one as a formula;
-- comment lines hold no comma, and one of them is the licence line.
+- comment lines hold no comma, semicolon or tab (spreadsheets split cells on them; Excel in
+  Dutch splits on `;`), and one of them is the licence line.
 
 ## How Sprinter uses it
 
@@ -58,10 +61,12 @@ to run. It:
 
 1. downloads the zip over HTTPS with a generic User-Agent (no contact details), conditionally:
    when NDOV reports no change since the file's `ETag` / `Last-Modified`, or the zip has the
-   sha256 in the file, it writes nothing;
+   sha256 in the file, it writes nothing. It ignores proxy, `.netrc` and `SSL_CERT_*`
+   environment variables (`trust_env=False`) and verifies TLS with certifi's certificates, so
+   behind a required or TLS-inspecting proxy it fails with a connection error;
 2. reads only `stations.dat`, in memory;
-3. checks every record and writes the file only when all checks pass (a transfer station of one
-   minute, for example, stops the refresh);
+3. checks every record and writes the file only when all checks pass; characters of the IFF
+   description that a station name may not hold become spaces (the summary says so);
 4. prints the stations whose change time gets shorter first (pass 1 and every fallback will
    accept quicker changes there), then those added, removed, made longer and renamed, and a
    warning when the IFF's validity does not cover today.

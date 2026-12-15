@@ -5,14 +5,16 @@ The file is UTF-8 text with ``\\n`` line ends:
 
 - ``#`` comment lines first. They name the source, the IFF validity and version, the retrieval
   time, the zip's sha256, the HTTP validators of the download and the licence. A
-  ``# Licence: CC0 1.0`` line is required. Comment lines hold no comma, so a spreadsheet that
-  opens the file keeps each of them in its first cell.
+  ``# Licence: CC0 1.0`` line is required. Comment lines hold no comma, semicolon or tab, so a
+  spreadsheet that opens the file keeps each of them in its first cell, whichever of those it
+  splits on (Excel in Dutch and other European locales splits on ``;``).
 - Then the header ``code,name,change_s``, then one row per station, sorted by code.
   ``code`` is the NS/IFF station code (``ut``), ``name`` the IFF name, ``change_s`` the change
   time in whole minutes, as seconds (120-900).
-- A name starts with a letter or an apostrophe and holds only letters (including Latin-1 ones
-  such as ``â`` and ``ø``), digits, spaces and ``' . ( ) / -``. No cell can start with ``=``,
-  ``+``, ``-`` or ``@``, so a spreadsheet never reads one as a formula.
+- A name starts with a letter or an apostrophe, holds only letters (including Latin-1 ones
+  such as ``â`` and ``ø``), digits, spaces and ``' . ( ) / -``, and does not end with a space.
+  No cell can start with ``=``, ``+``, ``-`` or ``@``, so a spreadsheet never reads one as a
+  formula.
 
 ``load_change_times`` refuses any file that breaks one of these rules, so the snapshot builder
 never reads a half-written or hand-mangled file. ``sprinter_data.ns.iff`` writes the file with
@@ -100,7 +102,11 @@ def check_rows(rows: Sequence[ChangeTime], *, where: Sequence[str] | None = None
         at = where[i] if where is not None else f"row {i + 1}"
         if not IFF_CODE.fullmatch(row.code):
             raise ChangeTimesError(f"{at}: station code {row.code!r} is not 1-8 of a-z 0-9")
-        if len(row.name) > MAX_NAME_CHARS or not _NAME.fullmatch(row.name):
+        if (
+            len(row.name) > MAX_NAME_CHARS
+            or not _NAME.fullmatch(row.name)
+            or row.name != row.name.strip()
+        ):
             raise ChangeTimesError(
                 f"{at}: station name of {row.code!r} is empty, too long or holds characters "
                 "other than letters, digits, spaces and ' . ( ) / -, or does not start with a "
@@ -119,10 +125,16 @@ def check_rows(rows: Sequence[ChangeTime], *, where: Sequence[str] | None = None
         raise ChangeTimesError(f"only {len(rows)} stations; at least {MIN_STATIONS} are expected")
 
 
+_SEPARATORS: Final = frozenset(",;\t")
+
+
 def check_comment(line: str) -> None:
-    """A comment line's text (without ``# ``): one line of printable text without a comma."""
-    if not line.isprintable() or "," in line:
-        raise ChangeTimesError(f"comment line {line[:40]!r} is not one line of text without commas")
+    """A comment line's text (without ``# ``): one line of printable text without a comma,
+    semicolon or tab, the characters spreadsheets split CSV cells on."""
+    if not line.isprintable() or _SEPARATORS.intersection(line):
+        raise ChangeTimesError(
+            f"comment line {line[:40]!r} is not one line of text without , ; or tab"
+        )
 
 
 def parse_change_times(data: bytes) -> ChangeTimes:

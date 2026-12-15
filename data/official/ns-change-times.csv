@@ -1,12 +1,12 @@
 # NS standard change time per station (IFF stations.dat) in seconds: transfer stations
-# with a change time above zero. Refresh: make ns-change-times.
+# with a change time of at least two minutes. Refresh: make ns-change-times.
 # Source: https://data.ndovloket.nl/ns/ns-latest.zip
-# IFF validity: 2026-12-07 to 2027-12-11; version 16; company 100; IFF Standaard uit RIF
-# Retrieved: 2026-12-15T08:35:07Z
+# IFF validity: 2026-12-07 to 2027-12-11 | version 16 | company 100 | IFF Standaard uit RIF
+# Retrieved: 2026-12-15T08:59:13Z
 # Zip sha256: b69c2827a54ea0da583e52b3a80f69d0c4ba62f7d016e36970a8a0f32bdd048a
 # ETag: "6b180407=91e017"
 # Last-Modified: 2026-12-08T13:20:07Z
-# Licence: CC0 1.0 (NS IFF via NDOV Loket; GOVI agreement art. 3.1)
+# Licence: CC0 1.0 (NS IFF via NDOV Loket under GOVI agreement art. 3.1)
 code,name,change_s
 ac,Abcoude,120
 ah,Arnhem Centraal,300

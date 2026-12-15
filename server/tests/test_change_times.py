@@ -32,7 +32,8 @@ def test_the_committed_file_loads_and_is_cc0() -> None:
     assert DataPaths(Path("/data")).change_times == CHANGE_TIMES_FILE
     assert len(times.rows) >= 300
     assert (
-        times.comment_value("Licence") == "CC0 1.0 (NS IFF via NDOV Loket; GOVI agreement art. 3.1)"
+        times.comment_value("Licence")
+        == "CC0 1.0 (NS IFF via NDOV Loket under GOVI agreement art. 3.1)"
     )
     assert times.comment_value("Source") == "https://data.ndovloket.nl/ns/ns-latest.zip"
     assert times.comment_value("Zip sha256") is not None
@@ -68,6 +69,8 @@ def test_names_with_accents_and_punctuation_round_trip() -> None:
         "Utrecht, Centraal",
         'Utrecht "CS"',
         "A&B",
+        "Abcoude ",  # trailing space
+        "A;B",
         "Tab\there",
         " Leading space",
         "",
@@ -93,6 +96,8 @@ def test_names_a_spreadsheet_could_misread_are_refused(name: str) -> None:
         (GOOD_HEAD + "aa,A,0\n" + _filler_csv(), "whole minutes"),
         (GOOD_HEAD + "aa,=1+1,120\n" + _filler_csv(), "station name"),
         ("# Licence: CC0 1.0\n# a,=1+1\ncode,name,change_s\n" + _filler_csv(), "line 2: comment"),
+        ("# Licence: CC0 1.0\n# a;=1+1\ncode,name,change_s\n" + _filler_csv(), "line 2: comment"),
+        (GOOD_HEAD + "aa,Abcoude ,120\n" + _filler_csv(), "station name"),
         (GOOD_HEAD + "aa,A,960\n" + _filler_csv(), "whole minutes"),
         (GOOD_HEAD + "aa,A,5m\n" + _filler_csv(), "not a number"),
         (GOOD_HEAD + "aa,A,-60\n" + _filler_csv(), "not a number"),
@@ -126,10 +131,9 @@ def test_non_utf8_and_oversized_files_are_refused(tmp_path: Path) -> None:
 
 
 def test_render_validates_its_input() -> None:
-    with pytest.raises(ChangeTimesError, match="one line of text without commas"):
-        render_change_times(change_time_rows(), ["Licence: CC0 1.0", "two\nlines"])
-    with pytest.raises(ChangeTimesError, match="one line of text without commas"):
-        render_change_times(change_time_rows(), ["Licence: CC0 1.0", 'ETag: "a",=1+1'])
+    for comment in ("two\nlines", 'ETag: "a",=1+1', 'ETag: "x;=1+1"', "IFF;=1+1", "a\tb"):
+        with pytest.raises(ChangeTimesError, match="without , ; or tab"):
+            render_change_times(change_time_rows(), ["Licence: CC0 1.0", comment])
     with pytest.raises(ChangeTimesError, match="Licence"):
         render_change_times(change_time_rows(), ["no licence"])
     with pytest.raises(ChangeTimesError, match="duplicate"):
