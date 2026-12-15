@@ -143,6 +143,43 @@ volume, and an export someone downloaded.
   which one account may use 10 (of 60 by default), and only 3 once three quarters of the
   minute's calls are spent, so a few busy accounts cannot spend it for everyone; on top come its
   15 s cache per train (NS's refusals included) and one NS call per train at a time.
+  `/api/coach` (decision D30) counts against the routing limits (30 per account and 60 per
+  address per minute) and has its own budget of NS Virtual Train calls: 30 per minute for the
+  server, 12 per account, with the same fair share (`SPRINTER_COACH_NS_CALLS_PER_MINUTE`,
+  `SPRINTER_COACH_NS_CALLS_PER_ACCOUNT_MINUTE`); a spent budget answers 429 `rate-limited` with
+  `Retry-After`. Compositions are cached in memory, 120 s for an answer and 60 s for NS's
+  refusal or an answer the parser refuses, at most 2,000 entries, with one NS call per train and
+  station at a time; all calls of one request together wait at most 8 s (5 s each), on their own
+  HTTP client so they never hold up live data. Every call's outcome is collected, an answer that
+  cannot be read is kept as a refusal and only the exception's type is logged. Without the NS
+  key the route answers 503 `not-configured`.
+- **What one account can learn of another's coach advice.** The cache is shared, so an account
+  sees a cached composition only for a train and station it asked for itself within the 120 s
+  (at most 20,000 such pairs remembered): a re-estimate with train numbers reads only those, and
+  an account's first use of an entry another account fetched costs it one call from its budget,
+  as a call to NS would (a 429 when its budget is spent). Neither the answers nor the budget tell
+  whether another account asked for a train. An answer from the cache is quicker than one from
+  NS.
+- **Untrusted input in coach advice.** The request carries an itinerary as the search returned
+  it, within the routing body limit (64 KiB). The route (`app.py`, `strict_body`) first reads
+  the JSON with every float required finite (no `NaN`, `Infinity` or overflowing `1e400`) and
+  every integer within ±2⁵³, then the `CoachRequest` contract in strict mode (no numbers as
+  text, no 0/1 as booleans), any refusal a 422 naming the fields. The contract requires rides and
+  changes to alternate (at most 11 legs), the saving and every fallback's costs within 7 days
+  either way, and epochs within 0–2³²−1. The server then finds each ride in the timetable in
+  service by its trip, planned platforms and times, where passengers may board and alight, and
+  checks each change against its rides (422 otherwise); it computes every estimate, risk and bet
+  again, taking from the request only the rides, each change's fallback and the bet's reference,
+  which affect only the answer to that account.
+- **NS's answers** are read defensively. The client streams a Virtual Train answer and refuses
+  it beyond 256 KiB, and refuses an answer that is not JSON or nests too deeply
+  (`invalid-json`). The parser (`sprinter_data/ns/virtual_train.py`) keeps at most 20 units, 30
+  coaches and 100 platform items and a length of 10–500 m; it reads only JSON numbers that fit a
+  float (never text, booleans or huge integers), item types that are text, unit numbers and
+  tracks of plain ASCII letters, digits and hyphens, and drawn widths of at least 1 px; a
+  derived length that is not finite and positive refuses the answer. No image field is read. A
+  train number and a station code must fully match `[0-9]{1,6}` and `[A-Za-z0-9]{1,8}` (ASCII
+  only, no trailing newline) before they go into NS's URL.
 - **Sign-up abuse and resource exhaustion.** Sign-ups are capped at 3 per client address per
   hour, 20 per day overall and 200 accounts (the admin can change all three, and close sign-up
   or make it invite-only). The day's count and the number of accounts come from the database,
@@ -319,11 +356,14 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   content.
 - uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore` and
   `uvicorn.access` loggers are capped at WARNING because httpx logs full upstream URLs (NS
-  query strings name trains and dates).
+  query strings name trains and dates). NS Virtual Train puts the train and station in its path:
+  Sprinter's NS client logs, and names in its errors, the path's template
+  (`/virtual-train-api/api/v1/trein/{number}/{station}`) instead.
 - The audit log holds time, actor id, action and target id. The admin view adds the usernames of
   accounts that still exist; it never holds journeys, outcomes or addresses.
 - Anything that identifies a journey travels in a request body (`POST /api/search`,
-  `/api/reestimate`, `/api/live`, `/api/outcomes`, `PUT /api/favourites`), never in a URL, so it
+  `/api/reestimate`, `/api/coach`, `/api/live`, `/api/outcomes`, `PUT /api/favourites`), never
+  in a URL, so it
   does not show up in NPM's access log either. The fit logs counts only. The identifiers in URLs are random ids
   (outcome records, passkeys, sessions, accounts, links) and the audit page's `before` number.
 - The server keeps search requests and results in memory only while answering. Every `/api`
@@ -354,8 +394,11 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
 - Challenges (and the key that signs them), failure counts and rate-limit windows live in one
   API process's memory: a restart ends pending ceremonies and resets the per-address windows
   and lockouts (the database caps on sign-up hold).
-- The NS quota is not published; the budget of NS calls per minute is a setting
-  (`SPRINTER_LIVE_NS_CALLS_PER_MINUTE`), not derived from NS's terms.
+- The NS quota is not published; the budgets of NS calls per minute are settings
+  (`SPRINTER_LIVE_NS_CALLS_PER_MINUTE`, `SPRINTER_COACH_NS_CALLS_PER_MINUTE`), not derived from
+  NS's terms. Live data and coach advice share the one key, so their budgets add up.
+- A coach-advice request names the itinerary's trains to NS (train number and station, from the
+  server); NS sees which trains this server asks about, not who asked.
 - Dependencies, base images, CI tools and the published image are scanned on each push and
   weekly; the residual risks of that pipeline are listed under "Supply chain and CI".
 

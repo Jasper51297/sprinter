@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"3979696","code":"1","mode":"metro","length_m":128.2,"access_points":[{"id":"node/5793924287","position_m":72.9,"lat":52.3612775,"lon":4.9077495,"level":null}]},
-  {"platform_id":"3981336","code":"2","mode":"metro","length_m":128.0,"access_points":[{"id":"node/5793924284","position_m":72.6,"lat":52.3613449,"lon":4.9080248,"level":null}]}
+  {"platform_id":"3979696","code":"1","mode":"metro","length_m":128.2,"access_points":[{"id":"node/5793924287","position_m":72.9,"lat":52.3612775,"lon":4.9077495,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3619045,"lon":4.9074138},"axis_end":{"lat":52.3608182,"lon":4.9080738},"stop_boards":[]},
+  {"platform_id":"3981336","code":"2","mode":"metro","length_m":128.0,"access_points":[{"id":"node/5793924284","position_m":72.6,"lat":52.3613449,"lon":4.9080248,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3619445,"lon":4.9075871},"axis_end":{"lat":52.3608714,"lon":4.9082931},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3979696","to_platform_id":"3981336","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":48.1,"rise_m":0.0,"label":"Metrostation Weesperplein (footway (tunnel))","safety_flags":[]},{"kind":"walk","length_m":4.0,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]}]}]},
-  {"from_platform_id":"3981336","to_platform_id":"3979696","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":4.0,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":48.1,"rise_m":0.0,"label":"Metrostation Weesperplein (footway (tunnel))","safety_flags":[]},{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]}]}]}
+  {"from_platform_id":"3979696","to_platform_id":"3981336","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":48.1,"rise_m":0.0,"label":"Metrostation Weesperplein (footway (tunnel))","safety_flags":[]},{"kind":"walk","length_m":4.0,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]}],"from_position_m":72.9,"to_position_m":72.6}]},
+  {"from_platform_id":"3981336","to_platform_id":"3979696","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":4.0,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":48.1,"rise_m":0.0,"label":"Metrostation Weesperplein (footway (tunnel))","safety_flags":[]},{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]}],"from_position_m":72.6,"to_position_m":72.9}]}
  ],
  "unmapped_platforms": [],
  "notes": [

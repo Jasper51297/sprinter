@@ -41,6 +41,12 @@ const SAMPLE_PARAMS: Readonly<Record<string, unknown>> = {
   mode: 'metro',
   fromMode: 'rail',
   toMode: 'metro',
+  coach: 3,
+  coaches: 8,
+  unit: 1,
+  units: 2,
+  source: 'stop-board',
+  shortS: 7,
 };
 
 const params = (names: readonly string[]): Record<string, unknown> =>

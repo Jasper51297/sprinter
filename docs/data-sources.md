@@ -9,7 +9,7 @@ Every fact below is tagged with how it was established:
 
 Re-check anything [secondary] or [unverified] before building on it, and update this file when you do.
 
-Facts were last checked on **2026-12-11**, the NS API facts against the live API; NS IFF (section 3) on **2026-12-15**.
+Facts were last checked on **2026-12-11**, the NS API facts against the live API; NS IFF (section 3) and NS Virtual Train (section 4) on **2026-12-15**.
 
 ## 1. GTFS-NL static timetable (OVapi)
 
@@ -99,8 +99,9 @@ The NS portal hides API listings, quotas and OpenAPI definitions behind a login.
 verify-record` (about 60 calls in total). Everything else is [secondary].
 
 Sprinter uses the API server-side only: `POST /api/live` calls the journey endpoint (and
-`/api/v2/stations` once a day for the UIC → station code map), and `make ns-check` and
-`make verify-record` call the endpoints below.
+`/api/v2/stations` once a day for the UIC → station code map), `POST /api/coach` calls Virtual
+Train (below), and `make ns-check`, `make coach-check` and `make verify-record` call the
+endpoints below.
 
 - **Base URL:** `https://gateway.apiportal.ns.nl/reisinformatie-api`, auth header
   `Ocp-Apim-Subscription-Key`. [primary: live API 2026-12-11]
@@ -150,7 +151,42 @@ Sprinter uses the API server-side only: `POST /api/live` calls the journey endpo
   - Respect server capacity; NS may cut off access.
   - **No NS logo.**
   - Don't manipulate data so that incorrect information spreads. The app labels its estimates as Sprinter's, not NS information.
-- **Composition:** Virtual Train API `/virtual-train-api/api/v1/trein/{number}/{station}`, with fields `materieeldelen`, `lengteInMeters`, `perronVoorzieningen` (PERRONLETTER sectors), reportedly on the free tier. [secondary] Sprinter does not call it. Journey stops expose `plannedStock` / `actualStock` (`trainType`, `numberOfParts`, `trainParts[]`) and `platformFeatures`. [primary: live API 2026-12-11]
+- **Composition: NS Virtual Train** [primary: live API 2026-12-15, with the server's key]:
+  - `GET https://gateway.apiportal.ns.nl/virtual-train-api/api/v1/trein/{number}/{STATION}?features=zitplaats,platformitems`,
+    the same gateway and `Ocp-Apim-Subscription-Key` as Reisinformatie; the station code in upper
+    case (the snapshot's IFF codes are lower case). HTTP 200 with the key.
+  - Top-level fields: `bron` (`DVS` for today's trains), `ritnummer`, `station`, `type`,
+    `vervoerder`, `spoor` (the track), `ingekort`, `lengte` (coaches), `lengteInMeters`,
+    `lengteInPixels`, `materieeldelen[]`, `debug`; at some stations also `rijrichting`
+    (`RECHTS`/`LINKS`/null), `bakbord` (null seen) and `perronVoorzieningen[]`. The last three
+    can be absent altogether.
+  - `materieeldelen[]`: `materieelnummer` (the unit's number), `type` (e.g. `VIRMm2 VI`, `ICNG`),
+    `faciliteiten`, `breedte` and `hoogte` (pixels), `zitplaatsen` (`zitplaatsEersteKlas`,
+    `zitplaatsTweedeKlas`, `klapstoelEersteKlas`, `klapstoelTweedeKlas`, `fietsplekken`),
+    `bakken` (one entry per coach) and `afbeelding` (an image URL, which Sprinter never reads).
+  - `perronVoorzieningen[]`: `type` (`PERRONLETTER`, `TRAP`, `ROLTRAP`, `LIFT`), `paddingLeft`
+    and `width` (pixels) and `description` (a sector letter). Positions are in the train's
+    drawing: the train spans 0 to `lengteInPixels`, items may lie beyond it; metres are
+    `lengteInMeters / lengteInPixels` per pixel. With `RECHTS` the front of the train is the
+    drawing's right end.
+  - At one Utrecht Centraal track, the items of a train's answer matched the station map's
+    access points of the same kind to within 0–4 m once the drawing was turned the way the train
+    travelled.
+  - Coverage: a published position (`rijrichting` and items) at 3 of 15 large stations sampled
+    (Utrecht Centraal, Eindhoven Centraal and one Schiphol track); elsewhere the composition
+    only. Coverage varies by track: one of the Utrecht answers sampled had no position.
+  - Date: the endpoint accepts `dateTime` (ISO 8601 with offset; an invalid value answers HTTP
+    500, while unknown parameters such as `datum` are ignored). With the current time it answers
+    as without the parameter; for the next day it answers from another source (`bron` not
+    `DVS`) with `lengteInMeters` 0 and without `spoor` and `vervoerder`. Sprinter therefore asks
+    only for trains whose service date is today (Europe/Amsterdam) and sends no date.
+  - The order of `materieeldelen` is taken to be the drawing's order, left to right
+    [unverified]; it matters only for trains of unequal units with a known drawing direction.
+  - Use in Sprinter (decision D30): `POST /api/coach` asks for the trains of each change of an
+    opened itinerary, through its own NS budget and an in-memory cache (`docs/security.md`);
+    `make coach-check` compares NS's positions with the stop-board rule. Nothing NS returns is
+    stored on disk or committed.
+- Journey stops expose `plannedStock` / `actualStock` (`trainType`, `numberOfParts`, `trainParts[]`) and `platformFeatures`. [primary: live API 2026-12-11]
 
 ## 5. Door closing (NS)
 
@@ -173,5 +209,6 @@ Sprinter uses the API server-side only: `POST /api/live` calls the journey endpo
 - **Source:** Geofabrik Netherlands extract, `https://download.geofabrik.de/europe/netherlands/netherlands-latest.osm.pbf`, which redirects to a dated file (`netherlands-261210.osm.pbf` on 2026-12-11). Geofabrik publishes an `.md5` next to it. [primary, 2026-12-11]
 - **Download:** `make osm-download` fetches the extract into `data/raw/osm/` (gitignored), checks it against Geofabrik's `.md5`, and records its URL, size, sha256 and the replication timestamp from the PBF header next to it. An interrupted transfer continues from where its `.part` file ends (HTTP range request, up to 5 attempts). Every station artefact copies the sha256 and timestamp (`source_sha256`, `osm_timestamp`). The artefacts in `data/stations/` come from the extract with 1,416,803,195 bytes, sha256 `8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740`, replication timestamp `2026-12-14T21:21:21Z`. [feed 2026-12-15]
 - **Clipped locally** with pyosmium: everything within 400 m of each target complex's centre or any of its GTFS platforms. The targets are every complex with two or more platforms in the fixture snapshot (decision D29). The public Overpass API is not used.
-- **Coverage:** `docs/station-coverage.md` gives the method, the plausibility gates and the nationwide summary; `data/stations/coverage.csv` has one row per station. [feed 2026-12-15]
-- **Licence:** ODbL 1.0. Show "© OpenStreetMap contributors" with a link to <https://www.openstreetmap.org/copyright>. The station artefacts in `data/stations/` are a derivative database: each carries this attribution in its `notes`, and they are share-alike if ever published.
+- **Stop boards:** NS's stop boards are mapped as nodes `railway=signal` + `railway:signal:stop=NL:304` on the `railway=rail` way of their track, with `railway:signal:stop:carriages` (coach counts: `6`, `4;6`) and `railway:signal:direction` (`forward`/`backward` relative to the way's node order). Track ways may carry `railway:track_ref` (the track number). The station builder reads the boards from the same clips and records them per GTFS rail platform in the station maps (`StationPlatform.stop_boards`, decision D30; method in `docs/station-coverage.md`, "Stop boards"). The 535 clips hold 3,300 distinct `NL:304` nodes, 2,537 of them with a coach count. [feed 2026-12-15]
+- **Coverage:** `docs/station-coverage.md` gives the method, the plausibility gates and the nationwide summary; `data/stations/coverage.csv` has one row per station, `data/stations/stop-boards.csv` one per stop board. [feed 2026-12-15]
+- **Licence:** ODbL 1.0. Show "© OpenStreetMap contributors" with a link to <https://www.openstreetmap.org/copyright>. The station artefacts and tables in `data/stations/`, stop boards included, are a derivative database: each artefact carries this attribution in its `notes`, and they are share-alike if ever published.

@@ -93,12 +93,14 @@ from zoneinfo import ZoneInfo
 from starlette.concurrency import run_in_threadpool
 
 from sprinter_contracts.aliases import load_station_aliases
+from sprinter_contracts.coach import CoachRequest
 from sprinter_contracts.delay_model import DelayModel
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.search import EngineState, ReestimateRequest, SearchRequest
 from sprinter_contracts.search import MobilityProfile as ProfileContract
 from sprinter_contracts.snapshot import SnapshotManifest
 from sprinter_contracts.station import StationArtefact
+from sprinter_data.ns.virtual_train import VirtualTrain
 from sprinter_data.settings import DataPaths
 from sprinter_data.snapshot.arrow_io import read_snapshot
 from sprinter_data.verify.load import load_delay_model, load_station_artefacts
@@ -117,6 +119,7 @@ from sprinter_engine.types import (
     TransferContext,
 )
 
+from . import coach
 from .calibration import (
     VIEW_UNAVAILABLE,
     Learned,
@@ -1389,10 +1392,16 @@ class EngineHost:
         )
 
     def reestimate(
-        self, planner: Planner, request: ReestimateRequest, profile: ProfileContract
+        self,
+        planner: Planner,
+        request: ReestimateRequest,
+        profile: ProfileContract,
+        compositions: Callable[[coach.TrainKey], VirtualTrain | None] | None = None,
     ) -> bytes:
         """The personal ``TransferEstimate`` to the platform now assigned, or null when the
-        complex has no platform with that code or no legal path leads there."""
+        complex has no platform with that code or no legal path leads there. With the
+        request's train numbers, the trains' positions come from ``compositions`` (those
+        already held for coach advice; decision D30)."""
         loaded = planner.loaded
         snapshot = loaded.snapshot
         if request.snapshot_id != loaded.manifest.snapshot_id:
@@ -1414,6 +1423,11 @@ class EngineHost:
         )
         if to_idx is None:
             return b"null"
+        vehicles = (
+            None
+            if compositions is None
+            else coach.reestimate_vehicles(snapshot, loaded.stations, request, to_idx, compositions)
+        )
         estimate = planner.models.aggressive.estimate(
             TransferContext(
                 complex_idx=request.complex_idx,
@@ -1423,9 +1437,39 @@ class EngineHost:
                 at=request.at,
                 inbound_trip_idx=request.inbound_trip_idx,
                 onward_trip_idx=request.onward_trip_idx,
+                vehicles=vehicles,
             )
         )
         return dumps(None if estimate is None else to_json(estimate))
+
+    def coach_plan(self, planner: Planner, request: CoachRequest) -> coach.CoachPlan:
+        """The rides and changes of a ``POST /api/coach`` request on the account's engine, with
+        the realtime overlay a search would use now (planned times when it cannot be used);
+        409 ``snapshot-changed`` for another snapshot, 422 for an itinerary that does not
+        belong to it."""
+        loaded = planner.loaded
+        if request.snapshot_id != loaded.manifest.snapshot_id:
+            raise ApiProblem(409, "snapshot-changed", "the timetable has changed; search again")
+        now = self._clock()
+        overlay = self.overlay.pick(loaded.manifest.snapshot_id, int(now)).overlay
+        if overlay is not None:
+            try:
+                return coach.plan(planner.engine, loaded.stations, request, overlay, now)
+            except ApiProblem:
+                raise
+            except Exception as exc:
+                if not isinstance(exc, TimetableUnavailable):  # that one was logged already
+                    log.warning("coach with realtime data failed (%s)", type(exc).__name__)
+        return coach.plan(planner.engine, loaded.stations, request, None, now)
+
+    def coach_answer(
+        self,
+        plan: coach.CoachPlan,
+        trains: Mapping[coach.TrainKey, VirtualTrain | None],
+        profile: ProfileContract,
+    ) -> bytes:
+        """The ``CoachView`` for a plan and the compositions fetched for it."""
+        return dumps(coach.answer(plan, trains, engine_profile(profile)))
 
     def status(self, account_id: str) -> dict[str, Any]:
         """A ``StatusView`` (camelCase JSON) for the account."""

@@ -14,6 +14,7 @@ Conventions:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
@@ -172,6 +173,95 @@ class MobilityProfile:
 
 
 # ---------------------------------------------------------------------------------------------
+# Trains on the platform (decision D30)
+# ---------------------------------------------------------------------------------------------
+
+PositionSource = Literal["ns", "stop-board"]
+"""Where a train's position along the platform comes from: NS's published platform items
+aligned to the station map (``ns``), or the stop-board rule (``stop-board``)."""
+Rijrichting = Literal["RECHTS", "LINKS"]
+"""NS Virtual Train's drawing direction: the train travels to the right (its front is the right
+end of the drawing) or to the left."""
+
+
+@dataclass(frozen=True, slots=True)
+class TrainUnit:
+    """One unit of a train (NS ``materieeldeel``): coaches cannot be walked through between
+    units."""
+
+    coaches: int
+    length_m: float
+    unit_id: str | None
+    """NS's unit number (``materieelnummer``), when known: the same unit at another station."""
+
+    def __post_init__(self) -> None:
+        if self.coaches < 1 or not (math.isfinite(self.length_m) and self.length_m > 0):
+            raise ValueError("a unit has at least one coach and a finite positive length")
+
+
+@dataclass(frozen=True, slots=True)
+class Composition:
+    """A train's composition at one station, in NS's drawing order (left to right)."""
+
+    units: tuple[TrainUnit, ...]
+    length_m: float
+    rijrichting: Rijrichting | None
+    """Which end is the front in the drawing; None when NS does not say (then the units' order
+    from the front is not known)."""
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.length_m) and self.length_m > 0):
+            raise ValueError("a composition has a finite positive length")
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformItem:
+    """A platform feature NS publishes next to the train (``perronVoorzieningen``): its kind and
+    the centre's distance from the drawing's left end, in metres."""
+
+    kind: Literal["stairs", "escalator", "lift"]
+    x_m: float
+
+
+@dataclass(frozen=True, slots=True)
+class Door:
+    coach: int
+    """1-based, counted from the front."""
+    unit: int | None
+    """1-based, counted from the front; None when the units' order is not known."""
+    position_m: float
+    """Along the platform's axis (the station map's ``position_m``)."""
+
+
+@dataclass(frozen=True, slots=True)
+class TrainAtPlatform:
+    """Where a train's doors are along one platform."""
+
+    source: PositionSource
+    coaches: int
+    units: int
+    doors: tuple[Door, ...]
+    unit_ids: tuple[str | None, ...]
+    """NS's unit numbers from the front; empty when the units' order is not known."""
+    agreeing: int = 0
+    """NS's platform items that agreed with the map (``source`` ``ns``); 0 for the stop boards."""
+
+
+@dataclass(frozen=True, slots=True)
+class TransferVehicles:
+    """The trains of one change on their platforms (any side may be unknown)."""
+
+    inbound: TrainAtPlatform | None
+    onward: TrainAtPlatform | None
+    onward_unit: int | None = None
+    """Board only this unit of the onward train (counted from its front): the next change needs
+    it. None: any door."""
+    onward_coach: int | None = None
+    """Board only this coach of the onward train (counted from its front): the next change
+    advises it, and the train's units cannot be told apart. None: any door (or ``onward_unit``)."""
+
+
+# ---------------------------------------------------------------------------------------------
 # Transfer model
 # ---------------------------------------------------------------------------------------------
 
@@ -186,6 +276,9 @@ class TransferContext:
     """Arrival time of the inbound train (for time-of-day corrections)."""
     inbound_trip_idx: int
     onward_trip_idx: int
+    vehicles: TransferVehicles | None = None
+    """Where the trains stand along the platforms (decision D30). The search never sets it: its
+    estimates assume the best door."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,6 +385,9 @@ class RiskInput:
     to_platform_idx: int | None = None
     platform_confirmed: bool | None = None
     """False when realtime data exists but did not confirm the platforms; None = no statement."""
+    unvalidated_positions: tuple[PositionSource, ...] = ()
+    """The sources of train positions the estimate used that do not give a known risk
+    (``transfer.vehicle.position_trusted``; decision D30)."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -371,7 +467,8 @@ class RideLeg:
 
 
 SlackBand = int
-"""0: slack ≥ 120 s, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s."""
+"""0: slack ≥ 120 s, 1: 60–120 s, 2: 30–60 s, 3: 0–30 s, 4: below 0 s (the change does not fit;
+only an itinerary refined with the trains' positions has it, a search never)."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -23,6 +23,8 @@ import type {
   Favourite,
   FavouritesView,
   CalibrationView,
+  CoachRequest,
+  CoachView,
   ImportResult,
   Itinerary,
   LinkCreated,
@@ -72,6 +74,12 @@ export interface AppEngine {
    * search's `snapshotId`; fails with `snapshot-changed` when the server's timetable changed.
    */
   reestimate(request: ReestimateRequest): Promise<TransferEstimate | null>;
+  /**
+   * `POST /api/coach`: which coach to ride in at each change of one itinerary of a search, and
+   * the itinerary estimated again from the trains' positions (decision D30). Fails with 503
+   * `not-configured` when the server has no NS key, and with 429 when its NS budget is spent.
+   */
+  coach(request: CoachRequest): Promise<CoachView>;
 }
 
 /** One page of the outcome log, newest first. */

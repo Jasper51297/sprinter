@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"3980042","code":"1","mode":"metro","length_m":155.5,"access_points":[{"id":"node/2313570708","position_m":18.9,"lat":52.3265372,"lon":4.945684,"level":null},{"id":"node/2313570709","position_m":19.0,"lat":52.326552,"lon":4.9456717,"level":null},{"id":"node/2313570719@area relation/2947117","position_m":37.4,"lat":52.3266326,"lon":4.9459078,"level":"area relation/2947117"},{"id":"node/2313570721","position_m":43.5,"lat":52.326645,"lon":4.9459998,"level":null}]},
-  {"platform_id":"3980490","code":"2","mode":"metro","length_m":155.5,"access_points":[{"id":"node/2313570708","position_m":18.9,"lat":52.3265372,"lon":4.945684,"level":null},{"id":"node/2313570709","position_m":19.0,"lat":52.326552,"lon":4.9456717,"level":null},{"id":"node/2313570719@area relation/2947117","position_m":37.4,"lat":52.3266326,"lon":4.9459078,"level":"area relation/2947117"},{"id":"node/2313570721","position_m":43.5,"lat":52.326645,"lon":4.9459998,"level":null}]}
+  {"platform_id":"3980042","code":"1","mode":"metro","length_m":155.5,"access_points":[{"id":"node/2313570708","position_m":18.9,"lat":52.3265372,"lon":4.945684,"level":null,"kind":"stairs"},{"id":"node/2313570709","position_m":19.0,"lat":52.326552,"lon":4.9456717,"level":null,"kind":"walk"},{"id":"node/2313570719@area relation/2947117","position_m":37.4,"lat":52.3266326,"lon":4.9459078,"level":"area relation/2947117","kind":"lift"},{"id":"node/2313570721","position_m":43.5,"lat":52.326645,"lon":4.9459998,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3264513,"lon":4.9454435},"axis_end":{"lat":52.3271389,"lon":4.9474382},"stop_boards":[]},
+  {"platform_id":"3980490","code":"2","mode":"metro","length_m":155.5,"access_points":[{"id":"node/2313570708","position_m":18.9,"lat":52.3265372,"lon":4.945684,"level":null,"kind":"stairs"},{"id":"node/2313570709","position_m":19.0,"lat":52.326552,"lon":4.9456717,"level":null,"kind":"walk"},{"id":"node/2313570719@area relation/2947117","position_m":37.4,"lat":52.3266326,"lon":4.9459078,"level":"area relation/2947117","kind":"lift"},{"id":"node/2313570721","position_m":43.5,"lat":52.326645,"lon":4.9459998,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3264513,"lon":4.9454435},"axis_end":{"lat":52.3271389,"lon":4.9474382},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3980042","to_platform_id":"3980490","paths":[{"horizontal_m":41.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":41.4,"rise_m":0.0,"label":"same platform (Venserpolder): along/across it, GTFS stop distance","safety_flags":[]}]}]},
-  {"from_platform_id":"3980490","to_platform_id":"3980042","paths":[{"horizontal_m":41.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":41.4,"rise_m":0.0,"label":"same platform (Venserpolder): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+  {"from_platform_id":"3980042","to_platform_id":"3980490","paths":[{"horizontal_m":41.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":41.4,"rise_m":0.0,"label":"same platform (Venserpolder): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3980490","to_platform_id":"3980042","paths":[{"horizontal_m":41.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":41.4,"rise_m":0.0,"label":"same platform (Venserpolder): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
  "unmapped_platforms": [],
  "notes": [

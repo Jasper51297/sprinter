@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"4001890","code":"1","mode":"rail","length_m":277.2,"access_points":[{"id":"node/2612118520","position_m":121.0,"lat":52.3424598,"lon":5.1519503,"level":null}]},
-  {"platform_id":"4001891","code":"2","mode":"rail","length_m":276.0,"access_points":[{"id":"node/2612118518","position_m":127.9,"lat":52.3424985,"lon":5.1522276,"level":null}]}
+  {"platform_id":"4001890","code":"1","mode":"rail","length_m":277.2,"access_points":[{"id":"node/2612118520","position_m":121.0,"lat":52.3424598,"lon":5.1519503,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3413816,"lon":5.151642},"axis_end":{"lat":52.3438386,"lon":5.1524598},"stop_boards":[{"position_m":35.5,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":56.6,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":90.7,"carriages":[2],"direction":"decreasing","track_ref":null}]},
+  {"platform_id":"4001891","code":"2","mode":"rail","length_m":276.0,"access_points":[{"id":"node/2612118518","position_m":127.9,"lat":52.3424985,"lon":5.1522276,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3413628,"lon":5.1518676},"axis_end":{"lat":52.3438126,"lon":5.1526511},"stop_boards":[{"position_m":157.4,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":184.4,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":213.9,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":236.7,"carriages":[8],"direction":"increasing","track_ref":null}]}
  ],
  "pairs": [
-  {"from_platform_id":"4001890","to_platform_id":"4001891","paths":[{"horizontal_m":19.1,"stairs_up_rise_m":6.29,"stairs_down_rise_m":6.29,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":11.4,"rise_m":-6.29,"label":"stairs down (37 steps)","safety_flags":[]},{"kind":"walk","length_m":19.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":11.3,"rise_m":6.29,"label":"stairs up (37 steps)","safety_flags":[]}]}]},
-  {"from_platform_id":"4001891","to_platform_id":"4001890","paths":[{"horizontal_m":19.1,"stairs_up_rise_m":6.29,"stairs_down_rise_m":6.29,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":11.3,"rise_m":-6.29,"label":"stairs down (37 steps)","safety_flags":[]},{"kind":"walk","length_m":19.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":11.4,"rise_m":6.29,"label":"stairs up (37 steps)","safety_flags":[]}]}]}
+  {"from_platform_id":"4001890","to_platform_id":"4001891","paths":[{"horizontal_m":19.1,"stairs_up_rise_m":6.29,"stairs_down_rise_m":6.29,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":11.4,"rise_m":-6.29,"label":"stairs down (37 steps)","safety_flags":[]},{"kind":"walk","length_m":19.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":11.3,"rise_m":6.29,"label":"stairs up (37 steps)","safety_flags":[]}],"from_position_m":121.0,"to_position_m":127.9}]},
+  {"from_platform_id":"4001891","to_platform_id":"4001890","paths":[{"horizontal_m":19.1,"stairs_up_rise_m":6.29,"stairs_down_rise_m":6.29,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":11.3,"rise_m":-6.29,"label":"stairs down (37 steps)","safety_flags":[]},{"kind":"walk","length_m":19.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":11.4,"rise_m":6.29,"label":"stairs up (37 steps)","safety_flags":[]}],"from_position_m":127.9,"to_position_m":121.0}]}
  ],
  "unmapped_platforms": [],
  "notes": [

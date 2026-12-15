@@ -47,11 +47,27 @@ export const explain = {
     'haalt de overstaptijd van NS ({official}), maar je profiel heeft {needed} nodig en er is {available}',
   'explain.driver.officialOnlyChangeTimeNoPath':
     'haalt de overstaptijd van NS ({official}); je profiel heeft hier geen looproute',
+  'explain.driver.positionUnvalidated':
+    'de positie van de trein {source} is nog niet getoetst aan waar treinen stoppen, dus de kans wordt niet geschat',
+  'explain.driver.estimateShort': 'je schatting heeft {short} meer nodig dan de beschikbare tijd',
   'explain.driver.boardsAfterWhistle':
     'instappen {into} binnen de laatste {lead} voor vertrek: de vervoerder staat dat niet toe en de deuren kunnen al sluiten',
 
   'explain.assumption.bestDoor':
     'gaat ervan uit dat je bij de beste deur staat (waar de trein langs het perron stopt, is onbekend)',
+  'explain.assumption.coach':
+    'gaat ervan uit dat je in rijtuig {coach} van {coaches} zit, geteld vanaf de voorkant{unit}, en uitstapt bij de deur die het dichtst bij je route is; {source}',
+  'explain.assumption.onwardDoor':
+    'gaat ervan uit dat je de volgende trein instapt bij de deur die het dichtst bij je route is{unit}; {source}',
+  'explain.coach.unit': ' (treinstel {unit} van {units})',
+  'explain.coach.onwardUnit':
+    ' van treinstel {unit} van {units}, dat je volgende overstap nodig heeft',
+  'explain.coach.onwardCoach': ' van rijtuig {coach}, dat je volgende overstap nodig heeft',
+  'explain.coach.sourceNs': 'de positie van de trein komt van NS',
+  'explain.coach.fromNs': 'van NS',
+  'explain.coach.fromStopBoards': 'uit de stopborden (OpenStreetMap)',
+  'explain.coach.sourceStopBoards':
+    'de positie van de trein is geschat uit de stopborden (OpenStreetMap)',
   'explain.assumption.heuristicGeometry':
     'geschatte indeling van het station: geen stationskaart voor deze twee sporen',
   'explain.assumption.lift': 'gaat met een lift: er is geen route met trappen of roltrappen',

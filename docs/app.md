@@ -25,14 +25,14 @@ without a connection it says so.
 `web/app/src/engine/` holds the app's whole connection to the server:
 
 - `api.ts`: the four interfaces the screens use. `AppEngine` (status, station options, search,
-  re-estimate), `OutcomeLog` (list a page, log, set seconds, undo, export, import, what was
+  re-estimate, coach advice), `OutcomeLog` (list a page, log, set seconds, undo, export, import, what was
   learned),
   `AccountApi` (auth state, sign-up, sign-in, recovery, the claim, step-up, sign-out, passkeys,
   sessions, recovery codes, security events, export, deletion, profiles, favourites and the
   account's settings) and `AdminApi` (the admin routes). Their
   types are the generated contracts from `@sprinter/contracts`.
 - `http.ts`: every request. Same origin and relative URLs (`/api/...`), `cache: 'no-store'`,
-  `credentials: 'same-origin'`, and a timeout: 40 s for search and re-estimate (the server may
+  `credentials: 'same-origin'`, and a timeout: 40 s for search, re-estimate and coach advice (the server may
   wait up to 20 s for its engine to warm up), 120 s for an import, 15 s for everything else.
   The session is the server's `__Host-sprinter` cookie, which is HttpOnly: the browser sends it
   with every request and the app never reads or writes it. Every `POST`, `PUT`, `PATCH` and
@@ -504,7 +504,9 @@ below):
   bet that saves no time against an official option (decision M12). Every bet card shows:
   - the time saved if you make it;
   - the slack in seconds and its band (under 30 s, 30–60 s, 1–2 min, 2 min or more), with a
-    meter of four dots (●●●● for 2 min or more down to ●○○○ under 30 s);
+    meter of four dots (●●●● for 2 min or more down to ●○○○ under 30 s). A change whose coach
+    advice makes it longer than the time available has the band "does not fit" (○○○○; the
+    server's band 4);
   - the chance of making it, or **"Chance unknown"** when Sprinter cannot estimate it honestly.
     An unknown chance is never shown as a number. The band in brackets is the server's band of
     the chance: high (90 % or more), medium (70 % or more) or low. An icon repeats it: ✓ high,
@@ -555,6 +557,22 @@ changes also show the chance (with the slack and risk icons) and a "Live mode" b
 bottom button goes live for the tight change with the least slack. The option counts down to its
 departure and refreshes by itself like the results, while its departure is ahead.
 
+**Which coach to ride in** (decision D30, `web/app/src/live/coach.ts`). On opening, the option
+asks `POST /api/coach` once, with the itinerary as the search returned it, the search's
+`snapshotId`, profile id, deadline and window start. Each change with advice then shows its coach
+in short ("coach 3/8"). When the server worked a bet out again from the trains' positions
+(`updated`), the option shows the changes, chances and bet of that answer, with the line
+"Updated with the train's position." under the estimate label. A change whose estimate uses a
+position that is not validated (a stop-board position, or an NS position few platform items
+support) shows "Chance unknown" with the reason ("the train's position from the stop boards
+(OpenStreetMap) is not yet validated against where trains stop, so the chance is not
+estimated"), while its coach advice stays. The answer belongs to the
+option as the search returned it: its transfer detail and live mode use the same answer, and a
+new answer to the search asks again. A 503 (the server has no NS key) hides the advice without a
+word and is not asked again; another failure is tried once more after 5 s and then hides it; a
+429 keeps what is shown and tries once more after the server's `Retry-After`. Without advice the
+screens look exactly as they do without it.
+
 **The selected option stays selected.** After any new answer to the same question (by itself or
 with Refresh), a screen showing one option (the option, its transfer detail or live mode) keeps
 showing the same option at its new place in the lists: an option is recognised by its trains
@@ -576,8 +594,15 @@ One change, in full:
   numbers. Sprinter only warns; it never slows your pace down for them (decision M5);
 - available time, the time you need, the slack with its band and meter, the pace you would need
   on the flat (m/s and km/h), the chance with its risk icon (tight changes only), and the official
-  change time (or "Change not allowed by official rules");
-- **where the time goes**: getting off, along the platforms (best-door assumption), walking or
+  change time (or "Change not allowed by official rules"); with coach advice, the numbers of the
+  server's answer worked out from the trains' positions;
+- **where to ride**, when the server has coach advice for this change: "Ride in coach 3 of 8,
+  counted from the front (front unit)" ("rear unit", "unit 2 of 3"; nothing for a train of one
+  unit or when the units' order is not known), "Its nearest door is 12 m from where your path
+  leaves the platform.", and where the position comes from: "Position from NS." or "Estimated
+  from the stop boards (OpenStreetMap).";
+- **where the time goes**: getting off, along the platforms (noted "best door", or "from coach 3
+  of 8" with coach advice), walking or
   running, stairs/escalators/lifts, ticket gates (10 s between train and metro, decision M7),
   the operator's door-close lead (counted only when your profile respects the whistle, then
   marked "operator rule, never reduced"; otherwise 0 and marked "not counted"), your reserve and
@@ -604,8 +629,10 @@ A full-screen view meant to be read at arm's length while running:
 - the currently assigned platform, marked "live", "planned" or "CHANGED";
 - on NO-GO, a framed **Fallback**: the train to take instead and when you would arrive; on
   other verdicts the fallback is a single line;
-- below: arrival and departure with their delays, the slack, how old the live data is, whether
-  the screen is being kept on, and the "not NS information" label;
+- below: arrival and departure with their delays, the slack, which coach to ride in (one line,
+  "Ride in coach 3 of 8, counted from the front (front unit)", when the server has coach advice),
+  how old the live data is, whether the screen is being kept on, and the "not NS information"
+  label;
 - Log outcome and Exit live mode.
 
 While open, the app asks `POST /api/live` every 15 seconds for the trains of the change that
@@ -618,8 +645,14 @@ and says "Live data is busy for your account (it shares the NS calls with others
 last known data and asking again in a moment." The operator's door-close lead comes from
 `/api/status` (20 s when the server has not answered).
 
+Live mode asks `POST /api/coach` like the option does, and again at most every 2 minutes
+(`COACH_EVERY_MS`) while it is open. With advice, the verdict's slack uses your estimate from the
+trains' positions.
+
 **After a platform change** the app asks `POST /api/reestimate` for your estimate of the walk to
-the new platform, with the search's `snapshotId` and profile id (`web/app/src/live/reestimate.ts`).
+the new platform, with the search's `snapshotId` and profile id (`web/app/src/live/reestimate.ts`);
+with coach advice it also names the two trains (`trainNumbers`, `serviceDate`), so the server
+uses the trains' positions it already holds.
 Until an estimate arrives the verdict is at best TIGHT. A failure that may pass is tried again,
 and the screen says so ("New platform, no new estimate yet: No connection to your Sprinter
 server. Trying again in 10 s."):

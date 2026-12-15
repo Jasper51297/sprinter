@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"2992523","code":"1","mode":"rail","length_m":170.2,"access_points":[{"id":"node/13408786213","position_m":128.4,"lat":52.4984075,"lon":6.2590769,"level":null},{"id":"node/13408786212","position_m":158.7,"lat":52.4983234,"lon":6.2595021,"level":null},{"id":"node/13408786210","position_m":170.1,"lat":52.4982593,"lon":6.2596423,"level":null}]},
-  {"platform_id":"2992524","code":"2","mode":"rail","length_m":170.0,"access_points":[{"id":"node/13408776895","position_m":170.0,"lat":52.4981468,"lon":6.2595682,"level":null}]}
+  {"platform_id":"2992523","code":"1","mode":"rail","length_m":170.2,"access_points":[{"id":"node/13408786213","position_m":128.4,"lat":52.4984075,"lon":6.2590769,"level":null,"kind":"walk"},{"id":"node/13408786212","position_m":158.7,"lat":52.4983234,"lon":6.2595021,"level":null,"kind":"walk"},{"id":"node/13408786210","position_m":170.1,"lat":52.4982593,"lon":6.2596423,"level":null,"kind":"walk"}],"axis_start":{"lat":52.4988151,"lon":6.257302},"axis_end":{"lat":52.4982722,"lon":6.2596517},"stop_boards":[]},
+  {"platform_id":"2992524","code":"2","mode":"rail","length_m":170.0,"access_points":[{"id":"node/13408776895","position_m":170.0,"lat":52.4981468,"lon":6.2595682,"level":null,"kind":"walk"}],"axis_start":{"lat":52.4987082,"lon":6.2572325},"axis_end":{"lat":52.4981472,"lon":6.2595685},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"2992523","to_platform_id":"2992524","paths":[{"horizontal_m":35.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":11.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.4,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
-  {"from_platform_id":"2992524","to_platform_id":"2992523","paths":[{"horizontal_m":35.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":11.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.1,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+  {"from_platform_id":"2992523","to_platform_id":"2992524","paths":[{"horizontal_m":35.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":11.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":170.1,"to_position_m":170.0}]},
+  {"from_platform_id":"2992524","to_platform_id":"2992523","paths":[{"horizontal_m":35.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":11.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":170.0,"to_position_m":170.1}]}
  ],
  "unmapped_platforms": [],
  "notes": [

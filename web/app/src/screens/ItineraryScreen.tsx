@@ -1,9 +1,11 @@
 /**
  * One option, leg by leg: rides and changes, with links to transfer detail and live mode. It
  * counts down to the departure and refreshes by itself like the results; after a refresh the
- * same option stays on screen.
+ * same option stays on screen. On opening it asks the server once which coach to ride in
+ * (decision D30): each change then shows its coach ("coach 3/8"), and a bet shows the chance
+ * and the bet the server worked out from the trains' positions, saying so.
  */
-import type { Itinerary, SearchLookup } from '@sprinter/contracts';
+import type { CoachAdvice, Itinerary, SearchLookup } from '@sprinter/contracts';
 import { departsText, expectedText, gainText, missText } from '../components/Options.tsx';
 import { RefreshStatus } from '../components/RefreshStatus.tsx';
 import { useAutoRefresh, useTicker } from '../live/auto-refresh.ts';
@@ -20,12 +22,21 @@ import {
 import { formatClock, formatDuration } from '../domain/time.ts';
 import { RiskIcon, SlackIcon, slackBandOf } from '../components/Indicators.tsx';
 import { t } from '../i18n/index.ts';
+import { coachShortText } from '../domain/coach.ts';
+import { adviceFor, shownItinerary, useCoach } from '../live/coach.ts';
 import { href, type Group } from '../routes.ts';
 import { pickItinerary, useApp } from '../state.tsx';
 
 function stationOfPlatform(lookup: SearchLookup, platformIdx: number): string {
   const p = lookup.platforms[platformIdx];
   return p === undefined ? t('results.unknownStation') : stationName(lookup, p.complexIdx);
+}
+
+/** 'coach 3/8' next to a change, when the server said which coach to ride in. */
+function CoachTag(props: { readonly advice: CoachAdvice | null }) {
+  return props.advice === null ? null : (
+    <span className="tag coach-tag">{coachShortText(props.advice)}</span>
+  );
 }
 
 export function NotFound() {
@@ -44,7 +55,9 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
   const app = useApp();
   useTicker(5000);
   const now = app.now();
-  const it: Itinerary | null = pickItinerary(app, props.group, props.index);
+  const picked: Itinerary | null = pickItinerary(app, props.group, props.index);
+  const coach = useCoach(app.engine, app.search, picked, app.now);
+  const it = picked === null ? null : shownItinerary(picked, coach);
   // Refreshes by itself while this option departs ahead; it stays selected afterwards.
   const auto = useAutoRefresh({
     refresh: app.refreshSearch,
@@ -73,6 +86,11 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
       {it.kind === 'aggressive' && (
         <>
           <p className="estimate-label">{estimateLabel()}</p>
+          {it !== picked && (
+            <p className="coach-updated" data-testid="coach-updated">
+              {t('results.coach.updated')}
+            </p>
+          )}
           <dl className="facts">
             <div>
               <dt>
@@ -117,6 +135,7 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
               <strong>
                 {t('results.changeAt', { station: stationName(lookup, leg.complexIdx) })}
                 {leg.tight && <span className="tag">{t('results.tight')}</span>}
+                <CoachTag advice={adviceFor(coach, i)} />
               </strong>
               <span>
                 {t('results.transferLine', {

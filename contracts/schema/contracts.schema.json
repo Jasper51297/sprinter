@@ -7,6 +7,17 @@
           "minLength": 1,
           "type": "string"
         },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AccessPointKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "lat": {
           "type": "number"
         },
@@ -25,8 +36,9 @@
           "type": "number"
         },
         "position_m": {
-          "description": "Distance along the platform.",
-          "minimum": 0,
+          "description": "Position along the platform's axis: negative before axis_start, above length_m beyond the platform's end.",
+          "maximum": 5000,
+          "minimum": -5000,
           "type": "number"
         }
       },
@@ -35,10 +47,22 @@
         "position_m",
         "lat",
         "lon",
-        "level"
+        "level",
+        "kind"
       ],
       "title": "AccessPoint",
       "type": "object"
+    },
+    "AccessPointKind": {
+      "description": "How an access point leaves the platform.",
+      "enum": [
+        "stairs",
+        "escalator",
+        "lift",
+        "walk"
+      ],
+      "title": "AccessPointKind",
+      "type": "string"
     },
     "AccountEvent": {
       "additionalProperties": false,
@@ -452,6 +476,7 @@
         "mapping": {
           "best-door": "#/$defs/AssumptionBestDoor",
           "calibration-wait": "#/$defs/AssumptionCalibrationWait",
+          "coach": "#/$defs/AssumptionCoach",
           "gates": "#/$defs/AssumptionGates",
           "heuristic-geometry": "#/$defs/AssumptionHeuristicGeometry",
           "learned.speed": "#/$defs/AssumptionLearnedSpeed",
@@ -462,13 +487,20 @@
           "official.designated": "#/$defs/AssumptionOfficialDesignated",
           "official.minimum": "#/$defs/AssumptionOfficialMinimum",
           "official.station-time": "#/$defs/AssumptionOfficialStationTime",
-          "official.timed": "#/$defs/AssumptionOfficialTimed"
+          "official.timed": "#/$defs/AssumptionOfficialTimed",
+          "onward-door": "#/$defs/AssumptionOnwardDoor"
         },
         "propertyName": "code"
       },
       "oneOf": [
         {
           "$ref": "#/$defs/AssumptionBestDoor"
+        },
+        {
+          "$ref": "#/$defs/AssumptionCoach"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOnwardDoor"
         },
         {
           "$ref": "#/$defs/AssumptionHeuristicGeometry"
@@ -573,6 +605,69 @@
         "until"
       ],
       "title": "AssumptionCalibrationWaitParams",
+      "type": "object"
+    },
+    "AssumptionCoach": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "coach",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionCoachParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionCoach",
+      "type": "object"
+    },
+    "AssumptionCoachParams": {
+      "additionalProperties": false,
+      "properties": {
+        "coach": {
+          "type": "integer"
+        },
+        "coaches": {
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "units": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "coach",
+        "coaches",
+        "unit",
+        "units",
+        "source"
+      ],
+      "title": "AssumptionCoachParams",
       "type": "object"
     },
     "AssumptionGates": {
@@ -962,6 +1057,72 @@
         "text"
       ],
       "title": "AssumptionOfficialTimed",
+      "type": "object"
+    },
+    "AssumptionOnwardDoor": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "onward-door",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOnwardDoorParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOnwardDoor",
+      "type": "object"
+    },
+    "AssumptionOnwardDoorParams": {
+      "additionalProperties": false,
+      "properties": {
+        "coach": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "units": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source",
+        "unit",
+        "units",
+        "coach"
+      ],
+      "title": "AssumptionOnwardDoorParams",
       "type": "object"
     },
     "AuditEntry": {
@@ -1612,6 +1773,179 @@
       "title": "ClaimStart",
       "type": "object"
     },
+    "CoachAdvice": {
+      "additionalProperties": false,
+      "description": "Where to ride for one change: the coach, counted from the front of the arriving train.",
+      "properties": {
+        "coach": {
+          "description": "The coach to ride in; 1 is the front coach.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "coaches": {
+          "description": "Coaches of the train.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "doorToPathM": {
+          "description": "Metres along the platform from that coach's nearest door to where your path leaves the platform.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "source": {
+          "description": "Where the train's position comes from: published by NS, or estimated from the stop boards in OpenStreetMap.",
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The unit (a part of the train you cannot walk through to the next) the coach belongs to, counted from the front; null when the order of the units is not known."
+        },
+        "units": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "coach",
+        "coaches",
+        "unit",
+        "units",
+        "source",
+        "doorToPathM"
+      ],
+      "title": "CoachAdvice",
+      "type": "object"
+    },
+    "CoachChange": {
+      "additionalProperties": false,
+      "description": "The advice for one change of the itinerary.",
+      "properties": {
+        "advice": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoachAdvice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "leg": {
+          "description": "The change's index in itinerary.legs.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "enum": [
+                "cancelled",
+                "no-train-number",
+                "not-today",
+                "no-composition",
+                "no-station-map",
+                "no-position",
+                "no-path-position"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why there is no advice; null when there is."
+        }
+      },
+      "required": [
+        "leg",
+        "advice",
+        "unavailable"
+      ],
+      "title": "CoachChange",
+      "type": "object"
+    },
+    "CoachRequest": {
+      "additionalProperties": false,
+      "description": "``POST /api/coach``: which coach to ride in on ``itinerary`` (one itinerary of the\nsearch, as it was returned), with the signed-in account's stored profile ``profileId``.\n``snapshotId`` is the search's: the server refuses (409) when its timetable has changed\nsince.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Arriving by: the search's deadline (SearchView.deadline); null when leaving after."
+        },
+        "itinerary": {
+          "$ref": "#/$defs/Itinerary"
+        },
+        "profileId": {
+          "$ref": "#/$defs/ProfileId"
+        },
+        "snapshotId": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "windowStart": {
+          "description": "The search's result.window.start: realtime data is as old as at that moment, as in the search.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "snapshotId",
+        "profileId",
+        "itinerary",
+        "deadline",
+        "windowStart"
+      ],
+      "title": "CoachRequest",
+      "type": "object"
+    },
+    "CoachView": {
+      "additionalProperties": false,
+      "description": "``POST /api/coach``: the itinerary with its changes estimated again from the trains'\npositions (a bet: time needed, slack, risk and the bet; an official option: only\n``personalNeeded``), and per change the coach to ride in.",
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/CoachChange"
+          },
+          "type": "array"
+        },
+        "itinerary": {
+          "$ref": "#/$defs/Itinerary"
+        },
+        "updated": {
+          "description": "True when at least one estimate used a train's position: the chance and the bet were worked out again.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "itinerary",
+        "changes",
+        "updated"
+      ],
+      "title": "CoachView",
+      "type": "object"
+    },
     "ComplexInfo": {
       "additionalProperties": false,
       "properties": {
@@ -2141,6 +2475,27 @@
       "title": "FeedSource",
       "type": "object"
     },
+    "GeoPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "lat": {
+          "maximum": 90,
+          "minimum": -90,
+          "type": "number"
+        },
+        "lon": {
+          "maximum": 180,
+          "minimum": -180,
+          "type": "number"
+        }
+      },
+      "required": [
+        "lat",
+        "lon"
+      ],
+      "title": "GeoPoint",
+      "type": "object"
+    },
     "GeometrySource": {
       "enum": [
         "osm",
@@ -2255,11 +2610,13 @@
           "type": "integer"
         },
         "worstSlackBand": {
+          "description": "The worst change's slack band: 0 two minutes or more, 1 one to two minutes, 2 30–60 s, 3 under 30 s, 4 below 0 s (the change does not fit; only an itinerary refined with the trains' positions, never a search).",
           "enum": [
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "type": "integer"
         }
@@ -3367,6 +3724,20 @@
           },
           "type": "array"
         },
+        "from_position_m": {
+          "anyOf": [
+            {
+              "maximum": 5000,
+              "minimum": -5000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the path leaves platform A, as a position along A (the same axis as AccessPoint.position_m); null for heuristic paths and same-platform changes."
+        },
         "geometry": {
           "$ref": "#/$defs/GeometrySource"
         },
@@ -3402,6 +3773,20 @@
           "maximum": 100,
           "minimum": 0,
           "type": "number"
+        },
+        "to_position_m": {
+          "anyOf": [
+            {
+              "maximum": 5000,
+              "minimum": -5000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the path reaches platform B, as a position along B; null for heuristic paths and same-platform changes."
         }
       },
       "required": [
@@ -3412,7 +3797,9 @@
         "lifts",
         "safety_flags",
         "geometry",
-        "segments"
+        "segments",
+        "from_position_m",
+        "to_position_m"
       ],
       "title": "PathFeatures",
       "type": "object"
@@ -3944,7 +4331,7 @@
     },
     "ReestimateRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change,\nwith the signed-in account's stored profile ``profileId``. Indices are those of a search\nresult, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is\nno longer the one the indices came from.",
+      "description": "``POST /api/reestimate``: the personal estimate for one transfer after a platform change,\nwith the signed-in account's stored profile ``profileId``. Indices are those of a search\nresult, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is\nno longer the one the indices came from. With ``trainNumbers`` and ``serviceDate`` (both or\nneither; they must be the two trips' own) the estimate uses the trains' positions from the\ncompositions the server already holds for ``POST /api/coach`` (decision D30); it never asks\nNS for one.",
       "properties": {
         "at": {
           "maximum": 4294967295,
@@ -3970,6 +4357,19 @@
         "profileId": {
           "$ref": "#/$defs/ProfileId"
         },
+        "serviceDate": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The trains' service date (YYYYMMDD)."
+        },
         "snapshotId": {
           "maxLength": 100,
           "minLength": 1,
@@ -3980,6 +4380,24 @@
           "maxLength": 16,
           "minLength": 1,
           "type": "string"
+        },
+        "trainNumbers": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[0-9]{1,6}$",
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The inbound and the onward train's numbers."
         }
       },
       "required": [
@@ -4289,6 +4707,7 @@
       "discriminator": {
         "mapping": {
           "boards-after-whistle": "#/$defs/RiskDriverBoardsAfterWhistle",
+          "estimate-short": "#/$defs/RiskDriverEstimateShort",
           "heuristic-geometry.few-outcomes": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes",
           "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
           "inbound-delay.history": "#/$defs/RiskDriverInboundDelayHistory",
@@ -4306,6 +4725,7 @@
           "onward-may-wait": "#/$defs/RiskDriverOnwardMayWait",
           "platform-change-likely": "#/$defs/RiskDriverPlatformChangeLikely",
           "platform-not-confirmed": "#/$defs/RiskDriverPlatformNotConfirmed",
+          "position-unvalidated": "#/$defs/RiskDriverPositionUnvalidated",
           "realtime-stale": "#/$defs/RiskDriverRealtimeStale"
         },
         "propertyName": "code"
@@ -4367,6 +4787,12 @@
         },
         {
           "$ref": "#/$defs/RiskDriverBoardsAfterWhistle"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverEstimateShort"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverPositionUnvalidated"
         }
       ],
       "title": "RiskDriver"
@@ -4414,6 +4840,47 @@
         "leadS"
       ],
       "title": "RiskDriverBoardsAfterWhistleParams",
+      "type": "object"
+    },
+    "RiskDriverEstimateShort": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "estimate-short",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "estimate-short",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverEstimateShortParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverEstimateShort",
+      "type": "object"
+    },
+    "RiskDriverEstimateShortParams": {
+      "additionalProperties": false,
+      "properties": {
+        "shortS": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shortS"
+      ],
+      "title": "RiskDriverEstimateShortParams",
       "type": "object"
     },
     "RiskDriverHeuristicGeometryFewOutcomes": {
@@ -5017,6 +5484,51 @@
         "params"
       ],
       "title": "RiskDriverPlatformNotConfirmed",
+      "type": "object"
+    },
+    "RiskDriverPositionUnvalidated": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "position-unvalidated",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "position-unvalidated",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverPositionUnvalidatedParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverPositionUnvalidated",
+      "type": "object"
+    },
+    "RiskDriverPositionUnvalidatedParams": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "enum": [
+            "ns",
+            "stop-board"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "RiskDriverPositionUnvalidatedParams",
       "type": "object"
     },
     "RiskDriverRealtimeStale": {
@@ -5959,6 +6471,30 @@
           },
           "type": "array"
         },
+        "axis_end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeoPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the platform's axis reaches length_m."
+        },
+        "axis_start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeoPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the platform's axis has position 0."
+        },
         "code": {
           "anyOf": [
             {
@@ -5987,6 +6523,12 @@
         "platform_id": {
           "minLength": 1,
           "type": "string"
+        },
+        "stop_boards": {
+          "items": {
+            "$ref": "#/$defs/StopBoard"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -5994,7 +6536,10 @@
         "code",
         "mode",
         "length_m",
-        "access_points"
+        "access_points",
+        "axis_start",
+        "axis_end",
+        "stop_boards"
       ],
       "title": "StationPlatform",
       "type": "object"
@@ -6166,6 +6711,55 @@
         "calibration"
       ],
       "title": "StatusView",
+      "type": "object"
+    },
+    "StopBoard": {
+      "additionalProperties": false,
+      "description": "An NS stop board (OSM ``railway:signal:stop=NL:304``) at the platform's track: a train\nwith at most one of ``carriages`` coaches stops with its front at the board.",
+      "properties": {
+        "carriages": {
+          "items": {
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        },
+        "direction": {
+          "description": "The direction of travel the board applies to, along the platform's axis.",
+          "enum": [
+            "increasing",
+            "decreasing"
+          ],
+          "type": "string"
+        },
+        "position_m": {
+          "description": "Distance along the platform's axis.",
+          "maximum": 5000,
+          "minimum": -50,
+          "type": "number"
+        },
+        "track_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "position_m",
+        "carriages",
+        "direction",
+        "track_ref"
+      ],
+      "title": "StopBoard",
       "type": "object"
     },
     "StopUpdate": {

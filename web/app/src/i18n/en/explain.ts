@@ -47,12 +47,27 @@ export const explain = {
     "meets NS's change time ({official}), but your profile needs {needed} for the {available} available",
   'explain.driver.officialOnlyChangeTimeNoPath':
     "meets NS's change time ({official}); your profile has no walking path here",
+  'explain.driver.positionUnvalidated':
+    "the train's position {source} is not yet validated against where trains stop, so the chance is not estimated",
+  'explain.driver.estimateShort': 'your estimate needs {short} more than the time available',
   'explain.driver.boardsAfterWhistle':
     'boarding {into} into the last {lead} before departure: the operator does not allow it and the doors may already be closing',
 
   // Assumptions of a transfer estimate (TransferEstimate.assumptions[].code).
   'explain.assumption.bestDoor':
     "assumes you are at the best door (the train's position along the platform is unknown)",
+  'explain.assumption.coach':
+    'assumes you ride in coach {coach} of {coaches}, counted from the front{unit}, and leave by its door nearest the path; {source}',
+  'explain.assumption.onwardDoor':
+    'assumes you board the onward train at its door nearest the path{unit}; {source}',
+  'explain.coach.unit': ' (unit {unit} of {units})',
+  'explain.coach.onwardUnit': ' of unit {unit} of {units}, which your next change needs',
+  'explain.coach.onwardCoach': ' of coach {coach}, which your next change needs',
+  'explain.coach.sourceNs': "the train's position is from NS",
+  'explain.coach.fromNs': 'from NS',
+  'explain.coach.fromStopBoards': 'from the stop boards (OpenStreetMap)',
+  'explain.coach.sourceStopBoards':
+    "the train's position is estimated from the stop boards (OpenStreetMap)",
   'explain.assumption.heuristicGeometry':
     'estimated station layout: no station map for this platform pair',
   'explain.assumption.lift': 'uses a lift: no path with stairs or escalators exists',

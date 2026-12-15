@@ -239,7 +239,11 @@ class Itinerary(ApiContract):
     departure: Epoch
     arrival: Epoch
     transfers: int
-    worst_slack_band: Literal[0, 1, 2, 3]
+    worst_slack_band: Literal[0, 1, 2, 3, 4] = Field(
+        description="The worst change's slack band: 0 two minutes or more, 1 one to two "
+        "minutes, 2 30–60 s, 3 under 30 s, 4 below 0 s (the change does not fit; only an "
+        "itinerary refined with the trains' positions, never a search)."
+    )
     saving_s: float | None = Field(
         description="Aggressive options: the earlier arrival (leaving after) or the later "
         "departure (arriving by) against the official reference; null without one."
@@ -413,11 +417,17 @@ class SearchView(ApiContract):
     calibration: SearchCalibration
 
 
+TrainNumber = Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9]{1,6}$")]
+
+
 class ReestimateRequest(ApiContract):
     """``POST /api/reestimate``: the personal estimate for one transfer after a platform change,
     with the signed-in account's stored profile ``profileId``. Indices are those of a search
     result, and ``snapshotId`` is that result's: the server refuses (409) when its timetable is
-    no longer the one the indices came from."""
+    no longer the one the indices came from. With ``trainNumbers`` and ``serviceDate`` (both or
+    neither; they must be the two trips' own) the estimate uses the trains' positions from the
+    compositions the server already holds for ``POST /api/coach`` (decision D30); it never asks
+    NS for one."""
 
     complex_idx: Index
     from_platform_idx: Index
@@ -429,6 +439,18 @@ class ReestimateRequest(ApiContract):
     at: StrictEpoch
     profile_id: ProfileId
     snapshot_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    train_numbers: Annotated[list[TrainNumber], Field(min_length=2, max_length=2)] | None = Field(
+        default=None, description="The inbound and the onward train's numbers."
+    )
+    service_date: Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9]{8}$")] | None = (
+        Field(default=None, description="The trains' service date (YYYYMMDD).")
+    )
+
+    @model_validator(mode="after")
+    def _trains_with_date(self) -> Self:
+        if (self.train_numbers is None) != (self.service_date is None):
+            raise ValueError("give trainNumbers and serviceDate together")
+        return self
 
 
 class StationOption(ApiContract):

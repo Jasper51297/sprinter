@@ -6,17 +6,22 @@ Endpoints used (see docs/data-sources.md section 4):
 - ``GET /api/v2/journey?train=1234``: all stops of one train, with planned/actual times and tracks.
 - ``GET /api/v3/trips?fromStation=UT&toStation=ASD&dateTime=...``: NS's own journey planner.
 - ``GET /api/v2/stations``: every station with its code and UIC code (through ``get``).
+- ``GET /virtual-train-api/api/v1/trein/{number}/{STATION}?features=zitplaats,platformitems``:
+  a train's composition at one station (NS Virtual Train, on the same gateway and key;
+  ``virtual_train.py`` reads the answer).
 
 Etiquette: callers pass ``min_interval_s`` to pace requests; on HTTP 429 the client waits for
 ``Retry-After`` (or an exponential backoff) and retries a bounded number of times. Logging is
 technical only: the path and the status, never query parameters (they describe a journey) and
-never the key.
+never the key. A path that names a train is logged, and named in ``NsApiError``, as its template
+(``/virtual-train-api/api/v1/trein/{number}/{station}``).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -28,6 +33,15 @@ import httpx
 from pydantic import SecretStr
 
 NS_BASE_URL: Final = "https://gateway.apiportal.ns.nl/reisinformatie-api"
+VIRTUAL_TRAIN_URL: Final = "https://gateway.apiportal.ns.nl/virtual-train-api/api/v1/trein"
+VIRTUAL_TRAIN_ROUTE: Final = "/virtual-train-api/api/v1/trein/{number}/{station}"
+VIRTUAL_TRAIN_FEATURES: Final = "zitplaats,platformitems"
+TRAIN_NUMBER: Final = re.compile(r"[0-9]{1,6}")
+"""A train number (``fullmatch``)."""
+STATION_CODE: Final = re.compile(r"[A-Za-z0-9]{1,8}")
+"""An NS station code (``fullmatch``)."""
+VIRTUAL_TRAIN_MAX_BYTES: Final = 256 * 1024
+"""A Virtual Train answer larger than this is refused (one train is a few KiB)."""
 KEY_HEADER: Final = "Ocp-Apim-Subscription-Key"
 # Modalities to switch off for a train-only plan (the parameter is accepted by trips v3).
 NON_TRAIN_MODALITIES: Final = "BUS,TRAM,METRO,FERRY"
@@ -138,30 +152,64 @@ class NsClient:
                 await self._sleep(wait)
         self._last_request = self._monotonic()
 
-    async def get(self, path: str, params: Mapping[str, str]) -> NsResponse:
-        """GET ``path`` with pacing and bounded 429 retries. Raises ``NsApiError`` otherwise."""
+    async def get(
+        self,
+        path: str,
+        params: Mapping[str, str],
+        *,
+        label: str | None = None,
+        max_retries: int | None = None,
+        max_bytes: int | None = None,
+    ) -> NsResponse:
+        """GET ``path`` with pacing and bounded 429 retries (``max_retries``, default the
+        client's). Raises ``NsApiError`` otherwise: also for an answer that is not JSON, nests
+        too deeply, or (with ``max_bytes``) is larger than that (code ``too-large``; the answer
+        is read in pieces and never held whole). ``label`` (default ``path``) is what logs and
+        errors name."""
+        name = path if label is None else label
+        retries = self._max_retries if max_retries is None else max_retries
         async with self._lock:
             attempt = 0
             while True:
                 await self._pace()
-                response = await self._client.get(path, params=dict(params))
-                log.info("NS %s -> %d", path, response.status_code)
-                if response.status_code == 429 and attempt < self._max_retries:
+                response = await self._fetch(path, params, name, max_bytes)
+                log.info("NS %s -> %d", name, response.status_code)
+                if response.status_code == 429 and attempt < retries:
                     delay = retry_after_seconds(response.headers.get("Retry-After"))
                     if delay is None:
                         delay = 2.0 * 2**attempt
                     delay = min(delay, 120.0)
-                    log.warning("NS %s rate-limited; retrying in %.0f s", path, delay)
+                    log.warning("NS %s rate-limited; retrying in %.0f s", name, delay)
                     attempt += 1
                     await self._sleep(delay)
                     continue
                 if response.status_code != 200:
-                    raise NsApiError(path, response.status_code, _error_code(response))
+                    raise NsApiError(name, response.status_code, _error_code(response))
                 try:
                     body = response.json()
-                except ValueError as exc:
-                    raise NsApiError(path, response.status_code, "invalid-json") from exc
+                except (ValueError, RecursionError) as exc:
+                    raise NsApiError(name, response.status_code, "invalid-json") from exc
                 return NsResponse(response.status_code, response.headers, body)
+
+    async def _fetch(
+        self, path: str, params: Mapping[str, str], name: str, max_bytes: int | None
+    ) -> httpx.Response:
+        if max_bytes is None:
+            return await self._client.get(path, params=dict(params))
+        async with self._client.stream("GET", path, params=dict(params)) as response:
+            chunks: list[bytes] = []
+            size = 0
+            async for chunk in response.aiter_bytes():
+                size += len(chunk)
+                if size > max_bytes:
+                    raise NsApiError(name, response.status_code, "too-large")
+                chunks.append(chunk)
+        return httpx.Response(
+            response.status_code,
+            headers=response.headers,
+            content=b"".join(chunks),
+            request=response.request,
+        )
 
     async def departures(self, station: str, *, max_journeys: int = 40) -> NsResponse:
         return await self.get(
@@ -173,6 +221,22 @@ class NsClient:
         if date_time is not None:
             params["dateTime"] = format_ns_datetime(date_time)
         return await self.get("/api/v2/journey", params)
+
+    async def virtual_train(self, number: str, station: str) -> NsResponse:
+        """NS Virtual Train: train ``number``'s composition at ``station`` (an NS station code,
+        sent in upper case), with seat counts and platform items. ``ValueError`` for a number or
+        code that is not plain ASCII digits or letters. One 429 retry at most: an answer is
+        useful only while the traveller waits. Answers above ``VIRTUAL_TRAIN_MAX_BYTES`` are
+        refused."""
+        if not TRAIN_NUMBER.fullmatch(number) or not STATION_CODE.fullmatch(station):
+            raise ValueError("a train number is 1-6 digits and a station code 1-8 letters/digits")
+        return await self.get(
+            f"{VIRTUAL_TRAIN_URL}/{number}/{station.upper()}",
+            {"features": VIRTUAL_TRAIN_FEATURES},
+            label=VIRTUAL_TRAIN_ROUTE,
+            max_retries=1,
+            max_bytes=VIRTUAL_TRAIN_MAX_BYTES,
+        )
 
     async def trips(
         self,

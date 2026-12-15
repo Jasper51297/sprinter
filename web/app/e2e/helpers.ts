@@ -325,6 +325,12 @@ export async function fakeServer(
         return route.fulfill({ json: server.search(body as SearchRequest) });
       case 'POST /api/reestimate':
         return route.fulfill({ json: null });
+      case 'POST /api/coach':
+        // As a server without an NS key answers (a spec answers it itself for coach advice).
+        return route.fulfill({
+          status: 503,
+          json: { detail: "coach advice needs the server's NS key", code: 'not-configured' },
+        });
       case 'GET /api/outcomes': {
         // One page, newest first, as the server answers it.
         const query = new URL(req.url()).searchParams;

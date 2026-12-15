@@ -43,7 +43,12 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 2. **Heuristic geometry with fewer than one logged outcome** for the pair: the calibration's
    age-weighted counts summed over the time buckets are below 1 (`KNOWN_GEOMETRY_OUTCOMES`), so one
    years-old outcome is not enough → `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
-   (decision M4) → `pMake = null`, band `unknown`, driver `lift-required`.
+   (decision M4) → `pMake = null`, band `unknown`, driver `lift-required`. **The estimate uses a
+   train position that is not validated** (decision D30: a stop-board position while
+   `STOP_BOARD_RISK_KNOWN` is false, or an NS position with fewer than `TRUSTED_ALIGN_ITEMS` (4)
+   agreeing items; `docs/transfer-model.md`) → `pMake = null`, band `unknown`, driver
+   `position-unvalidated`, one per source. Only an itinerary refined with the trains' positions
+   has such an estimate.
 3. Otherwise, use the most specific entry with `n ≥ 30`: series_station_bucket → station_bucket
    → station, else the global entry (with any `n > 0`). With no usable entry at all →
    `pMake = null`, driver `no-delay-history`.
@@ -74,9 +79,15 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    - `official-only` (an official rule allows the change, but your profile says it does not fit:
      risk `unknown`). Its text names the rule: "allowed by an NS-designated connection" or
      "meets NS's change time (N s)", then what your profile needs for the time available.
-   - `boards-after-whistle` (decision M11: the profile does not respect the whistle and the slack
-     is shorter than the operator's door-close lead; the probability is kept). Only on tight
-     transfers that your personal estimate made possible.
+   - `boards-after-whistle` (decision M11: the change needs boarding after the whistle; the
+     probability is kept). With a profile that does not respect the whistle: the slack is shorter
+     than the operator's door-close lead. With one that does (its estimate holds the lead): the
+     slack is negative, which only an itinerary refined with the trains' positions can have. Its
+     seconds into the lead are capped at the lead. Only on tight transfers that your personal
+     estimate made possible.
+   - `estimate-short` (your estimate is longer than the time available, so the slack is
+     negative; only a change of an itinerary refined with the trains' positions, which keeps it
+     with its chance at that slack). Listed first.
 
    Baseline (pass 1) transfers, including those of a `fallbackFrom` itinerary, are always
    judged with your profile *as if it respected the whistle*, so their risk does not change with
@@ -99,7 +110,9 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    | `official-only.change-time` | `officialS`, `personalS`, `availableS` |
    | `official-only.designated-no-path` | none |
    | `official-only.change-time-no-path` | `officialS` |
-   | `boards-after-whistle` | `intoS` (seconds into the lead), `leadS` (the door-close lead) |
+   | `boards-after-whistle` | `intoS` (seconds into the lead, at most the lead), `leadS` (the door-close lead) |
+   | `estimate-short` | `shortS` (seconds your estimate is longer than the time available) |
+   | `position-unvalidated` | `source` (`ns` or `stop-board`: where the position that is not validated comes from) |
 
 ## The bet
 
@@ -136,3 +149,17 @@ freeBet                 = every F_i exists and F_i ≤ deadline
 The itinerary itself arrives by the deadline, so making every transfer costs no lateness.
 Without an official option arriving in time, `savingIfMadeS`, `costIfMissedVsBaselineS` and
 `expectedSavingS` are null and the other fields are as above.
+
+**The refined bet** (decision D30). When an itinerary is opened with the trains' positions
+(`POST /api/coach`), each change's `p_i` is assessed again by the same risk model from the slack
+of the estimate that uses the positions, and the bet is computed again with the formulas above
+(the same code). The fallbacks `F_i` are those the search found; a change that needs one and had
+none (it became tight or official-only) gets the conservative continuation the search would
+find. The reference is the one the search used: `baselineArrival` = the itinerary's arrival + its `savingS` (leaving after), or,
+arriving by, `baselineDeparture` = its departure − its `savingS` and `baselineArrival` = a
+fallback's arrival − its `costVsBaselineS` (unknown, and so `costIfMissedVsBaselineS` null, when
+no fallback has both). A change that the positions make longer than the time available, while
+the official time does not fit either, keeps a negative slack: its `p_i` is the risk model's
+chance at that slack, with the drivers `estimate-short` and (on a bet) `boards-after-whistle`.
+When realtime data cancels a ride of the itinerary or skips one of its stops, nothing is
+computed again.

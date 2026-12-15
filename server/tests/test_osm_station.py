@@ -785,7 +785,10 @@ def test_transfer_times_table_has_every_ordered_pair_with_the_engines_seconds(
         "gate_sanity": "0",
         "gate_detour": "0",
         "gate_slow": "0",
+        "stop_boards": "0",
+        "platforms_with_boards": "0",
     }
+    assert out[tables.STOP_BOARDS] == ",".join(tables.STOP_BOARD_COLUMNS) + "\n"
 
 
 def test_tables_name_the_gate_and_the_flags(tmp_path: Path) -> None:

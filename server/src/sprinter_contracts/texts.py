@@ -28,6 +28,8 @@ from .station import GeometrySource
 _TRAIN: Final[dict[str, Any]] = {"trainNumber": str | None, "tripId": str}
 _STATION: Final[dict[str, Any]] = {"complexId": str, "stationName": str}
 
+_POSITION_SOURCE: Final[Any] = Literal["ns", "stop-board"]
+
 RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "inbound-delay.history": {
         "level": DelayLevel,
@@ -52,12 +54,27 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "official-only.change-time": {"officialS": int, "personalS": int, "availableS": float},
     "official-only.change-time-no-path": {"officialS": int},
     "boards-after-whistle": {"intoS": int, "leadS": float},
+    "estimate-short": {"shortS": int},
+    "position-unvalidated": {"source": _POSITION_SOURCE},
 }
 """Risk drivers (``Risk.drivers``). A code is the driver's ``kind``, or ``kind.variant`` when
 the kind has several sentences."""
 
 ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
     "best-door": {},
+    "coach": {
+        "coach": int,
+        "coaches": int,
+        "unit": int | None,
+        "units": int,
+        "source": _POSITION_SOURCE,
+    },
+    "onward-door": {
+        "source": _POSITION_SOURCE,
+        "unit": int | None,
+        "units": int,
+        "coach": int | None,
+    },
     "heuristic-geometry": {},
     "lift": {},
     "gates": {"seconds": float},

@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"3981073","code":"1","mode":"metro","length_m":140.0,"access_points":[{"id":"node/178873193","position_m":139.7,"lat":52.3521726,"lon":4.8343272,"level":null}]},
-  {"platform_id":"3981111","code":"2","mode":"metro","length_m":140.0,"access_points":[{"id":"node/178873193","position_m":139.7,"lat":52.3521726,"lon":4.8343272,"level":null}]}
+  {"platform_id":"3981073","code":"1","mode":"metro","length_m":140.0,"access_points":[{"id":"node/178873193","position_m":139.7,"lat":52.3521726,"lon":4.8343272,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3534358,"lon":4.8342828},"axis_end":{"lat":52.3521698,"lon":4.8343408},"stop_boards":[]},
+  {"platform_id":"3981111","code":"2","mode":"metro","length_m":140.0,"access_points":[{"id":"node/178873193","position_m":139.7,"lat":52.3521726,"lon":4.8343272,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3534358,"lon":4.8342828},"axis_end":{"lat":52.3521698,"lon":4.8343408},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3981073","to_platform_id":"3981111","paths":[{"horizontal_m":59.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":59.5,"rise_m":0.0,"label":"same platform (Heemstedestraat): along/across it, GTFS stop distance","safety_flags":[]}]}]},
-  {"from_platform_id":"3981111","to_platform_id":"3981073","paths":[{"horizontal_m":59.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":59.5,"rise_m":0.0,"label":"same platform (Heemstedestraat): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+  {"from_platform_id":"3981073","to_platform_id":"3981111","paths":[{"horizontal_m":59.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":59.5,"rise_m":0.0,"label":"same platform (Heemstedestraat): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3981111","to_platform_id":"3981073","paths":[{"horizontal_m":59.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":59.5,"rise_m":0.0,"label":"same platform (Heemstedestraat): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
  "unmapped_platforms": [],
  "notes": [

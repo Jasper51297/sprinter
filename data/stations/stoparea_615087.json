@@ -5,15 +5,15 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"3979710","code":"2","mode":"metro","length_m":124.6,"access_points":[{"id":"node/5799323082","position_m":0.2,"lat":52.3600887,"lon":4.8909052,"level":null},{"id":"node/5799322122","position_m":0.4,"lat":52.3600845,"lon":4.8909502,"level":null}]},
-  {"platform_id":"3980837","code":"1","mode":"metro","length_m":124.6,"access_points":[{"id":"node/5799323082","position_m":0.2,"lat":52.3600887,"lon":4.8909052,"level":null},{"id":"node/5799322122","position_m":0.4,"lat":52.3600845,"lon":4.8909502,"level":null}]}
+  {"platform_id":"3979710","code":"2","mode":"metro","length_m":124.6,"access_points":[{"id":"node/5799323082","position_m":0.2,"lat":52.3600887,"lon":4.8909052,"level":null,"kind":"walk"},{"id":"node/5799322122","position_m":0.4,"lat":52.3600845,"lon":4.8909502,"level":null,"kind":"escalator"}],"axis_start":{"lat":52.3600855,"lon":4.890918},"axis_end":{"lat":52.3611853,"lon":4.8913175},"stop_boards":[]},
+  {"platform_id":"3980837","code":"1","mode":"metro","length_m":124.6,"access_points":[{"id":"node/5799323082","position_m":0.2,"lat":52.3600887,"lon":4.8909052,"level":null,"kind":"walk"},{"id":"node/5799322122","position_m":0.4,"lat":52.3600845,"lon":4.8909502,"level":null,"kind":"escalator"}],"axis_start":{"lat":52.3600855,"lon":4.890918},"axis_end":{"lat":52.3611853,"lon":4.8913175},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3979710","to_platform_id":"3980837","paths":[{"horizontal_m":58.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":58.4,"rise_m":0.0,"label":"same platform (Vijzelgracht): along/across it, GTFS stop distance","safety_flags":[]}]}]},
-  {"from_platform_id":"3980837","to_platform_id":"3979710","paths":[{"horizontal_m":58.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":58.4,"rise_m":0.0,"label":"same platform (Vijzelgracht): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+  {"from_platform_id":"3979710","to_platform_id":"3980837","paths":[{"horizontal_m":58.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":58.4,"rise_m":0.0,"label":"same platform (Vijzelgracht): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3980837","to_platform_id":"3979710","paths":[{"horizontal_m":58.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":58.4,"rise_m":0.0,"label":"same platform (Vijzelgracht): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
  "unmapped_platforms": [],
  "notes": [

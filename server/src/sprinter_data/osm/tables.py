@@ -1,9 +1,10 @@
-"""The station artefacts as two readable tables (``data/stations/*.csv``, decision D29).
+"""The station artefacts as readable tables (``data/stations/*.csv``, decisions D29, D30).
 
 - ``transfer-times.csv``: one row per ordered platform pair of every artefact, mapped or not;
-- ``coverage.csv``: one row per artefact.
+- ``coverage.csv``: one row per artefact;
+- ``stop-boards.csv``: one row per stop board of every platform.
 
-Both are computed from the artefacts alone, plus the IFF code of each complex from the
+They are computed from the artefacts alone, plus the IFF code of each complex from the
 timetable snapshot, so ``render_tables`` on the committed artefacts reproduces the committed
 tables. The column meanings are in ``data/stations/README.md``.
 """
@@ -32,6 +33,7 @@ from .quality import (
 
 TRANSFER_TIMES = "transfer-times.csv"
 COVERAGE = "coverage.csv"
+STOP_BOARDS = "stop-boards.csv"
 _NUMBER = re.compile(r"(\d+)")
 
 TRANSFER_COLUMNS = (
@@ -66,6 +68,18 @@ COVERAGE_COLUMNS = (
     "lift_only",
     "level_crossing",
     *(f"gate_{g.value.replace('-', '_')}" for g in Gate),
+    "stop_boards",
+    "platforms_with_boards",
+)
+STOP_BOARD_COLUMNS = (
+    "station",
+    "name",
+    "complex_id",
+    "platform",
+    "position_m",
+    "carriages",
+    "direction",
+    "track_ref",
 )
 
 
@@ -180,7 +194,29 @@ def coverage_row(a: StationArtefact, code: str) -> dict[str, str]:
     }
     for g, count in gates.items():
         row[f"gate_{g.value.replace('-', '_')}"] = str(count)
+    row["stop_boards"] = str(sum(len(p.stop_boards) for p in a.platforms))
+    row["platforms_with_boards"] = str(sum(1 for p in a.platforms if p.stop_boards))
     return row
+
+
+def stop_board_rows(a: StationArtefact, code: str) -> list[dict[str, str]]:
+    """Platforms in natural order, each platform's boards as the artefact lists them."""
+    rows = []
+    for p in sorted(a.platforms, key=_platform_order):
+        for board in p.stop_boards:
+            rows.append(
+                {
+                    "station": code,
+                    "name": a.name,
+                    "complex_id": a.complex_id,
+                    "platform": label(p),
+                    "position_m": _num(board.position_m),
+                    "carriages": ";".join(str(c) for c in board.carriages),
+                    "direction": board.direction,
+                    "track_ref": board.track_ref or "",
+                }
+            )
+    return rows
 
 
 def _csv(columns: Iterable[str], rows: Iterable[Mapping[str, str]]) -> str:
@@ -197,13 +233,16 @@ def render_tables(artefacts: Iterable[StationArtefact], codes: Mapping[str, str]
     ordered = sorted(artefacts, key=_station_order)
     transfer: list[dict[str, str]] = []
     coverage: list[dict[str, str]] = []
+    boards: list[dict[str, str]] = []
     for a in ordered:
         code = codes.get(a.complex_id) or a.complex_id
         transfer += transfer_rows(a, code)
         coverage.append(coverage_row(a, code))
+        boards += stop_board_rows(a, code)
     return {
         TRANSFER_TIMES: _csv(TRANSFER_COLUMNS, transfer),
         COVERAGE: _csv(COVERAGE_COLUMNS, coverage),
+        STOP_BOARDS: _csv(STOP_BOARD_COLUMNS, boards),
     }
 
 

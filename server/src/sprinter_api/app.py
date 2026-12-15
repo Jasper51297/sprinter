@@ -9,7 +9,12 @@ session (not recovery-only) and works on the signed-in account's data only:
 - ``POST /api/search``: ``SearchRequest`` -> ``SearchView``, planned with the account's stored
   profile ``profileId`` and its calibration: leaving after ``departAfter`` or arriving by
   ``arriveBy`` (decision D24).
-- ``POST /api/reestimate``: ``ReestimateRequest`` -> ``TransferEstimate`` or ``null``.
+- ``POST /api/reestimate``: ``ReestimateRequest`` -> ``TransferEstimate`` or ``null`` (with
+  train numbers, using the compositions already held for coach advice).
+- ``POST /api/coach``: ``CoachRequest`` -> ``CoachView``: which coach to ride in at each change
+  of an itinerary, and the itinerary estimated again from the trains' positions (decision D30;
+  ``coach.py``). Needs the NS key (503 ``not-configured`` without it); its calls to NS have their
+  own budget (429 ``rate-limited`` when it is spent).
 - ``GET  /api/status``: ``StatusView`` (data ages, service dates, realtime, engine state, the
   account's calibration).
 - ``GET  /api/station-options``: ``StationOption[]`` for the station picker, with each station's
@@ -52,7 +57,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
+import json
 import logging
+import math
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -65,13 +73,14 @@ from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 
 from sprinter_contracts import account as account_contracts
 from sprinter_contracts.account import SignUpSettings
 from sprinter_contracts.calibration import CalibrationSettings
+from sprinter_contracts.coach import CoachRequest
 from sprinter_contracts.outcome import (
     MAX_RECORDS,
     OUTCOME_ID,
@@ -83,6 +92,7 @@ from sprinter_contracts.realtime import LiveRequest, LiveResponse
 from sprinter_contracts.search import ReestimateRequest, SearchRequest
 from sprinter_data.logsetup import configure_logging
 from sprinter_data.ns.client import NsApiError, NsClient
+from sprinter_data.ns.virtual_train import VirtualTrain
 from sprinter_data.settings import Settings, load_settings
 
 from .accounts.admin import admin_router
@@ -92,6 +102,7 @@ from .accounts.routes import account_router, auth_router, favourites_router, pro
 from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
 from .calibration import read_settings, write_settings
+from .coach import NS_TIMEOUT_S, CoachBudgetSpent, CoachService, TrainKey
 from .deps import Services, client, full_session, store_call
 from .engine_host import CalibrationPending, EngineHost, HostOptions, ViewUnavailable
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
@@ -113,6 +124,7 @@ Account = Annotated[Session, Depends(full_session)]
 REQUEST_MODELS = (
     SearchRequest,
     ReestimateRequest,
+    CoachRequest,
     StoredOutcome,
     SpareUpdate,
     OutcomeExport,
@@ -174,6 +186,51 @@ SECURITY_HEADERS = {
 }
 
 
+def _held(service: CoachService, account: str, key: TrainKey) -> VirtualTrain | None:
+    """A composition ``account`` itself asked for, still held (never a call to NS)."""
+    return service.cached(key, account)
+
+
+MAX_JSON_INT = 2**53
+"""The largest integer a strictly read body may hold (JavaScript's exact integers)."""
+
+
+def _finite(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("not a finite number")
+    return value
+
+
+def _bounded(text: str) -> int:
+    value = int(text)
+    if abs(value) > MAX_JSON_INT:
+        raise ValueError("integer out of range")
+    return value
+
+
+def _no_constant(name: str) -> Any:
+    raise ValueError("NaN and Infinity are not JSON")
+
+
+def strict_body[M: BaseModel](model: type[M], raw: bytes) -> M:
+    """``raw`` read as ``model`` in strict mode (nested models too): no numbers as text, no 0/1
+    as booleans. Before that, the JSON itself must hold only finite numbers (no ``NaN``,
+    ``Infinity`` or a float that overflows, like ``1e400``) and integers within ±2⁵³. A refusal
+    is a 422 naming the fields, like FastAPI's own checks."""
+    try:
+        json.loads(raw, parse_constant=_no_constant, parse_float=_finite, parse_int=_bounded)
+    except (ValueError, RecursionError):
+        raise RequestValidationError(
+            [{"loc": ("body",), "msg": "not JSON with finite numbers", "type": "json_invalid"}]
+        ) from None
+    try:
+        return model.model_validate_json(raw, strict=True)
+    except ValidationError as exc:
+        errors = [{**e, "loc": ("body", *e.get("loc", ()))} for e in exc.errors()]
+        raise RequestValidationError(errors) from None
+
+
 def accepts_gzip(accept_encoding: str) -> bool:
     """Whether an ``Accept-Encoding`` value accepts gzip (``gzip`` or ``*``, not with q=0)."""
     for part in accept_encoding.split(","):
@@ -205,6 +262,8 @@ def limit_settings(settings: Settings) -> LimitSettings:
         live_per_account_minute=settings.sprinter_live_per_account_minute,
         live_ns_calls_per_minute=settings.sprinter_live_ns_calls_per_minute,
         live_ns_calls_per_account_minute=settings.sprinter_live_ns_calls_per_account_minute,
+        coach_ns_calls_per_minute=settings.sprinter_coach_ns_calls_per_minute,
+        coach_ns_calls_per_account_minute=settings.sprinter_coach_ns_calls_per_account_minute,
         import_per_account_hour=settings.sprinter_imports_per_account_hour,
         writes_per_account_minute=settings.sprinter_writes_per_account_minute,
         reads_per_account_minute=settings.sprinter_reads_per_account_minute,
@@ -278,9 +337,13 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         ns: NsClient | None = None
+        coach_ns: NsClient | None = None
         if settings.ns_api_key is not None and settings.ns_api_key.get_secret_value().strip():
             ns = NsClient(settings.ns_api_key, transport=ns_transport)
             state["live"] = LiveService(ns, budget=svc.limits.live_ns_budget.spend)
+            # Its own client: coach calls never wait behind live calls (one call at a time each).
+            coach_ns = NsClient(settings.ns_api_key, transport=ns_transport, timeout_s=NS_TIMEOUT_S)
+            state["coach"] = CoachService(coach_ns, budget=svc.limits.coach_ns_budget.spend)
         await asyncio.to_thread(host.check, force=True)
         tasks = [asyncio.create_task(_watch(host)), asyncio.create_task(_clean(svc))]
         try:
@@ -292,8 +355,9 @@ def create_app(
                     await task
             await asyncio.to_thread(host.stop)  # the worker ends before the store closes
             outcomes.close()
-            if ns is not None:
-                await ns.aclose()
+            for client_ in (ns, coach_ns):
+                if client_ is not None:
+                    await client_.aclose()
 
     app = FastAPI(
         title="Sprinter",
@@ -389,10 +453,44 @@ def create_app(
         loaded = await host.ready()
         await host.fit_for(account_id, loaded)
 
+        service: CoachService | None = state.get("coach")
+        held = (
+            None
+            if service is None or body.train_numbers is None
+            else functools.partial(_held, service, account_id)
+        )
+
         def estimate() -> bytes:
-            return host.reestimate(host.planner(account_id, loaded), body, profile)
+            return host.reestimate(host.planner(account_id, loaded), body, profile, held)
 
         return json_bytes(await host.run(guarded(estimate, "re-estimate")))
+
+    @api.post("/coach", dependencies=[Depends(routing_limits)])
+    async def coach(request: Request, current: Account) -> Response:
+        """Which coach to ride in (decision D30). The body is read in strict mode."""
+        account_id = current.account.id
+        service: CoachService | None = state.get("coach")
+        if service is None:
+            raise ApiProblem(503, "not-configured", "coach advice needs the server's NS key")
+        body = strict_body(CoachRequest, await request.body())
+        profile = await run_in_threadpool(
+            store_call, svc.accounts.profile, account_id, body.profile_id
+        )
+        loaded = await host.ready()
+        await host.fit_for(account_id, loaded)
+        planner = host.planner(account_id, loaded)
+        plan = await host.run(guarded(host.coach_plan, "coach advice"), planner, body)
+        try:
+            trains = await service.trains(plan.keys, account_id)
+        except CoachBudgetSpent as exc:
+            raise ApiProblem(
+                429,
+                "rate-limited",
+                "coach advice is busy; wait a moment",
+                retry_after_s=exc.retry_after_s,
+            ) from None
+        answer = guarded(host.coach_answer, "coach advice")
+        return json_bytes(await host.run(answer, plan, trains, profile))
 
     @api.get("/status")
     def status(current: Account) -> JSONResponse:

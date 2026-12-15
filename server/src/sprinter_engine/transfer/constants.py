@@ -21,6 +21,27 @@ HEURISTIC_ON_PLATFORM_M = 20
 """Door-to-access-point walking on the platforms when there is no station artefact, m."""
 GATE_S = 10
 """Rail ↔ metro: check out and check in at the ticket gates, s (decision M7)."""
+DOOR_FRACTIONS = (0.25, 0.75)
+"""Where a coach's doors are, as fractions of its length from its front end (decision D30)."""
+STOP_BOARD_SIGMA_M = 10
+"""Uncertainty (1 sd) of a train position from the stop-board rule, m. Each side of a change
+whose position comes from the stop boards adds it, at the profile's flat pace, to σ."""
+STOP_BOARD_SPREAD_M = 10
+"""Stop boards for the same coach count and direction farther apart than this leave the
+position unknown, m."""
+ALIGN_TOLERANCE_M = 5
+"""An NS platform item agrees with an access point of its kind within this distance, m."""
+ALIGN_MIN_ITEMS = 2
+"""NS's published position is used when at least this many items agree."""
+TRUSTED_ALIGN_ITEMS = 4
+"""An NS position gives a known risk only when at least this many items agree; with fewer it
+places the train, but the change's risk is unknown (``position-unvalidated``)."""
+STOP_BOARD_RISK_KNOWN = False
+"""Whether a stop-board position gives a known risk. While it is False, a change whose estimate
+uses one places the train by it, but its risk is unknown (``position-unvalidated``)."""
+MIN_AXIS_TRAVEL_M = 50
+"""A train's direction along a platform needs its neighbouring stops at least this far apart
+along the platform's axis, m."""
 
 SIGMA_BY_GEOMETRY_S: MappingProxyType[str, float] = MappingProxyType(
     {"osm": 10, "osm+manual": 8, "heuristic": 30}

@@ -15,6 +15,9 @@ from pydantic import Field, model_validator
 from .common import FORMAT_VERSION, Contract, Mode, NonEmpty, Sha256
 
 Metres = Annotated[float, Field(ge=0, le=5000)]
+Position = Annotated[float, Field(ge=-5000, le=5000)]
+"""Distance along a platform's axis from ``StationPlatform.axis_start``: negative before it,
+above ``length_m`` beyond the platform's end (a point on an area beyond the platform)."""
 
 
 class SafetyFlag(StrEnum):
@@ -65,14 +68,64 @@ class PathFeatures(Contract):
     safety_flags: list[SafetyFlag] = Field(default_factory=list)
     geometry: GeometrySource
     segments: list[PathSegment] = Field(default_factory=list)
+    from_position_m: Position | None = Field(
+        default=None,
+        description="Where the path leaves platform A, as a position along A (the same axis as "
+        "AccessPoint.position_m); null for heuristic paths and same-platform changes.",
+    )
+    to_position_m: Position | None = Field(
+        default=None,
+        description="Where the path reaches platform B, as a position along B; null for "
+        "heuristic paths and same-platform changes.",
+    )
+
+
+class AccessPointKind(StrEnum):
+    """How an access point leaves the platform."""
+
+    STAIRS = "stairs"
+    ESCALATOR = "escalator"
+    LIFT = "lift"
+    WALK = "walk"
 
 
 class AccessPoint(Contract):
     id: NonEmpty
-    position_m: Annotated[float, Field(ge=0, description="Distance along the platform.")]
+    position_m: Annotated[
+        float,
+        Field(
+            ge=-5000,
+            le=5000,
+            description="Position along the platform's axis: negative before axis_start, above "
+            "length_m beyond the platform's end.",
+        ),
+    ]
     lat: float
     lon: float
     level: str | None = None
+    kind: AccessPointKind | None = None
+
+
+class GeoPoint(Contract):
+    lat: Annotated[float, Field(ge=-90, le=90)]
+    lon: Annotated[float, Field(ge=-180, le=180)]
+
+
+Carriages = Annotated[int, Field(ge=1, le=20)]
+
+
+class StopBoard(Contract):
+    """An NS stop board (OSM ``railway:signal:stop=NL:304``) at the platform's track: a train
+    with at most one of ``carriages`` coaches stops with its front at the board."""
+
+    position_m: Annotated[
+        float, Field(ge=-50, le=5000, description="Distance along the platform's axis.")
+    ]
+    carriages: Annotated[list[Carriages], Field(min_length=1, max_length=8)]
+    direction: Literal["increasing", "decreasing"] = Field(
+        description="The direction of travel the board applies to, along the platform's axis."
+    )
+    track_ref: str | None = None
 
 
 class StationPlatform(Contract):
@@ -81,6 +134,13 @@ class StationPlatform(Contract):
     mode: Mode
     length_m: Annotated[float, Field(gt=0)] | None = None
     access_points: list[AccessPoint] = Field(default_factory=list)
+    axis_start: GeoPoint | None = Field(
+        default=None, description="Where the platform's axis has position 0."
+    )
+    axis_end: GeoPoint | None = Field(
+        default=None, description="Where the platform's axis reaches length_m."
+    )
+    stop_boards: list[StopBoard] = Field(default_factory=list)
 
 
 class PlatformPair(Contract):

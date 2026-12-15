@@ -90,6 +90,17 @@ type TimeBucket = 'weekday-peak' | 'weekday-offpeak' | 'weekend';
 type DriverParams<C extends RiskDriverCode> = Extract<RiskDriver, { code: C }>['params'];
 type AssumptionParams<C extends AssumptionCode> = Extract<Assumption, { code: C }>['params'];
 
+/** 'from NS' or 'from the stop boards (OpenStreetMap)', after "the train's position". */
+function positionFrom(value: unknown): string {
+  if (value === 'ns') {
+    return t('explain.coach.fromNs');
+  }
+  if (value === 'stop-board') {
+    return t('explain.coach.fromStopBoards');
+  }
+  throw new Unwritable();
+}
+
 const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string } = {
   'inbound-delay.history': (p) =>
     t('explain.driver.inboundDelayHistory', {
@@ -131,10 +142,41 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
     t('explain.driver.officialOnlyChangeTimeNoPath', { official: seconds(p.officialS) }),
   'boards-after-whistle': (p) =>
     t('explain.driver.boardsAfterWhistle', { into: seconds(p.intoS), lead: seconds(p.leadS) }),
+  'estimate-short': (p) => t('explain.driver.estimateShort', { short: seconds(p.shortS) }),
+  'position-unvalidated': (p) =>
+    t('explain.driver.positionUnvalidated', { source: positionFrom(p.source) }),
 };
+
+/** Where a train's position comes from, in a sentence. */
+function source(value: unknown): string {
+  if (value === 'ns') {
+    return t('explain.coach.sourceNs');
+  }
+  if (value === 'stop-board') {
+    return t('explain.coach.sourceStopBoards');
+  }
+  throw new Unwritable();
+}
 
 const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => string } = {
   'best-door': () => t('explain.assumption.bestDoor'),
+  coach: (p) =>
+    t('explain.assumption.coach', {
+      coach: p.coach,
+      coaches: p.coaches,
+      unit: p.unit === null ? '' : t('explain.coach.unit', { unit: p.unit, units: p.units }),
+      source: source(p.source),
+    }),
+  'onward-door': (p) =>
+    t('explain.assumption.onwardDoor', {
+      unit:
+        p.unit !== null
+          ? t('explain.coach.onwardUnit', { unit: p.unit, units: p.units })
+          : p.coach !== null
+            ? t('explain.coach.onwardCoach', { coach: p.coach })
+            : '',
+      source: source(p.source),
+    }),
   'heuristic-geometry': () => t('explain.assumption.heuristicGeometry'),
   lift: () => t('explain.assumption.lift'),
   gates: (p) => t('explain.assumption.gates', { seconds: seconds(p.seconds) }),
@@ -187,7 +229,7 @@ const ASSUMPTION_TEXT: ReadonlyMap<string, (p: Assumption['params']) => string> 
 );
 
 /** Parameters that may be null (the server says so in its catalogue). */
-const NULLABLE: ReadonlySet<string> = new Set(['bucket', 'trainNumber']);
+const NULLABLE: ReadonlySet<string> = new Set(['bucket', 'trainNumber', 'unit', 'coach']);
 
 /** Every parameter the code names is there, a finite number or text (null where allowed). */
 function complete(params: unknown, names: readonly string[]): boolean {

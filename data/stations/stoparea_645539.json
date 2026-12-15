@@ -5,11 +5,11 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-2",
+ "builder_version": "osm-4",
  "on_platform_default_m": 20.0,
  "platforms": [
-  {"platform_id":"4220794","code":"1","mode":"rail","length_m":null,"access_points":[]},
-  {"platform_id":"4220795","code":"2","mode":"rail","length_m":null,"access_points":[]}
+  {"platform_id":"4220794","code":"1","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4220795","code":"2","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [

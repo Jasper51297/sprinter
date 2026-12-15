@@ -1,6 +1,8 @@
 /**
  * Screen 3: one change in detail. Safety flags first (decision M5: warn only), then the numbers,
- * where the time goes, the path, the risk, the fallback and every assumption.
+ * where to ride (the coach advice, decision D30, when the server has it), where the time goes,
+ * the path, the risk, the fallback and every assumption. With coach advice the numbers are the
+ * ones the server worked out from the trains' positions.
  */
 import type { TransferLeg } from '@sprinter/contracts';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
@@ -25,6 +27,8 @@ import {
   formatSignedSeconds,
 } from '../domain/time.ts';
 import { profileLabel } from '../domain/profiles.ts';
+import { coachDoorText, coachSourceText, coachText, onPlatformNote } from '../domain/coach.ts';
+import { adviceFor, shownItinerary, useCoach } from '../live/coach.ts';
 import { RiskIcon, SlackIcon, slackBandOf } from '../components/Indicators.tsx';
 import { assumptionText } from '../domain/explain.ts';
 import { formatFixed, t } from '../i18n/index.ts';
@@ -54,7 +58,9 @@ export function TransferScreen(props: {
 }) {
   const app = useApp();
   const it = pickItinerary(app, props.group, props.index);
-  const leg = it?.legs[props.leg];
+  const coach = useCoach(app.engine, app.search, it, app.now);
+  const leg = it === null ? undefined : shownItinerary(it, coach).legs[props.leg];
+  const advice = adviceFor(coach, props.leg);
   if (it === null || app.search === null || leg === undefined || leg.kind !== 'transfer') {
     return <NotFound />;
   }
@@ -63,7 +69,7 @@ export function TransferScreen(props: {
   const n = tr.needed;
   const flags = n.safetyFlags;
   // A search saved by an earlier app version has no `learned`.
-  const rows = breakdownRows(n.breakdown, n.learned ?? null);
+  const rows = breakdownRows(n.breakdown, n.learned ?? null, onPlatformNote(n));
   const inbound = it.legs[props.leg - 1];
   const segments = n.path.segments;
   return (
@@ -141,6 +147,17 @@ export function TransferScreen(props: {
           </dd>
         </div>
       </dl>
+
+      {advice !== null && (
+        <section className="coach" aria-labelledby="coach-title">
+          <h3 id="coach-title">{t('results.coach.title')}</h3>
+          <p className="coach-advice" data-testid="coach-advice">
+            {coachText(advice)}
+          </p>
+          <p>{coachDoorText(advice)}</p>
+          <p className="sub">{coachSourceText(advice)}</p>
+        </section>
+      )}
 
       <section aria-labelledby="breakdown-title">
         <h3 id="breakdown-title">{t('results.breakdownTitle')}</h3>

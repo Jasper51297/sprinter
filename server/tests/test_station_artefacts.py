@@ -13,7 +13,7 @@ from feeds import NETWORK, write_feed
 from sprinter_contracts.common import Mode
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.station import Coverage, SegmentKind, StationArtefact
-from sprinter_data.osm import quality, tables, targets
+from sprinter_data.osm import boards, quality, tables, targets
 from sprinter_data.osm.quality import MAX_PATH_M
 from sprinter_data.snapshot.build import build_snapshot, ensure_snapshot
 from sprinter_data.verify.load import load_snapshot, load_station_artefacts
@@ -103,9 +103,22 @@ def test_committed_artefact_is_consistent(path: Path) -> None:
             assert gate[1] not in routed
             if gate[0] == quality.Gate.PLATFORM_FAR:
                 assert gate[1][0] in a.unmapped_platforms
+    platforms = {p.platform_id: p for p in a.platforms}
     for pair in a.pairs:
-        assert 1 <= len(pair.paths) <= 4
+        assert pair.paths
+        # the pair's own candidates (at most four) come first, and every default profile's
+        # path is one of them; the per-access-group paths follow
+        for profile in quality.PROFILES:
+            assert pair.paths.index(quality.best_path(pair.paths, profile)) < 4
+        starts = {ap.position_m for ap in platforms[pair.from_platform_id].access_points}
         for p in pair.paths:
+            same_platform = len(p.segments) == 1 and (p.segments[0].label or "").startswith(
+                "same platform"
+            )
+            if same_platform:
+                assert p.from_position_m is None and p.to_position_m is None
+            else:  # a path leaves A at one of its access points
+                assert p.from_position_m in starts and p.to_position_m is not None
             segs = p.segments
             assert sum(s.length_m for s in segs) < MAX_PATH_M
             flat = sum(s.length_m for s in segs if s.kind in FLAT)
@@ -117,6 +130,19 @@ def test_committed_artefact_is_consistent(path: Path) -> None:
     for platform in a.platforms:
         ids = [ap.id for ap in platform.access_points]
         assert len(ids) == len(set(ids))
+        assert all(ap.kind is not None for ap in platform.access_points)
+        assert (platform.axis_start is not None) == (platform.length_m is not None)
+        assert (platform.axis_end is not None) == (platform.length_m is not None)
+        if platform.stop_boards:
+            assert platform.mode == Mode.RAIL and platform.length_m is not None
+            positions = [b.position_m for b in platform.stop_boards]
+            assert positions == sorted(positions)
+            assert -boards.BEYOND_END_M <= positions[0]
+            assert positions[-1] <= platform.length_m + boards.BEYOND_END_M
+            for direction in ("increasing", "decreasing"):
+                assert boards._ordered(
+                    [b for b in platform.stop_boards if b.direction == direction]
+                )
 
 
 def test_golden_transfer_rotterdam_6_to_14_is_routed() -> None:

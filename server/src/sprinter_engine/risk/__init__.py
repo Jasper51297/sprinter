@@ -5,6 +5,9 @@ Unknown (``p_make = None``, never a guess), with every reason that applies as a 
 - heuristic geometry and fewer than ``KNOWN_GEOMETRY_OUTCOMES`` logged outcomes for the pair,
   counted with their age weights (``heuristic-geometry``);
 - a path that needs a lift (``lift-required``, decision M4);
+- a train position the estimate uses that is not validated: a stop-board position, or an NS
+  position with fewer than ``TRUSTED_ALIGN_ITEMS`` agreeing items (``position-unvalidated``,
+  decision D30; ``RiskInput.unvalidated_positions``);
 - when none of these applies but no histogram entry is usable for the train and station
   (``no-delay-history``).
 This holds in live mode too: a known probability always needs a usable histogram entry.
@@ -183,6 +186,16 @@ class RiskModel:
             unknown.append(
                 _driver(
                     "lift-required", {}, "the only path needs a lift; lift waits are not modelled"
+                )
+            )
+        for source in inp.unvalidated_positions:
+            where = "from NS" if source == "ns" else "from the stop boards"
+            unknown.append(
+                _driver(
+                    "position-unvalidated",
+                    {"source": source},
+                    f"the train's position {where} is not yet validated against where trains "
+                    "stop, so the chance is not estimated",
                 )
             )
         entry = None if self.delays is None else self.delays.select(key)

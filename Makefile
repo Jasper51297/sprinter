@@ -93,10 +93,16 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 # Targets that talk to upstream APIs read secrets from the server's .env. Point a worktree at the
 # real file with SPRINTER_ENV_FILE=/path/to/.env (default: .env in the repo root).
 
-.PHONY: ns-check verify-record delay-model ns-change-times
+.PHONY: ns-check coach-check verify-record delay-model ns-change-times
 
 ns-check: ## Call NS departures/journey/trips once each; print statuses, rate-limit headers, field names
 	cd server && uv run python -m sprinter_data.ns.check
+
+coach-check: export COACH_STATIONS = $(STATIONS)
+coach-check: export COACH_TRAINS = $(TRAINS)
+coach-check: export COACH_SNAPSHOT = $(SNAPSHOT)
+coach-check: ## Compare NS-published train positions with the stop-board rule (NS key; a snapshot with today's trains: SNAPSHOT=dir; STATIONS=ut,ehv TRAINS=4 DETAIL=1)
+	cd server && uv run python -m sprinter_data.ns.coach_check $(if $(DETAIL),--detail)
 
 verify-record: ## Record NS trips v3 answers for 50 seeded station pairs into data/baseline-recordings (needs the NS key)
 	cd server && uv run python -m sprinter_data.ns.baseline

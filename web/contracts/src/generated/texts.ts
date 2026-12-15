@@ -46,12 +46,31 @@ export const RISK_DRIVER_PARAMS = {
   "boards-after-whistle": [
     "intoS",
     "leadS"
+  ],
+  "estimate-short": [
+    "shortS"
+  ],
+  "position-unvalidated": [
+    "source"
   ]
 } as const;
 
 /** Every code of an assumption (`TransferEstimate.assumptions[].code`). */
 export const ASSUMPTION_PARAMS = {
   "best-door": [],
+  "coach": [
+    "coach",
+    "coaches",
+    "unit",
+    "units",
+    "source"
+  ],
+  "onward-door": [
+    "source",
+    "unit",
+    "units",
+    "coach"
+  ],
   "heuristic-geometry": [],
   "lift": [],
   "gates": [
