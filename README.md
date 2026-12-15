@@ -37,7 +37,7 @@ Decisions: `docs/decisions.md`. Writing test cases: `docs/golden-cases.md`. The 
 | `contracts/schema` | JSON Schema (generated) | Language-neutral contracts; also gives editor validation for YAML cases |
 | `config/modes.yaml` | config | Which modes are enabled and their defaults (door-close lead, change times) |
 | `data/fixtures` | data | Frozen, filtered timetables the test cases are pinned to |
-| `data/stations` | data | Station artefacts built from OpenStreetMap (`make stations`) |
+| `data/stations` | data | Station maps of every station with two or more platforms, built from OpenStreetMap (`make stations`); ODbL 1.0, © OpenStreetMap contributors |
 | `docs/` | docs | Decisions, data sources, models |
 
 ## Setup
