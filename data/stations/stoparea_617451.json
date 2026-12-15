@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:617451",
+ "name": "Capelle Centrum",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3989172","code":"2","mode":"metro","length_m":94.1,"access_points":[]},
+  {"platform_id":"3989173","code":"1","mode":"metro","length_m":94.1,"access_points":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2: OSM platform way/207627905 is not connected to any mapped pedestrian way.",
+  "1: OSM platform way/207627906 is not connected to any mapped pedestrian way.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 2->1, 1->2."
+ ]
+}

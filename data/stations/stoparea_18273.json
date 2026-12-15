@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18273",
+ "name": "Utrecht Overvecht",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2994037","code":"1","mode":"rail","length_m":229.5,"access_points":[{"id":"node/3650265121","position_m":125.5,"lat":52.1098542,"lon":5.1252365,"level":null},{"id":"node/10038646459","position_m":153.9,"lat":52.1099398,"lon":5.1256274,"level":null}]},
+  {"platform_id":"2994038","code":"2","mode":"rail","length_m":218.7,"access_points":[{"id":"node/1279300110","position_m":127.9,"lat":52.1100415,"lon":5.1253309,"level":null},{"id":"node/4993616025","position_m":147.9,"lat":52.1101006,"lon":5.125607,"level":null}]},
+  {"platform_id":"2994039","code":"3","mode":"rail","length_m":218.8,"access_points":[{"id":"node/1279300110","position_m":128.0,"lat":52.1100415,"lon":5.1253309,"level":null},{"id":"node/4993616025","position_m":148.0,"lat":52.1101006,"lon":5.125607,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2994037","to_platform_id":"2994038","paths":[{"horizontal_m":27.7,"stairs_up_rise_m":9.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":1.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":26.3,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":7.7,"rise_m":9.0,"label":"stairs up (rise from levels)","safety_flags":[]}]}]},
+  {"from_platform_id":"2994037","to_platform_id":"2994039","paths":[{"horizontal_m":27.7,"stairs_up_rise_m":9.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":1.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":26.3,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":7.7,"rise_m":9.0,"label":"stairs up (rise from levels)","safety_flags":[]}]}]},
+  {"from_platform_id":"2994038","to_platform_id":"2994037","paths":[{"horizontal_m":27.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":9.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":7.7,"rise_m":-9.0,"label":"stairs down (rise from levels)","safety_flags":[]},{"kind":"walk","length_m":26.3,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":1.4,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2994038","to_platform_id":"2994039","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2994039","to_platform_id":"2994037","paths":[{"horizontal_m":27.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":9.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":7.7,"rise_m":-9.0,"label":"stairs down (rise from levels)","safety_flags":[]},{"kind":"walk","length_m":26.3,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":1.4,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2994039","to_platform_id":"2994038","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

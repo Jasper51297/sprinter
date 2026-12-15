@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17960",
+ "name": "Scheemda",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993819","code":"1","mode":"rail","length_m":172.0,"access_points":[{"id":"node/8039722988","position_m":0.0,"lat":53.1653014,"lon":6.9783397,"level":null}]},
+  {"platform_id":"2993820","code":"2","mode":"rail","length_m":171.6,"access_points":[{"id":"node/13410634051","position_m":0.1,"lat":53.1653729,"lon":6.9780522,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993819","to_platform_id":"2993820","paths":[{"horizontal_m":64.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":20.3,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"walk","length_m":18.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":6.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":19.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2993820","to_platform_id":"2993819","paths":[{"horizontal_m":64.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":19.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":6.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":20.3,"rise_m":0.0,"label":"path","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

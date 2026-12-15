@@ -11,6 +11,7 @@ making it, cost of missing it). Read `docs/decisions.md` before changing anythin
   - `sprinter_api/guard.py` checks origin, session cookie and body size before any route runs; `limits.py` holds the per-account, per-address and global limits.
 - `web/`: **TypeScript** (npm workspaces), only the phone app and what it imports: `app/` (the PWA, a thin client of the API with no offline search) and `contracts/` (types, default profiles and limits generated from the Python contracts). New TypeScript goes only into the phone app.
 - `data/fixtures/`: frozen timetable fixtures. Golden cases are pinned to them, so **never regenerate them silently**.
+- `data/official/`: NS's standard change time per station from NS IFF (CC0, decision D28), read by the snapshot builder; refreshed only by `make ns-change-times`.
 - `docs/`: decisions (the ADR log), engine, models, app, data sources, verification, security, deployment.
 
 ## Documentation style
@@ -73,10 +74,12 @@ code being written, delete it.
 10. **Data etiquette.**
     - OVapi: ≤1 request per feed per minute, conditional GET, User-Agent contact string from `.env`, back off on 429.
     - NS API: only via the server, cached.
+    - NDOV (NS IFF): only through `make ns-change-times`, run by a maintainer who signed the GOVI agreement (`SPRINTER_NDOV_AGREEMENT=signed`), with a generic User-Agent (the OVapi contact is not sent). Nothing else (worker, API, image build, CI, tests) contacts NDOV.
     - Never scrape consumer apps or websites.
 11. **Licences.**
     - GTFS-NL is CC0, but its `shapes.txt` is ODbL and ticketing files are NC-ND, so they are excluded from fixtures and snapshots.
     - Rijden de Treinen is CC BY 4.0 (attribution). OSM is ODbL (attribution).
+    - NDOV-derived data (NS IFF) is published only under CC0 1.0 (GOVI agreement art. 3.1), in `data/official/`. Never mix it into ODbL files such as the station maps in `data/stations/`.
     - NS forbids its logo in our app.
 12. **Hand-written YAML** (cases, overrides) is loaded with `sprinter_contracts.yamlio` (no YAML 1.1 sexagesimal numbers or yes/no booleans). Never use `yaml.safe_load` for those files.
 13.  Explain TS changes in plain prose. Keep their touchpoints language-neutral (YAML cases, `make` targets).

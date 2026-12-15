@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:153150",
+ "name": "Enschede Kennispark",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992767","code":"1","mode":"rail","length_m":201.6,"access_points":[{"id":"node/3246455996","position_m":33.8,"lat":52.2378591,"lon":6.8382523,"level":null}]},
+  {"platform_id":"2992768","code":"2","mode":"rail","length_m":201.7,"access_points":[{"id":"node/10049736553","position_m":94.0,"lat":52.2373794,"lon":6.8387192,"level":null},{"id":"node/1278526251","position_m":149.0,"lat":52.2370198,"lon":6.8392766,"level":null},{"id":"node/2766746600","position_m":199.6,"lat":52.236697,"lon":6.8398032,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992767","to_platform_id":"2992768","paths":[{"horizontal_m":135.0,"stairs_up_rise_m":7.14,"stairs_down_rise_m":2.55,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":69.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":5.3,"rise_m":0.0,"label":"Forum (pedestrian area)","safety_flags":[]},{"kind":"stairs","length_m":5.9,"rise_m":-2.55,"label":"stairs down (15 steps)","safety_flags":[]},{"kind":"walk","length_m":11.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":6.1,"rise_m":0.0,"label":"Forum (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":7.3,"rise_m":0.0,"label":"Forum (pedestrian area (below))","safety_flags":[]},{"kind":"walk","length_m":15.0,"rise_m":0.0,"label":"Forum (pedestrian area (tunnel))","safety_flags":[]},{"kind":"walk","length_m":3.2,"rise_m":0.0,"label":"Forum (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":7.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":14.3,"rise_m":7.14,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":10.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992768","to_platform_id":"2992767","paths":[{"horizontal_m":135.0,"stairs_up_rise_m":2.55,"stairs_down_rise_m":7.14,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":10.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":14.3,"rise_m":-7.14,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":7.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":3.2,"rise_m":0.0,"label":"Forum (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":15.0,"rise_m":0.0,"label":"Forum (pedestrian area (tunnel))","safety_flags":[]},{"kind":"walk","length_m":7.3,"rise_m":0.0,"label":"Forum (pedestrian area (below))","safety_flags":[]},{"kind":"walk","length_m":6.1,"rise_m":0.0,"label":"Forum (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":11.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":5.9,"rise_m":2.55,"label":"stairs up (15 steps)","safety_flags":[]},{"kind":"walk","length_m":5.3,"rise_m":0.0,"label":"Forum (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":69.6,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->2, 2->1."
+ ]
+}

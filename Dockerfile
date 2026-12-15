@@ -52,6 +52,10 @@ WORKDIR /app
 COPY --from=build /app/server /app/server
 COPY config/ /app/config/
 COPY data/stations/ /app/stations/
+# NS's standard change time per station (CC0, decision D28): the worker's snapshot build reads it
+# from /app/data/official (sprinter_data.settings.CHANGE_TIMES_FILE). Nothing in the image
+# contacts NDOV.
+COPY data/official/ns-change-times.csv /app/data/official/ns-change-times.csv
 COPY --from=web /pwa /app/pwa
 ENV PATH="/app/server/.venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \

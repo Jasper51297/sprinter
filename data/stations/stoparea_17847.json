@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17847",
+ "name": "Bergen op Zoom",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992307","code":"1","mode":"rail","length_m":344.3,"access_points":[{"id":"node/2311318981","position_m":298.4,"lat":51.4945503,"lon":4.2961395,"level":null},{"id":"node/4608507906@area way/222154848","position_m":309.2,"lat":51.4946472,"lon":4.2961593,"level":"area way/222154848"},{"id":"node/4608507906@area way/549040355","position_m":309.2,"lat":51.4946472,"lon":4.2961593,"level":"area way/549040355"},{"id":"node/2311319008","position_m":344.2,"lat":51.4949643,"lon":4.2961897,"level":null}]},
+  {"platform_id":"2992308","code":"2","mode":"rail","length_m":361.8,"access_points":[{"id":"node/2311318981","position_m":298.4,"lat":51.4945503,"lon":4.2961395,"level":null},{"id":"node/4608507906@area way/222154848","position_m":309.2,"lat":51.4946472,"lon":4.2961593,"level":"area way/222154848"},{"id":"node/4608507906@area way/549040355","position_m":309.2,"lat":51.4946472,"lon":4.2961593,"level":"area way/549040355"},{"id":"node/2311319008","position_m":344.2,"lat":51.4949643,"lon":4.2961897,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992307","to_platform_id":"2992308","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992308","to_platform_id":"2992307","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18184",
+ "name": "Amsterdam Lelylaan",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2860887","code":"1","mode":"rail","length_m":349.2,"access_points":[{"id":"node/2313589861","position_m":114.8,"lat":52.3583256,"lon":4.8340157,"level":null},{"id":"node/2313589855","position_m":143.5,"lat":52.3580665,"lon":4.8340209,"level":null},{"id":"node/2313589847","position_m":158.7,"lat":52.3579286,"lon":4.834028,"level":null},{"id":"node/2313589829","position_m":178.8,"lat":52.3577474,"lon":4.8340349,"level":null},{"id":"node/12250436126","position_m":235.7,"lat":52.3572323,"lon":4.8340743,"level":null},{"id":"node/2313589811","position_m":256.8,"lat":52.3570413,"lon":4.8340324,"level":null}]},
+  {"platform_id":"2860888","code":"2","mode":"rail","length_m":349.2,"access_points":[{"id":"node/2313589861","position_m":114.8,"lat":52.3583256,"lon":4.8340157,"level":null},{"id":"node/2313589855","position_m":143.5,"lat":52.3580665,"lon":4.8340209,"level":null},{"id":"node/2313589847","position_m":158.7,"lat":52.3579286,"lon":4.834028,"level":null},{"id":"node/2313589829","position_m":178.8,"lat":52.3577474,"lon":4.8340349,"level":null},{"id":"node/12250436126","position_m":235.7,"lat":52.3572323,"lon":4.8340743,"level":null},{"id":"node/2313589811","position_m":256.8,"lat":52.3570413,"lon":4.8340324,"level":null}]},
+  {"platform_id":"3980624","code":null,"mode":"metro","length_m":null,"access_points":[]},
+  {"platform_id":"3980810","code":null,"mode":"metro","length_m":null,"access_points":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2860887","to_platform_id":"2860888","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2860888","to_platform_id":"2860887","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [
+  "3980624",
+  "3980810"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "metro 3980624: unmapped: no OSM metro platform within 150 m.",
+  "metro 3980810: unmapped: no OSM metro platform within 150 m.",
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->metro 3980624, 1->metro 3980810, 2->metro 3980624, 2->metro 3980810, metro 3980624->1, metro 3980624->2, metro 3980624->metro 3980810, metro 3980810->1, metro 3980810->2, metro 3980810->metro 3980624."
+ ]
+}

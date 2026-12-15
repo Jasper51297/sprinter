@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18260",
+ "name": "Nijkerk",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993519","code":"1","mode":"rail","length_m":274.6,"access_points":[{"id":"node/10249191814","position_m":6.4,"lat":52.22194,"lon":5.4932656,"level":null},{"id":"node/2313633215","position_m":58.2,"lat":52.2222939,"lon":5.4937621,"level":null},{"id":"node/10249191812","position_m":151.8,"lat":52.2229342,"lon":5.4946602,"level":null},{"id":"node/13201425503","position_m":214.9,"lat":52.2233644,"lon":5.4952683,"level":null}]},
+  {"platform_id":"2993520","code":"2","mode":"rail","length_m":279.6,"access_points":[{"id":"node/2313633205","position_m":0.0,"lat":52.2218206,"lon":5.4933494,"level":null},{"id":"node/13201405582","position_m":209.1,"lat":52.2232263,"lon":5.4954026,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993519","to_platform_id":"2993520","paths":[{"horizontal_m":55.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":24.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2993520","to_platform_id":"2993519","paths":[{"horizontal_m":55.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":18.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":24.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17841",
+ "name": "Schagen",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993842","code":"1","mode":"rail","length_m":283.8,"access_points":[{"id":"node/2313145286@area way/222341337","position_m":24.9,"lat":52.7856172,"lon":4.8050973,"level":"area way/222341337"},{"id":"node/2313145265","position_m":36.7,"lat":52.7855102,"lon":4.8051061,"level":null},{"id":"node/2313145257","position_m":72.1,"lat":52.785191,"lon":4.805135,"level":null},{"id":"node/2313145244","position_m":283.7,"lat":52.7832811,"lon":4.8053603,"level":null}]},
+  {"platform_id":"2993844","code":"3","mode":"rail","length_m":282.0,"access_points":[{"id":"node/2313145288","position_m":9.1,"lat":52.7856385,"lon":4.8052803,"level":null},{"id":"node/2313145290@area way/548678369","position_m":9.2,"lat":52.7856401,"lon":4.8053462,"level":"area way/548678369"},{"id":"node/2313145290@area way/98722625","position_m":9.2,"lat":52.7856401,"lon":4.8053462,"level":"area way/98722625"},{"id":"node/2313145291","position_m":9.2,"lat":52.7856417,"lon":4.805412,"level":null},{"id":"node/2313145274","position_m":19.6,"lat":52.7855462,"lon":4.8053556,"level":null},{"id":"node/2313145243","position_m":282.0,"lat":52.7831758,"lon":4.8055669,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993842","to_platform_id":"2993844","paths":[{"horizontal_m":82.3,"stairs_up_rise_m":3.12,"stairs_down_rise_m":1.81,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":57.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":3.6,"rise_m":-1.81,"label":"stairs down (direction from layers, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":25.2,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":6.2,"rise_m":3.12,"label":"stairs up (direction from layers, rise estimated from length)","safety_flags":[]}]},{"horizontal_m":112.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":55.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":14.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":42.1,"rise_m":0.0,"label":"path","safety_flags":[]}]}]},
+  {"from_platform_id":"2993844","to_platform_id":"2993842","paths":[{"horizontal_m":82.3,"stairs_up_rise_m":1.81,"stairs_down_rise_m":3.12,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":6.2,"rise_m":-3.12,"label":"stairs down (direction from layers, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":25.2,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":3.6,"rise_m":1.81,"label":"stairs up (direction from layers, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":57.1,"rise_m":0.0,"label":"footway","safety_flags":[]}]},{"horizontal_m":112.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":42.1,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":14.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":55.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->3, 3->1."
+ ]
+}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import logging
 import os
 import shutil
 from datetime import date, datetime
@@ -18,9 +19,13 @@ import polars as pl
 import pytest
 from pydantic import SecretStr
 
+from change_time_files import write_change_times
 from feeds import NETWORK, write_feed
+from sprinter_data.ns.change_times import load_change_times
 from sprinter_data.realtime.poller import FeedPoller
 from sprinter_data.settings import DataPaths, Settings
+from sprinter_data.snapshot.arrow_io import read_snapshot
+from sprinter_data.snapshot.build import CHANGE_TIMES_ATTRIBUTION
 from sprinter_worker import jobs
 from sprinter_worker import main as worker_main
 
@@ -104,6 +109,50 @@ def test_snapshot_days_setting_builds_its_own_snapshot(tmp_path: Path) -> None:
     assert current is not None and current.name == two
     manifest = json.loads((current / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["service_dates"] == ["20261214", "20261215"]
+
+
+def _station_times(paths: DataPaths, snapshot_id: str) -> dict[str, int]:
+    _, tables = read_snapshot(paths.snapshots / snapshot_id)
+    rows = tables.tables["complexes"].to_pylist()
+    return {r["complex_id"]: r["standard_change_s"] for r in rows}
+
+
+def test_snapshot_id_names_the_change_times_file(tmp_path: Path) -> None:
+    """Decision D28: the committed file is a build input, so a new file builds a new snapshot,
+    and the worker's start notices a snapshot built with another file."""
+    paths = DataPaths(tmp_path)
+    paths.change_times = write_change_times(tmp_path / "official" / "ct.csv")
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    first = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    sha = load_change_times(paths.change_times).sha256
+    assert first.endswith(f"-ct{sha[:8]}")
+    assert _station_times(paths, first)["stoparea:rtd"] == 300
+    manifest = json.loads((paths.snapshots / first / "manifest.json").read_text(encoding="utf-8"))
+    assert CHANGE_TIMES_ATTRIBUTION in manifest["attribution"]
+    assert not jobs.needs_snapshot(paths)
+    write_change_times(paths.change_times, {"rtd": 240, "sdm": 300, "ut": 300})
+    assert jobs.needs_snapshot(paths)
+    second = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    assert second != first and second.rsplit("-", 1)[0] == first.rsplit("-", 1)[0]
+    assert _station_times(paths, second)["stoparea:rtd"] == 240
+    assert not jobs.needs_snapshot(paths)
+
+
+@pytest.mark.parametrize("broken", ["missing", "invalid"])
+def test_a_broken_change_times_file_never_stops_the_timetable(
+    tmp_path: Path, broken: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    paths = DataPaths(tmp_path)
+    paths.change_times = tmp_path / "ct.csv"
+    if broken == "invalid":
+        paths.change_times.write_text("code,name,change_s\n", encoding="utf-8")
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    with caplog.at_level(logging.WARNING, logger="sprinter.worker"):
+        snapshot_id = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    assert snapshot_id.endswith("-ctnone")
+    assert "official change times not used; pass 1 uses the mode defaults" in caplog.text
+    assert set(_station_times(paths, snapshot_id).values()) == {-1}
+    assert not jobs.needs_snapshot(paths)  # no rebuild at every start
 
 
 @pytest.mark.parametrize(("value", "ok"), [("1", True), ("14", True), ("0", False), ("15", False)])
@@ -227,6 +276,27 @@ def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.Mon
     asyncio.run(asyncio.wait_for(worker.run(), timeout=5))
     assert calls[:2] == ["nightly", "monthly"]
     assert calls.count("tick") >= 2
+
+
+def test_worker_start_skips_the_build_for_a_current_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    worker.paths.change_times = write_change_times(tmp_path / "ct.csv")
+    tag = jobs.change_times_tag(load_change_times(worker.paths.change_times))
+    worker.paths.snapshots.mkdir(parents=True)
+    shutil.copytree(SAMPLE, worker.paths.snapshots / f"nl-20261214-5d-0-{tag}")
+    jobs.write_current_pointer(worker.paths, f"nl-20261214-5d-0-{tag}")
+    calls: list[str] = []
+    monkeypatch.setattr(worker, "nightly", lambda: calls.append("nightly"))
+    monkeypatch.setattr(worker, "monthly", lambda: calls.append("monthly"))
+
+    async def tick() -> None:
+        worker.stop.set()
+
+    monkeypatch.setattr(worker, "realtime_tick", tick)
+    asyncio.run(asyncio.wait_for(worker.run(), timeout=5))
+    assert calls == ["monthly"]  # no delay model yet; the snapshot is current
 
 
 def test_worker_daily_loop_runs_job(tmp_path: Path) -> None:

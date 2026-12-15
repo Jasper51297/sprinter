@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17949",
+ "name": "De Vink",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992629","code":"1","mode":"rail","length_m":266.7,"access_points":[{"id":"node/4382943326@area way/186762215","position_m":123.0,"lat":52.1471354,"lon":4.4560582,"level":"area way/186762215"},{"id":"node/2311547312","position_m":129.9,"lat":52.1471743,"lon":4.4561439,"level":null}]},
+  {"platform_id":"2992630","code":"2","mode":"rail","length_m":266.4,"access_points":[{"id":"node/4382943326@area way/186762215","position_m":122.8,"lat":52.1471354,"lon":4.4560582,"level":"area way/186762215"},{"id":"node/2311547312","position_m":129.7,"lat":52.1471743,"lon":4.4561439,"level":null}]},
+  {"platform_id":"2992631","code":"3","mode":"rail","length_m":265.1,"access_points":[{"id":"node/4382943347@area way/186762217","position_m":122.2,"lat":52.1470488,"lon":4.4562597,"level":"area way/186762217"},{"id":"node/2311547309","position_m":131.9,"lat":52.1471104,"lon":4.456366,"level":null}]},
+  {"platform_id":"2992632","code":"4","mode":"rail","length_m":264.9,"access_points":[{"id":"node/4382943347@area way/186762217","position_m":122.1,"lat":52.1470488,"lon":4.4562597,"level":"area way/186762217"},{"id":"node/2311547309","position_m":131.8,"lat":52.1471104,"lon":4.456366,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992629","to_platform_id":"2992630","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992630","to_platform_id":"2992629","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992631","to_platform_id":"2992632","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 3 / platform 4, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992632","to_platform_id":"2992631","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 3 / platform 4, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->3, 1->4, 2->3, 2->4, 3->1, 3->2, 4->1, 4->2."
+ ]
+}

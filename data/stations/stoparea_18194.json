@@ -1,0 +1,31 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18194",
+ "name": "Berlin-Spandau",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992430","code":null,"mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195250","code":"3","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195252","code":"5","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195253","code":"6","mode":"rail","length_m":null,"access_points":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "2992430",
+  "4195250",
+  "4195252",
+  "4195253"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "rail 2992430: unmapped: no OSM rail platform within 150 m.",
+  "3: unmapped: no OSM platform with ref 3.",
+  "5: unmapped: no OSM platform with ref 5.",
+  "6: unmapped: no OSM platform with ref 6.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: rail 2992430->3, rail 2992430->5, rail 2992430->6, 3->rail 2992430, 3->5, 3->6, 5->rail 2992430, 5->3, 5->6, 6->rail 2992430, 6->3, 6->5."
+ ]
+}

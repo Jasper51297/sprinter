@@ -9,6 +9,11 @@ its GTFS platforms, completed so the clip is self-contained:
    relations), and multipolygon member ways are completed;
 4. every node those ways need, even outside the radius, so way geometry is whole.
 
+All targets are selected together: each element is indexed once with the targets it belongs
+to, so the passes cost the same for one target as for hundreds. The clips are written in
+batches of ``WRITER_BATCH`` (one pass over the extract per batch). The output depends only on
+the extract and the targets.
+
 Each clip is written to ``<out>/<complex_id with ':' -> '_'>.osm.pbf``, with a
 ``manifest.json`` that ties the clips to the source extract (sha256, timestamp).
 
@@ -31,11 +36,19 @@ from pydantic import BaseModel, ConfigDict
 
 from .download import DEFAULT_DIR, PBF_NAME, DownloadError, OsmSource, read_source_info
 from .geo import LAT_M, LON_M_AT_EQUATOR, distance_m
-from .targets import TARGET_CODES, TargetComplex, fixture_snapshot, load_targets
+from .targets import (
+    TargetComplex,
+    fixture_snapshot,
+    known_position,
+    load_targets,
+    parse_stations,
+)
 
 CLIP_RADIUS_M = 400.0
 CLIP_VERSION = "1"
-CELL_DEG = 0.01
+CELL_DEG = 0.001  # grid of the near-node pass: about 111 m north-south, 69 m east-west
+WRITER_BATCH = 128  # clip files open at once (macOS shells allow 256 open files by default)
+WRITER_BUFFER = 256 * 1024  # bytes per clip writer; a clip is a few MB
 DEFAULT_CLIP_DIR = DEFAULT_DIR / "stations"
 MANIFEST = "manifest.json"
 _KEEP_RELATION_TAGS = {
@@ -54,10 +67,14 @@ class ClipTarget:
 
     @classmethod
     def for_complex(cls, c: TargetComplex, radius_m: float = CLIP_RADIUS_M) -> ClipTarget:
+        """Anchors: the complex centre and every platform, where GTFS gives a position."""
         anchors = [(c.lat, c.lon), *((p.lat, p.lon) for p in c.platforms)]
-        return cls(c.file_stem, c.complex_id, tuple(dict.fromkeys(anchors)), radius_m)
+        known = [a for a in anchors if known_position(*a)]
+        return cls(c.file_stem, c.complex_id, tuple(dict.fromkeys(known)), radius_m)
 
     def bbox(self) -> tuple[float, float, float, float]:
+        if not self.anchors:
+            raise ValueError(f"{self.complex_id}: no known position to clip around")
         lats = [a[0] for a in self.anchors]
         lons = [a[1] for a in self.anchors]
         dlat = self.radius_m / LAT_M
@@ -89,128 +106,228 @@ class ClipManifest(BaseModel):
 
 
 def _cells(t: ClipTarget) -> Iterable[tuple[int, int]]:
+    if not t.anchors:
+        return
     lat0, lat1, lon0, lon1 = t.bbox()
     for i in range(int(lat0 / CELL_DEG), int(lat1 / CELL_DEG) + 1):
         for j in range(int(lon0 / CELL_DEG), int(lon1 / CELL_DEG) + 1):
             yield i, j
 
 
-def _near_nodes(pbf: Path, targets: Sequence[ClipTarget]) -> dict[str, set[int]]:
-    grid: dict[tuple[int, int], list[ClipTarget]] = {}
-    for t in targets:
-        for cell in _cells(t):
-            grid.setdefault(cell, []).append(t)
-    near: dict[str, set[int]] = {t.key: set() for t in targets}
-    for n in osmium.FileProcessor(str(pbf), osmium.osm.NODE):
-        if not isinstance(n, osmium.osm.Node):
-            continue
+def _cell_inside(t: ClipTarget, cell: tuple[int, int]) -> bool:
+    """True when the whole grid cell lies within the radius of one anchor (a disc holds a
+    rectangle when it holds its four corners); 1 m to spare for the projection."""
+    i, j = cell
+    corners = [((i + di) * CELL_DEG, (j + dj) * CELL_DEG) for di in (0, 1) for dj in (0, 1)]
+    return any(
+        all(distance_m(lat, lon, a, b) <= t.radius_m - 1.0 for lat, lon in corners)
+        for a, b in t.anchors
+    )
+
+
+Owners = tuple[int, ...]  # indexes into the targets, ascending
+
+
+class _Owners:
+    """Element id -> the targets it belongs to. Equal tuples are shared, so the index of a
+    few million elements stays small."""
+
+    def __init__(self) -> None:
+        self.of: dict[int, Owners] = {}
+        self._interned: dict[Owners, Owners] = {}
+
+    def intern(self, owners: Iterable[int]) -> Owners:
+        key = tuple(sorted(set(owners)))
+        return self._interned.setdefault(key, key)
+
+    def add(self, element: int, owners: Owners) -> None:
+        old = self.of.get(element)
+        if old is None:
+            self.of[element] = owners
+        elif not set(owners) <= set(old):
+            self.of[element] = self.intern((*old, *owners))
+
+    def copy(self) -> _Owners:
+        other = _Owners()
+        other.of = dict(self.of)
+        other._interned = dict(self._interned)
+        return other
+
+    def count(self, n_targets: int) -> list[int]:
+        counts = [0] * n_targets
+        for owners in self.of.values():
+            for i in owners:
+                counts[i] += 1
+        return counts
+
+
+class _NearNodes(osmium.SimpleHandler):
+    """Nodes within the radius of each target. The only pass that sees every node in Python,
+    so it does as little as possible per node: one grid lookup, and a distance test only in
+    cells on the edge of a target's circle."""
+
+    def __init__(self, targets: Sequence[ClipTarget]) -> None:
+        super().__init__()
+        self.targets = targets
+        self.near = _Owners()
+        full: dict[tuple[int, int], list[int]] = {}
+        edge: dict[tuple[int, int], list[int]] = {}
+        for i, t in enumerate(targets):
+            for cell in _cells(t):
+                (full if _cell_inside(t, cell) else edge).setdefault(cell, []).append(i)
+        self.cells: dict[tuple[int, int], tuple[Owners, Owners]] = {
+            cell: (self.near.intern(full.get(cell, ())), tuple(sorted(edge.get(cell, ()))))
+            for cell in sorted(full.keys() | edge.keys())
+        }
+
+    def node(self, n: osmium.osm.Node) -> None:
         loc = n.location
         if not loc.valid():
-            continue
+            return
         lat, lon = loc.lat, loc.lon
-        hits = grid.get((int(lat / CELL_DEG), int(lon / CELL_DEG)))
-        if hits:
-            for t in hits:
-                if t.contains(lat, lon):
-                    near[t.key].add(n.id)
-    return near
+        hit = self.cells.get((int(lat / CELL_DEG), int(lon / CELL_DEG)))
+        if hit is None:
+            return
+        inside, edge = hit
+        if edge:
+            extra = [i for i in edge if self.targets[i].contains(lat, lon)]
+            if extra:
+                self.near.of[n.id] = self.near.intern((*inside, *extra))
+                return
+        if inside:
+            self.near.of[n.id] = inside
+
+
+def _near_nodes(pbf: Path, targets: Sequence[ClipTarget]) -> _Owners:
+    handler = _NearNodes(targets)
+    handler.apply_file(str(pbf))
+    return handler.near
 
 
 def _keep_relation(tags: dict[str, str]) -> bool:
     return any(tags.get(k) == v for k, v in _KEEP_RELATION_TAGS)
 
 
-def clip(pbf: Path, targets: Sequence[ClipTarget], out_dir: Path) -> dict[str, ClipEntry]:
-    """Write one clip per target; returns what was written."""
+def _select(pbf: Path, targets: Sequence[ClipTarget]) -> tuple[_Owners, _Owners, _Owners]:
+    """(nodes, ways, relations) of every clip, each element with the targets it belongs to."""
     near = _near_nodes(pbf, targets)
     tracker = osmium.IdTracker()
-    for ids in near.values():
-        for nid in ids:
-            tracker.add_node(nid)
+    for nid in near.of:
+        tracker.add_node(nid)
     tracker.complete_forward_references(str(pbf), relation_depth=0)
 
-    ways: dict[str, set[int]] = {t.key: set() for t in targets}
-    nodes: dict[str, set[int]] = {t.key: set(near[t.key]) for t in targets}
-    rels: dict[str, set[int]] = {t.key: set() for t in targets}
-    member_ways: dict[int, set[str]] = {}
+    nodes, ways, rels = near.copy(), _Owners(), _Owners()
+    member_ways: dict[int, set[int]] = {}
     proc = osmium.FileProcessor(str(pbf), osmium.osm.WAY | osmium.osm.RELATION)
     for obj in proc.with_filter(tracker.id_filter()):
         if isinstance(obj, osmium.osm.Way):
             refs = [n.ref for n in obj.nodes]
-            for t in targets:
-                if any(r in near[t.key] for r in refs):
-                    ways[t.key].add(obj.id)
-                    nodes[t.key].update(refs)
+            hit: set[int] = set()
+            for r in refs:
+                hit.update(near.of.get(r, ()))
+            if hit:
+                owners = nodes.intern(hit)
+                ways.add(obj.id, owners)
+                for r in refs:
+                    nodes.add(r, owners)
         elif isinstance(obj, osmium.osm.Relation):
             tags = {tag.k: tag.v for tag in obj.tags}
             if not _keep_relation(tags):
                 continue
             members = [(m.type, m.ref) for m in obj.members]
-            for t in targets:
-                if any(
-                    (kind == "w" and ref in ways[t.key]) or (kind == "n" and ref in near[t.key])
-                    for kind, ref in members
-                ):
-                    rels[t.key].add(obj.id)
-                    if tags.get("type") == "multipolygon":
-                        for kind, ref in members:
-                            if kind == "w" and ref not in ways[t.key]:
-                                member_ways.setdefault(ref, set()).add(t.key)
+            hit = set()
+            for kind, ref in members:
+                if kind == "w":
+                    hit.update(ways.of.get(ref, ()))
+                elif kind == "n":
+                    hit.update(near.of.get(ref, ()))
+            if not hit:
+                continue
+            rels.add(obj.id, rels.intern(hit))
+            if tags.get("type") == "multipolygon":
+                for kind, ref in members:
+                    if kind == "w":
+                        missing = hit - set(ways.of.get(ref, ()))
+                        if missing:
+                            member_ways.setdefault(ref, set()).update(missing)
 
     if member_ways:
         wf = osmium.filter.IdFilter(member_ways)
         wf.enable_for(osmium.osm.WAY)
         for way in osmium.FileProcessor(str(pbf), osmium.osm.WAY).with_filter(wf):
             if isinstance(way, osmium.osm.Way):
-                refs = [n.ref for n in way.nodes]
-                for key in member_ways[way.id]:
-                    ways[key].add(way.id)
-                    nodes[key].update(refs)
+                owners = ways.intern(member_ways[way.id])
+                ways.add(way.id, owners)
+                for n in way.nodes:
+                    nodes.add(n.ref, owners)
+    return nodes, ways, rels
 
-    final = osmium.IdTracker()
-    for key in nodes:
-        for nid in nodes[key]:
-            final.add_node(nid)
-        for wid in ways[key]:
-            final.add_way(wid)
-        for rid in rels[key]:
-            final.add_relation(rid)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    tmp = {t.key: out_dir / f"{t.key}.osm.pbf.tmp" for t in targets}
+def _write_batch(
+    pbf: Path,
+    batch: Sequence[int],
+    paths: dict[int, Path],
+    owners: tuple[_Owners, _Owners, _Owners],
+) -> None:
+    """One pass over the extract that writes the clips of ``batch`` (target indexes)."""
+    nodes, ways, rels = owners
+    wanted = set(batch)
+    ids = osmium.IdTracker()
+    for index, add in ((nodes, ids.add_node), (ways, ids.add_way), (rels, ids.add_relation)):
+        for element, who in index.of.items():
+            if not wanted.isdisjoint(who):
+                add(element)
     writers = {
-        k: osmium.SimpleWriter(osmium.io.File(str(p), "pbf"), overwrite=True)
-        for k, p in tmp.items()
+        i: osmium.SimpleWriter(
+            osmium.io.File(str(paths[i]), "pbf"), bufsz=WRITER_BUFFER, overwrite=True
+        )
+        for i in batch
     }
     try:
-        for obj in osmium.FileProcessor(str(pbf)).with_filter(final.id_filter()):
+        for obj in osmium.FileProcessor(str(pbf)).with_filter(ids.id_filter()):
             if isinstance(obj, osmium.osm.Node):
-                for key, writer in writers.items():
-                    if obj.id in nodes[key]:
-                        writer.add_node(obj)
+                index = nodes
             elif isinstance(obj, osmium.osm.Way):
-                for key, writer in writers.items():
-                    if obj.id in ways[key]:
-                        writer.add_way(obj)
+                index = ways
             elif isinstance(obj, osmium.osm.Relation):
-                for key, writer in writers.items():
-                    if obj.id in rels[key]:
-                        writer.add_relation(obj)
+                index = rels
+            else:
+                continue
+            for i in index.of.get(obj.id, ()):
+                writer = writers.get(i)
+                if writer is not None:
+                    writer.add(obj)
     finally:
         for writer in writers.values():
             writer.close()
+
+
+def clip(pbf: Path, targets: Sequence[ClipTarget], out_dir: Path) -> dict[str, ClipEntry]:
+    """Write one clip per target; returns what was written.
+
+    Element selection takes three passes over the extract whatever the number of targets;
+    writing takes one more pass per ``WRITER_BATCH`` targets, so no more files than that are
+    open at once.
+    """
+    owners = _select(pbf, targets)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = {i: out_dir / f"{t.key}.osm.pbf.tmp" for i, t in enumerate(targets)}
+    order = list(range(len(targets)))
+    for start in range(0, len(order), WRITER_BATCH):
+        _write_batch(pbf, order[start : start + WRITER_BATCH], tmp, owners)
+    counts = [index.count(len(targets)) for index in owners]
     entries: dict[str, ClipEntry] = {}
-    for t in targets:
+    for i, t in enumerate(targets):
         final_path = out_dir / f"{t.key}.osm.pbf"
-        tmp[t.key].replace(final_path)
+        tmp[i].replace(final_path)
         entries[t.complex_id] = ClipEntry(
             complex_id=t.complex_id,
             file=final_path.name,
             radius_m=t.radius_m,
             anchors=list(t.anchors),
-            nodes=len(nodes[t.key]),
-            ways=len(ways[t.key]),
-            relations=len(rels[t.key]),
+            nodes=counts[0][i],
+            ways=counts[1][i],
+            relations=counts[2][i],
         )
     return entries
 
@@ -278,12 +395,14 @@ def ensure_clips(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Clip the OSM extract around target stations.")
-    parser.add_argument("--stations", default=",".join(TARGET_CODES))
+    parser.add_argument(
+        "--stations", default="", help="IFF codes or complex ids; default: every target"
+    )
     parser.add_argument("--pbf", type=Path, default=DEFAULT_DIR / PBF_NAME)
     parser.add_argument("--out", type=Path, default=DEFAULT_CLIP_DIR)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
-    targets = load_targets(fixture_snapshot(), [s.strip() for s in args.stations.split(",")])
+    targets = load_targets(fixture_snapshot(), parse_stations(args.stations))
     manifest = ensure_clips(targets, pbf=args.pbf, clip_dir=args.out, force=args.force)
     for e in manifest.clips.values():
         print(f"{e.complex_id}: {e.file} nodes={e.nodes} ways={e.ways} relations={e.relations}")

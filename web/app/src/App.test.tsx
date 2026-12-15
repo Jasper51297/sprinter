@@ -94,7 +94,7 @@ describe('search → results → transfer → outcome, on the server', () => {
     expect(screen.getByText(/stairs down \(30 steps\)/)).toBeInTheDocument();
     expect(screen.getByText(/assumes you are at the best door/)).toBeInTheDocument();
     expect(screen.getByText('1.1 m/s (3.8 km/h)')).toBeInTheDocument();
-    expect(screen.getByText('3 min')).toBeInTheDocument(); // NS change time at Rotterdam
+    expect(screen.getByText('5 min')).toBeInTheDocument(); // NS change time at Rotterdam (IFF)
   });
 
   it('logs an outcome on the server in two taps, adds seconds, and shows it in history', async () => {

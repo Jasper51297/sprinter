@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18265",
+ "name": "Barendrecht",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992400","code":"2","mode":"rail","length_m":294.3,"access_points":[{"id":"node/13450560236@0","position_m":0.0,"lat":51.8555721,"lon":4.5523694,"level":"0"},{"id":"node/4417743275","position_m":8.6,"lat":51.8555015,"lon":4.5524254,"level":null},{"id":"node/4417743272","position_m":272.9,"lat":51.8535425,"lon":4.554628,"level":"1"}]},
+  {"platform_id":"2992401","code":"3","mode":"rail","length_m":294.3,"access_points":[{"id":"node/13450560236@0","position_m":0.0,"lat":51.8555721,"lon":4.5523694,"level":"0"},{"id":"node/4417743275","position_m":8.6,"lat":51.8555015,"lon":4.5524254,"level":null},{"id":"node/4417743272","position_m":272.9,"lat":51.8535425,"lon":4.554628,"level":"1"}]},
+  {"platform_id":"2992402","code":"4","mode":"rail","length_m":294.4,"access_points":[{"id":"node/13450560244@0","position_m":0.0,"lat":51.8554964,"lon":4.5521917,"level":"0"},{"id":"node/1975095997","position_m":7.8,"lat":51.8554275,"lon":4.5522311,"level":null},{"id":"node/1787467053","position_m":271.7,"lat":51.8534632,"lon":4.5544111,"level":"1"}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992400","to_platform_id":"2992401","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992400","to_platform_id":"2992402","paths":[{"horizontal_m":26.0,"stairs_up_rise_m":5.95,"stairs_down_rise_m":5.95,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":8.6,"rise_m":5.95,"label":"stairs up (35 steps)","safety_flags":[]},{"kind":"walk","length_m":26.0,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":7.8,"rise_m":-5.95,"label":"stairs down (35 steps)","safety_flags":[]}]}]},
+  {"from_platform_id":"2992401","to_platform_id":"2992400","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"2992401","to_platform_id":"2992402","paths":[{"horizontal_m":26.0,"stairs_up_rise_m":5.95,"stairs_down_rise_m":5.95,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":8.6,"rise_m":5.95,"label":"stairs up (35 steps)","safety_flags":[]},{"kind":"walk","length_m":26.0,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":7.8,"rise_m":-5.95,"label":"stairs down (35 steps)","safety_flags":[]}]}]},
+  {"from_platform_id":"2992402","to_platform_id":"2992400","paths":[{"horizontal_m":26.0,"stairs_up_rise_m":5.95,"stairs_down_rise_m":5.95,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":7.8,"rise_m":5.95,"label":"stairs up (35 steps)","safety_flags":[]},{"kind":"walk","length_m":26.0,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":8.6,"rise_m":-5.95,"label":"stairs down (35 steps)","safety_flags":[]}]}]},
+  {"from_platform_id":"2992402","to_platform_id":"2992401","paths":[{"horizontal_m":26.0,"stairs_up_rise_m":5.95,"stairs_down_rise_m":5.95,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":7.8,"rise_m":5.95,"label":"stairs up (35 steps)","safety_flags":[]},{"kind":"walk","length_m":26.0,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":8.6,"rise_m":-5.95,"label":"stairs down (35 steps)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

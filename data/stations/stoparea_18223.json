@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18223",
+ "name": "Harlingen",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993051","code":"1","mode":"rail","length_m":178.9,"access_points":[{"id":"node/2311719643","position_m":11.1,"lat":53.1704056,"lon":5.4244677,"level":null},{"id":"node/2311719646","position_m":11.4,"lat":53.1704549,"lon":5.4244663,"level":null},{"id":"node/2311719649","position_m":89.6,"lat":53.1704864,"lon":5.4256376,"level":null},{"id":"node/10796619206","position_m":139.3,"lat":53.17052,"lon":5.4263806,"level":null}]},
+  {"platform_id":"2993052","code":"2","mode":"rail","length_m":129.6,"access_points":[{"id":"node/2311719641","position_m":0.0,"lat":53.1703633,"lon":5.4246296,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993051","to_platform_id":"2993052","paths":[{"horizontal_m":13.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":3.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":10.7,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]}]}]},
+  {"from_platform_id":"2993052","to_platform_id":"2993051","paths":[{"horizontal_m":13.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":10.7,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"crossing","length_m":3.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

@@ -9,7 +9,7 @@ Every fact below is tagged with how it was established:
 
 Re-check anything [secondary] or [unverified] before building on it, and update this file when you do.
 
-Facts were last checked on **2026-12-11**, the NS API facts against the live API.
+Facts were last checked on **2026-12-11**, the NS API facts against the live API; NS IFF (section 3) on **2026-12-15**.
 
 ## 1. GTFS-NL static timetable (OVapi)
 
@@ -71,14 +71,25 @@ Facts were last checked on **2026-12-11**, the NS API facts against the live API
 
 ## 3. NS IFF via NDOV Loket / GOVI
 
-- **URL:** `https://data.ndovloket.nl/ns/ns-latest.zip`, about 9.6 MB. [primary]
+- **URL:** `https://data.ndovloket.nl/ns/ns-latest.zip`, about 9.6 MB. It answers HTTP 200 without a login, sends `ETag` and `Last-Modified`, and answers 304 to a matching `If-None-Match`. The zip of 2026-12-08 holds 17 `.dat` files, among them `stations.dat`, `changes.dat`, `timetbls.dat` and `footnote.dat`. [feed 2026-12-15]
 - **Spec:** <https://data.ndovloket.nl/docs/iff/Publicatiedocument%20IFF_%20v.1.5.pdf> [primary]
-  - `stations.dat` contains NS's **standard change time per station**, in minutes.
+  - `stations.dat` contains NS's **standard change time per station**, in minutes, and a "maximum change time".
   - `changes.dat` lists train-to-train exceptions (0 not allowed, 1 allowed, 2 preferred), without minutes.
-  - `contconn.dat` (inter-station walking) is specified but **missing from the zip** (checked 2026-12-11).
+  - `contconn.dat` (inter-station walking) is specified but **missing from the zip** (checked 2026-12-11 and 2026-12-15).
   - **There are no platform-pair change times anywhere.**
-- **Access terms are ambiguous.** The site root carries a CC0 licence file, but NS's spec says access is "geregeld met een abonnement" and the GOVI FAQ asks users to register and sign an agreement. Terms must be confirmed before IFF is used. [primary]
-- **Use in Sprinter:** IFF is not loaded. Every complex's `standard_change_s` in the snapshot is `-1` (unknown), so where no official change rule from GTFS `transfers.txt` decides a change, pass 1 uses the defaults in `config/modes.yaml`: the mode's `conservative_change_s`, or `cross_mode_change_s` between modes.
+- **`stations.dat` as published** (IFF version 16, valid 2026-12-07 to 2027-12-11) [feed 2026-12-15]:
+  - Code page 1252 (names such as "Feanwâlden" and "Düsseldorf Hbf"), `\r\n` line ends.
+  - Header line `@100,07122026,11122027,0016,IFF Standaard uit RIF`: company, valid from and valid until (`DDMMYYYY`), version, description.
+  - 811 records of ten comma-separated, space-padded fields: transfer station (0/1), station code (lowercase, as GTFS-NL's `stop_code`), standard change time, maximum change time, country code, a time-zone field, three fields Sprinter does not read, and the name.
+  - The maximum change time equals the standard change time in all 811 records.
+  - 412 records are transfer stations. The Dutch ones have 2 min (129), 4 min (235) or 5 min (44), except Eindhoven Stadion (0 min). Three transfer stations abroad (Flensburg, Frankfurt Flughafen Regionalbahnhof, København H) have 0 min. The 399 other records (stations abroad and a few Dutch special stops) have 0 min, except one German station with 2 min.
+- **Access and licence:** using IFF needs the GOVI/NDOV user agreement; the project's maintainer signed it on 2026-12-15. Article 3.1 of that agreement: "Afnemer mag brongegevens, al dan niet in bewerkte vorm, doorleveren aan partijen onder een CC0 vrijwaring." Data derived from IFF may therefore be published, but only under CC0 1.0. [primary]
+- **Use in Sprinter** (decision D28):
+  - `make ns-change-times` (`server/src/sprinter_data/ns/iff.py`) downloads the zip with a generic User-Agent (no contact details), reads only `stations.dat`, and writes `data/official/ns-change-times.csv`: every transfer station with a standard change time of at least 2 minutes (408 stations; transfer stations with less are left out and listed by the refresh), in seconds, under CC0 1.0. It runs only when `SPRINTER_NDOV_AGREEMENT=signed`. `data/official/README.md` describes the file.
+  - The snapshot builder gives each complex whose IFF code is in the file that time as `standard_change_s`; every other complex gets `-1` (unknown). Where no official change rule from GTFS `transfers.txt` decides a change, pass 1 uses the station's time for rail → rail, else the defaults in `config/modes.yaml`.
+  - Fixture `tt2027_20261214`: 393 of its 583 rail complexes get a time (121 × 2 min, 229 × 4 min, 43 × 5 min). The other 190 are stations abroad. 15 codes in the file are no rail complex there: metro stations (`asdn`, `beurs`, `cpbr`, `vmw`), the heritage railway in South Limburg (`sph`, `spv`, `wij`, `wtm`), event stations (`hry`, `rtst`), transferia (`hrnt`, `ledt`), Maastricht Randwyck (`mtr`; GTFS-NL has Maastricht Brightlands, `mtbl`, which the file also lists) and Dronten and Kampen Zuid (`dron`, `kpnz`), which no train serves in that fixture. [feed 2026-12-15]
+  - `changes.dat` is not loaded: GTFS-NL `transfers.txt` carries its rules.
+  - The worker, the API, the image build and CI never contact NDOV.
 - **Historical KV6/KV15 archives:** available on request, at cost. [primary] <https://govi.nu/faq.html>
 
 ## 4. NS Reisinformatie API
@@ -160,7 +171,7 @@ Sprinter uses the API server-side only: `POST /api/live` calls the journey endpo
 
 - The only open source of indoor station geometry (GTFS-NL has no pathways).
 - **Source:** Geofabrik Netherlands extract, `https://download.geofabrik.de/europe/netherlands/netherlands-latest.osm.pbf`, which redirects to a dated file (`netherlands-261210.osm.pbf` on 2026-12-11). Geofabrik publishes an `.md5` next to it. [primary, 2026-12-11]
-- **Download:** `make osm-download` fetches the extract into `data/raw/osm/` (gitignored) and records its URL, size, sha256 and the replication timestamp from the PBF header next to it. Every station artefact copies the sha256 and timestamp (`source_sha256`, `osm_timestamp`). The artefacts in `data/stations/` come from the extract with 1,416,234,585 bytes, sha256 `1510405c0027603a575815ab1142927a373e71d1b9e490d542e7dbbe2a104970`, replication timestamp `2026-12-10T21:21:06Z`. [feed 2026-12-11]
-- **Clipped locally** with pyosmium: everything within 400 m of each target complex's centre or any of its GTFS platforms. The public Overpass API is not used.
-- **Coverage:** surveyed in `docs/station-coverage.md`. All seven target complexes (ut, asd, asdz, rtd, gvc, amf, sdm) have every GTFS platform mapped and every platform pair routed; known gaps are listed there (e.g. Den Haag platform 12 is reachable only by lift in OSM). [feed 2026-12-11]
+- **Download:** `make osm-download` fetches the extract into `data/raw/osm/` (gitignored), checks it against Geofabrik's `.md5`, and records its URL, size, sha256 and the replication timestamp from the PBF header next to it. An interrupted transfer continues from where its `.part` file ends (HTTP range request, up to 5 attempts). Every station artefact copies the sha256 and timestamp (`source_sha256`, `osm_timestamp`). The artefacts in `data/stations/` come from the extract with 1,416,803,195 bytes, sha256 `8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740`, replication timestamp `2026-12-14T21:21:21Z`. [feed 2026-12-15]
+- **Clipped locally** with pyosmium: everything within 400 m of each target complex's centre or any of its GTFS platforms. The targets are every complex with two or more platforms in the fixture snapshot (decision D29). The public Overpass API is not used.
+- **Coverage:** `docs/station-coverage.md` gives the method, the plausibility gates and the nationwide summary; `data/stations/coverage.csv` has one row per station. [feed 2026-12-15]
 - **Licence:** ODbL 1.0. Show "© OpenStreetMap contributors" with a link to <https://www.openstreetmap.org/copyright>. The station artefacts in `data/stations/` are a derivative database: each carries this attribution in its `notes`, and they are share-alike if ever published.

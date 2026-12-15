@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18013",
+ "name": "Helmond 't Hout",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993090","code":"1","mode":"rail","length_m":300.7,"access_points":[{"id":"node/13320225418","position_m":101.1,"lat":51.4680215,"lon":5.631042,"level":null},{"id":"node/1133580380","position_m":128.1,"lat":51.4681129,"lon":5.6314038,"level":null}]},
+  {"platform_id":"2993091","code":"2","mode":"rail","length_m":300.5,"access_points":[{"id":"node/1133580472","position_m":48.6,"lat":51.4677377,"lon":5.6304119,"level":null},{"id":"node/1133580438","position_m":104.4,"lat":51.467927,"lon":5.6311576,"level":null},{"id":"node/8444079652","position_m":124.9,"lat":51.4679955,"lon":5.6314328,"level":null},{"id":"node/1030089786","position_m":300.4,"lat":51.4685831,"lon":5.6337831,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 candidate paths failed the sanity or detour checks and were dropped.",
+  "gate sanity: 1 -> 2: 1120 m > 800 m; the engine uses its heuristic [2993090 -> 2993091]",
+  "gate sanity: 2 -> 1: 1120 m > 800 m; the engine uses its heuristic [2993091 -> 2993090]"
+ ]
+}

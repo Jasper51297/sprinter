@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18239",
+ "name": "Helmond Brandevoort",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3670851","code":"1","mode":"rail","length_m":270.9,"access_points":[{"id":"node/8444073435","position_m":135.5,"lat":51.4625478,"lon":5.6088714,"level":null}]},
+  {"platform_id":"3670852","code":"2","mode":"rail","length_m":270.9,"access_points":[{"id":"node/9919097805","position_m":150.9,"lat":51.4624666,"lon":5.6091619,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3670851","to_platform_id":"3670852","paths":[{"horizontal_m":99.5,"stairs_up_rise_m":10.14,"stairs_down_rise_m":6.59,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":3.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":22.1,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"stairs","length_m":20.3,"rise_m":10.14,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":29.1,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":19.8,"rise_m":-6.59,"label":"stairs down (11 steps; 39 steps)","safety_flags":[]},{"kind":"walk","length_m":44.7,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3670852","to_platform_id":"3670851","paths":[{"horizontal_m":99.5,"stairs_up_rise_m":6.59,"stairs_down_rise_m":10.14,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":44.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":19.8,"rise_m":6.59,"label":"stairs up (11 steps; 39 steps)","safety_flags":[]},{"kind":"walk","length_m":29.1,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":20.3,"rise_m":-10.14,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.1,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":3.6,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->2, 2->1."
+ ]
+}

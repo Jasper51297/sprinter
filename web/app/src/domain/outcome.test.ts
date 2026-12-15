@@ -91,7 +91,7 @@ describe('buildOutcomeRecord', () => {
       profileId: 'running',
       outcome: 'room',
     });
-    expect(stored?.record.predicted.needed_s).toBe(180);
+    expect(stored?.record.predicted.needed_s).toBe(300); // NS's time at Rotterdam Centraal
     expect(stored?.record.predicted.personal).toEqual({
       movement_s: own.onPlatform + own.horizontal + own.vertical,
       fixed_s: own.alight + own.gates,

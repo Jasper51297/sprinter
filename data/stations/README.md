@@ -1,0 +1,64 @@
+# Station maps
+
+Walking paths between the platforms of every station complex with two or more platforms, built
+from OpenStreetMap by `make stations` (method, gates and coverage: `docs/station-coverage.md`).
+
+| File | Content |
+|---|---|
+| `stoparea_*.json` | One station artefact per complex (contract `server/src/sprinter_contracts/station.py`; path semantics `docs/transfer-model.md`). The engine reads these. |
+| `transfer-times.csv` | One row per ordered platform pair of every artefact. |
+| `coverage.csv` | One row per artefact. |
+| `overrides/` | Corrections checked on site (`docs/station-coverage.md`, "Overrides"). |
+
+`make stations` writes the artefacts and then both tables from the artefacts.
+`server/tests/test_station_artefacts.py` fails when a table differs from what the artefacts give.
+
+**Licence.** Map data © OpenStreetMap contributors, ODbL 1.0
+(<https://www.openstreetmap.org/copyright>). The artefacts and both tables are a derived database
+of OpenStreetMap, and share-alike applies to them.
+
+## Terms
+
+- **Best path** of a profile: the path the engine's personal model uses for that profile, the
+  one with the least `pathTime` (`docs/transfer-model.md`). Paths with a lift only count when
+  the pair has no path without one.
+- **Default profiles:** relaxed, brisk, running and sprint with the values of decision M1
+  (`server/src/sprinter_engine/profiles.py`).
+
+## transfer-times.csv
+
+Rows are ordered by station name, then by platform (by number: 2, 5, 5a, 10; platforms
+without a code last).
+
+| Column | Meaning |
+|---|---|
+| `station` | IFF code of the station; the complex id for a complex without one (metro only) |
+| `name` | Station name |
+| `from`, `to` | Platform code; a platform without a code (metro) is `metro <stop id>` |
+| `from_id`, `to_id` | GTFS stop ids of the platforms |
+| `geometry` | `osm` or `osm+manual` (an override is used): the artefact has paths for the pair. `heuristic`: it has none, and the engine uses its heuristic geometry (risk unknown, decision R3) |
+| `reason` | Why a `heuristic` row has no path: `unmapped` (a platform has no OSM platform), `no-path` (OSM does not connect the platforms), or `gate-platform-far`, `gate-platform-ambiguous`, `gate-sanity`, `gate-detour`, `gate-slow` (a plausibility gate rejected a platform's match or every path of the pair). Empty for mapped pairs. |
+| `horizontal_m` | Walking distance on the flat of the running profile's best path, m |
+| `stairs_up_m`, `stairs_down_m` | Summed rise of the stairs up and down on that path, m |
+| `escalators`, `lifts` | Escalators and lift rides on that path |
+| `flags` | On that path, separated by `;`: the safety flags `level_crossing`, `crowded`, `narrow_platform`; `lift_only` (every path of the pair needs a lift); `rise_estimated` (a stair or escalator rise is estimated from its mapped length); `direction_unknown` (OSM does not say which way a stair or escalator goes) |
+| `relaxed_s`, `brisk_s`, `running_s`, `sprint_s` | Walking time of each default profile on its own best path, s: the walk on both platforms (`on_platform_default_m` at the profile's flat pace) plus `pathTime`, as the personal model computes them. **Walking only:** getting off, the personal reserve, the door-close lead, ticket gates (rail ↔ metro) and calibration are not included. |
+
+## coverage.csv
+
+Rows are ordered by station name.
+
+| Column | Meaning |
+|---|---|
+| `station`, `name` | As in `transfer-times.csv` |
+| `complex_id` | Complex id in the timetable snapshot (also the artefact's file name) |
+| `coverage` | `osm-routed` (every platform mapped, every pair has a path), `osm-partial` (some pairs have paths), `heuristic` (none) |
+| `platforms`, `mapped` | GTFS platforms of the complex; of those, matched to an OSM platform |
+| `pairs`, `routed` | Ordered platform pairs; of those, with OSM paths |
+| `rise_estimated` | Routed pairs whose running best path has a rise estimated from mapped length |
+| `rise_estimated_share` | `rise_estimated` / `routed`, two decimals; empty without routed pairs |
+| `direction_unknown` | Routed pairs whose running best path has a stair or escalator of unknown direction |
+| `lift_only` | Routed pairs that only a lift connects |
+| `level_crossing` | Routed pairs whose running best path crosses tracks at a level crossing |
+| `gate_platform_far`, `gate_platform_ambiguous` | Platforms whose OSM match that gate rejected |
+| `gate_sanity`, `gate_detour`, `gate_slow` | Ordered pairs that gate rejected |

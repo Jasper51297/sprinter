@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:343749",
+ "name": "Delft Campus",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992593","code":"2","mode":"rail","length_m":299.5,"access_points":[{"id":"node/9579609329@area way/901380457","position_m":74.4,"lat":51.9912744,"lon":4.3647101,"level":"area way/901380457"},{"id":"node/9579609343","position_m":77.3,"lat":51.9912489,"lon":4.364724,"level":null},{"id":"node/9353004283","position_m":79.2,"lat":51.991233,"lon":4.3647324,"level":null}]},
+  {"platform_id":"2992595","code":"4","mode":"rail","length_m":287.7,"access_points":[{"id":"node/9579609330@area way/736614099","position_m":74.3,"lat":51.9912307,"lon":4.3645005,"level":"area way/736614099"},{"id":"node/9579609342","position_m":77.1,"lat":51.9912069,"lon":4.3645118,"level":null},{"id":"node/9353004282","position_m":79.0,"lat":51.9911902,"lon":4.3645202,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992593","to_platform_id":"2992595","paths":[{"horizontal_m":15.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":15.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"2992595","to_platform_id":"2992593","paths":[{"horizontal_m":15.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":15.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

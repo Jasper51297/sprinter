@@ -1,0 +1,31 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:638919",
+ "name": "Herford",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4220783","code":"4","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4220784","code":"5","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4220785","code":"6","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4220786","code":"7","mode":"rail","length_m":null,"access_points":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4220783",
+  "4220784",
+  "4220785",
+  "4220786"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "4: unmapped: GTFS gives no position for this stop.",
+  "5: unmapped: GTFS gives no position for this stop.",
+  "6: unmapped: GTFS gives no position for this stop.",
+  "7: unmapped: GTFS gives no position for this stop.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 4->5, 4->6, 4->7, 5->4, 5->6, 5->7, 6->4, 6->5, 6->7, 7->4, 7->5, 7->6."
+ ]
+}

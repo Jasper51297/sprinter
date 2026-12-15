@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18029",
+ "name": "Leerdam",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993332","code":"1","mode":"rail","length_m":171.9,"access_points":[{"id":"node/14377857904","position_m":0.0,"lat":51.8945686,"lon":5.0929371,"level":null},{"id":"node/10123798702","position_m":0.1,"lat":51.8945478,"lon":5.0929405,"level":null},{"id":"node/14377857903","position_m":31.3,"lat":51.8945734,"lon":5.0933933,"level":null},{"id":"node/14377857902","position_m":66.9,"lat":51.8945947,"lon":5.0939098,"level":null},{"id":"node/14377857912","position_m":171.9,"lat":51.8946809,"lon":5.0954321,"level":null}]},
+  {"platform_id":"2993333","code":"2","mode":"rail","length_m":170.0,"access_points":[{"id":"node/14377857905","position_m":170.0,"lat":51.8946033,"lon":5.092393,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993332","to_platform_id":"2993333","paths":[{"horizontal_m":43.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":19.6,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":6.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.2,"rise_m":0.0,"label":"path","safety_flags":[]}]}]},
+  {"from_platform_id":"2993333","to_platform_id":"2993332","paths":[{"horizontal_m":43.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":17.2,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":6.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":19.6,"rise_m":0.0,"label":"path","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:617444",
+ "name": "De Akkers",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3989159","code":"2","mode":"metro","length_m":118.8,"access_points":[{"id":"node/2315101041","position_m":8.7,"lat":51.833256,"lon":4.3192467,"level":null}]},
+  {"platform_id":"3989161","code":"1","mode":"metro","length_m":118.8,"access_points":[{"id":"node/2315101041","position_m":8.7,"lat":51.833256,"lon":4.3192467,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3989159","to_platform_id":"3989161","paths":[{"horizontal_m":59.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":59.9,"rise_m":0.0,"label":"same platform (platform 1;2): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3989161","to_platform_id":"3989159","paths":[{"horizontal_m":59.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":59.9,"rise_m":0.0,"label":"same platform (platform 1;2): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

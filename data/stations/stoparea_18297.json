@@ -1,0 +1,20 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18297",
+ "name": "Vlissingen Souburg",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2994128","code":"1","mode":"rail","length_m":278.4,"access_points":[{"id":"node/2311222316","position_m":278.4,"lat":51.4644942,"lon":3.5948464,"level":null}]},
+  {"platform_id":"2994129","code":"2","mode":"rail","length_m":278.4,"access_points":[{"id":"node/2311222334","position_m":0.4,"lat":51.4647781,"lon":3.5952601,"level":null},{"id":"node/2311222347","position_m":10.6,"lat":51.464849,"lon":3.5953938,"level":null},{"id":"node/2311222352","position_m":15.0,"lat":51.4648885,"lon":3.5954011,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+ ]
+}

@@ -13,9 +13,10 @@ What is walkable:
 Areas are crossed in straight lines between the walkable nodes on or inside them, as long as
 the line stays inside the area.
 
-Tracks are never crossed except at a mapped pedestrian level crossing (``railway=crossing``)
-or over tram tracks; both are flagged ``level_crossing``. A footway that meets a rail track at
-an untagged node is cut there and reported.
+Tracks are never crossed except at a mapped level crossing (``railway=crossing`` for
+pedestrians, ``railway=level_crossing`` where a walkable road crosses) or over tram tracks;
+all are flagged ``level_crossing`` (decision M5). A walkway that meets a rail track at any other
+node is cut there and reported.
 """
 
 from __future__ import annotations
@@ -78,6 +79,10 @@ STAIR_RISE_PER_M = 0.5  # rise per metre of mapped stair length, when nothing el
 MIN_RISE_M = 1.0
 MAX_ESTIMATED_RISE_M = 8.0
 AREA_LINKS_PER_NODE = 12
+LEVEL_CROSSINGS = frozenset({"crossing", "level_crossing"})  # railway=* where tracks are crossed
+# Words in segment labels that mark estimated numbers (read back by quality.marks).
+RISE_ESTIMATED = "rise estimated from length"
+DIRECTION_UNKNOWN = "direction unknown"
 
 
 @dataclass(frozen=True)
@@ -203,8 +208,10 @@ def platform_mode(tags: Mapping[str, str]) -> Mode | None:
         return Mode.RAIL
     if tags.get("tram") == "yes":
         return Mode.TRAM
-    if tags.get("bus") == "yes" or tags.get("highway") == "platform":
+    if tags.get("bus") == "yes":
         return Mode.BUS
+    if tags.get("highway") == "platform" and tags.get("railway") != "platform":
+        return Mode.BUS  # with railway=platform it is a railway platform, mode from tracks
     return None
 
 
@@ -225,12 +232,16 @@ def _explicit_layer(tags: Mapping[str, str]) -> int | None:
 
 
 def _below(tags: Mapping[str, str]) -> bool:
+    """Tunnel, underground, or a negative layer. A negative layer is only a drawing order
+    when a single ``level`` of 0 or more puts the way at ground level or above (a platform
+    under a viaduct: ``layer=-1 level=0``)."""
+    if tags.get("tunnel") not in (None, "no") or tags.get("location") == "underground":
+        return True
     layer = _explicit_layer(tags)
-    return (
-        tags.get("tunnel") not in (None, "no")
-        or tags.get("location") == "underground"
-        or (layer is not None and layer < 0)
-    )
+    if layer is None or layer >= 0:
+        return False
+    level = _single_level(tags)
+    return level is None or level < 0
 
 
 def _above(tags: Mapping[str, str]) -> bool:
@@ -603,7 +614,7 @@ class _Builder:
         manual: bool,
     ) -> None:
         for n in (a, b):
-            if n in self.track_nodes and self.d.nodes[n].tags.get("railway") != "crossing":
+            if n in self.track_nodes and self.d.nodes[n].tags.get("railway") not in LEVEL_CROSSINGS:
                 self.g.issues.append(
                     f"node/{n}: {src} meets a track without railway=crossing; not routed there"
                 )
@@ -612,7 +623,7 @@ class _Builder:
         crossing = any(
             n in self.track_nodes
             or n in self.tram_nodes
-            or self.d.nodes[n].tags.get("railway") == "crossing"
+            or self.d.nodes[n].tags.get("railway") in LEVEL_CROSSINGS
             for n in (a, b)
         )
         if crossing:
@@ -664,7 +675,7 @@ class _Builder:
                 sign = 1 if y1 > y0 else -1
                 notes.append("direction from layers")
         if sign is None:
-            notes.append("direction unknown")
+            notes.append(DIRECTION_UNKNOWN)
 
         rise: float
         steps = t.get("step_count", "").strip()
@@ -680,7 +691,7 @@ class _Builder:
         else:
             length = sum(self._dist(a, b) for a, b in zip(w.nodes, w.nodes[1:], strict=False))
             rise = min(MAX_ESTIMATED_RISE_M, max(MIN_RISE_M, length * STAIR_RISE_PER_M))
-            notes.append("rise estimated from length")
+            notes.append(RISE_ESTIMATED)
         return rise, sign, ", ".join(notes)
 
     def _add_vertical(self, w: Way, port: str, manual: bool, flags: frozenset[SafetyFlag]) -> None:
@@ -709,7 +720,7 @@ class _Builder:
                 directions.append((u, v, up_along))
             if conveying in {"backward", "reversible"}:
                 directions.append((v, u, -up_along))
-            running = "running direction unknown" if conveying == "reversible" else None
+            running = f"running {DIRECTION_UNKNOWN}" if conveying == "reversible" else None
             for x, y, s in directions:
                 word = "up" if s > 0 else "down"
                 label = f"escalator {word}"
@@ -880,7 +891,23 @@ class _Builder:
             p = self.g.proj.xy(n.lat, n.lon)
             if osm_id in outline or any(len(r) >= 3 and point_in_polygon(p, r) for r in rings):
                 result.append(self.gnode(osm_id, area_port))
+                result += self._landings(osm_id, tags, key)
         return sorted(set(result))
+
+    def _landings(self, osm_id: int, area: Mapping[str, str], key: str) -> list[int]:
+        """Stair and escalator ends at a lift node on an area: the stair arrives on the area
+        beside the lift door, as at any other stair end (``_attach``), so its port stands on
+        the area instead of being reachable only by a lift ride."""
+        out = []
+        for way, _ in self.vertical_at.get(osm_id, []):
+            other = way.nodes[0] if way.nodes[-1] == osm_id else way.nodes[-1]
+            planes = [t for src, t in self.node_planes.get(other, []) if src != key]
+            if any(_same_plane(t, area) for t in planes):
+                continue  # the stair's other end is on the area's plane: this end is not
+            port = self.ports.get(osm_id, {}).get(_port_key(way.tags, f"way {way.id}"))
+            if port is not None and self._stair_end_fits(osm_id, area):
+                out.append(port)
+        return out
 
     def _connect_area(
         self,

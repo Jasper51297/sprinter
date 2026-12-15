@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17993",
+ "name": "Hannover Hbf",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4195326","code":"12","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195330","code":"9","mode":"rail","length_m":null,"access_points":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4195326",
+  "4195330"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "12: unmapped: no OSM platform with ref 12.",
+  "9: unmapped: no OSM platform with ref 9.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 12->9, 9->12."
+ ]
+}

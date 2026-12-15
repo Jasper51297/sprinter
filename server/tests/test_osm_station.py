@@ -5,12 +5,14 @@ Each station is a floor plan in local metres (x east along the tracks, y north).
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from pathlib import Path
 
 import pytest
 
-from osm_fixtures import OsmXml, platform, target
+from osm_fixtures import ORIGIN, OsmXml, platform, target
 from sprinter_contracts.common import Mode
 from sprinter_contracts.station import (
     Coverage,
@@ -19,13 +21,14 @@ from sprinter_contracts.station import (
     SafetyFlag,
     SegmentKind,
     StationArtefact,
+    StationPlatform,
 )
-from sprinter_data.osm import build
+from sprinter_data.osm import build, extract, graph, quality, tables
 from sprinter_data.osm.graph import _conveying, build_graph
 from sprinter_data.osm.model import load_osm
 from sprinter_data.osm.overrides import StationOverrides, load_overrides
 from sprinter_data.osm.profiles import DEFAULT_PROFILES, PROFILES_BY_ID
-from sprinter_data.osm.targets import TargetComplex
+from sprinter_data.osm.targets import GtfsPlatform, TargetComplex
 
 PLATFORM = {"railway": "platform", "public_transport": "platform", "train": "yes"}
 TUNNEL = {"highway": "footway", "tunnel": "yes", "layer": "-1"}
@@ -230,6 +233,30 @@ def test_stairs_beat_the_lift(tmp_path: Path) -> None:
     assert "direction from levels" in (seg.label or "")
 
 
+def test_a_stair_that_ends_at_a_lift_door_reaches_the_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Leiden-like: the only stairs from the tunnel to island B end at the elevator node on
+    its edge; the stair, not a lift ride, connects them."""
+    o = OsmXml()
+    ids = island_station(o)
+    o.ways = [w for w in o.ways if w[0] != ids["stairs_b"]]
+    lift = o.node(20, 40, {"highway": "elevator"})
+    i = next(i for i, w in enumerate(o.ways) if w[0] == ids["b"])
+    wid, nodes, tags = o.ways[i]
+    o.ways[i] = (wid, [nodes[0], lift, *nodes[1:]], tags)  # on the edge y=40
+    tunnel_nodes = next(w[1] for w in o.ways if w[0] == ids["tunnel"])
+    tunnel_end = o.node(20, 30)
+    o.way([tunnel_nodes[2], tunnel_end], TUNNEL)  # from the tunnel under island B
+    o.way([tunnel_end, lift], {"highway": "steps", "incline": "up", "step_count": "20"})
+    r = _build(tmp_path, o, island_target())
+    (path,) = _pair(r, "P6", "P14")
+    assert path.lifts == 0 and path.stairs_up_rise_m == pytest.approx(20 * 0.17)
+    monkeypatch.setattr(graph._Builder, "_landings", lambda self, *a: [])
+    (without,) = _pair(_build(tmp_path, o, island_target()), "P6", "P14")
+    assert without.lifts == 1  # what the stair's own port at the lift node gives
+
+
 def test_disconnected_and_unmapped_platforms_are_reported(tmp_path: Path) -> None:
     o = OsmXml()
     island_station(o)
@@ -252,6 +279,18 @@ def test_disconnected_and_unmapped_platforms_are_reported(tmp_path: Path) -> Non
     assert any("not connected" in n for n in a.notes)
     assert any("no OSM path" in n for n in a.notes)
     assert any("no OSM platform with ref 30" in n for n in a.notes)
+
+
+def test_a_platform_without_a_gtfs_position_is_unmapped(tmp_path: Path) -> None:
+    o = OsmXml()
+    island_station(o)
+    nowhere = GtfsPlatform("P13", "13", Mode.RAIL, 0.0, 0.0)  # GTFS-NL: position unknown
+    r = _build(tmp_path, o, target(platform("P6", "6", 0, 2), nowhere))
+    assert r.artefact.unmapped_platforms == ["P13"]
+    assert any(
+        "P13" not in n and "13: unmapped: GTFS gives no position" in n for n in r.artefact.notes
+    )
+    assert extract.ClipTarget.for_complex(target(nowhere)).anchors == (ORIGIN,)
 
 
 def test_nothing_routable_is_heuristic(tmp_path: Path) -> None:
@@ -525,6 +564,276 @@ def test_street_stair_over_an_underground_platform_does_not_reach_it(tmp_path: P
     assert g.platforms[0].nodes == set()
 
 
+# --- plausibility gates (decision D29) ----------------------------------------------------------
+
+
+def test_rail_platform_matched_far_from_its_gtfs_stop_is_left_to_the_heuristic(
+    tmp_path: Path,
+) -> None:
+    o = OsmXml()
+    a = o.rect(-50, 0, 50, 6, {**PLATFORM, "ref": "1"})[1]
+    b = o.rect(-50, 200, 50, 206, {**PLATFORM, "ref": "2"})[1]
+    o.way([a[2], b[1]], {"highway": "footway"})
+    t = target(platform("A", "1", 0, 3), platform("B", "2", 0, 120))  # B: 80 m off
+    r = _build(tmp_path, o, t)
+    assert r.artefact.unmapped_platforms == ["B"]
+    assert r.artefact.pairs == [] and r.artefact.coverage == Coverage.HEURISTIC
+    assert r.gates == [(quality.Gate.PLATFORM_FAR, ("B",))]
+    (note,) = [n for n in r.artefact.notes if n.startswith("gate ")]
+    assert "80 m from the GTFS stop" in note
+    assert quality.parse_gate_note(note) == (quality.Gate.PLATFORM_FAR, ("B",))
+    near = _build(tmp_path, o, target(platform("A", "1", 0, 3), platform("B", "2", 0, 160)))
+    assert near.gates == [] and len(near.artefact.pairs) == 2  # 40 m off: within the limit
+
+
+def test_a_path_far_beyond_the_straight_line_is_rejected(tmp_path: Path) -> None:
+    o = OsmXml()
+    a = o.rect(-50, 0, 50, 6, {**PLATFORM, "ref": "1"})[1]
+    b = o.rect(-50, 20, 50, 26, {**PLATFORM, "ref": "2"})[1]
+    # the only connection leaves the station 200 m westwards and comes back
+    o.way([a[0], o.node(-250, 0), o.node(-250, 26), b[3]], {"highway": "footway"})
+    r = _build(tmp_path, o, target(platform("A", "1", 0, 3), platform("B", "2", 0, 23)))
+    assert r.artefact.pairs == []
+    assert sorted(r.gates) == [
+        (quality.Gate.DETOUR, ("A", "B")),
+        (quality.Gate.DETOUR, ("B", "A")),
+    ]
+    notes = [n for n in r.artefact.notes if n.startswith("gate detour: 1 -> 2: ")]
+    assert len(notes) == 1 and "straight line" in notes[0]
+    assert not any("have no OSM path" in n for n in r.artefact.notes)  # gated, not missing
+    # the same walk without the detour is kept
+    o2 = OsmXml()
+    a = o2.rect(-50, 0, 50, 6, {**PLATFORM, "ref": "1"})[1]
+    b = o2.rect(-50, 20, 50, 26, {**PLATFORM, "ref": "2"})[1]
+    o2.way([a[0], o2.node(-60, 13), b[3]], {"highway": "footway"})
+    r2 = _build(tmp_path, o2, target(platform("A", "1", 0, 3), platform("B", "2", 0, 23)))
+    assert r2.gates == [] and len(r2.artefact.pairs) == 2
+
+
+def test_a_change_too_slow_for_one_station_is_rejected(tmp_path: Path) -> None:
+    o = OsmXml()
+    a = o.rect(-50, 0, 50, 6, {**PLATFORM, "ref": "1"})[1]
+    b = o.rect(-50, 526, 50, 532, {**PLATFORM, "ref": "2"})[1]
+    o.way([a[2], b[1]], {"highway": "footway"})  # 520 m straight: 162 s running
+    r = _build(tmp_path, o, target(platform("A", "1", 0, 3), platform("B", "2", 0, 529)))
+    assert r.artefact.pairs == []
+    assert {rule for rule, _ in r.gates} == {quality.Gate.SLOW}
+    assert any("best running path takes 162 s" in n for n in r.artefact.notes)
+
+
+def test_a_lift_ride_does_not_count_towards_the_slow_gate(tmp_path: Path) -> None:
+    o = OsmXml()
+    lift_station(o, with_stairs=False)
+    r = _build(tmp_path, o, target(platform("A", "1", 0, 3), platform("B", "2", 0, 33)))
+    assert r.gates == [] and len(r.artefact.pairs) == 2
+    assert any("only connected by a lift" in n for n in r.artefact.notes)
+
+
+def test_a_road_level_crossing_is_walkable_and_flagged(tmp_path: Path) -> None:
+    o = OsmXml()
+    a = o.rect(-50, 0, 50, 5, {**PLATFORM, "ref": "1"})[1]
+    b = o.rect(-50, 20, 50, 25, {**PLATFORM, "ref": "2"})[1]
+    xing = o.node(60, 12, {"railway": "level_crossing"})
+    rail = o.line([(-70, 12), (70, 12)], {"railway": "rail"})
+    o.ways[-1] = (rail[0], [rail[1][0], xing, rail[1][1]], {"railway": "rail"})
+    o.way([a[1], o.node(60, 2), xing, o.node(60, 22), b[2]], {"highway": "residential"})
+    r = _build(tmp_path, o, target(platform("A", "1", 0, 2), platform("B", "2", 0, 22)))
+    (path,) = _pair(r, "A", "B")
+    assert path.safety_flags == [SafetyFlag.LEVEL_CROSSING]
+    assert any("level crossing (legal; flagged" in n for n in r.artefact.notes)
+
+
+METRO = {"public_transport": "platform", "railway": "platform", "subway": "yes"}
+
+
+def side_platform_metro(o: OsmXml, refs: tuple[str | None, str | None]) -> None:
+    """Two side platforms 12 m apart with the tracks between them, joined by a footbridge."""
+    a = o.rect(-60, 0, 60, 4, {**METRO, **({"ref": refs[0]} if refs[0] else {})})[1]
+    b = o.rect(-60, 12, 60, 16, {**METRO, **({"ref": refs[1]} if refs[1] else {})})[1]
+    for y in (6, 10):
+        o.line([(-80, y), (80, y)], {"railway": "subway"})
+    bridge = {"highway": "footway", "bridge": "yes", "layer": "1"}
+    up_a, up_b = o.node(-55, 2), o.node(-55, 14)
+    o.way([a[3], up_a], {"highway": "steps", "incline": "up", "step_count": "30"})
+    o.way([up_a, up_b], bridge)
+    o.way([b[0], up_b], {"highway": "steps", "incline": "up", "step_count": "30"})
+
+
+def test_metro_stops_with_codes_match_platforms_by_ref(tmp_path: Path) -> None:
+    o = OsmXml()
+    side_platform_metro(o, ("1", "2"))
+    # both GTFS stops lie between the platforms, nearer to platform 1
+    t = target(platform("S1", "1", 0, 5, Mode.METRO), platform("S2", "2", 0, 6, Mode.METRO))
+    r = _build(tmp_path, o, t)
+    assert [m.how for m in r.matches] == ["ref 1, metro (1 m)", "ref 2, metro (6 m)"]
+    (path,) = _pair(r, "S1", "S2")
+    assert path.stairs_up_rise_m == pytest.approx(5.1) and r.gates == []
+
+
+def test_metro_stops_that_gtfs_cannot_place_are_ambiguous(tmp_path: Path) -> None:
+    o = OsmXml()
+    side_platform_metro(o, (None, None))
+    t = target(platform("S1", None, 0, 5, Mode.METRO), platform("S2", None, 0, 6, Mode.METRO))
+    r = _build(tmp_path, o, t)
+    assert r.artefact.unmapped_platforms == ["S1", "S2"] and r.artefact.pairs == []
+    assert sorted(r.gates) == [
+        (quality.Gate.PLATFORM_AMBIGUOUS, ("S1",)),
+        (quality.Gate.PLATFORM_AMBIGUOUS, ("S2",)),
+    ]
+    assert any("Which stop is on which platform is unclear" in n for n in r.artefact.notes)
+    # each stop on its own platform: clear
+    clear = target(platform("S1", None, 0, 2, Mode.METRO), platform("S2", None, 0, 14, Mode.METRO))
+    assert _build(tmp_path, o, clear).gates == []
+
+
+def test_two_stops_on_one_island_are_not_ambiguous(tmp_path: Path) -> None:
+    o = OsmXml()
+    o.rect(-60, 0, 60, 10, METRO)  # island
+    o.rect(-60, 60, 60, 64, METRO)  # another line's platform, 50 m away
+    t = target(platform("S1", None, 0, 4, Mode.METRO), platform("S2", None, 0, 6, Mode.METRO))
+    r = _build(tmp_path, o, t)
+    assert r.gates == []
+    assert _pair(r, "S1", "S2")[0].segments[0].kind == SegmentKind.PLATFORM
+
+
+def test_a_negative_layer_at_ground_level_is_a_drawing_order(tmp_path: Path) -> None:
+    """Sloterdijk-like: platforms under a viaduct carry layer=-1 with level=0; the footway on
+    them has neither tag and still stands on them. A tunnel below them does not."""
+    o = OsmXml()
+    under = {**PLATFORM, "layer": "-1", "level": "0"}
+    a = o.rect(-50, 0, 50, 5, {**under, "ref": "3"})[1]
+    b = o.rect(-50, 20, 50, 25, {**under, "ref": "4"})[1]
+    o.way([a[1], o.node(60, 12), b[2]], {"highway": "footway"})  # at grade around the end
+    o.way([a[0], o.node(-60, 12), b[3]], {"highway": "footway", "layer": "-2"})  # below
+    r = _build(tmp_path, o, target(platform("A", "3", 0, 2), platform("B", "4", 0, 22)))
+    (path,) = _pair(r, "A", "B")
+    assert path.segments[0].label == "footway" and path.horizontal_m == pytest.approx(32, abs=0.5)
+    assert len(r.matches[0].nodes) == 1  # the tunnel end is not on the platform
+
+
+def test_a_railway_platform_tagged_highway_platform_is_not_a_bus_platform() -> None:
+    from sprinter_data.osm.graph import platform_mode
+
+    tags = {"railway": "platform", "public_transport": "platform", "highway": "platform"}
+    assert platform_mode(tags) is None  # the mode comes from the nearest track
+    assert platform_mode({"highway": "platform"}) == Mode.BUS
+    assert platform_mode({**tags, "bus": "yes"}) == Mode.BUS
+
+
+def test_gate_notes_round_trip() -> None:
+    note = quality.gate_note(quality.Gate.SLOW, "metro 12 -> 1-2", "too slow", ["12", "x:9"])
+    assert note == "gate slow: metro 12 -> 1-2: too slow [12 -> x:9]"
+    assert quality.parse_gate_note(note) == (quality.Gate.SLOW, ("12", "x:9"))
+    assert quality.parse_gate_note("12 ordered platform pairs have no OSM path [x]") is None
+
+
+# --- readable tables ---------------------------------------------------------------------------
+
+
+def _rows(text: str) -> list[dict[str, str]]:
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def test_transfer_times_table_has_every_ordered_pair_with_the_engines_seconds(
+    tmp_path: Path,
+) -> None:
+    o = OsmXml()
+    island_station(o)
+    t = target(
+        platform("P14", "14", 0, 47),
+        platform("P6", "6", 0, 2),
+        platform("P7", "7", 0, 8),
+        platform("P30", "30", 0, 120),  # no OSM platform: unmapped
+    )
+    a = _build(tmp_path, o, t).artefact
+    out = tables.render_tables([a], {"stoparea:test": "tst"})
+    rows = _rows(out[tables.TRANSFER_TIMES])
+    assert len(rows) == 4 * 3
+    assert [(r["from"], r["to"]) for r in rows[:3]] == [("6", "7"), ("6", "14"), ("6", "30")]
+    row = next(r for r in rows if (r["from"], r["to"]) == ("6", "14"))
+    assert row["station"] == "tst" and row["name"] == "Teststad Centraal"
+    assert (row["geometry"], row["reason"], row["flags"]) == ("osm", "", "")
+    assert (row["horizontal_m"], row["stairs_up_m"], row["stairs_down_m"]) == (
+        "42.0",
+        "5.10",
+        "5.10",
+    )
+    for p in quality.PROFILES:
+        expected = (20 + 42.0) / p.flat_pace_mps + 5.1 / p.stair_up_mps + 5.1 / p.stair_down_mps
+        assert float(row[f"{p.id}_s"]) == pytest.approx(expected, abs=0.051)
+    unmapped = [r for r in rows if "30" in (r["from"], r["to"])]
+    assert {(r["geometry"], r["reason"], r["running_s"]) for r in unmapped} == {
+        ("heuristic", "unmapped", "")
+    }
+    (cov,) = _rows(out[tables.COVERAGE])
+    assert cov == {
+        "station": "tst",
+        "name": "Teststad Centraal",
+        "complex_id": "stoparea:test",
+        "coverage": "osm-partial",
+        "platforms": "4",
+        "mapped": "3",
+        "pairs": "12",
+        "routed": "6",
+        "rise_estimated": "0",
+        "rise_estimated_share": "0.00",
+        "direction_unknown": "0",
+        "lift_only": "0",
+        "level_crossing": "0",
+        "gate_platform_far": "0",
+        "gate_platform_ambiguous": "0",
+        "gate_sanity": "0",
+        "gate_detour": "0",
+        "gate_slow": "0",
+    }
+
+
+def test_tables_name_the_gate_and_the_flags(tmp_path: Path) -> None:
+    o = OsmXml()
+    a = o.rect(-50, 0, 50, 6, {**PLATFORM, "ref": "1"})[1]
+    b = o.rect(-50, 20, 50, 26, {**PLATFORM, "ref": "2"})[1]
+    o.way([a[0], o.node(-250, 0), o.node(-250, 26), b[3]], {"highway": "footway"})
+    o.rect(-50, 200, 50, 206, {**PLATFORM, "ref": "3"})
+    t = target(platform("A", "1", 0, 3), platform("B", "2", 0, 23), platform("C", "3", 0, 120))
+    detour = _build(tmp_path, o, t).artefact
+    o2 = OsmXml()
+    lift_station(o2, with_stairs=False)
+    lift = _build(
+        tmp_path, o2, target(platform("A", "1", 0, 3), platform("B", "2", 0, 33), complex_id="x:y")
+    ).artefact
+    out = tables.render_tables([detour, lift], {})
+    rows = _rows(out[tables.TRANSFER_TIMES])
+    reasons = {(r["station"], r["from"], r["to"]): r["reason"] for r in rows}
+    assert reasons[("stoparea:test", "1", "2")] == "gate-detour"
+    assert reasons[("stoparea:test", "1", "3")] == "gate-platform-far"
+    assert reasons[("stoparea:test", "3", "2")] == "gate-platform-far"
+    assert reasons[("x:y", "1", "2")] == ""
+    lift_row = next(r for r in rows if r["station"] == "x:y")
+    assert lift_row["lifts"] == "1" and lift_row["flags"] == "lift_only"
+    assert float(lift_row["running_s"]) > 90  # the lift ride's 90 s counts, as in the engine
+    cov = {r["station"]: r for r in _rows(out[tables.COVERAGE])}
+    assert (cov["stoparea:test"]["gate_detour"], cov["stoparea:test"]["gate_platform_far"]) == (
+        "2",
+        "1",
+    )
+    assert cov["x:y"]["lift_only"] == "2" and cov["stoparea:test"]["rise_estimated_share"] == ""
+
+
+def test_platforms_are_listed_in_natural_order() -> None:
+    def sp(pid: str, code: str | None, mode: Mode = Mode.RAIL) -> StationPlatform:
+        return StationPlatform(platform_id=pid, code=code, mode=mode)
+
+    platforms = [
+        sp("m", None, Mode.METRO),
+        sp("10", "10"),
+        sp("5a", "5a"),
+        sp("5", "5"),
+        sp("2", "2"),
+    ]
+    ordered = sorted(platforms, key=tables._platform_order)
+    assert [tables.label(p) for p in ordered] == ["2", "5", "5a", "10", "metro m"]
+
+
 # --- output and CLI -----------------------------------------------------------------------------
 
 
@@ -580,14 +889,35 @@ def test_main_builds_requested_stations(
         monkeypatch.setattr(mod, "fixture_snapshot", lambda *a: tmp_path)
         monkeypatch.setattr(mod, "load_targets", lambda snap, codes: [t])
         monkeypatch.setattr(mod, "ensure_clips", lambda targets, **kw: manifest)
+    monkeypatch.setattr(build, "station_codes", lambda snap: {t.complex_id: "tst"})
     out = tmp_path / "stations"
-    args = ["--stations", "tst", "--clips", str(clips), "--overrides", str(tmp_path)]
-    assert build.main([*args, "--out", str(out)]) == 0
+    gone = StationArtefact(
+        complex_id="stoparea:gone",
+        name="Zeeland Zuid",
+        coverage=Coverage.HEURISTIC,
+        builder_version="osm-0",
+        on_platform_default_m=20,
+        platforms=[],
+        pairs=[],
+    )
+    build.write_artefact(gone, out)  # a former target: kept when building a subset
+    args = ["--clips", str(clips), "--overrides", str(tmp_path), "--out", str(out), "--jobs", "1"]
+    assert build.main([*args, "--stations", "tst"]) == 0
     artefact = StationArtefact.model_validate_json((out / "stoparea_test.json").read_text())
     assert artefact.osm_timestamp == "2026-12-10T21:21:06Z"
     assert artefact.source_sha256 == "a" * 64
-    assert "osm-routed" in capsys.readouterr().out
-    assert survey.main(args) == 0
+    printed = capsys.readouterr().out
+    assert "osm-routed" in printed and "pairs: 6 of 6 have OSM paths" in printed
+    coverage = (out / "coverage.csv").read_text().splitlines()
+    assert [row.split(",")[0] for row in coverage[1:]] == ["tst", "stoparea:gone"]
+    assert len((out / "transfer-times.csv").read_text().splitlines()) == 1 + 6
+    assert build.main(args) == 0  # every target: the former one is removed
+    assert "removed stoparea_gone.json" in capsys.readouterr().out
+    assert not (out / "stoparea_gone.json").exists()
+    assert len((out / "coverage.csv").read_text().splitlines()) == 2
+    assert (
+        survey.main(["--stations", "tst", "--clips", str(clips), "--overrides", str(tmp_path)]) == 0
+    )
     md = capsys.readouterr().out
     assert "### Teststad Centraal (tst, `stoparea:test`)" in md
     assert "| P14 | 14 | rail |" in md

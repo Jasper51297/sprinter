@@ -34,6 +34,11 @@ from sprinter_engine.types import (
 from .helpers import check_arrive_by
 
 STATIONS = 5
+# NS standard change times per station (decision D28): none (the mode default), the values in
+# NS IFF, and 420 s, above the 300 s between modes, so it sets the rule horizon.
+STATION_TIMES = st.lists(
+    st.sampled_from([None, 120, 240, 300, 420]), min_size=STATIONS, max_size=STATIONS
+)
 DAY = 86400
 PROFILES = ["relaxed", "brisk", "running", "sprint"]
 
@@ -62,6 +67,7 @@ lines_ = st.fixed_dictionaries(
 cases = st.fixed_dictionaries(
     {
         "lines": st.lists(lines_, min_size=4, max_size=9),
+        "station_times": STATION_TIMES,
         "rules": st.lists(
             st.fixed_dictionaries(
                 {
@@ -222,8 +228,9 @@ LEAVING_AFTER: dict[str, Any] = {
 @example(LEAVING_AFTER)
 def test_lines_pass_1_is_the_reference_pass_2_covers_its_reference(c: dict[str, Any]) -> None:
     b = network()
+    times = c.get("station_times", [None] * STATIONS)
     for s in range(STATIONS):
-        b.station(f"s{s}", f"S{s}", ["1", "2", "3"])
+        b.station(f"s{s}", f"S{s}", ["1", "2", "3"], standard_change_s=times[s])
     labels: list[str] = []
     firsts: list[int] = []
     lasts: list[int] = []

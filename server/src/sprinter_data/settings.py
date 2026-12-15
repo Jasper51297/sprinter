@@ -17,6 +17,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ENV_FILE_VAR = "SPRINTER_ENV_FILE"
+# NS's standard change time per station (decision D28): committed, CC0, shipped in the image.
+CHANGE_TIMES_FILE = REPO_ROOT / "data" / "official" / "ns-change-times.csv"
 
 
 class SettingsError(RuntimeError):
@@ -31,6 +33,9 @@ class Settings(BaseSettings):
     sprinter_device_token_sha256: SecretStr | None = None
     ovapi_user_agent_contact: str | None = None
     sprinter_public_origin: str | None = None
+    # "signed": this maintainer signed the GOVI/NDOV agreement, so `make ns-change-times` may
+    # download NS IFF (decision D28). Not a secret; nothing else reads it.
+    sprinter_ndov_agreement: str | None = None
 
     # Paths (overridable per environment; defaults suit a checkout).
     sprinter_data_dir: Path = REPO_ROOT / "data"
@@ -96,6 +101,7 @@ class DataPaths:
         self.stations = stations_dir if stations_dir is not None else data_dir / "stations"
         self.modes = REPO_ROOT / "config" / "modes.yaml"
         self.station_aliases = REPO_ROOT / "config" / "station-aliases.yaml"
+        self.change_times = CHANGE_TIMES_FILE
 
 
 def env_file_path() -> Path:

@@ -1,0 +1,20 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18097",
+ "name": "Wezep",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2994246","code":"1","mode":"rail","length_m":281.7,"access_points":[{"id":"node/2313634608","position_m":279.9,"lat":52.4538589,"lon":6.0024814,"level":null}]},
+  {"platform_id":"2994247","code":"2","mode":"rail","length_m":275.7,"access_points":[{"id":"node/1124051261","position_m":0.1,"lat":52.4542584,"lon":6.0028081,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+ ]
+}

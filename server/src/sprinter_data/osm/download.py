@@ -5,7 +5,10 @@ records the source URL, size, sha256 and the OSM replication timestamp from the 
 station artefacts copy the sha256 and timestamp so every path can be traced to its map data.
 
 An existing file is never re-downloaded: delete it to refresh. Geofabrik is a free service, so
-this fetches one file, once, with an identifying User-Agent (no contact details).
+this fetches one file, once, with an identifying User-Agent (no contact details). An
+interrupted transfer continues where ``<file>.part`` ends (an HTTP range request), up to
+``ATTEMPTS`` times with a growing pause; the md5 check against Geofabrik's ``.md5`` file covers
+the joined result.
 
 Usage:
     uv run python -m sprinter_data.osm.download [--out-dir data/raw/osm]
@@ -17,6 +20,8 @@ import argparse
 import hashlib
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -30,6 +35,8 @@ PBF_NAME = "netherlands-latest.osm.pbf"
 USER_AGENT = "sprinter-station-builder/1 (offline research tool)"
 CHUNK = 8 * 1024 * 1024
 TIMEOUT_S = 60
+ATTEMPTS = 5
+PAUSE_S = 10  # before attempt n + 1: n × PAUSE_S
 
 
 class OsmSource(BaseModel):
@@ -49,10 +56,10 @@ class DownloadError(RuntimeError):
     pass
 
 
-def _open(url: str) -> urllib.request.Request:
+def _open(url: str, headers: dict[str, str] | None = None) -> urllib.request.Request:
     if not url.startswith("https://"):
         raise DownloadError(f"refusing non-https URL {url!r}")
-    return urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 - https only
+    return urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})  # noqa: S310 - https only
 
 
 def _fetch_text(url: str) -> str:
@@ -61,14 +68,34 @@ def _fetch_text(url: str) -> str:
 
 
 def _stream_to(url: str, dest: Path) -> None:
+    """Write ``url`` to ``<dest>.part``, then rename it to ``dest``. A part file left by an
+    interrupted transfer is continued with a range request; a server that answers the range
+    with the whole file restarts it."""
     part = dest.with_name(dest.name + ".part")
-    with (
-        urllib.request.urlopen(_open(url), timeout=TIMEOUT_S) as resp,  # noqa: S310 - https only
-        part.open("wb") as fh,
-    ):
-        while chunk := resp.read(CHUNK):
-            fh.write(chunk)
-    part.replace(dest)
+    for attempt in range(1, ATTEMPTS + 1):
+        have = part.stat().st_size if part.exists() else 0
+        headers = {"Range": f"bytes={have}-"} if have else {}
+        try:
+            with urllib.request.urlopen(_open(url, headers), timeout=TIMEOUT_S) as resp:  # noqa: S310 - https only
+                resumed = (
+                    have > 0
+                    and resp.status == 206
+                    and str(resp.headers.get("Content-Range", "")).startswith(f"bytes {have}-")
+                )
+                with part.open("ab" if resumed else "wb") as fh:
+                    while chunk := resp.read(CHUNK):
+                        fh.write(chunk)
+            part.replace(dest)
+            return
+        except urllib.error.HTTPError as exc:
+            if exc.code != 416 or not have:  # 416: the range starts at or beyond the end
+                raise DownloadError(f"HTTP {exc.code} for {url}") from exc
+            part.unlink()
+        except OSError as exc:  # timeouts and dropped connections
+            if attempt == ATTEMPTS:
+                raise DownloadError(f"transfer interrupted {ATTEMPTS} times: {exc}") from exc
+        time.sleep(attempt * PAUSE_S)
+    raise DownloadError(f"no complete transfer of {url} in {ATTEMPTS} attempts")
 
 
 def file_digests(path: Path) -> tuple[str, str]:
@@ -131,7 +158,10 @@ def ensure_download(out_dir: Path = DEFAULT_DIR, url: str = GEOFABRIK_URL) -> Os
     info = describe(pbf, url)
     if expected_md5 is not None and expected_md5 != info.md5:
         pbf.unlink()
-        raise DownloadError(f"md5 mismatch: Geofabrik says {expected_md5}, got {info.md5}")
+        raise DownloadError(
+            f"md5 mismatch: Geofabrik says {expected_md5}, got {info.md5} (the extract may have "
+            "changed during an interrupted transfer: run again for a fresh one)"
+        )
     meta.write_text(json.dumps(info.model_dump(), indent=2, sort_keys=True) + "\n", "utf-8")
     return info
 

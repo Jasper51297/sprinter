@@ -139,8 +139,10 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
 
 In both fixture timetables every official change rule names both trips: `tt2027_20261214` has
 type 0 (designated connection) and type 3 (forbidden) rules, `tt2026_20261211` also type 1
-rules. The snapshot builder writes no NS standard change time (`standard_change_s = -1` for every
-complex), so a rail change without a rule takes the 180 s ModeConfig default.
+rules. The snapshot builder takes each station's NS standard change time from
+`data/official/ns-change-times.csv` (decision D28): 2, 4 or 5 minutes at every Dutch rail
+station. A rail change without a rule at a station the file does not list (stations abroad) takes
+the 180 s ModeConfig default.
 
 ## The search: McRAPTOR over platforms (`search/raptor`)
 
@@ -249,7 +251,8 @@ only way on leaves more than 24 hours after the window gets no journey.
    rules allow it, and uses the slack band as a criterion. With "either", pass 2 is never worse
    than pass 1; the property tests check that on random networks. Your profile can be slower than
    the official time: the relaxed profile needs about 205 s for a heuristic rail-to-rail change
-   (225 s when it respects the whistle), where the conservative model allows 180 s.
+   (225 s when it respects the whistle), where the conservative model allows 120 s at a station
+   whose NS standard change time is 2 minutes, or 180 s at a station without one (abroad).
 
    A change that *only* the official rules allow (your model says it does not fit, e.g. a
    designated 2-minute connection for the relaxed profile) is not silently trusted: its risk is

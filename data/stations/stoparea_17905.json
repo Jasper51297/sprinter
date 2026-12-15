@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17905",
+ "name": "Zaandam Kogerveld",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2994273","code":"1","mode":"rail","length_m":272.2,"access_points":[{"id":"node/14387303536","position_m":40.0,"lat":52.4568148,"lon":4.8194154,"level":null}]},
+  {"platform_id":"2994274","code":"2","mode":"rail","length_m":272.0,"access_points":[{"id":"node/14387303537","position_m":39.8,"lat":52.4566903,"lon":4.8194117,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 candidate paths failed the sanity or detour checks and were dropped.",
+  "gate detour: 1 -> 2: 416 m path for a 14 m straight line (limit 191 m); the engine uses its heuristic [2994273 -> 2994274]",
+  "gate detour: 2 -> 1: 416 m path for a 14 m straight line (limit 191 m); the engine uses its heuristic [2994274 -> 2994273]"
+ ]
+}

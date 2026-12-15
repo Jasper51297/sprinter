@@ -93,7 +93,7 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 # Targets that talk to upstream APIs read secrets from the server's .env. Point a worktree at the
 # real file with SPRINTER_ENV_FILE=/path/to/.env (default: .env in the repo root).
 
-.PHONY: ns-check verify-record delay-model
+.PHONY: ns-check verify-record delay-model ns-change-times
 
 ns-check: ## Call NS departures/journey/trips once each; print statuses, rate-limit headers, field names
 	cd server && uv run python -m sprinter_data.ns.check
@@ -103,6 +103,9 @@ verify-record: ## Record NS trips v3 answers for 50 seeded station pairs into da
 
 delay-model: ## Download the 3 latest complete Rijden de Treinen months (CC BY 4.0) and fit data/models/delay-model.json
 	cd server && uv run python -m sprinter_data.delays.fit --download --months 3
+
+ns-change-times: ## Maintainers with a signed GOVI agreement (SPRINTER_NDOV_AGREEMENT=signed): refresh data/official/ns-change-times.csv from NS IFF
+	cd server && uv run python -m sprinter_data.ns.iff
 
 .PHONY: proto
 proto: ## Regenerate the committed GTFS-Realtime + OVapi protobuf bindings (dev only)
@@ -135,14 +138,14 @@ local-logs: ## Follow the local test containers' logs
 osm-download: ## Download the Geofabrik Netherlands OSM extract once (~1.4 GB, data/raw/osm)
 	cd server && uv run python -m sprinter_data.osm.download
 
-stations: ## Station artefacts (data/stations) from OSM for all target complexes
+stations: ## Station maps (data/stations) from OSM for every complex with 2+ platforms, and their CSV tables
 	cd server && uv run python -m sprinter_data.osm.build
 
-station: ## One station's artefact from OSM: make station STATION=rtd
-	@test -n "$(STATION)" || { echo 'need STATION (NS code, e.g. rtd)'; exit 2; }
+station: ## One station's map from OSM: make station STATION=rtd (NS code or complex id; tables too)
+	@test -n "$(STATION)" || { echo 'need STATION (NS code such as rtd, or a complex id)'; exit 2; }
 	cd server && uv run python -m sprinter_data.osm.build --stations '$(STATION)'
 
-osm-survey: ## OSM coverage survey of the target complexes (Markdown on stdout; STATION= optional)
+osm-survey: ## OSM coverage survey of every target complex, or STATION=rtd,ut (Markdown on stdout)
 	cd server && uv run python -m sprinter_data.osm.survey $(if $(STATION),--stations '$(STATION)')
 
 # ---- PWA ----------------------------------------------------------------------------------------

@@ -1,0 +1,28 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17895",
+ "name": "Rotterdam Zuid",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3670888","code":"2","mode":"rail","length_m":291.7,"access_points":[{"id":"node/1975292982","position_m":4.0,"lat":51.9052296,"lon":4.5095158,"level":null},{"id":"node/1975292949","position_m":291.6,"lat":51.9029807,"lon":4.5116193,"level":null}]},
+  {"platform_id":"3670889","code":"3","mode":"rail","length_m":287.5,"access_points":[{"id":"node/1975292982","position_m":0.0,"lat":51.9052296,"lon":4.5095158,"level":null},{"id":"node/1975292949","position_m":287.5,"lat":51.9029807,"lon":4.5116193,"level":null}]},
+  {"platform_id":"3670890","code":"4","mode":"rail","length_m":292.9,"access_points":[{"id":"node/1975292975","position_m":7.0,"lat":51.9051493,"lon":4.5093333,"level":null},{"id":"node/6128916526","position_m":12.5,"lat":51.9051064,"lon":4.5093738,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3670888","to_platform_id":"3670889","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3670888","to_platform_id":"3670890","paths":[{"horizontal_m":17.1,"stairs_up_rise_m":6.37,"stairs_down_rise_m":7.62,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":12.7,"rise_m":6.37,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":17.1,"rise_m":0.0,"label":"Rosebrug (footway (bridge))","safety_flags":[]},{"kind":"stairs","length_m":15.2,"rise_m":-7.62,"label":"stairs down (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"3670889","to_platform_id":"3670888","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3670889","to_platform_id":"3670890","paths":[{"horizontal_m":17.1,"stairs_up_rise_m":6.37,"stairs_down_rise_m":7.62,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":12.7,"rise_m":6.37,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":17.1,"rise_m":0.0,"label":"Rosebrug (footway (bridge))","safety_flags":[]},{"kind":"stairs","length_m":15.2,"rise_m":-7.62,"label":"stairs down (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"3670890","to_platform_id":"3670888","paths":[{"horizontal_m":17.1,"stairs_up_rise_m":7.62,"stairs_down_rise_m":6.37,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":15.2,"rise_m":7.62,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":17.1,"rise_m":0.0,"label":"Rosebrug (footway (bridge))","safety_flags":[]},{"kind":"stairs","length_m":12.7,"rise_m":-6.37,"label":"stairs down (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"3670890","to_platform_id":"3670889","paths":[{"horizontal_m":17.1,"stairs_up_rise_m":7.62,"stairs_down_rise_m":6.37,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":15.2,"rise_m":7.62,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":17.1,"rise_m":0.0,"label":"Rosebrug (footway (bridge))","safety_flags":[]},{"kind":"stairs","length_m":12.7,"rise_m":-6.37,"label":"stairs down (rise estimated from length)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "4 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 2->4, 3->4, 4->2, 4->3."
+ ]
+}

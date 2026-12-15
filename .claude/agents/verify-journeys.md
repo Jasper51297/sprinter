@@ -30,7 +30,9 @@ You run Sprinter's correctness oracle and report on it. You never edit code, cas
    - for a negative case: the profiles it was offered under
    - for `ERROR`: why the case could not be resolved or validated
 3. The baseline replay of recorded NS planner answers follows the case report (a `baseline`
-   summary, then one `DIFF` line per disagreeing recording). It is reported, never enforced
+   summary with the agreement within tolerance and the "NS faster" / "ours faster" counts over
+   all recordings, then one `DIFF` line per disagreeing recording and one `CLASS` line per
+   agreeing recording that is NS faster or ours faster). It is reported, never enforced
    (decision D13): summarise disagreements, but they do not fail `make verify`.
 4. Group failures by probable cause (data, model, case, harness).
 5. Never propose widening the transfer model to make a golden case pass (CLAUDE.md rule 5).

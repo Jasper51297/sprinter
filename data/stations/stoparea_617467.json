@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:617467",
+ "name": "Leidschendam-Voorburg",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3989274","code":"1","mode":"metro","length_m":127.2,"access_points":[{"id":"node/13717060021","position_m":0.0,"lat":52.0778692,"lon":4.381257,"level":null},{"id":"node/2229651795","position_m":0.0,"lat":52.0778857,"lon":4.3812674,"level":null},{"id":"node/13717060027","position_m":24.2,"lat":52.0776014,"lon":4.3821421,"level":null},{"id":"node/3510892110","position_m":29.4,"lat":52.0775967,"lon":4.382232,"level":null},{"id":"node/13717060017","position_m":33.9,"lat":52.0775584,"lon":4.3822675,"level":null},{"id":"node/13717060016","position_m":35.5,"lat":52.0775514,"lon":4.3822876,"level":null},{"id":"node/7554073430","position_m":98.8,"lat":52.0772115,"lon":4.3830323,"level":null},{"id":"node/3510704849","position_m":127.1,"lat":52.0770237,"lon":4.3833215,"level":null}]},
+  {"platform_id":"3989275","code":"2","mode":"metro","length_m":126.9,"access_points":[{"id":"node/13725090012","position_m":0.0,"lat":52.0777983,"lon":4.381156,"level":null},{"id":"node/2229651793","position_m":0.0,"lat":52.077759,"lon":4.3811705,"level":null},{"id":"node/13725090009","position_m":15.9,"lat":52.0775742,"lon":4.381933,"level":null},{"id":"node/13725315774","position_m":25.6,"lat":52.077529,"lon":4.3820545,"level":null},{"id":"node/3510892102","position_m":32.0,"lat":52.0774852,"lon":4.3821197,"level":null},{"id":"node/13725090041","position_m":35.2,"lat":52.0774831,"lon":4.382175,"level":null},{"id":"node/13725090040","position_m":36.7,"lat":52.0774756,"lon":4.3821936,"level":null},{"id":"node/7542101624","position_m":86.1,"lat":52.0771955,"lon":4.3827568,"level":null},{"id":"node/2202160843","position_m":113.6,"lat":52.0770217,"lon":4.3830482,"level":null},{"id":"node/3510704846","position_m":126.6,"lat":52.0769545,"lon":4.3832045,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 candidate paths failed the sanity or detour checks and were dropped.",
+  "gate detour: 1 -> 2: 265 m path for a 11 m straight line (limit 183 m); the engine uses its heuristic [3989274 -> 3989275]",
+  "gate detour: 2 -> 1: 265 m path for a 11 m straight line (limit 183 m); the engine uses its heuristic [3989275 -> 3989274]"
+ ]
+}

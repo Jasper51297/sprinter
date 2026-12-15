@@ -1,0 +1,20 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:617480",
+ "name": "Oosterflank",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3989192","code":"2","mode":"metro","length_m":155.2,"access_points":[{"id":"node/13688913093","position_m":0.0,"lat":51.9464541,"lon":4.5539807,"level":null},{"id":"node/13688913096","position_m":155.1,"lat":51.9450955,"lon":4.554547,"level":null}]},
+  {"platform_id":"3989193","code":"1","mode":"metro","length_m":155.1,"access_points":[{"id":"node/13688913091","position_m":0.0,"lat":51.9464916,"lon":4.5542324,"level":null},{"id":"node/13688913094","position_m":154.9,"lat":51.9451352,"lon":4.5548005,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 2->1, 1->2."
+ ]
+}

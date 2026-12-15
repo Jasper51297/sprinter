@@ -315,9 +315,11 @@ baseline pass and for every fallback.
    - a rule that carries no time (type 0 or 1 naming no trip, type 2 without a minimum) is
      skipped; of several rules at one level, any type 3 forbids the change, otherwise the
      largest time wins.
-2. Otherwise, **rail → rail**: the complex's `standard_change_s` (IFF) when known, else
-   ModeConfig `rail.conservative_change_s` (180 s). The snapshot builder writes
-   `standard_change_s = -1` (unknown) for every complex, so the ModeConfig time applies.
+2. Otherwise, **rail → rail**: the complex's `standard_change_s`, NS's standard change time for
+   the station, when known, else ModeConfig `rail.conservative_change_s` (180 s). The snapshot
+   builder takes `standard_change_s` from `data/official/ns-change-times.csv` (NS IFF
+   `stations.dat`, decision D28) by the complex's IFF code; complexes the file does not list,
+   and complexes without an IFF code, get `-1` (unknown) and use the ModeConfig time.
 3. **metro → metro**: ModeConfig `metro.conservative_change_s`. Across modes: `cross_mode_change_s`.
 
 The NS change time already includes boarding, so no separate door lead is added. The returned

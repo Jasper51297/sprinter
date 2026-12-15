@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18294",
+ "name": "Cuijk",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992460","code":"1","mode":"rail","length_m":189.6,"access_points":[{"id":"node/1030615644","position_m":0.1,"lat":51.7287833,"lon":5.8731473,"level":null},{"id":"node/13569718944","position_m":189.6,"lat":51.7271637,"lon":5.874046,"level":null}]},
+  {"platform_id":"2992461","code":"2","mode":"rail","length_m":215.8,"access_points":[{"id":"node/2315916582","position_m":0.0,"lat":51.7269485,"lon":5.8740001,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2992460","to_platform_id":"2992461","paths":[{"horizontal_m":32.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":18.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.8,"rise_m":0.0,"label":"path","safety_flags":[]}]}]},
+  {"from_platform_id":"2992461","to_platform_id":"2992460","paths":[{"horizontal_m":32.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.8,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":11.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.2,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

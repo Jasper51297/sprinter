@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17812",
+ "name": "Meerssen",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993442","code":"1","mode":"rail","length_m":170.4,"access_points":[{"id":"node/2312123545","position_m":168.7,"lat":50.8825891,"lon":5.7511066,"level":null}]},
+  {"platform_id":"2993443","code":"2","mode":"rail","length_m":171.8,"access_points":[{"id":"node/9587256884","position_m":92.6,"lat":50.8827027,"lon":5.750009,"level":null},{"id":"node/9587256886","position_m":92.8,"lat":50.8827276,"lon":5.7500115,"level":null},{"id":"node/9587261928","position_m":120.9,"lat":50.8826939,"lon":5.7504119,"level":null},{"id":"node/9585670971","position_m":156.2,"lat":50.8827065,"lon":5.7509152,"level":null},{"id":"node/672178101","position_m":169.7,"lat":50.8826285,"lon":5.7511104,"level":null},{"id":"node/6077285305","position_m":171.6,"lat":50.8826497,"lon":5.7511362,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993442","to_platform_id":"2993443","paths":[{"horizontal_m":4.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":4.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}]}]},
+  {"from_platform_id":"2993443","to_platform_id":"2993442","paths":[{"horizontal_m":4.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":4.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+ ]
+}

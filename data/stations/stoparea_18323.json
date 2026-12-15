@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18323",
+ "name": "Den Haag Ypenburg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3133798","code":"1","mode":"rail","length_m":337.0,"access_points":[{"id":"node/6052835965","position_m":2.3,"lat":52.0562034,"lon":4.3898502,"level":null},{"id":"node/3508531484@area way/344097134","position_m":2.4,"lat":52.0562373,"lon":4.3898801,"level":"area way/344097134"},{"id":"node/2115076635","position_m":36.8,"lat":52.0560833,"lon":4.3903171,"level":null}]},
+  {"platform_id":"3133799","code":"2","mode":"rail","length_m":351.6,"access_points":[{"id":"node/3508531483@area way/344097135","position_m":2.4,"lat":52.0560729,"lon":4.3897215,"level":"area way/344097135"},{"id":"node/6052835966","position_m":2.7,"lat":52.0561121,"lon":4.3897594,"level":null},{"id":"node/2115076632","position_m":37.9,"lat":52.055942,"lon":4.390196,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3133798","to_platform_id":"3133799","paths":[{"horizontal_m":21.1,"stairs_up_rise_m":16.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":32.0,"rise_m":8.0,"label":"stairs up (direction unknown, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":21.1,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":32.1,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]}]}]},
+  {"from_platform_id":"3133799","to_platform_id":"3133798","paths":[{"horizontal_m":21.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":16.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":32.1,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":21.1,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"stairs","length_m":32.0,"rise_m":-8.0,"label":"stairs down (direction unknown, rise estimated from length)","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 1->2, 2->1.",
+  "2 pairs' best running path has stairs or an escalator whose direction OSM does not give; see segment labels: 1->2, 2->1."
+ ]
+}

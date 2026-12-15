@@ -1,0 +1,31 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:574118",
+ "name": "Berlin Hbf",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3667679","code":null,"mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195235","code":"4","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195237","code":"6","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195239","code":"8","mode":"rail","length_m":null,"access_points":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "3667679",
+  "4195235",
+  "4195237",
+  "4195239"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "rail 3667679: unmapped: no OSM rail platform within 150 m.",
+  "4: unmapped: no OSM platform with ref 4.",
+  "6: unmapped: no OSM platform with ref 6.",
+  "8: unmapped: no OSM platform with ref 8.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: rail 3667679->4, rail 3667679->6, rail 3667679->8, 4->rail 3667679, 4->6, 4->8, 6->rail 3667679, 6->4, 6->8, 8->rail 3667679, 8->4, 8->6."
+ ]
+}

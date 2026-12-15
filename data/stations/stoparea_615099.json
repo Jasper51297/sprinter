@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615099",
+ "name": "Noorderpark",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979933","code":"2","mode":"metro","length_m":127.2,"access_points":[{"id":"node/5737582309","position_m":94.4,"lat":52.3889712,"lon":4.9187402,"level":null},{"id":"node/5737582485","position_m":94.5,"lat":52.388956,"lon":4.9187643,"level":null},{"id":"node/5737582488","position_m":94.6,"lat":52.3889371,"lon":4.9187941,"level":null},{"id":"node/5737582484@area way/604753312","position_m":108.4,"lat":52.389023,"lon":4.9189402,"level":"area way/604753312"}]},
+  {"platform_id":"3980581","code":"1","mode":"metro","length_m":127.2,"access_points":[{"id":"node/5737582309","position_m":94.4,"lat":52.3889712,"lon":4.9187402,"level":null},{"id":"node/5737582485","position_m":94.5,"lat":52.388956,"lon":4.9187643,"level":null},{"id":"node/5737582488","position_m":94.6,"lat":52.3889371,"lon":4.9187941,"level":null},{"id":"node/5737582484@area way/604753312","position_m":108.4,"lat":52.389023,"lon":4.9189402,"level":"area way/604753312"}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979933","to_platform_id":"3980581","paths":[{"horizontal_m":163.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":163.4,"rise_m":0.0,"label":"same platform (platform (way/604753312)): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3980581","to_platform_id":"3979933","paths":[{"horizontal_m":163.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":163.4,"rise_m":0.0,"label":"same platform (platform (way/604753312)): along/across it, GTFS stop distance","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

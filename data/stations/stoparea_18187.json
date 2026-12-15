@@ -1,0 +1,47 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18187",
+ "name": "Amsterdam Bijlmer ArenA",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980962","code":null,"mode":"metro","length_m":154.6,"access_points":[]},
+  {"platform_id":"3981233","code":null,"mode":"metro","length_m":154.6,"access_points":[]},
+  {"platform_id":"4001898","code":"1","mode":"rail","length_m":379.4,"access_points":[{"id":"node/6577740773","position_m":16.9,"lat":52.3133597,"lon":4.9467411,"level":null},{"id":"node/9794425059","position_m":272.1,"lat":52.3113568,"lon":4.9486073,"level":null},{"id":"node/9794448029","position_m":306.6,"lat":52.3110632,"lon":4.9487915,"level":null}]},
+  {"platform_id":"4001899","code":"2","mode":"rail","length_m":348.8,"access_points":[]},
+  {"platform_id":"4001900","code":"3","mode":"rail","length_m":344.7,"access_points":[]},
+  {"platform_id":"4001901","code":"6","mode":"rail","length_m":362.3,"access_points":[{"id":"node/1921812913","position_m":83.9,"lat":52.3127249,"lon":4.9462793,"level":null},{"id":"node/9794425063","position_m":184.5,"lat":52.3119213,"lon":4.9469735,"level":null},{"id":"node/4006071689","position_m":192.0,"lat":52.3118939,"lon":4.9471187,"level":null},{"id":"node/3295581221","position_m":282.8,"lat":52.3111592,"lon":4.9477193,"level":null},{"id":"node/9794425060","position_m":292.3,"lat":52.3111026,"lon":4.9478394,"level":null}]},
+  {"platform_id":"4001902","code":"7","mode":"rail","length_m":368.0,"access_points":[{"id":"node/1921812913","position_m":94.3,"lat":52.3127249,"lon":4.9462793,"level":null},{"id":"node/9794425063","position_m":194.9,"lat":52.3119213,"lon":4.9469735,"level":null},{"id":"node/4006071689","position_m":202.4,"lat":52.3118939,"lon":4.9471187,"level":null},{"id":"node/3295581221","position_m":293.2,"lat":52.3111592,"lon":4.9477193,"level":null},{"id":"node/9794425060","position_m":302.7,"lat":52.3111026,"lon":4.9478394,"level":null}]},
+  {"platform_id":"4001903","code":"8","mode":"rail","length_m":367.3,"access_points":[{"id":"node/1921800213","position_m":25.0,"lat":52.3132482,"lon":4.9454188,"level":null},{"id":"node/4691439569","position_m":120.6,"lat":52.3125072,"lon":4.9461466,"level":null},{"id":"node/2313554007","position_m":153.9,"lat":52.3122326,"lon":4.9463516,"level":null},{"id":"node/6925194495","position_m":315.9,"lat":52.3109741,"lon":4.9475712,"level":null},{"id":"node/9794448031","position_m":349.1,"lat":52.3107215,"lon":4.9478358,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980962","to_platform_id":"3981233","paths":[{"horizontal_m":76.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":76.7,"rise_m":0.0,"label":"same platform (Bijlmer ArenA): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3981233","to_platform_id":"3980962","paths":[{"horizontal_m":76.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":76.7,"rise_m":0.0,"label":"same platform (Bijlmer ArenA): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001898","to_platform_id":"4001901","paths":[{"horizontal_m":59.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":59.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001898","to_platform_id":"4001902","paths":[{"horizontal_m":59.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":59.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001898","to_platform_id":"4001903","paths":[{"horizontal_m":75.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":75.2,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001899","to_platform_id":"4001900","paths":[{"horizontal_m":13.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001900","to_platform_id":"4001899","paths":[{"horizontal_m":13.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001901","to_platform_id":"4001898","paths":[{"horizontal_m":59.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":59.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001901","to_platform_id":"4001902","paths":[{"horizontal_m":12.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":12.7,"rise_m":0.0,"label":"same platform (platform 6 / platform 7, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001901","to_platform_id":"4001903","paths":[{"horizontal_m":23.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":23.5,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001902","to_platform_id":"4001898","paths":[{"horizontal_m":59.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":59.3,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001902","to_platform_id":"4001901","paths":[{"horizontal_m":12.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":12.7,"rise_m":0.0,"label":"same platform (platform 6 / platform 7, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"4001902","to_platform_id":"4001903","paths":[{"horizontal_m":23.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":23.5,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001903","to_platform_id":"4001898","paths":[{"horizontal_m":75.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":75.2,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001903","to_platform_id":"4001901","paths":[{"horizontal_m":23.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":23.5,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"4001903","to_platform_id":"4001902","paths":[{"horizontal_m":23.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":23.5,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "metro 3980962: GTFS has no platform code for metro; matched by mode and proximity to way/222385375 (nearest metro platform (79 m)).",
+  "metro 3981233: GTFS has no platform code for metro; matched by mode and proximity to way/222385375 (nearest metro platform (9 m)).",
+  "2: OSM platform way/166071019 is not connected to any mapped pedestrian way.",
+  "3: OSM platform way/222385370 is not connected to any mapped pedestrian way.",
+  "40 ordered platform pairs have no OSM path; the engine uses its heuristic for them: metro 3980962->1, metro 3980962->2, metro 3980962->3, metro 3980962->6, metro 3980962->7, metro 3980962->8, metro 3981233->1, metro 3981233->2, metro 3981233->3, metro 3981233->6, metro 3981233->7, metro 3981233->8 (+28 more)."
+ ]
+}

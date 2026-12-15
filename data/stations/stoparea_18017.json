@@ -1,0 +1,28 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18017",
+ "name": "Antwerpen-Luchtbal",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2860947","code":null,"mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195212","code":"1","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"4195213","code":"2","mode":"rail","length_m":null,"access_points":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "2860947",
+  "4195212",
+  "4195213"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "rail 2860947: unmapped: no OSM rail platform within 150 m.",
+  "1: unmapped: no OSM platform with ref 1.",
+  "2: unmapped: no OSM platform with ref 2.",
+  "6 ordered platform pairs have no OSM path; the engine uses its heuristic for them: rail 2860947->1, rail 2860947->2, 1->rail 2860947, 1->2, 2->rail 2860947, 2->1."
+ ]
+}

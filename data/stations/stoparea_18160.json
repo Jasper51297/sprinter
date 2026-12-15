@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18160",
+ "name": "Rilland-Bath",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993674","code":"1","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"2993675","code":"2","mode":"rail","length_m":208.7,"access_points":[{"id":"node/5530746009","position_m":0.0,"lat":51.4226073,"lon":4.1611843,"level":null},{"id":"node/2311310637","position_m":39.3,"lat":51.4226388,"lon":4.1617489,"level":null}]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "2993674"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "gate platform-far: 1: OSM platform way/89028586 with ref 1 is 93 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2993674]"
+ ]
+}

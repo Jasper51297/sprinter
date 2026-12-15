@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17915",
+ "name": "Oldenzaal",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993593","code":"1a","mode":"rail","length_m":189.6,"access_points":[{"id":"node/1133934514","position_m":0.0,"lat":52.3062486,"lon":6.9328673,"level":null},{"id":"node/10027077009","position_m":26.4,"lat":52.3063276,"lon":6.9332414,"level":null},{"id":"node/10027077016","position_m":75.3,"lat":52.306362,"lon":6.9339597,"level":null},{"id":"node/10027077012","position_m":122.9,"lat":52.3064214,"lon":6.9346522,"level":null},{"id":"node/11368630634","position_m":199.4,"lat":52.3065164,"lon":6.9357648,"level":null}]},
+  {"platform_id":"2993594","code":"1b","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"2993595","code":"2","mode":"rail","length_m":142.6,"access_points":[{"id":"node/10027169823","position_m":0.0,"lat":52.3062071,"lon":6.932878,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993593","to_platform_id":"2993595","paths":[{"horizontal_m":4.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":4.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}]}]},
+  {"from_platform_id":"2993595","to_platform_id":"2993593","paths":[{"horizontal_m":4.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":4.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}]}]}
+ ],
+ "unmapped_platforms": [
+  "2993594"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1a->2, 2->1a.",
+  "gate platform-far: 1b: OSM platform way/1224661237 with ref 1b is 183 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2993594]"
+ ]
+}

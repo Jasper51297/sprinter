@@ -1,0 +1,31 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18127",
+ "name": "Ede-Wageningen",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-2",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3133740","code":"1","mode":"rail","length_m":null,"access_points":[]},
+  {"platform_id":"3133743","code":"3","mode":"rail","length_m":339.0,"access_points":[{"id":"node/11657287061","position_m":147.8,"lat":52.0274408,"lon":5.6738932,"level":null},{"id":"node/11657306172@area way/89448803","position_m":179.7,"lat":52.02734,"lon":5.6743311,"level":"area way/89448803"},{"id":"node/12954272609","position_m":179.7,"lat":52.0273557,"lon":5.6743382,"level":null},{"id":"node/11657287062","position_m":185.0,"lat":52.0273419,"lon":5.6744129,"level":null}]},
+  {"platform_id":"3133744","code":"4","mode":"rail","length_m":339.2,"access_points":[{"id":"node/11657287061","position_m":147.9,"lat":52.0274408,"lon":5.6738932,"level":null},{"id":"node/12954272609","position_m":179.8,"lat":52.0273557,"lon":5.6743382,"level":null},{"id":"node/11657306172@area way/89448803","position_m":179.9,"lat":52.02734,"lon":5.6743311,"level":"area way/89448803"},{"id":"node/11657287062","position_m":185.2,"lat":52.0273419,"lon":5.6744129,"level":null}]},
+  {"platform_id":"3133745","code":"5","mode":"rail","length_m":339.9,"access_points":[{"id":"node/11657287065","position_m":159.9,"lat":52.0272754,"lon":5.6739801,"level":null},{"id":"node/11657287064","position_m":190.0,"lat":52.0271993,"lon":5.6744029,"level":null},{"id":"node/12954272610","position_m":192.1,"lat":52.0271806,"lon":5.6744257,"level":null}]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3133743","to_platform_id":"3133744","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 3 / platform 4, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3133743","to_platform_id":"3133745","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":16.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":19.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3133744","to_platform_id":"3133743","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 3 / platform 4, one island): along/across it, GTFS stop distance","safety_flags":[]}]}]},
+  {"from_platform_id":"3133744","to_platform_id":"3133745","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":16.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":19.0,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3133745","to_platform_id":"3133743","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":19.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":16.5,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]},
+  {"from_platform_id":"3133745","to_platform_id":"3133744","paths":[{"horizontal_m":54.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":19.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.8,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":16.5,"rise_m":0.0,"label":"footway","safety_flags":[]}]}]}
+ ],
+ "unmapped_platforms": [
+  "3133740"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "gate platform-far: 1: OSM platform way/89448800 with ref 1 is 58 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [3133740]"
+ ]
+}

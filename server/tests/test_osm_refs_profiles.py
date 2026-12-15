@@ -56,6 +56,9 @@ def test_base_number() -> None:
         ("5a", "5", 1),  # GTFS section, OSM whole platform
         ("5b", "5;6", 1),
         ("1-2", "1-2", 3),
+        ("1-2", "2", 2),  # GTFS platform for tracks 1 and 2, OSM one area per face
+        ("5-6", "5;6", 2),
+        ("1-2", "12", 0),
         ("15", "5;6", 0),
         ("1", "11;12", 0),
         ("5", "15a", 0),
