@@ -15,7 +15,7 @@ t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
 | Term | Value |
 |---|---|
 | `alight` | `profile.alightS` |
-| `onPlatform` | `artefact.on_platform_default_m / profile.flatPaceMps`. This is the "best door" assumption (the train's position on the platform is not modelled): it covers door → access point on A plus access point → door on B. With no artefact for the station: 20 m. |
+| `onPlatform` | The walk along the platforms at `profile.flatPaceMps`: door → where the path leaves platform A, plus where it reaches platform B → door. Without the trains' positions (every search) it is `artefact.on_platform_default_m`, the "best door" assumption; with no artefact for the station, 20 m. With them (an opened itinerary, decision D30) it is the walk from the trains' doors (below, "Trains on the platform"). |
 | `path` | the minimum over the candidate paths P of `pathTime(P)` (below) |
 | `gates` | `GATE_S` (10 s) when the transfer is between rail and metro: check-out plus check-in at the ticket gates (decision M7). 0 otherwise. |
 | `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
@@ -76,10 +76,19 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 | `LIFT_COST_S` | 90 | wait + travel; deliberately pessimistic |
 | `HEURISTIC_ON_PLATFORM_M` | 20 | when no artefact |
 | `GATE_S` | 10 | rail ↔ metro check-out + check-in (M7) |
+| `DOOR_FRACTIONS` | ¼, ¾ | a coach's doors, as fractions of its length from its front end (D30) |
+| `STOP_BOARD_SIGMA_M` | 10 m | uncertainty of a stop-board position, per side (D30) |
+| `STOP_BOARD_SPREAD_M` | 10 m | boards for the chosen count farther apart leave the position unknown |
+| `ALIGN_TOLERANCE_M` | 5 m | an NS platform item agrees with an access point of its kind |
+| `ALIGN_MIN_ITEMS` | 2 | items that must agree before NS's position is used |
+| `MIN_AXIS_TRAVEL_M` | 50 m | the neighbouring stops must lie this far apart along the platform's axis |
 
-**Uncertainty (`sigmaS`).** By geometry: `osm` 10 s, `osm+manual` 8 s, `heuristic` 30 s. It
-shrinks with the logged outcomes `n` for the pair in the time bucket of the calibration entry
-used: `σ / sqrt(1 + n/5)`. The `sigmaS` of a calibration entry is not used.
+**Uncertainty (`sigmaS`).** By geometry: `osm` 10 s, `osm+manual` 8 s, `heuristic` 30 s. Each
+side of a change whose train position comes from the stop boards adds `STOP_BOARD_SIGMA_M` at
+the profile's flat pace, in quadrature: `sqrt(σ_geometry² + k × (STOP_BOARD_SIGMA_M /
+flatPaceMps)²)` for `k` such sides. A position NS publishes adds nothing. The result shrinks
+with the logged outcomes `n` for the pair in the time bucket of the calibration entry used:
+`σ / sqrt(1 + n/5)`. The `sigmaS` of a calibration entry is not used.
 
 **Feasible:** the engine emits a transfer only if the time needed under a model that allows it
 (in pass 2 the personal or the conservative model, in pass 1 the conservative one) is
@@ -89,6 +98,58 @@ used: `σ / sqrt(1 + n/5)`. The `sigmaS` of a calibration entry is not used.
 - Staying on the same trip is not a transfer.
 - Boarding is possible only where `pickup = 0`, alighting only where `drop_off = 0` (GTFS types
   1, 2 and 3 all count as impossible).
+
+## Trains on the platform (decision D30, `transfer/vehicle.py`)
+
+A search assumes the best door. When an itinerary is opened, the API (`POST /api/coach`) places
+the trains of each change on their platforms and estimates the change again with the same model;
+`TransferContext.vehicles` carries the trains (`TrainAtPlatform`: every door's position along the
+platform, with its coach and unit counted from the front). Positions are distances along a
+platform's axis in the station map (`StationPlatform.axis_start` is 0, `axis_end` is
+`length_m`), the axis `AccessPoint.position_m`, `StopBoard.position_m` and
+`PathFeatures.from_position_m` / `to_position_m` use.
+
+**Direction of travel.** The trip's previous and next stops are projected on the platform's
+axis (a local flat projection); the train travels from the previous toward the next. At its
+first or last stop the one neighbour and the platform's middle decide. The direction is unknown
+when the platform has no axis, when the stops lie less than `MIN_AXIS_TRAVEL_M` apart along it,
+or when the train turns back here (previous and next stop on the same side).
+
+**Where the front stops**, in this order:
+
+1. *NS's published position.* NS Virtual Train draws the train (0 to its length) with the
+   platform's stairs, escalators and lifts beside it (`perronVoorzieningen`) and says which end
+   is the front (`rijrichting`: `RECHTS`, the right end). An item at `x` lies at
+   `offset + s × x` along the platform, with `s` = +1 when the drawing's x grows in the
+   direction of travel and −1 otherwise. Each pairing of an item with a map access point of the
+   same kind (`TRAP` stairs, `ROLTRAP` escalator, `LIFT` lift) proposes an offset; the offset
+   that most items agree with within `ALIGN_TOLERANCE_M` (then the smallest total distance)
+   wins, refined to the median of the agreeing items. At least `ALIGN_MIN_ITEMS` items must
+   agree. Items of an answer for another track than the train's platform are not used.
+2. *The stop-board rule.* Among the platform's stop boards for the direction of travel, the
+   front stops at the board for the smallest coach count of at least the train's coaches, or,
+   when none is that large, at the largest. Boards for the chosen count that lie more than
+   `STOP_BOARD_SPREAD_M` apart leave the position unknown; boards that agree give their mean.
+3. Otherwise the train's position is unknown.
+
+**Doors.** With NS's drawing direction, the units are laid out from the front with their own
+lengths (drawn widths scaled to the train's length); each unit's coaches share its length
+equally. Without it, every coach gets an equal share of the train's length, and a coach's unit
+is known only when every unit has as many coaches. Each coach has two doors, at
+`DOOR_FRACTIONS` of its length.
+
+**The walk along the platforms.** For each candidate path, the inbound side runs from the
+inbound train's door nearest `from_position_m` to it, and the onward side from `to_position_m`
+to the onward train's nearest door; when the next change of the itinerary needs a particular
+unit of the onward train (matched by NS's unit number), only that unit's doors count. A side
+whose train position or path position is unknown counts half of `on_platform_default_m`. The
+candidate with the least `onPlatform + path` time wins (this choice is not cached).
+`requiredPaceMps` uses the same walk.
+
+**Saying so.** An estimate that used the inbound train's position replaces `best-door` with
+`coach` (the coach to ride in, counted from the front, its unit, and where the position comes
+from); one that used the onward train's position adds `onward-door` (with the unit the next
+change needs, when it does).
 
 ## How calibration is fitted (`server/src/sprinter_data/calibration/`)
 
@@ -287,6 +348,9 @@ finite and within its bounds.
   crossing). Only legal pedestrian ways are routed; a pedestrian level crossing is legal, but
   always flagged.
 - **`segments`:** ordered, for the transfer-detail view.
+- **`from_position_m` / `to_position_m`:** where the path leaves platform A and reaches platform
+  B, as distances along each platform's axis; null for heuristic paths and changes along one
+  platform. The engine uses them only with the trains' positions ("Trains on the platform").
 - **Candidate paths:** up to 4 per ordered platform pair. Take the fastest path under each of
   the four default profiles and deduplicate. Profiles weigh stairs, escalators and distance
   differently, so the best path can differ.
@@ -334,6 +398,8 @@ Each assumption of an estimate is an object: a stable `code`, its `params` and t
 | Code | Parameters | Sentence |
 |---|---|---|
 | `best-door` | none | assumes you are at the best door … |
+| `coach` | `coach`, `coaches`, `unit` (null when the units' order is not known), `units`, `source` (`ns` or `stop-board`) | assumes you ride in coach 3 of 8, counted from the front (unit 1 of 2), and leave by its door nearest the path; the train's position is … |
+| `onward-door` | `source`, `unit` (null when any door will do), `units` | assumes you board the onward train at its door nearest the path (of unit 2 of 2, which your next change needs); … |
 | `heuristic-geometry` | none | estimated geometry: no station map for this platform pair |
 | `lift` | none | uses a lift: no path with stairs or escalators exists |
 | `gates` | `seconds` | includes 10 s to check out and in at the ticket gates (train ↔ metro) |

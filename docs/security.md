@@ -143,6 +143,25 @@ volume, and an export someone downloaded.
   which one account may use 10 (of 60 by default), and only 3 once three quarters of the
   minute's calls are spent, so a few busy accounts cannot spend it for everyone; on top come its
   15 s cache per train (NS's refusals included) and one NS call per train at a time.
+  `/api/coach` (decision D30) counts against the routing limits (30 per account and 60 per
+  address per minute) and has its own budget of NS Virtual Train calls: 30 per minute for the
+  server, 12 per account, with the same fair share (`SPRINTER_COACH_NS_CALLS_PER_MINUTE`,
+  `SPRINTER_COACH_NS_CALLS_PER_ACCOUNT_MINUTE`); a spent budget answers 429 `rate-limited` with
+  `Retry-After`. Compositions are cached in memory, 120 s for an answer and 60 s for NS's
+  refusal or an answer the parser refuses, at most 2,000 entries, with one NS call per train and
+  station at a time; all calls of one request together wait at most 8 s (5 s each), on their own
+  HTTP client so they never hold up live data. A re-estimate with train numbers only reads that
+  cache. Without the NS key the route answers 503 `not-configured`.
+- **Untrusted input in coach advice.** The request carries an itinerary as the search returned
+  it. It is read in strict mode (no numbers as text) within the routing body limit (64 KiB), its
+  rides and changes must alternate (at most 11 legs) and its numbers be finite; every trip,
+  platform and station index is checked against the timetable in service (422), and the server
+  computes every estimate, risk and bet again, taking from the request only the rides, each
+  change's fallback and the bet's reference, which affect only the answer to that account. NS's
+  answers are read defensively (`sprinter_data/ns/virtual_train.py`): at most 20 units, 30
+  coaches and 100 platform items, a length of 10–500 m, numbers that are JSON numbers, plain
+  unit and track codes, and no image field is read. A train number and station code are checked
+  against `^\d{1,6}$` and `^[A-Za-z0-9]{1,8}$` before they go into NS's URL.
 - **Sign-up abuse and resource exhaustion.** Sign-ups are capped at 3 per client address per
   hour, 20 per day overall and 200 accounts (the admin can change all three, and close sign-up
   or make it invite-only). The day's count and the number of accounts come from the database,
@@ -319,11 +338,14 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   content.
 - uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore` and
   `uvicorn.access` loggers are capped at WARNING because httpx logs full upstream URLs (NS
-  query strings name trains and dates).
+  query strings name trains and dates). NS Virtual Train puts the train and station in its path:
+  Sprinter's NS client logs, and names in its errors, the path's template
+  (`/virtual-train-api/api/v1/trein/{number}/{station}`) instead.
 - The audit log holds time, actor id, action and target id. The admin view adds the usernames of
   accounts that still exist; it never holds journeys, outcomes or addresses.
 - Anything that identifies a journey travels in a request body (`POST /api/search`,
-  `/api/reestimate`, `/api/live`, `/api/outcomes`, `PUT /api/favourites`), never in a URL, so it
+  `/api/reestimate`, `/api/coach`, `/api/live`, `/api/outcomes`, `PUT /api/favourites`), never
+  in a URL, so it
   does not show up in NPM's access log either. The fit logs counts only. The identifiers in URLs are random ids
   (outcome records, passkeys, sessions, accounts, links) and the audit page's `before` number.
 - The server keeps search requests and results in memory only while answering. Every `/api`
@@ -354,8 +376,11 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
 - Challenges (and the key that signs them), failure counts and rate-limit windows live in one
   API process's memory: a restart ends pending ceremonies and resets the per-address windows
   and lockouts (the database caps on sign-up hold).
-- The NS quota is not published; the budget of NS calls per minute is a setting
-  (`SPRINTER_LIVE_NS_CALLS_PER_MINUTE`), not derived from NS's terms.
+- The NS quota is not published; the budgets of NS calls per minute are settings
+  (`SPRINTER_LIVE_NS_CALLS_PER_MINUTE`, `SPRINTER_COACH_NS_CALLS_PER_MINUTE`), not derived from
+  NS's terms. Live data and coach advice share the one key, so their budgets add up.
+- A coach-advice request names the itinerary's trains to NS (train number and station, from the
+  server); NS sees which trains this server asks about, not who asked.
 - Dependencies, base images, CI tools and the published image are scanned on each push and
   weekly; the residual risks of that pipeline are listed under "Supply chain and CI".
 
