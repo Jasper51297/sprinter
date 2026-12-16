@@ -283,7 +283,7 @@ def test_worker_start_skips_the_build_for_a_current_snapshot(
 ) -> None:
     worker = make_worker(tmp_path, lambda _: httpx.Response(304))
     worker.paths.change_times = write_change_times(tmp_path / "ct.csv")
-    tag = jobs.change_times_tag(load_change_times(worker.paths.change_times))
+    tag = jobs.build_tag(load_change_times(worker.paths.change_times))
     worker.paths.snapshots.mkdir(parents=True)
     shutil.copytree(SAMPLE, worker.paths.snapshots / f"nl-20261214-5d-0-{tag}")
     jobs.write_current_pointer(worker.paths, f"nl-20261214-5d-0-{tag}")
@@ -329,3 +329,19 @@ def test_worker_nightly_and_monthly_call_jobs(
     worker.nightly()
     worker.monthly()
     assert calls == ["dl", "build {'days': 5}", "housekeeping", "refit"]
+
+
+def test_a_snapshot_of_another_builder_version_is_rebuilt(tmp_path: Path) -> None:
+    """The builder's version ends the snapshot id with the change-times file, so a new image
+    whose builder writes other output builds today's snapshot again when the worker starts."""
+    paths = DataPaths(tmp_path)
+    paths.change_times = write_change_times(tmp_path / "official" / "ct.csv")
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    snapshot_id = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    assert snapshot_id.endswith(f"-{jobs.build_tag(load_change_times(paths.change_times))}")
+    assert f"-b{jobs.BUILDER_VERSION}-ct" in snapshot_id
+    assert not jobs.needs_snapshot(paths)
+    older = snapshot_id.replace(f"-b{jobs.BUILDER_VERSION}-", "-b0-")
+    (paths.snapshots / snapshot_id).rename(paths.snapshots / older)
+    jobs.write_current_pointer(paths, older)
+    assert jobs.needs_snapshot(paths)

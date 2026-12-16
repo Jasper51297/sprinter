@@ -398,8 +398,9 @@ survives updates.
   1–14). More days let you plan further ahead, and make each snapshot (and the api container's
   engine) larger. The day count is part of the snapshot id, so a changed setting takes
   effect at the next nightly run. A restart builds a snapshot only when there is no current one,
-  or when the current one was built with another NS change-times file than the image holds (next
-  item).
+  or when the current one was built by another version of the snapshot builder or with another
+  NS change-times file than the image holds (next item). The id ends with both: `-b` and the
+  builder's version, then `-ct` and the change-times file's first 8 hex digits.
 - NS's standard change time per station (`data/official/ns-change-times.csv`, CC0 1.0, decision
   D28) is copied into the image at `/app/data/official/`, and the worker's snapshot build reads
   it from there. Self-hosting needs no NDOV account or agreement: neither container contacts

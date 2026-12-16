@@ -241,6 +241,7 @@ hvsm,Hilversum Media Park,stoparea:30400,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0
 hvsp,Hilversum Sportpark,stoparea:18193,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,6,2
 foe,Hoboken-Polder,stoparea:17793,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0
 stoparea:617461,Hoek van Holland Haven,stoparea:617461,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
+stoparea:617462,Hoek van Holland Strand,stoparea:617462,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
 hb,Hoensbroek,stoparea:18118,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,3,1
 hvl,Hoevelaken,stoparea:17825,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,2,2
 hor,Hollandsche Rading,stoparea:17777,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,8,2
@@ -303,6 +304,8 @@ mz,Maarheeze,stoparea:17973,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 mrn,Maarn,stoparea:18140,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,2,4,1
 mas,Maarssen,stoparea:18307,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,4,2
 stoparea:617472,Maashaven,stoparea:617472,heuristic,2,0,2,0,0,,0,0,0,0,2,0,0,0,0,0
+stoparea:617474,Maassluis Centrum,stoparea:617474,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
+stoparea:617493,Maassluis Steendijkpolder,stoparea:617493,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0,0,0
 stoparea:617475,Maassluis West,stoparea:617475,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0,0,0
 mt,Maastricht,stoparea:17969,osm-routed,8,8,56,56,0,0.00,0,0,0,0,0,0,0,0,10,4
 mtbl,Maastricht Brightlands,stoparea:642230,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0,2,1
@@ -352,10 +355,6 @@ ot,Oisterwijk,stoparea:18232,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0,2,1
 odz,Oldenzaal,stoparea:17915,osm-partial,3,2,6,2,0,0.00,0,0,2,1,0,0,0,0,0,0
 ost,Olst,stoparea:18165,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
 omn,Ommen,stoparea:17906,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
-stoparea:617462,Onbekend,stoparea:617462,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
-stoparea:617474,Onbekend,stoparea:617474,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
-stoparea:617493,Onbekend,stoparea:617493,osm-routed,3,3,6,6,0,0.00,0,0,4,0,0,0,0,0,0,0
-stoparea:617504,Onbekend,stoparea:617504,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
 otb,Oosterbeek,stoparea:18159,heuristic,2,2,2,0,0,,0,0,0,0,0,0,2,0,3,1
 stoparea:617480,Oosterflank,stoparea:617480,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0,0,0
 stoparea:617479,Oostplein,stoparea:617479,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0
@@ -471,6 +470,7 @@ vlb,Vierlingsbeek,stoparea:18278,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 viers,Viersen,stoparea:18147,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0
 stoparea:617508,Vijfsluizen,stoparea:617508,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
 stoparea:615087,Vijzelgracht,stoparea:615087,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
+stoparea:617504,Vlaardingen Centrum,stoparea:617504,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
 stoparea:617505,Vlaardingen Oost,stoparea:617505,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
 stoparea:617506,Vlaardingen West,stoparea:617506,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 vtn,Vleuten,stoparea:17855,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,7,2

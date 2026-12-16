@@ -44,7 +44,7 @@ from sprinter_data.settings import CHANGE_TIMES_FILE
 from .arrow_io import MANIFEST_NAME, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "4"
+BUILDER_VERSION = "5"
 MAX_DEFAULT_DAYS = 14
 # A non-rail stop area joins the nearest rail area within this distance, and areas with the same
 # normalised name within it join each other. The value must keep separating real train/metro
@@ -54,6 +54,9 @@ ATTRIBUTION = ["Timetable: GTFS-NL by OVapi, from NDOV Loket data, CC0 1.0."]
 CHANGE_TIMES_ATTRIBUTION = "Change times: NS IFF via NDOV Loket, CC0 1.0."
 _MODE_PRIORITY = [Mode.RAIL, Mode.METRO, Mode.TRAM, Mode.BUS, Mode.FERRY]
 REPO_ROOT = Path(__file__).resolve().parents[4]
+PLACEHOLDER_NAMES = frozenset({"onbekend"})
+"""Stop-area names that name no place, compared without case: GTFS-NL names some RET metro stop
+areas 'Onbekend' ('unknown')."""
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,8 @@ class BuildReport:
     manifest: SnapshotManifest
     dropped_short_trips: int = 0
     merged_stop_areas: dict[str, list[str]] = field(default_factory=dict)
+    renamed_stop_areas: dict[str, str] = field(default_factory=dict)
+    """Stop areas with a placeholder name, and the name their stops gave them."""
     skipped_transfer_rows: dict[str, int] = field(default_factory=dict)
     with_change_time: int = 0
     """Complexes that got NS's standard change time from the change-times file."""
@@ -104,6 +109,30 @@ def _distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     dx = (lon2 - lon1) * 111_320.0 * math.cos(math.radians((lat1 + lat2) / 2))
     dy = (lat2 - lat1) * 110_540.0
     return math.hypot(dx, dy)
+
+
+def is_placeholder_name(name: str | None) -> bool:
+    return name is None or name.strip().casefold() in PLACEHOLDER_NAMES or not name.strip()
+
+
+def name_from_stops(stop_names: list[str | None]) -> str | None:
+    """A name for a stop area whose own name names no place, from its stops' names, which
+    GTFS-NL writes as 'town, stop'. The stop's name when it starts with the town ('Maassluis,
+    Maassluis Centrum' -> 'Maassluis Centrum'), otherwise the town and the stop's name
+    ('Maassluis, Steendijkpolder' -> 'Maassluis Steendijkpolder'); a name without a town as it
+    is. None when the stops have different names, or none that names a place."""
+    names = {n.strip() for n in stop_names if n is not None and n.strip()}
+    if len(names) != 1:
+        return None
+    (full,) = names
+    town, comma, stop = (part.strip() for part in full.partition(","))
+    if not comma or not stop:
+        name = full
+    elif not town or stop.casefold().startswith(town.casefold()):
+        name = stop
+    else:
+        name = f"{town} {stop}"
+    return None if is_placeholder_name(name) else name
 
 
 def merge_interchanges(areas: list[dict[str, Any]]) -> dict[str, str]:
@@ -289,6 +318,27 @@ def build_snapshot(
         )
         .sort("stop_id")  # joins do not preserve order: sort last
     )
+    # Stop areas named 'Onbekend' take their stops' name, before areas are merged by name.
+    stop_names: dict[str, list[str | None]] = dict(
+        platform_stops.group_by("complex_id").agg(pl.col("stop_name")).iter_rows()
+    )
+    renamed: dict[str, str] = {}
+    for stop_id, area_name in area_rows.select("stop_id", "stop_name").iter_rows():
+        if is_placeholder_name(area_name):
+            better = name_from_stops(stop_names.get(stop_id, []))
+            if better is not None:
+                renamed[stop_id] = better
+    if renamed:
+        area_rows = area_rows.with_columns(
+            pl.Series(
+                "stop_name",
+                [
+                    renamed.get(stop_id, name)
+                    for stop_id, name in area_rows.select("stop_id", "stop_name").iter_rows()
+                ],
+                dtype=pl.String,
+            )
+        )
     area_to_complex = merge_interchanges(area_rows.to_dicts())
     merged: dict[str, list[str]] = {}
     for area, rep in area_to_complex.items():
@@ -405,6 +455,7 @@ def build_snapshot(
         manifest=manifest,
         dropped_short_trips=short.len(),
         merged_stop_areas={k: sorted(v) for k, v in sorted(merged.items())},
+        renamed_stop_areas=dict(sorted(renamed.items())),
         skipped_transfer_rows=skipped,
         with_change_time=sum(1 for s in standard_change_s if s >= 0),
         without_change_time=sorted(
@@ -548,6 +599,7 @@ def main(argv: list[str] | None = None) -> int:
         "rows": rows,
         "dropped_short_trips": report.dropped_short_trips,
         "merged_stop_areas": len(report.merged_stop_areas),
+        "renamed_stop_areas": report.renamed_stop_areas,
         "skipped_transfer_rows": report.skipped_transfer_rows,
         "complexes_with_change_time": report.with_change_time,
         "iff_codes_without_change_time": report.without_change_time,

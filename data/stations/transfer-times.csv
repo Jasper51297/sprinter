@@ -2733,6 +2733,8 @@ foe,Hoboken-Polder,1,2,4195309,4195310,heuristic,unmapped,,,,,,,,,,
 foe,Hoboken-Polder,2,1,4195310,4195309,heuristic,unmapped,,,,,,,,,,
 stoparea:617461,Hoek van Holland Haven,1,2,3989250,3989251,osm,,11.7,0.00,0.00,0,0,,24.4,17.6,9.9,7.0
 stoparea:617461,Hoek van Holland Haven,2,1,3989251,3989250,osm,,11.7,0.00,0.00,0,0,,24.4,17.6,9.9,7.0
+stoparea:617462,Hoek van Holland Strand,1,2,3989252,3989601,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
+stoparea:617462,Hoek van Holland Strand,2,1,3989601,3989252,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 hb,Hoensbroek,1,2,2992984,2992985,osm,,12.5,0.00,0.00,0,0,level_crossing,25.0,18.1,10.2,7.2
 hb,Hoensbroek,2,1,2992985,2992984,osm,,12.5,0.00,0.00,0,0,level_crossing,25.0,18.1,10.2,7.2
 hvl,Hoevelaken,1,2,2861981,2861982,osm,,32.8,7.14,7.14,0,0,,93.0,65.6,41.4,31.5
@@ -3035,6 +3037,14 @@ mas,Maarssen,2,3,2993430,2993431,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 mas,Maarssen,3,2,2993431,2993430,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 stoparea:617472,Maashaven,1,2,3989142,3989141,heuristic,gate-platform-ambiguous,,,,,,,,,,
 stoparea:617472,Maashaven,2,1,3989141,3989142,heuristic,gate-platform-ambiguous,,,,,,,,,,
+stoparea:617474,Maassluis Centrum,1,2,3989243,3989244,osm,,77.6,0.00,0.00,0,0,,75.1,54.2,30.5,21.7
+stoparea:617474,Maassluis Centrum,2,1,3989244,3989243,osm,,77.6,0.00,0.00,0,0,,75.1,54.2,30.5,21.7
+stoparea:617493,Maassluis Steendijkpolder,1,2,3989247,3989248,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
+stoparea:617493,Maassluis Steendijkpolder,1,3,3989247,3989249,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
+stoparea:617493,Maassluis Steendijkpolder,2,1,3989248,3989247,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
+stoparea:617493,Maassluis Steendijkpolder,2,3,3989248,3989249,osm,,10.5,0.00,0.00,0,0,,23.5,16.9,9.5,6.8
+stoparea:617493,Maassluis Steendijkpolder,3,1,3989249,3989247,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
+stoparea:617493,Maassluis Steendijkpolder,3,2,3989249,3989248,osm,,10.5,0.00,0.00,0,0,,23.5,16.9,9.5,6.8
 stoparea:617475,Maassluis West,1,2,3989245,3989246,heuristic,no-path,,,,,,,,,,
 stoparea:617475,Maassluis West,2,1,3989246,3989245,heuristic,no-path,,,,,,,,,,
 mt,Maastricht,1,2,2993474,2993475,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
@@ -3227,18 +3237,6 @@ ost,Olst,2,3,2993614,2993615,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 ost,Olst,3,2,2993615,2993614,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 omn,Ommen,1,2,2993602,2993603,osm,,40.5,0.00,0.00,0,0,level_crossing,46.5,33.6,18.9,13.4
 omn,Ommen,2,1,2993603,2993602,osm,,40.5,0.00,0.00,0,0,level_crossing,46.5,33.6,18.9,13.4
-stoparea:617462,Onbekend,1,2,3989252,3989601,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
-stoparea:617462,Onbekend,2,1,3989601,3989252,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
-stoparea:617474,Onbekend,1,2,3989243,3989244,osm,,77.6,0.00,0.00,0,0,,75.1,54.2,30.5,21.7
-stoparea:617474,Onbekend,2,1,3989244,3989243,osm,,77.6,0.00,0.00,0,0,,75.1,54.2,30.5,21.7
-stoparea:617493,Onbekend,1,2,3989247,3989248,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
-stoparea:617493,Onbekend,1,3,3989247,3989249,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
-stoparea:617493,Onbekend,2,1,3989248,3989247,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
-stoparea:617493,Onbekend,2,3,3989248,3989249,osm,,10.5,0.00,0.00,0,0,,23.5,16.9,9.5,6.8
-stoparea:617493,Onbekend,3,1,3989249,3989247,osm,,69.2,0.00,0.00,0,0,level_crossing,68.6,49.6,27.9,19.8
-stoparea:617493,Onbekend,3,2,3989249,3989248,osm,,10.5,0.00,0.00,0,0,,23.5,16.9,9.5,6.8
-stoparea:617504,Onbekend,1,2,3989239,3989240,osm,,77.8,0.00,0.00,0,0,,75.2,54.3,30.6,21.7
-stoparea:617504,Onbekend,2,1,3989240,3989239,osm,,77.8,0.00,0.00,0,0,,75.2,54.3,30.6,21.7
 otb,Oosterbeek,1,2,2993623,2993624,heuristic,gate-detour,,,,,,,,,,
 otb,Oosterbeek,2,1,2993624,2993623,heuristic,gate-detour,,,,,,,,,,
 stoparea:617480,Oosterflank,1,2,3989193,3989192,heuristic,no-path,,,,,,,,,,
@@ -4251,6 +4249,8 @@ stoparea:617508,Vijfsluizen,1,2,3989230,3989231,osm,,92.3,0.00,0.00,0,0,,86.4,62
 stoparea:617508,Vijfsluizen,2,1,3989231,3989230,osm,,92.3,0.00,0.00,0,0,,86.4,62.4,35.1,25.0
 stoparea:615087,Vijzelgracht,1,2,3980837,3979710,osm,,58.4,0.00,0.00,0,0,,60.3,43.6,24.5,17.4
 stoparea:615087,Vijzelgracht,2,1,3979710,3980837,osm,,58.4,0.00,0.00,0,0,,60.3,43.6,24.5,17.4
+stoparea:617504,Vlaardingen Centrum,1,2,3989239,3989240,osm,,77.8,0.00,0.00,0,0,,75.2,54.3,30.6,21.7
+stoparea:617504,Vlaardingen Centrum,2,1,3989240,3989239,osm,,77.8,0.00,0.00,0,0,,75.2,54.3,30.6,21.7
 stoparea:617505,Vlaardingen Oost,1,2,3989237,3989238,osm,,76.7,0.00,0.00,0,0,,74.4,53.7,30.2,21.5
 stoparea:617505,Vlaardingen Oost,2,1,3989238,3989237,osm,,76.7,0.00,0.00,0,0,,74.4,53.7,30.2,21.5
 stoparea:617506,Vlaardingen West,1,4,3989241,3989242,osm,,71.3,0.00,0.00,0,0,level_crossing,70.2,50.7,28.5,20.3
