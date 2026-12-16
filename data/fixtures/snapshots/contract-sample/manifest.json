@@ -85,7 +85,7 @@
         "conservative_change_s": 120,
         "door_close_lead_s": 10,
         "door_close_lead_verified": false,
-        "enabled": false,
+        "enabled": true,
         "gtfs_route_types": [
           0
         ],
