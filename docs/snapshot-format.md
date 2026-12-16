@@ -20,6 +20,7 @@ disagrees with the code, the code wins.
   manifest.json        SnapshotManifest: format_version 1, id, validity, source feed + sha256,
                        ModeConfig, file list
   complexes.arrow      station complexes (incl. NS standard change time when known, D28)
+  complex_names.arrow  other names of complexes: merged stop areas named differently (D31)
   platforms.arrow      platform stops; '5', '5a', '5b' are separate rows; metro code = null
   routes.arrow         routes of enabled modes
   trips.arrow          trip *instances*: one row per (GTFS trip, service date)
@@ -58,6 +59,11 @@ The merged complex takes the id, name, coordinates and NS code of one member: th
 an NS code, else a rail stop area, else the one with the smallest id (decision D11). The build
 report lists every merge (`BuildReport.merged_stop_areas`); the command line prints their
 number.
+
+`complex_names` holds the other names of each complex: every merged stop area whose name differs
+from the complex's own name (compared without case and surrounding space) and is not a
+placeholder, once per complex, sorted by complex and name. The station picker searches them
+(`StationOption.aliases`). A snapshot written without this table loads with no other names.
 
 `standard_change_s` is NS's standard change time of the complex's IFF code, from the change-times
 file the caller passes in (`data/official/ns-change-times.csv`, decision D28); `-1` for complexes

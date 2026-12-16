@@ -617,3 +617,23 @@ def test_duplicate_keys_and_deep_nesting_in_yaml(tmp_path: Path) -> None:
     deep = tmp_path / "deep.yaml"
     deep.write_text("aliases:\n  ut: " + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8")
     assert _station_aliases(deep) == {}
+
+
+def test_station_options_add_the_names_of_merged_stop_areas() -> None:
+    """Decision D31: a complex's other names follow its configured aliases, each once, and never
+    repeat its own name."""
+    net = network().station("b", "Bergen", ["1"], iff_code="BGN").build()
+    snap = net.snapshot
+    named = replace(
+        snap,
+        complexes=(
+            replace(
+                snap.complexes[0],
+                lat=52.0,
+                lon=4.5,
+                other_names=("Bergen Busstation", "berg", "Bergen", "Bergen Busstation"),
+            ),
+        ),
+    )
+    (option,) = station_options(named, {"bgn": ["Berg"]})
+    assert option["aliases"] == ["Berg", "Bergen Busstation"]

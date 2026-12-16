@@ -51,6 +51,8 @@ class Complex:
     iff_code: str | None
     standard_change_s: int | None
     """NS's official standard change time (IFF), or None when unknown."""
+    other_names: tuple[str, ...] = ()
+    """Names of the stop areas merged into the complex that differ from ``name``."""
 
 
 @dataclass(frozen=True, slots=True)

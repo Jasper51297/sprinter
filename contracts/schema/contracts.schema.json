@@ -6400,7 +6400,7 @@
       "description": "A station picker entry (``GET /api/station-options``).",
       "properties": {
         "aliases": {
-          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names.",
+          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).",
           "items": {
             "type": "string"
           },

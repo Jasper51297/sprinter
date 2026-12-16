@@ -465,7 +465,8 @@ class StationOption(ApiContract):
     lon: float | None = Field(description="Longitude (WGS84, 5 decimals); null likewise.")
     aliases: list[str] = Field(
         description="Other names people use (config/station-aliases.yaml): nicknames, short "
-        "forms, former names."
+        "forms, former names; then the names of the stop areas merged into the station (a "
+        "tram or metro stop's own name)."
     )
     nearest_excluded: bool = Field(
         description="True when the app must never offer this station as the nearest one: it "

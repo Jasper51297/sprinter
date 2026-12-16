@@ -117,8 +117,14 @@ def build_columns() -> dict[str, dict[str, list[Any]]]:
         "transfer_type": [3, 2],
         "min_transfer_time_s": [-1, 180],
     }
+    complex_names: dict[str, list[Any]] = {
+        # GVB's metro stop area at Amsterdam Centraal is called "Centraal Station".
+        "complex_idx": [0],
+        "name": ["Centraal Station"],
+    }
     return {
         "complexes": complexes,
+        "complex_names": complex_names,
         "platforms": platforms,
         "routes": routes,
         "trips": trips,
@@ -133,6 +139,14 @@ def expected_values(columns: dict[str, dict[str, list[Any]]]) -> dict[str, Any]:
         "row_counts": {name: len(next(iter(cols.values()))) for name, cols in columns.items()},
         "platform_codes": columns["platforms"]["code"],
         "standard_change_s": columns["complexes"]["standard_change_s"],
+        "other_names": {
+            columns["complexes"]["complex_id"][i]: [
+                n
+                for j, n in enumerate(columns["complex_names"]["name"])
+                if columns["complex_names"]["complex_idx"][j] == i
+            ]
+            for i in range(len(columns["complexes"]["complex_id"]))
+        },
         "train_numbers": columns["trips"]["train_number"],
         "event_arrivals": columns["stop_events"]["arrival"],
         "event_departures": columns["stop_events"]["departure"],

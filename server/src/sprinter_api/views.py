@@ -103,13 +103,20 @@ def station_options(
     snapshot: TimetableSnapshot, aliases: Mapping[str, Sequence[str]] | None = None
 ) -> list[dict[str, Any]]:
     """Every station complex of the snapshot, sorted by name (``StationOption``): its position,
-    its other names (``aliases``, by lower-case NS code) and whether the app must never offer
-    it as the nearest station (no position, or no real name)."""
+    its other names (``aliases``: those configured for its lower-case NS code, then the names of
+    the stop areas merged into it, each once and never its own name) and whether the app must
+    never offer it as the nearest station (no position, or no real name)."""
     known = aliases or {}
     options = []
     for c in snapshot.complexes:
         lat, lon = _position(c)
         code = c.iff_code
+        others: list[str] = []
+        seen = {c.name.strip().casefold()}
+        for other in (*([] if code is None else known.get(code.lower(), ())), *c.other_names):
+            if other.strip().casefold() not in seen:
+                seen.add(other.strip().casefold())
+                others.append(other)
         options.append(
             {
                 "id": c.id,
@@ -117,7 +124,7 @@ def station_options(
                 "code": code,
                 "lat": lat,
                 "lon": lon,
-                "aliases": [] if code is None else list(known.get(code.lower(), ())),
+                "aliases": others,
                 "nearestExcluded": lat is None or c.name.strip().casefold() in UNNAMED,
             }
         )

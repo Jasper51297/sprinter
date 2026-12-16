@@ -327,3 +327,26 @@ def test_unnamed_areas_close_together_merge_only_by_their_real_names(tmp_path: P
     assert names["stoparea:far"] == "Maassluis Centrum"
     assert names["stoparea:far2"] == "Maassluis West"
     assert "stoparea:far" not in report.merged_stop_areas
+
+
+def test_merged_stop_areas_with_other_names_become_other_names(tmp_path: Path) -> None:
+    """Decision D31: a merged stop area named differently from its complex gives the complex
+    another name; one with the complex's own name does not."""
+    files = dict(NETWORK)
+    files["stops.txt"] = NETWORK["stops.txt"].replace(
+        "stoparea:rtdm,Rotterdam,Rotterdam Centraal,", "stoparea:rtdm,Rotterdam,Centraal Station,"
+    )
+    feed = write_feed(tmp_path / "feed.zip", files)
+    build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    snap = load_snapshot(tmp_path / "snap")
+    by_id = {c.id: c for c in snap.complexes}
+    assert by_id["stoparea:rtd"].name == "Rotterdam Centraal"
+    assert by_id["stoparea:rtd"].other_names == ("Centraal Station",)
+    assert all(c.other_names == () for c in snap.complexes if c.id != "stoparea:rtd")
+
+
+def test_a_merged_area_with_the_same_name_adds_no_other_name(
+    built: tuple[build.BuildReport, dict],
+) -> None:  # type: ignore[type-arg]
+    _, t = built
+    assert t["complex_names"] == []  # stoparea:rtdm is also named "Rotterdam Centraal"

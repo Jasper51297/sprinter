@@ -44,7 +44,7 @@ from sprinter_data.settings import CHANGE_TIMES_FILE
 from .arrow_io import MANIFEST_NAME, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "5"
+BUILDER_VERSION = "6"
 MAX_DEFAULT_DAYS = 14
 # A non-rail stop area joins the nearest rail area within this distance, and areas with the same
 # normalised name within it join each other. The value must keep separating real train/metro
@@ -351,6 +351,14 @@ def build_snapshot(
         pl.col("stop_id").is_in(sorted(set(area_to_complex.values())))
     ).sort("stop_id")
     complex_idx = {cid: i for i, cid in enumerate(complex_rows["stop_id"].to_list())}
+    # Other names: the merged stop areas whose name differs from their complex's name.
+    area_names: dict[str, str | None] = dict(area_rows.select("stop_id", "stop_name").iter_rows())
+    other_names: set[tuple[int, str]] = set()
+    for area, rep in area_to_complex.items():
+        name = (area_names.get(area) or "").strip()
+        own = (area_names.get(rep) or "").strip()
+        if area != rep and not is_placeholder_name(name) and normalise(name) != normalise(own):
+            other_names.add((complex_idx[rep], name))
     iff_codes: list[str | None] = complex_rows["iff"].to_list()
     official = change_times.seconds_by_code() if change_times is not None else {}
     standard_change_s = [official.get(code, -1) if code else -1 for code in iff_codes]
@@ -391,6 +399,10 @@ def build_snapshot(
             "lon": complex_rows["lon"].to_list(),
             "iff_code": iff_codes,
             "standard_change_s": standard_change_s,
+        },
+        "complex_names": {
+            "complex_idx": [i for i, _ in sorted(other_names)],
+            "name": [n for _, n in sorted(other_names)],
         },
         "platforms": {
             "platform_id": platform_stops["stop_id"].to_list(),

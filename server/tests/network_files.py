@@ -139,6 +139,9 @@ def _sorted_columns(snap: TimetableSnapshot) -> dict[str, dict[str, list[Any]]]:
         )
         for r in snap.change_rules
     )
+    other_names = sorted(
+        (c_new[i], name) for i, c in enumerate(snap.complexes) for name in set(c.other_names)
+    )
     return {
         "complexes": {
             "complex_id": [snap.complexes[i].id for i in c_order],
@@ -152,6 +155,10 @@ def _sorted_columns(snap: TimetableSnapshot) -> dict[str, dict[str, list[Any]]]:
                 else snap.complexes[i].standard_change_s
                 for i in c_order
             ],
+        },
+        "complex_names": {
+            "complex_idx": [i for i, _ in other_names],
+            "name": [n for _, n in other_names],
         },
         "platforms": {
             "platform_id": [snap.platforms[i].id for i in p_order],

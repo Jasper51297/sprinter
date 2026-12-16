@@ -177,3 +177,28 @@ def test_reader_detects_schema_drift(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setitem(arrow_io.SPECS, "routes", drifted)
     with pytest.raises(arrow_io.SnapshotError, match="schema does not match"):
         arrow_io.read_snapshot(target)
+
+
+def test_other_names_read_back_and_an_older_snapshot_without_them_loads(tmp_path: Path) -> None:
+    """Decision D31: ``complex_names`` gives complexes their other names; a snapshot written
+    before the table existed still loads, with none."""
+    from sprinter_engine.snapshot import snapshot_from_tables
+
+    expected = json.loads((COMMITTED_SAMPLE / "expected.json").read_text())
+    snap = snapshot_from_tables(*arrow_io.read_snapshot(COMMITTED_SAMPLE))
+    assert {c.id: list(c.other_names) for c in snap.complexes} == expected["other_names"]
+
+    older = tmp_path / "older"
+    shutil.copytree(COMMITTED_SAMPLE, older)
+    (older / "complex_names.arrow").unlink()
+    manifest = json.loads((older / "manifest.json").read_text())
+    manifest["files"] = [f for f in manifest["files"] if f["table"] != "complex_names"]
+    (older / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    snap = snapshot_from_tables(*arrow_io.read_snapshot(older))
+    assert all(c.other_names == () for c in snap.complexes)
+
+
+def test_rejects_other_name_of_an_unknown_complex(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["complex_names"]["complex_idx"][0] = 99
+    with pytest.raises(arrow_io.SnapshotError, match=r"complex_names\.complex_idx"):
+        _write(tmp_path, cols)

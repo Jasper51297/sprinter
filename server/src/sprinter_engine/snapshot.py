@@ -76,6 +76,13 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
         return np.asarray(tables[name].column(column).to_numpy(), dtype=dtype)
 
     c = cols("complexes")
+    other_names: dict[int, list[str]] = {}
+    try:
+        n = cols("complex_names")
+    except KeyError:  # absent in snapshots written before the table existed: no other names
+        n = {"complex_idx": [], "name": []}
+    for idx, name in zip(n["complex_idx"], n["name"], strict=True):
+        other_names.setdefault(idx, []).append(name)
     complexes = tuple(
         Complex(
             id=c["complex_id"][i],
@@ -84,6 +91,7 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
             lon=c["lon"][i],
             iff_code=c["iff_code"][i],
             standard_change_s=_or_none(c["standard_change_s"][i]),
+            other_names=tuple(other_names.get(i, ())),
         )
         for i in range(len(c["complex_id"]))
     )

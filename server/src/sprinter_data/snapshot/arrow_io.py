@@ -110,6 +110,8 @@ def validate_references(tables: SnapshotTables) -> None:
             raise SnapshotError(f"{table}.{column}: {len(bad)} values out of range for {target}")
 
     in_range("platforms", "complex_idx", "complexes")
+    if "complex_names" in tables.tables:
+        in_range("complex_names", "complex_idx", "complexes")
     in_range("trips", "route_idx", "routes")
     in_range("stop_events", "trip_idx", "trips")
     in_range("stop_events", "platform_idx", "platforms")

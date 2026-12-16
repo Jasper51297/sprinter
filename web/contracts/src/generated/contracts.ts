@@ -3181,7 +3181,7 @@ export interface StopBoard {
  */
 export interface StationOption {
   /**
-   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names.
+   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).
    */
   aliases: string[];
   /**
