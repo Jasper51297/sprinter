@@ -28,7 +28,7 @@ from sprinter_engine.types import (
     TransferLeg,
 )
 
-from .helpers import close
+from .helpers import ALL_MODES, close
 
 SPRINT = DEFAULT_PROFILES["sprint"]
 RELAXED = DEFAULT_PROFILES["relaxed"]
@@ -325,6 +325,60 @@ def test_adds_10_s_for_the_gates_on_a_train_to_metro_transfer() -> None:
     leg = transfers(engine_for(net).search(q(net, "a", "m", "07:59")).aggressive[0])[0]
     assert leg.needed.breakdown.gates == 10
     assert close(leg.needed.seconds, 8 + 220 / 3.2 + 8 / 0.6 + 8 / 0.55 + 10 + 3, 9)
+
+
+# -- trams: ticket gates, the street heuristic and unknown risk (decisions M16, D31) --------
+
+TRAMS = (
+    network(modes=ALL_MODES)
+    .station("a", "A", ["1"])
+    .station("hub", "Hub", ["5", (None, "tram")])
+    .station("t", "T", [(None, "tram"), ("B", "tram")])
+    .station("u", "U", [(None, "tram")])
+    .trip("IC 1", [("a", "1", "07:59"), ("hub", "5", "08:03")])
+    .trip("IC 2", [("a", "1", "08:59"), ("hub", "5", "09:03")])
+    .trip("TRAM 2", [("hub", None, "08:06"), ("t", None, "08:20")], mode="tram")
+    .trip("TRAM 3", [("hub", None, "09:30"), ("t", None, "09:44")], mode="tram")
+    .trip("TRAM 4", [("t", None, "08:30"), ("hub", None, "08:44")], mode="tram")
+    .trip("IC 5", [("hub", "5", "08:47"), ("a", "1", "09:00")])
+    .trip("IC 6", [("hub", "5", "09:47"), ("a", "1", "10:00")])
+    .trip("TRAM 7", [("t", ("B", "tram"), "08:21"), ("u", None, "08:30")], mode="tram")
+    .trip("TRAM 8", [("t", ("B", "tram"), "08:52"), ("u", None, "09:00")], mode="tram")
+    .walk("hub", "5", (None, "tram"), horizontal_m=150, geometry="osm")
+    .walk("hub", (None, "tram"), "5", horizontal_m=150, geometry="osm")
+    .build()
+)
+
+
+def test_adds_the_gates_between_train_and_tram_and_keeps_rail_inbound_risk() -> None:
+    r = engine_for(TRAMS, PUNCTUAL).search(q(TRAMS, "a", "t", "07:59", window_s=0))
+    assert [len(transfers(b)) for b in r.baseline] == [1]
+    leg = transfers(r.aggressive[0])[0]
+    assert leg.tight and leg.needed.breakdown.gates == 10
+    assert leg.needed.breakdown.door_lead == 0
+    assert close(leg.needed.seconds, 8 + (20 + 150) / 3.2 + 10 + 3, 9)
+    # The inbound train is rail: its delay history gives the chance.
+    assert leg.risk.p_make is not None
+
+
+def test_a_change_from_a_tram_has_unknown_risk_with_the_tram_driver() -> None:
+    r = engine_for(TRAMS, PUNCTUAL).search(q(TRAMS, "t", "a", "08:30", window_s=0))
+    assert r.baseline and r.aggressive
+    leg = transfers(r.aggressive[0])[0]
+    assert leg.tight and leg.needed.breakdown.gates == 10
+    assert (leg.risk.p_make, leg.risk.band) == (None, "unknown")
+    assert leg.risk.drivers[0].code == "no-delay-history.tram"
+
+
+def test_a_change_between_tram_stops_walks_at_street_level_without_gates() -> None:
+    r = engine_for(TRAMS, PUNCTUAL).search(q(TRAMS, "hub", "u", "08:06", window_s=0))
+    leg = transfers(r.aggressive[0])[0]
+    assert leg.needed.breakdown.gates == 0
+    assert leg.needed.geometry == "heuristic"
+    assert (leg.needed.path.horizontal_m, leg.needed.path.stairs_up_rise_m) == (30, 0)
+    assert leg.needed.path.stairs_down_rise_m == 0
+    assert close(leg.needed.seconds, 8 + (20 + 30) / 3.2 + 3, 9)
+    assert (leg.risk.p_make, leg.risk.drivers[0].code) == (None, "no-delay-history.tram")
 
 
 # -- a change only the official rules allow has unknown risk -----------------------

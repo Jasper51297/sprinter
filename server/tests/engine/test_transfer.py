@@ -9,6 +9,7 @@ import pytest
 
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.testing import TEST_MODE_CONFIG, network
+from sprinter_engine.testing.dsl import PlatformRef
 from sprinter_engine.transfer import (
     TransferInputError,
     create_transfer_models,
@@ -55,11 +56,21 @@ from sprinter_engine.types import (
     LearnedCorrection,
     PairCalibrationEntry,
     PersonalCalibration,
+    Platform,
     TransferContext,
     TransferEstimate,
 )
 
-from .helpers import RUNNING, RUNNING_WITH_WHISTLE, artefact, close, ctx_for, path, rotterdam
+from .helpers import (
+    ALL_MODES,
+    RUNNING,
+    RUNNING_WITH_WHISTLE,
+    artefact,
+    close,
+    ctx_for,
+    path,
+    rotterdam,
+)
 
 
 def _sum(e: TransferEstimate) -> float:
@@ -118,6 +129,48 @@ def test_uses_the_heuristic_table() -> None:
     m2 = m1 + 1
     assert not same_physical_platform(m1, m2, at(m1), at(m2))
     assert heuristic_path(m1, m2, at(m1), at(m2)).horizontal_m == 200
+
+
+def test_uses_the_street_heuristic_between_tram_stops_only() -> None:
+    """Decision M16: tram ↔ tram at street level; train or metro ↔ tram keeps the station
+    heuristic, also when a rail platform and a tram stop share a code."""
+    net = (
+        network(modes=ALL_MODES)
+        .station(
+            "hs",
+            "Den Haag HS",
+            ["1", None, ("1", "tram"), ("1a", "tram"), ("2", "tram"), ("A", "tram")],
+        )
+        .station("st", "Street", [(None, "tram"), ("B", "tram")])
+        .build()
+    )
+    snapshot = net.snapshot
+
+    def p(station: str, ref: PlatformRef) -> tuple[int, Platform]:
+        i = net.platform_idx(station, ref)
+        return i, snapshot.platforms[i]
+
+    def rule(a: tuple[int, Platform], b: tuple[int, Platform]) -> tuple[float, float, float]:
+        h = heuristic_path(a[0], b[0], a[1], b[1])
+        return (h.horizontal_m, h.stairs_up_rise_m, h.stairs_down_rise_m)
+
+    rail, metro = p("hs", "1"), p("hs", None)
+    t1, t1a = p("hs", ("1", "tram")), p("hs", ("1a", "tram"))
+    t2, ta = p("hs", ("2", "tram")), p("hs", ("A", "tram"))
+    assert [x[1].mode for x in (rail, metro, t1, t1a, t2, ta)] == [
+        "rail", "metro", "tram", "tram", "tram", "tram",
+    ]  # fmt: skip
+    assert rule(t1, t2) == (30, 0, 0)
+    assert rule(ta, t1) == (30, 0, 0)
+    assert rule(p("st", (None, "tram")), p("st", ("B", "tram"))) == (30, 0, 0)
+    assert rule(t1, t1a) == (10, 0, 0)  # one physical platform
+    assert rule(rail, t1) == (200, 8, 8)
+    assert rule(t1, rail) == (200, 8, 8)
+    assert not same_physical_platform(rail[0], t1[0], rail[1], t1[1])
+    assert rule(metro, ta) == (200, 8, 8)
+    far = (t2[0], replace(t2[1], lat=t2[1].lat + 0.001))
+    assert close(rule(t1, far)[0], 1.5 * distance_m(t1[1].lat, 5, far[1].lat, 5), 9)
+    assert rule(t1, far)[0] > 150
 
 
 # -- path times -------------------------------------------------------------------------------
@@ -731,7 +784,7 @@ def test_calibration_shrinks_only_the_movement_never_below_zero() -> None:
     assert close(scaled.breakdown.calibration, 0.2 * MOVEMENT - 5, 9)
 
 
-def test_adds_the_ticket_gates_between_train_and_metro_only() -> None:
+def test_adds_the_ticket_gates_between_train_metro_and_tram_only() -> None:
     net, snapshot = rotterdam()
     models = create_transfer_models(snapshot)
     six, metro = net.platform_idx("rtd", "6"), net.platform_idx("rtd", None)
@@ -756,8 +809,46 @@ def test_adds_the_ticket_gates_between_train_and_metro_only() -> None:
     assert rail is not None and rail.breakdown.gates == 0
     assert gates_s("rail", "metro") == 10
     assert gates_s("metro", "metro") == 0
-    assert gates_s("rail", "tram") == 0
+    # Decision M16: tram ↔ train or metro too; never within one mode or with another mode.
+    for a, b in (("rail", "tram"), ("tram", "rail"), ("metro", "tram"), ("tram", "metro")):
+        assert gates_s(a, b) == GATE_S
+    for a, b in (("tram", "tram"), ("rail", "bus"), ("bus", "tram"), ("ferry", "metro")):
+        assert gates_s(a, b) == 0
     official = models.conservative.estimate(ctx_for(snapshot, six, metro, 0, net.trip_idx("MET 1")))
+    assert official is not None and official.breakdown.gates == 0
+
+
+def test_adds_the_ticket_gates_between_train_and_tram() -> None:
+    net = (
+        network(modes=ALL_MODES)
+        .station("ut", "Utrecht Centraal", ["5", (None, "tram")])
+        .station("o", "Origin", ["1"])
+        .station("d", "Destination", [(None, "tram")])
+        .trip("IC 1", [("o", "1", "08:00"), ("ut", "5", "08:20")])
+        .trip("TRAM 22", [("ut", None, "08:25"), ("d", None, "08:40")], mode="tram")
+        .trip("IC 2", [("ut", "5", "08:50"), ("o", "1", "09:10")])
+        .build()
+    )
+    snapshot = net.snapshot
+    models = create_transfer_models(snapshot)
+    five, tram = net.platform_idx("ut", "5"), net.platform_idx("ut", (None, "tram"))
+    assert snapshot.platforms[tram].mode == "tram"
+    in_ = net.trip_idx("IC 1")
+    to_tram = models.aggressive.estimate(
+        ctx_for(snapshot, five, tram, in_, net.trip_idx("TRAM 22"), RUNNING_WITH_WHISTLE)
+    )
+    assert to_tram is not None and to_tram.breakdown.gates == GATE_S
+    assert to_tram.breakdown.door_lead == 10  # the tram's lead
+    assert GATES_ASSUMPTION in to_tram.assumptions
+    assert "metro or tram" in GATES_ASSUMPTION.text
+    assert close(to_tram.seconds, _sum(to_tram), 9)
+    from_tram = models.aggressive.estimate(
+        ctx_for(snapshot, tram, five, net.trip_idx("TRAM 22"), net.trip_idx("IC 2"))
+    )
+    assert from_tram is not None and from_tram.breakdown.gates == GATE_S
+    official = models.conservative.estimate(
+        ctx_for(snapshot, five, tram, in_, net.trip_idx("TRAM 22"))
+    )
     assert official is not None and official.breakdown.gates == 0
 
 

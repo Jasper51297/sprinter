@@ -4717,6 +4717,8 @@
           "no-delay-history.metro": "#/$defs/RiskDriverNoDelayHistoryMetro",
           "no-delay-history.no-entry": "#/$defs/RiskDriverNoDelayHistoryNoEntry",
           "no-delay-history.no-model": "#/$defs/RiskDriverNoDelayHistoryNoModel",
+          "no-delay-history.other-mode": "#/$defs/RiskDriverNoDelayHistoryOtherMode",
+          "no-delay-history.tram": "#/$defs/RiskDriverNoDelayHistoryTram",
           "official-change-not-allowed": "#/$defs/RiskDriverOfficialChangeNotAllowed",
           "official-only.change-time": "#/$defs/RiskDriverOfficialOnlyChangeTime",
           "official-only.change-time-no-path": "#/$defs/RiskDriverOfficialOnlyChangeTimeNoPath",
@@ -4751,6 +4753,12 @@
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryMetro"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryTram"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryOtherMode"
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryNoEntry"
@@ -5196,6 +5204,75 @@
         "params"
       ],
       "title": "RiskDriverNoDelayHistoryNoModel",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryOtherMode": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.other-mode",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryOtherModeParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryOtherMode",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryOtherModeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "RiskDriverNoDelayHistoryOtherModeParams",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryTram": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.tram",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryTram",
       "type": "object"
     },
     "RiskDriverOfficialChangeNotAllowed": {

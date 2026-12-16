@@ -115,6 +115,31 @@ describe('writing explanations', () => {
     );
   });
 
+  it('says why a change from a tram, metro or other non-rail ride has no chance', () => {
+    const otherMode = (mode: unknown) =>
+      riskDriverText({
+        ...driver('no-delay-history.other-mode'),
+        params: { mode },
+      } as unknown as RiskDriver);
+    expect(riskDriverText(driver('no-delay-history.tram'))).toBe('no delay history for tram yet');
+    expect(otherMode('bus')).toBe('no delay history for bus yet');
+    // A mode the app has no word for: the server's sentence.
+    expect(otherMode('cable-car')).toBe('the server sentence');
+    expect(assumptionText(assumption('gates'))).toBe(
+      'includes 10 s to check out and in at the ticket gates or card readers (a change between train, metro or tram)',
+    );
+    setLanguageChoice('nl');
+    expect(riskDriverText(driver('no-delay-history.tram'))).toBe(
+      'nog geen vertragingshistorie voor de tram',
+    );
+    expect(otherMode('ferry')).toBe(
+      'nog geen vertragingshistorie voor deze vervoerssoort (veerboot)',
+    );
+    expect(assumptionText(assumption('gates'))).toBe(
+      'inclusief 10 s om uit en in te checken bij de poortjes of incheckpalen (een overstap tussen trein, metro of tram)',
+    );
+  });
+
   it('names the time of day from the bucket, and says "at this time of day" without one', () => {
     const history = (bucket: unknown, level = 'station_bucket') =>
       riskDriverText({

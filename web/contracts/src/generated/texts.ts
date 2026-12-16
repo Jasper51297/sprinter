@@ -19,6 +19,10 @@ export const RISK_DRIVER_PARAMS = {
   "heuristic-geometry.few-outcomes": [],
   "no-delay-history.no-model": [],
   "no-delay-history.metro": [],
+  "no-delay-history.tram": [],
+  "no-delay-history.other-mode": [
+    "mode"
+  ],
   "no-delay-history.no-entry": [],
   "platform-not-confirmed": [],
   "platform-change-likely": [

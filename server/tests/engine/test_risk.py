@@ -76,6 +76,8 @@ NET = (
     .trip("SPR 5015", [("sdm", "1", "07:59"), ("rtd", "6", "08:03")])
     .trip("SPR 28527", [("rtd", "14", "08:05"), ("ut", "5", "08:45")])
     .trip("MET 7", [("sdm", "1", "07:50"), ("rtd", None, "08:00")], mode="metro")
+    .trip("TRAM 4", [("sdm", "1", "07:51"), ("rtd", None, "08:01")], mode="tram")
+    .trip("BUS 9", [("sdm", "1", "07:52"), ("rtd", None, "08:02")], mode="bus")
     .trip("X", [("rtd", "6", "08:10"), ("ut", "5", "08:50")])
     .rule("rtd", "6", "14", 3, from_trip="SPR 5015", to_trip="SPR 28527")
     .rule("rtd", "6", "14", 1, from_trip="SPR 5015", to_trip="X")
@@ -247,6 +249,39 @@ def test_unknown_for_a_metro_inbound_trip() -> None:
     assert "metro" in risk.drivers[0].detail
 
 
+def test_unknown_for_every_inbound_mode_but_rail_with_or_without_live_data() -> None:
+    """Decisions R2 and D31: the delay model covers rail only, so a metro, tram (or any other)
+    inbound trip never has a known chance, not even with live data or a lot of slack."""
+    rm = create_risk_model(SNAP, ON_TIME)
+    expected = {
+        "MET 7": ("no-delay-history.metro", {}, "no delay history for metro yet"),
+        "TRAM 4": ("no-delay-history.tram", {}, "no delay history for tram yet"),
+        "BUS 9": ("no-delay-history.other-mode", {"mode": "bus"}, "no delay history for bus yet"),
+    }
+    for label, (code, params, detail) in expected.items():
+        for live in (
+            None,
+            LiveInput(0, 10),
+            LiveInput(120, 10),
+            LiveInput(0, REALTIME_STALE_S + 1),
+        ):
+            for slack in (15, 900):
+                risk = rm.assess(
+                    inp(inbound_trip_idx=NET.trip_idx(label), live=live, slack_s=slack)
+                )
+                assert (risk.p_make, risk.band) == (None, "unknown")
+                first = risk.drivers[0]
+                assert (first.kind, first.code, first.params, first.detail) == (
+                    "no-delay-history",
+                    code,
+                    params,
+                    detail,
+                )
+    # Without a delay model the reason is the missing model, whatever the mode.
+    tram = create_risk_model(SNAP).assess(inp(inbound_trip_idx=NET.trip_idx("TRAM 4")))
+    assert [d.code for d in tram.drivers][:1] == ["no-delay-history.no-model"]
+
+
 def test_unknown_with_heuristic_geometry_until_outcomes_are_logged() -> None:
     heuristic = inp(
         needed=estimate(geometry="heuristic", sigma_s=30),
@@ -398,6 +433,10 @@ def test_every_driver_carries_a_code_and_the_numbers_of_its_text() -> None:
     assert "no-delay-history.no-model" in codes(create_risk_model(SNAP).assess(inp()))
     metro = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("MET 7"))))
     assert "no-delay-history.metro" in metro
+    tram = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("TRAM 4"))))
+    assert tram["no-delay-history.tram"] == ({}, "no delay history for tram yet")
+    bus = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("BUS 9"))))
+    assert bus["no-delay-history.other-mode"][0] == {"mode": "bus"}
     assert "no-delay-history.no-entry" in codes(create_risk_model(SNAP, model([])).assess(inp()))
     heuristic = inp(needed=estimate(geometry="heuristic", sigma_s=30), **pair)
     assert "heuristic-geometry.no-outcomes" in codes(rm.assess(heuristic))

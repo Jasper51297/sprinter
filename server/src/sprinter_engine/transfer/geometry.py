@@ -9,7 +9,12 @@ import re
 from sprinter_contracts.station import GeometrySource, PathFeatures
 
 from ..types import Platform
-from .constants import HEURISTIC_OTHER, HEURISTIC_RAIL_RAIL, HEURISTIC_SAME_PLATFORM
+from .constants import (
+    HEURISTIC_OTHER,
+    HEURISTIC_RAIL_RAIL,
+    HEURISTIC_SAME_PLATFORM,
+    HEURISTIC_STREET,
+)
 
 EARTH_RADIUS_M = 6371008.8
 RAD = math.pi / 180
@@ -34,19 +39,26 @@ def base_number(code: str | None) -> str | None:
 
 
 def same_physical_platform(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> bool:
-    """True when two platform stops count as one physical platform: the same stop, or codes with
-    the same leading number ('5', '5a', '5b'). Stops without a code match only themselves."""
+    """True when two platform stops count as one physical platform: the same stop, or stops of
+    one mode whose codes have the same leading number ('5', '5a', '5b'). Stops without a code
+    match only themselves, and so do stops of different modes (rail platform 1 and tram stop 1
+    of one complex)."""
     base = base_number(from_.code)
-    return from_idx == to_idx or (base is not None and base == base_number(to.code))
+    return from_idx == to_idx or (
+        from_.mode == to.mode and base is not None and base == base_number(to.code)
+    )
 
 
 def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> PathFeatures:
-    """The heuristic path between two platforms of one complex."""
+    """The heuristic path between two platforms of one complex: one physical platform, rail ↔
+    rail, tram ↔ tram (street level, decision M16), or any other pair."""
     straight = distance_m(from_.lat, from_.lon, to.lat, to.lon)
     if same_physical_platform(from_idx, to_idx, from_, to):
         rule = HEURISTIC_SAME_PLATFORM
     elif from_.mode == "rail" and to.mode == "rail":
         rule = HEURISTIC_RAIL_RAIL
+    elif from_.mode == "tram" and to.mode == "tram":
+        rule = HEURISTIC_STREET
     else:
         rule = HEURISTIC_OTHER
     # Not validated: a far-away platform gives a long heuristic walk rather than an error.

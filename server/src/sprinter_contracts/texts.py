@@ -42,6 +42,8 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "heuristic-geometry.few-outcomes": {},
     "no-delay-history.no-model": {},
     "no-delay-history.metro": {},
+    "no-delay-history.tram": {},
+    "no-delay-history.other-mode": {"mode": Mode},
     "no-delay-history.no-entry": {},
     "platform-not-confirmed": {},
     "platform-change-likely": {"percent": int},

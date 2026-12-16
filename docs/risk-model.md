@@ -38,8 +38,10 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 
 ## Evaluation (engine)
 
-1. **No delay model loaded**, or the inbound trip is **metro** (the delay model covers rail only)
-   → `pMake = null`, band `unknown`, driver `no-delay-history`.
+1. **No delay model loaded**, or the inbound trip is of **any mode but rail** (metro, tram; the
+   delay model covers rail only, decisions R2 and D31) → `pMake = null`, band `unknown`, driver
+   `no-delay-history` (variant `no-model`, `metro`, `tram`, or `other-mode` with the mode as a
+   parameter). This holds in live mode too: a realtime delay never makes such a change known.
 2. **Heuristic geometry with fewer than one logged outcome** for the pair: the calibration's
    age-weighted counts summed over the time buckets are below 1 (`KNOWN_GEOMETRY_OUTCOMES`), so one
    years-old outcome is not enough → `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
@@ -102,7 +104,8 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    | `inbound-delay.realtime` | `delayS` |
    | `model-uncertainty` | `sigmaS`, `geometry` |
    | `heuristic-geometry.no-outcomes`, `heuristic-geometry.few-outcomes` | none |
-   | `no-delay-history.no-model`, `no-delay-history.metro`, `no-delay-history.no-entry` | none |
+   | `no-delay-history.no-model`, `no-delay-history.metro`, `no-delay-history.tram`, `no-delay-history.no-entry` | none |
+   | `no-delay-history.other-mode` | `mode` (the inbound trip's mode, e.g. `bus`) |
    | `platform-not-confirmed`, `lift-required`, `official-change-not-allowed`, `onward-may-wait` | none |
    | `platform-change-likely` | `percent` |
    | `realtime-stale` | `ageS` |

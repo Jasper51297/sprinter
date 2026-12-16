@@ -1,7 +1,8 @@
 """Risk: the chance of making a transfer (docs/risk-model.md, decisions R1–R4 and M4).
 
 Unknown (``p_make = None``, never a guess), with every reason that applies as a driver:
-- no delay model, or a metro inbound trip (``no-delay-history``);
+- no delay model, or an inbound trip of any mode but rail: the delay model covers rail only
+  (``no-delay-history``, variant ``metro``, ``tram`` or ``other-mode``; decisions R2 and D31);
 - heuristic geometry and fewer than ``KNOWN_GEOMETRY_OUTCOMES`` logged outcomes for the pair,
   counted with their age weights (``heuristic-geometry``);
 - a path that needs a lift (``lift-required``, decision M4);
@@ -160,10 +161,8 @@ class RiskModel:
             unknown.append(
                 _driver("no-delay-history", {}, "no delay model loaded", variant="no-model")
             )
-        elif inbound_mode == "metro":
-            unknown.append(
-                _driver("no-delay-history", {}, "no delay history for metro yet", variant="metro")
-            )
+        elif inbound_mode is not None and inbound_mode != "rail":
+            unknown.append(_no_history_for(inbound_mode))
         logged = self._logged_outcomes(inp)
         if inp.needed.geometry == "heuristic" and logged < KNOWN_GEOMETRY_OUTCOMES:
             unknown.append(
@@ -257,6 +256,17 @@ class RiskModel:
             else (model_driver, delay_driver)
         )
         return Risk(p_make=p_make, band=band_of(p_make), drivers=(*primary, *context))
+
+
+def _no_history_for(mode: str) -> RiskDriver:
+    """``no-delay-history`` for an inbound trip of a mode the delay model does not cover (every
+    mode but rail): variant ``metro`` or ``tram``, else ``other-mode`` naming the mode."""
+    detail = f"no delay history for {mode} yet"
+    if mode == "metro":
+        return _driver("no-delay-history", {}, detail, variant="metro")
+    if mode == "tram":
+        return _driver("no-delay-history", {}, detail, variant="tram")
+    return _driver("no-delay-history", {"mode": mode}, detail, variant="other-mode")
 
 
 def _driver(

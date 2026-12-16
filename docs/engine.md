@@ -95,11 +95,14 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
 `docs/transfer-model.md` is the specification; the code follows it term by term.
 
 - **Personal model (pass 2):** alight + walking on the platforms ("best door") + the fastest path
-  for your profile + ticket gates (10 s between train and metro, decision M7) + the operator's
-  door-close lead of the *onward* train (only if your profile respects the whistle; see below) +
-  your reserve. Paths come from the station artefact; a pair missing from it (or no artefact)
-  uses the heuristic table. A search never knows where the trains stand; an opened itinerary
-  can (below, "Refining an opened itinerary").
+  for your profile + ticket gates (10 s between two different modes of train, metro and tram,
+  decisions M7 and M16) + the operator's door-close lead of the *onward* train (only if your
+  profile respects the whistle; see below) + your reserve. Paths come from the station
+  artefact; a pair missing from it (or no artefact) uses the heuristic table, which walks
+  between two tram stops at street level (decision M16). The compiled search reads the gates
+  from a table of every pair of modes built with the models' own function (`gates_s`). A search
+  never knows where the trains stand; an opened itinerary can (below, "Refining an opened
+  itinerary").
   - **Calibration** only rescales the movement (platform walk + path):
     max(0, α × movement + β). It can make the walk shorter or longer but never negative, so it
     can never eat into getting off, the gates, the door lead or your reserve.
@@ -136,7 +139,7 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
   not left". Type 2 gives a minimum. A rule that carries no time (type 0 or 1 naming no trip,
   type 2 without a minimum) is skipped. Of several rules at one level, any type 3 forbids the
   change; otherwise the largest time wins. Without a rule: the NS standard change time of the
-  station, or the ModeConfig defaults (rail 180 s, metro 120 s, between modes 300 s).
+  station, or the ModeConfig defaults (rail 180 s, metro and tram 120 s, between modes 300 s).
 
 In both fixture timetables every official change rule names both trips: `tt2027_20261214` has
 type 0 (designated connection) and type 3 (forbidden) rules, `tt2026_20261211` also type 1
@@ -367,7 +370,9 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 
 - Risk is **unknown** (`pMake = null`) in these cases:
   - no delay model is loaded;
-  - the inbound train is a metro;
+  - the inbound ride is not a train (metro, tram): the delay model covers rail only, so this
+    holds in live mode too (driver `no-delay-history.metro`, `.tram`, or `.other-mode` for any
+    other mode);
   - the geometry is heuristic and that platform pair has fewer than one logged outcome, counted
     with their age weights over all time buckets (rule R3);
   - the only path needs a lift (decision M4);
@@ -669,7 +674,8 @@ outcome log (decision D19).
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary
   built again by `refine` (as a bet or as an official itinerary), and per change the coach to
-  ride in, or why there is none. When no position was used, or the overlay cancels a ride or
+  ride in, or why there is none (a metro or tram side has no NS train number:
+  `no-train-number`). When no position was used, or the overlay cancels a ride or
   skips one of its stops (those changes: `cancelled`), the itinerary is answered as it was
   sent. `docs/security.md` describes its NS budget and cache.
 - **Reloads.** Every 30 s the API compares the snapshot pointer, the manifest's modification

@@ -20,7 +20,11 @@ LIFT_COST_S = 90
 HEURISTIC_ON_PLATFORM_M = 20
 """Door-to-access-point walking on the platforms when there is no station artefact, m."""
 GATE_S = 10
-"""Rail ↔ metro: check out and check in at the ticket gates, s (decision M7)."""
+"""A change between two different modes of ``GATED_MODES``: check out and check in at the ticket
+gates or card readers, s (decisions M7 and M16)."""
+GATED_MODES: frozenset[str] = frozenset({"rail", "metro", "tram"})
+"""Modes whose changes with each other include ``GATE_S``: rail ↔ metro (decision M7), tram ↔
+rail or metro (decision M16). A change within one mode, or to or from any other mode, has none."""
 DOOR_FRACTIONS = (0.25, 0.75)
 """Where a coach's doors are, as fractions of its length from its front end (decision D30)."""
 STOP_BOARD_SIGMA_M = 10
@@ -62,6 +66,8 @@ class HeuristicRule:
 HEURISTIC_SAME_PLATFORM = HeuristicRule(min_m=10, factor=1, down_m=0, up_m=0)
 HEURISTIC_RAIL_RAIL = HeuristicRule(min_m=150, factor=1.5, down_m=6, up_m=6)
 HEURISTIC_OTHER = HeuristicRule(min_m=200, factor=1.5, down_m=8, up_m=8)
+HEURISTIC_STREET = HeuristicRule(min_m=30, factor=1.5, down_m=0, up_m=0)
+"""Tram ↔ tram: both stops at street level (decision M16)."""
 
 _NONE: MappingProxyType[str, int] = MappingProxyType({})
 
@@ -77,5 +83,6 @@ LIFT_ASSUMPTION = Assumption("lift", _NONE, "uses a lift: no path with stairs or
 GATES_ASSUMPTION = Assumption(
     "gates",
     MappingProxyType({"seconds": GATE_S}),
-    f"includes {GATE_S} s to check out and in at the ticket gates (train ↔ metro)",
+    f"includes {GATE_S} s to check out and in at the ticket gates or card readers (a change "
+    "between train, metro or tram)",
 )

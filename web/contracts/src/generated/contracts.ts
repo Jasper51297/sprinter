@@ -89,6 +89,8 @@ export type RiskDriver =
   | RiskDriverHeuristicGeometryFewOutcomes
   | RiskDriverNoDelayHistoryNoModel
   | RiskDriverNoDelayHistoryMetro
+  | RiskDriverNoDelayHistoryTram
+  | RiskDriverNoDelayHistoryOtherMode
   | RiskDriverNoDelayHistoryNoEntry
   | RiskDriverPlatformNotConfirmed
   | RiskDriverPlatformChangeLikely
@@ -1729,6 +1731,39 @@ export interface RiskDriverNoDelayHistoryMetro {
   detail: string;
   kind: 'no-delay-history';
   params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryTram".
+ */
+export interface RiskDriverNoDelayHistoryTram {
+  code: 'no-delay-history.tram';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryOtherMode".
+ */
+export interface RiskDriverNoDelayHistoryOtherMode {
+  code: 'no-delay-history.other-mode';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: RiskDriverNoDelayHistoryOtherModeParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryOtherModeParams".
+ */
+export interface RiskDriverNoDelayHistoryOtherModeParams {
+  mode: Mode;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema

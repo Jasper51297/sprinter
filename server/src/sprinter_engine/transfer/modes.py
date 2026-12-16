@@ -1,4 +1,5 @@
-"""Mode look-ups shared by the transfer models: a trip's mode, door-close lead, NS defaults."""
+"""Mode look-ups shared by the transfer models: a trip's mode, door-close lead, ticket gates,
+NS defaults."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import weakref
 from sprinter_contracts.modes import ModeConfig
 
 from ..types import Assumption, Complex, Mode, TextParam, TimetableSnapshot
-from .constants import GATE_S
+from .constants import GATE_S, GATED_MODES
 
 _TRIP_MODES: weakref.WeakKeyDictionary[TimetableSnapshot, tuple[Mode, ...]] = (
     weakref.WeakKeyDictionary()
@@ -42,8 +43,10 @@ def door_lead_s(modes: ModeConfig, mode: Mode) -> float:
 
 
 def gates_s(in_mode: Mode, out_mode: Mode) -> float:
-    """Ticket gates between rail and metro (decision M7); none within one mode."""
-    if (in_mode == "rail" and out_mode == "metro") or (in_mode == "metro" and out_mode == "rail"):
+    """Checking out and in at a change between two different modes of ``GATED_MODES``
+    (rail ↔ metro: decision M7; tram ↔ rail or metro: decision M16); none within one mode. The
+    search reads the same answers from ``NeededTables.gates``, built with this function."""
+    if in_mode != out_mode and in_mode in GATED_MODES and out_mode in GATED_MODES:
         return GATE_S
     return 0
 

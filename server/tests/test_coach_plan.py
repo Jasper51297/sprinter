@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from engine.helpers import ALL_MODES
 from engine.test_engine import PUNCTUAL
 from engine.test_vehicle import LAT, LON, station
 from ns_samples import virtual_train
@@ -194,6 +195,31 @@ def test_reasons_without_advice() -> None:
     p = plan(engine, stations, request(it, start), None, net.time("07:00"))
     out = answer(p, everyone(net), RUNNING)
     assert [c["unavailable"] for c in out["changes"]] == ["no-position", "no-position"]
+
+
+def test_a_tram_has_no_train_number_so_its_side_has_no_advice() -> None:
+    """Trams carry no NS train number, so NS is never asked about them and their side of a change
+    has no advice (``no-train-number``); the train on the other side still gets its own."""
+    net = (
+        network(modes=ALL_MODES)
+        .station("w", "W", [("1", "tram")], lat=LAT, lon=LON - 0.1)
+        .station("b", "B", ["1", "2"], lat=LAT, lon=LON)
+        .station("c", "C", ["1", "2"], lat=LAT, lon=LON + 0.1)
+        .station("e", "E", ["1"], lat=LAT, lon=LON + 0.2)
+        .trip("TRAM 1001", [("w", ("1", "tram"), "07:50"), ("b", "1", "08:00")], mode="tram")
+        .trip("IC 2002", [("b", "2", "08:02"), ("c", "1", "08:10")])
+        .trip("IC 3003", [("c", "2", "08:12"), ("e", "1", "08:20")])
+        .trip("IC 2004", [("b", "2", "08:10"), ("c", "1", "08:18")])
+        .trip("IC 3005", [("c", "2", "08:30"), ("e", "1", "08:40")])
+        .build()
+    )
+    assert net.snapshot.trips[net.trip_idx("TRAM 1001")].train_number is None
+    engine = engine_of(net, maps())
+    it, start = bet(engine, net)
+    p = plan(engine, maps(), request(it, start), None, net.time("07:00"))
+    first = p.changes[0]
+    assert (first.inbound.unavailable, first.onward.unavailable) == ("no-train-number", None)
+    assert {k.number for k in p.keys} == {"2002", "3003"}
 
 
 def test_path_without_positions() -> None:

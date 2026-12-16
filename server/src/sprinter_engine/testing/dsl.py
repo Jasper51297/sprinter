@@ -12,7 +12,16 @@ artefacts) without Arrow or real data.
 
 Times are GTFS-style 'HH:MM[:SS]' on the service date and may exceed 24:00. The DSL uses a fixed
 UTC offset (default +1, Dutch winter time) and has no DST. Station keys become complex ids
-'stoparea:<key>'; platforms become '<key>-<code>' ('<key>-m' for metro stops without a code).
+'stoparea:<key>'; platforms become '<key>-<code>' for rail, '<key>-m' for metro stops without a
+code, and '<key>-<mode>-<code>' or '<key>-<mode>' for the other stops.
+
+A platform is named by its code, or by ``(code, mode)`` for a stop that is not rail with a code
+or metro without one (``("A", "tram")``, ``(None, "tram")``). A station's stops without a mode
+are metro without a code and rail with one, unless the station names its mode. In a trip, a
+stop is first looked for among the stops of the trip's mode.
+
+The snapshot uses ``TEST_MODE_CONFIG`` unless ``network(modes=...)`` gives another mode
+configuration (one with tram, for instance).
 """
 
 from __future__ import annotations
@@ -78,7 +87,9 @@ _TIME = re.compile(r"(\d{1,2}):([0-5]\d)(?::([0-5]\d))?")
 _DATE = re.compile(r"(\d{4})(\d{2})(\d{2})")
 _TRAILING_NUMBER = re.compile(r"(\d+)\s*$")
 
-Stop = tuple[str, str | None, str] | tuple[str, str | None, str, str]
+PlatformRef = str | None | tuple[str | None, Mode]
+"""A platform of a station: its code, or ``(code, mode)`` (see the module docstring)."""
+Stop = tuple[str, PlatformRef, str] | tuple[str, PlatformRef, str, str]
 
 
 def gtfs_seconds(value: str) -> int:
@@ -98,8 +109,11 @@ def service_day_origin(service_date: str, utc_offset_h: int) -> Epoch:
     return days * 86400 - utc_offset_h * 3600
 
 
-def _platform_id(station: str, code: str | None) -> str:
-    return f"{station}-{code if code is not None else 'm'}"
+def _platform_id(station: str, ref: PlatformRef) -> str:
+    code, mode = ref if isinstance(ref, tuple) else (ref, None)
+    if code is None:
+        return f"{station}-{'m' if mode is None or mode == 'metro' else mode}"
+    return f"{station}-{code}" if mode is None or mode == "rail" else f"{station}-{mode}-{code}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,16 +128,16 @@ class _PendingTrip:
 @dataclass(frozen=True, slots=True)
 class _PendingWalk:
     station: str
-    from_: str | None
-    to: str | None
+    from_: PlatformRef
+    to: PlatformRef
     features: dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
 class _PendingRule:
     station: str
-    from_: str | None
-    to: str | None
+    from_: PlatformRef
+    to: PlatformRef
     type: Literal[0, 1, 2, 3]
     min_s: int | None
     from_trip: str | None
@@ -139,7 +153,7 @@ class BuiltNetwork:
     _service_date: str = field(repr=False)
     _utc_offset_h: int = field(repr=False)
 
-    def platform_idx(self, station: str, code: str | None) -> int:
+    def platform_idx(self, station: str, code: PlatformRef) -> int:
         idx = self._platform_ids.get(_platform_id(station, code))
         if idx is None:
             raise KeyError(f"unknown platform '{_platform_id(station, code)}'")
@@ -158,9 +172,15 @@ class BuiltNetwork:
 
 
 class NetworkBuilder:
-    def __init__(self, service_date: str = "20261211", utc_offset_h: int = 1) -> None:
+    def __init__(
+        self,
+        service_date: str = "20261211",
+        utc_offset_h: int = 1,
+        modes: ModeConfig | None = None,
+    ) -> None:
         self._service_date = service_date
         self._utc_offset_h = utc_offset_h
+        self._modes = TEST_MODE_CONFIG if modes is None else modes
         self._station_keys: list[str] = []
         self._complexes: list[Complex] = []
         self._platforms: list[Platform] = []
@@ -172,7 +192,7 @@ class NetworkBuilder:
         self,
         key: str,
         name: str,
-        platform_codes: Sequence[str | None],
+        platform_codes: Sequence[PlatformRef],
         *,
         mode: Mode | None = None,
         iff_code: str | None = None,
@@ -194,13 +214,21 @@ class NetworkBuilder:
                 standard_change_s=standard_change_s,
             )
         )
-        for code in platform_codes:
+        for ref in platform_codes:
+            code, own = ref if isinstance(ref, tuple) else (ref, None)
+            platform_mode = (
+                own
+                if own is not None
+                else mode
+                if mode is not None
+                else ("metro" if code is None else "rail")
+            )
             self._platforms.append(
                 Platform(
-                    id=_platform_id(key, code),
+                    id=_platform_id(key, (code, platform_mode)),
                     complex_idx=complex_idx,
                     code=code,
-                    mode=mode if mode is not None else ("metro" if code is None else "rail"),
+                    mode=platform_mode,
                     lat=lat if lat is not None else 52 + complex_idx * 0.01,
                     lon=lon if lon is not None else 5,
                 )
@@ -227,7 +255,7 @@ class NetworkBuilder:
         return self
 
     def walk(
-        self, station: str, from_: str | None, to: str | None, **features: Any
+        self, station: str, from_: PlatformRef, to: PlatformRef, **features: Any
     ) -> NetworkBuilder:
         """A walking path between two platforms of one station (one direction)."""
         self._walks.append(_PendingWalk(station, from_, to, features))
@@ -236,8 +264,8 @@ class NetworkBuilder:
     def rule(
         self,
         station: str,
-        from_: str | None,
-        to: str | None,
+        from_: PlatformRef,
+        to: PlatformRef,
         type_: Literal[0, 1, 2, 3],
         *,
         min_s: int | None = None,
@@ -251,7 +279,11 @@ class NetworkBuilder:
     def build(self) -> BuiltNetwork:
         platform_ids = {p.id: i for i, p in reversed(list(enumerate(self._platforms)))}
 
-        def p_idx(station: str, code: str | None) -> int:
+        def p_idx(station: str, code: PlatformRef, trip_mode: Mode | None = None) -> int:
+            if not isinstance(code, tuple) and trip_mode is not None:
+                own = platform_ids.get(_platform_id(station, (code, trip_mode)))
+                if own is not None:
+                    return own
             idx = platform_ids.get(_platform_id(station, code))
             if idx is None:
                 raise KeyError(f"unknown platform '{_platform_id(station, code)}'")
@@ -267,7 +299,7 @@ class NetworkBuilder:
         }
         for t_idx, pending in enumerate(self._trips):
             date = pending.service_date or self._service_date
-            first_platform = p_idx(pending.stops[0][0], pending.stops[0][1])
+            first_platform = p_idx(pending.stops[0][0], pending.stops[0][1], pending.mode)
             mode = pending.mode or self._platforms[first_platform].mode or "rail"
             product = pending.label.split()[0] if pending.label.split() else pending.label
             route_idx = next(
@@ -300,7 +332,7 @@ class NetworkBuilder:
                 previous = departure
                 cols["trip"].append(t_idx)
                 cols["seq"].append(i + 1)
-                cols["platform"].append(p_idx(stop[0], stop[1]))
+                cols["platform"].append(p_idx(stop[0], stop[1], pending.mode))
                 cols["arrival"].append(arrival)
                 cols["departure"].append(departure)
                 cols["pickup"].append(1 if i == len(pending.stops) - 1 else 0)
@@ -340,7 +372,7 @@ class NetworkBuilder:
             service_dates=tuple(sorted({t.service_date for t in trips})),
             valid_from=min(all_times) if all_times else 0,
             valid_to=max(all_times) if all_times else 0,
-            modes=TEST_MODE_CONFIG,
+            modes=self._modes,
             complexes=tuple(self._complexes),
             platforms=tuple(self._platforms),
             routes=tuple(routes),
@@ -416,6 +448,8 @@ class NetworkBuilder:
         return result
 
 
-def network(service_date: str = "20261211", utc_offset_h: int = 1) -> NetworkBuilder:
-    """Start describing a network. Defaults: service date 20261211, UTC+1."""
-    return NetworkBuilder(service_date, utc_offset_h)
+def network(
+    service_date: str = "20261211", utc_offset_h: int = 1, modes: ModeConfig | None = None
+) -> NetworkBuilder:
+    """Start describing a network. Defaults: service date 20261211, UTC+1, ``TEST_MODE_CONFIG``."""
+    return NetworkBuilder(service_date, utc_offset_h, modes)
