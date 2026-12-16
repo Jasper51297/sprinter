@@ -398,9 +398,16 @@ survives updates.
   1–14). More days let you plan further ahead, and make each snapshot (and the api container's
   engine) larger. The day count is part of the snapshot id, so a changed setting takes
   effect at the next nightly run. A restart builds a snapshot only when there is no current one,
-  or when the current one was built by another version of the snapshot builder or with another
-  NS change-times file than the image holds (next item). The id ends with both: `-b` and the
-  builder's version, then `-ct` and the change-times file's first 8 hex digits.
+  or when the current one was built by another version of the snapshot builder, or with another
+  mode configuration or NS change-times file than the image holds (next items). The id ends with
+  all three: `-b` and the builder's version, `-m` and the first 8 hex digits of the sha256 of
+  `config/modes.yaml`, then `-ct` and the change-times file's first 8 hex digits
+  (`…-b7-m1a2b3c4d-ct1a2b3c4d`).
+- `config/modes.yaml` (part of the image at `/app/config`) says which modes the timetable holds
+  (train, metro and tram are enabled). The snapshot builder keeps only the routes of enabled
+  modes. Its sha256 is part of the snapshot id, so a new image with another mode configuration
+  builds today's snapshot again when the worker starts. When the file cannot be read, the worker
+  tries to build, and the build fails with the reason in the worker's log.
 - NS's standard change time per station (`data/official/ns-change-times.csv`, CC0 1.0, decision
   D28) is copied into the image at `/app/data/official/`, and the worker's snapshot build reads
   it from there. Self-hosting needs no NDOV account or agreement: neither container contacts
