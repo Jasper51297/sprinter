@@ -29,7 +29,7 @@ from sprinter_data.ns.change_times import ChangeTimes, ChangeTimesError, load_ch
 from sprinter_data.realtime.archive import compact_day
 from sprinter_data.realtime.poller import user_agent
 from sprinter_data.settings import DataPaths
-from sprinter_data.snapshot.build import build_snapshot, file_sha256
+from sprinter_data.snapshot.build import BUILDER_VERSION, build_snapshot, file_sha256
 
 GTFS_URL: Final = "https://gtfs.ovapi.nl/nl/gtfs-nl.zip"
 FEED_NAME: Final = "gtfs-nl.zip"
@@ -109,24 +109,31 @@ def change_times_tag(change_times: ChangeTimes | None) -> str:
     return "ctnone" if change_times is None else f"ct{change_times.sha256[:8]}"
 
 
+def build_tag(change_times: ChangeTimes | None) -> str:
+    """The end of a snapshot id: the snapshot builder's version and the change-times file
+    (``b5-ct1a2b3c4d``)."""
+    return f"b{BUILDER_VERSION}-{change_times_tag(change_times)}"
+
+
 def needs_snapshot(paths: DataPaths) -> bool:
-    """True when there is no current snapshot, or the current one was built with another
-    change-times file than ``paths.change_times`` holds now (e.g. after a new image)."""
+    """True when there is no current snapshot, or the current one was built by another version
+    of the snapshot builder or with another change-times file than ``paths.change_times`` holds
+    now (e.g. after a new image)."""
     folder = current_snapshot_dir(paths)
     if folder is None:
         return True
-    return not folder.name.endswith(f"-{change_times_tag(official_change_times(paths))}")
+    return not folder.name.endswith(f"-{build_tag(official_change_times(paths))}")
 
 
 def build_daily_snapshot(
     paths: DataPaths, feed_zip: Path, today: date, *, days: int = DEFAULT_SNAPSHOT_DAYS
 ) -> str:
     """Build the snapshot for ``days`` service days from today (if not built yet), make it
-    current. The day count, the feed's sha256 and the change-times file's sha256 are part of the
-    id, so a change in any of them builds a new one."""
+    current. The day count, the feed's sha256, the builder's version and the change-times file's
+    sha256 are part of the id, so a change in any of them builds a new one."""
     sha = file_sha256(feed_zip)
     change_times = official_change_times(paths)
-    snapshot_id = f"nl-{today:%Y%m%d}-{days}d-{sha[:12]}-{change_times_tag(change_times)}"
+    snapshot_id = f"nl-{today:%Y%m%d}-{days}d-{sha[:12]}-{build_tag(change_times)}"
     out = paths.snapshots / snapshot_id
     if not (out / "manifest.json").is_file():
         work = paths.runtime / "tmp"

@@ -250,3 +250,80 @@ def test_merge_interchanges_unit() -> None:
     ]
     assert build.merge_interchanges(areas) == {"r": "r", "m": "r", "far": "far"}
     assert build.merge_interchanges([areas[1]]) == {"m": "m"}  # no rail at all
+
+
+@pytest.mark.parametrize(
+    ("stop_names", "expected"),
+    [
+        (["Maassluis, Maassluis Centrum", "Maassluis, Maassluis Centrum"], "Maassluis Centrum"),
+        (["Maassluis, Steendijkpolder"], "Maassluis Steendijkpolder"),
+        (["Hoek van Holland, Hoek van Holland Strand"], "Hoek van Holland Strand"),
+        (["Amsterdam, noord"], "Amsterdam noord"),
+        (["Zuidplein"], "Zuidplein"),
+        ([", Beurs"], "Beurs"),
+        (["Onbekend"], None),
+        (["Rotterdam, Onbekend"], "Rotterdam Onbekend"),
+        (["Maassluis, Centrum", "Vlaardingen, Centrum"], None),
+        (["", None, "  "], None),
+        ([], None),
+    ],
+)
+def test_name_from_stops(stop_names: list[str | None], expected: str | None) -> None:
+    assert build.name_from_stops(stop_names) == expected
+
+
+def test_unnamed_stop_areas_take_their_stops_name(tmp_path: Path) -> None:
+    """GTFS-NL names some RET stop areas 'Onbekend'; their stops carry the real name
+    ('Maassluis, Steendijkpolder'). The complex takes that name, and the area name 'Onbekend'
+    no longer appears; an area whose stops name no place keeps it."""
+    files = dict(NETWORK)
+    files["stops.txt"] = (
+        NETWORK["stops.txt"]
+        .replace(
+            "FARM,,Onbekend,51.9900,4.6000,0,stoparea:far,",
+            'FARM,,"Maassluis, Steendijkpolder",51.9900,4.6000,0,stoparea:far,',
+        )
+        .replace(
+            "FAR2M,,Onbekend,52.1000,4.3000,0,stoparea:far2,",
+            'FAR2M,,"Vlaardingen, Vlaardingen Centrum",52.1000,4.3000,0,stoparea:far2,',
+        )
+    )
+    feed = write_feed(tmp_path / "feed.zip", files)
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    _, tables = read_snapshot(tmp_path / "snap")
+    names = {r["complex_id"]: r["name"] for r in tables.tables["complexes"].to_pylist()}
+    assert names["stoparea:far"] == "Maassluis Steendijkpolder"
+    assert names["stoparea:far2"] == "Vlaardingen Centrum"
+    assert "Onbekend" not in names.values()
+    assert report.renamed_stop_areas == {
+        "stoparea:far": "Maassluis Steendijkpolder",
+        "stoparea:far2": "Vlaardingen Centrum",
+    }
+
+
+def test_unnamed_areas_close_together_merge_only_by_their_real_names(tmp_path: Path) -> None:
+    """Two 'Onbekend' areas 100 m apart are different stations unless their stops share a
+    name: the merge by name uses the names their stops gave them."""
+    files = dict(NETWORK)
+    files["stops.txt"] = (
+        NETWORK["stops.txt"]
+        .replace(
+            "stoparea:far2,,Onbekend,52.1000,4.3000,1,,",
+            "stoparea:far2,,Onbekend,51.9909,4.6000,1,,",
+        )
+        .replace(
+            "FARM,,Onbekend,51.9900,4.6000,0,stoparea:far,",
+            'FARM,,"Maassluis, Centrum",51.9900,4.6000,0,stoparea:far,',
+        )
+        .replace(
+            "FAR2M,,Onbekend,52.1000,4.3000,0,stoparea:far2,",
+            'FAR2M,,"Maassluis, West",51.9909,4.6000,0,stoparea:far2,',
+        )
+    )
+    feed = write_feed(tmp_path / "feed.zip", files)
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    _, tables = read_snapshot(tmp_path / "snap")
+    names = {r["complex_id"]: r["name"] for r in tables.tables["complexes"].to_pylist()}
+    assert names["stoparea:far"] == "Maassluis Centrum"
+    assert names["stoparea:far2"] == "Maassluis West"
+    assert "stoparea:far" not in report.merged_stop_areas

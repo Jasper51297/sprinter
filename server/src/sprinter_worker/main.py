@@ -8,7 +8,8 @@
   Treinen months.
 
 On start, the nightly job runs at once when there is no current snapshot or the current one was
-built with another official change-times file than the image holds (``jobs.needs_snapshot``), and
+built by another snapshot builder version or with another official change-times file than the
+image holds (``jobs.needs_snapshot``), and
 the monthly job when there is no delay model. Blocking jobs run in a thread so polling never stalls.
 Run: ``python -m sprinter_worker.main``.
 """

@@ -44,7 +44,12 @@ The Arrow IPC files are uncompressed.
 ## Complexes (interchanges)
 
 A complex is a set of platforms you can walk between, inside one interchange. It starts as a
-GTFS stop area (`parent_station`), then:
+GTFS stop area (`parent_station`). A stop area whose name names no place (GTFS-NL names some RET
+metro stop areas "Onbekend") takes its stops' name, which GTFS-NL writes as "town, stop": the
+stop's name when it starts with the town ("Maassluis, Maassluis Centrum" gives "Maassluis
+Centrum"), otherwise the town and the stop's name ("Maassluis, Steendijkpolder" gives "Maassluis
+Steendijkpolder"). It keeps "Onbekend" when its stops have different names or none that names a
+place. The build report lists every renamed stop area (`BuildReport.renamed_stop_areas`). Then:
 
 - a **metro-only stop area joins the nearest rail station within 250 m**;
 - **stop areas with the same normalised name within 250 m merge**.

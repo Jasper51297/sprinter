@@ -35,7 +35,7 @@ Facts were last checked on **2026-12-11**, the NS API facts against the live API
 - **Interchanges split across stop areas:**
   - 16 train/metro interchanges have their metro in a separate stop area under a different id, sometimes with a different name ("Centraal Station" for Amsterdam Centraal). All 16 are within 165 m of the rail station. [feed 2026-12-11]
   - The snapshot builder merges a metro-only stop area into the nearest rail stop area within 250 m, and same-named stop areas within 250 m into one complex (decision D11).
-  - Some RET metro stop areas are named **"Onbekend"** (unknown), up to 19 km apart, so names alone are not a safe key. [feed]
+  - Some RET metro stop areas are named **"Onbekend"** (unknown), up to 19 km apart, so names alone are not a safe key. Their stops carry the real name ("Maassluis, Steendijkpolder"): in the 2026-12-11 feed, Hoek van Holland Strand, Maassluis Centrum, Steendijkpolder and Vlaardingen Centrum. The snapshot builder names such a complex after its stops (`docs/snapshot-format.md`, "Complexes"). [feed]
 - **Train numbers:**
   - Some train numbers are unusual: the 08:05 Rotterdam → Leeuwarden Intercity is `28527` in the 2027 timetable and `700827` in the 2026 timetable (11 Dec). [feed]
   - Cases can identify trains by time + platform instead.

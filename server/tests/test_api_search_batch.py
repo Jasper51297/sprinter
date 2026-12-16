@@ -204,8 +204,17 @@ def test_station_options_carry_positions_aliases_and_the_nearest_flag(
     for option in listed.values():
         if option.lat is not None and option.lon is not None:
             assert round(option.lat, 5) == option.lat and round(option.lon, 5) == option.lon
-    unnamed = [o for o in listed.values() if o.name == "Onbekend"]
-    assert unnamed and all(o.nearest_excluded and o.lat is not None for o in unnamed)
+    # GTFS-NL's RET stop areas named "Onbekend" take their stops' name (the snapshot builder).
+    assert not [o for o in listed.values() if o.name == "Onbekend"]
+    renamed = {
+        "stoparea:617462": "Hoek van Holland Strand",
+        "stoparea:617474": "Maassluis Centrum",
+        "stoparea:617493": "Maassluis Steendijkpolder",
+        "stoparea:617504": "Vlaardingen Centrum",
+    }
+    for complex_id, name in renamed.items():
+        option = listed[complex_id]
+        assert option.name == name and option.lat is not None and not option.nearest_excluded
     abroad = [o for o in listed.values() if o.lat is None]
     assert abroad and all(o.nearest_excluded and o.lon is None for o in abroad)
 
