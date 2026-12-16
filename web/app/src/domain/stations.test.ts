@@ -86,6 +86,17 @@ describe('finding stations', () => {
     ]);
   });
 
+  it('finds a station by the name of a stop area merged into it, and says which', () => {
+    // The server sends the names of a complex's merged tram and metro stop areas as other names.
+    const rotterdam: readonly Matchable[] = [
+      ...STATIONS,
+      { id: 'stoparea:stadhuis', code: null, name: 'Stadhuis', aliases: ['Weena'] },
+    ];
+    const found = findStations(rotterdam, 'weena');
+    expect(found.map((m) => [m.station.name, m.alias])).toEqual([['Stadhuis', 'Weena']]);
+    expect(findStations(rotterdam, 'stadhuis')[0]?.alias).toBeNull();
+  });
+
   it('allows a small typo, more in a long word', () => {
     expect(names('schiedm')[0]).toBe('Schiedam Centrum');
     expect(names('amstredam')).toEqual(['Amsterdam Centraal', 'Amsterdam Zuid']);

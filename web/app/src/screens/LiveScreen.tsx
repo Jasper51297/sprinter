@@ -327,7 +327,11 @@ export function LiveScreen(props: {
                 : t('live.platformPlanned')}
           </span>
           <span className="live-big" data-testid="platform">
-            {a.platform.code ?? platformLabel(lookup, leg.to.plannedIdx)}
+            {/* A train's platform by its code; a metro platform or tram stop as it is called
+                ("metro platform", "stop A"), since no live data names it. */}
+            {a.platform.liveCode === null && lookup.platforms[leg.to.plannedIdx]?.mode !== 'rail'
+              ? platformLabel(lookup, leg.to.plannedIdx)
+              : (a.platform.code ?? platformLabel(lookup, leg.to.plannedIdx))}
           </span>
         </div>
       </div>

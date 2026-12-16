@@ -43,6 +43,8 @@ export const history = {
   'history.correction': '{signed} s on {bucket} (from {outcomes})',
   'history.platform.code': 'platform {code}',
   'history.platform.metro': 'metro platform',
+  'history.platform.tram': 'tram stop',
+  'history.platform.tramCode': 'stop {code}',
   'history.platform.unknown': 'platform ?',
   'history.platform.gone': 'platform ? ({id})',
   'history.learned.none': 'none for this transfer',

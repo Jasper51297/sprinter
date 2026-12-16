@@ -93,7 +93,7 @@ describe('an arrive-by answer that is empty for a reason', () => {
       'past',
       'Nothing leaving now or later arrives by 09:00. Choose a later time, or leave after a time instead.',
     ],
-    ['unreachable', 'No trains or metros connect these two stations.'],
+    ['unreachable', 'No trains, metros or trams connect these two stations.'],
   ] as const)('%s: says why, instead of empty lists', async (reason, text) => {
     const store = await freshStore();
     await saveSearch(store, emptied(reason));

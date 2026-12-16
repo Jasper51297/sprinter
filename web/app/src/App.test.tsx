@@ -79,7 +79,7 @@ describe('search → results → transfer → outcome, on the server', () => {
       'Along the platforms',
       'Walking/running',
       'Stairs, escalators, lifts',
-      'Ticket gates (train ↔ metro)',
+      'Checking out and in',
       'Doors close before departure',
       'Your reserve',
       'Learned correction',

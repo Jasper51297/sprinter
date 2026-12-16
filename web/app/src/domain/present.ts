@@ -188,7 +188,10 @@ export function stationName(lookup: SearchLookup, complexIdx: number): string {
   return lookup.complexes[complexIdx]?.name ?? t('results.unknownStation');
 }
 
-/** 'platform 5a', 'metro', or 'platform ?' when unknown. */
+/**
+ * 'platform 5a', 'metro platform', 'stop A' or 'tram stop' (a tram stop with or without its
+ * code), or 'platform ?' when unknown.
+ */
 export function platformLabel(lookup: SearchLookup, platformIdx: number | null): string {
   if (platformIdx === null) {
     return t('results.platformUnknown');
@@ -196,6 +199,9 @@ export function platformLabel(lookup: SearchLookup, platformIdx: number | null):
   const p = lookup.platforms[platformIdx];
   if (p === undefined) {
     return t('results.platformUnknown');
+  }
+  if (p.mode === 'tram') {
+    return p.code === null ? t('results.tramStop') : t('results.tramStopCode', { code: p.code });
   }
   if (p.code === null) {
     return p.mode === 'metro' ? t('results.metroPlatform') : t('results.platformUnknown');

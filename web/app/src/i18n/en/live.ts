@@ -40,7 +40,8 @@ export const live = {
   'live.exit': 'Exit live mode',
 
   // Why the verdict is what it is (domain/live.ts).
-  'live.reason.noTrainNumbers': 'No live data exists for these trains (metro or no train number).',
+  'live.reason.noTrainNumbers':
+    'No live data exists for these rides (tram, metro or no train number).',
   'live.reason.waiting': 'Waiting for live data…',
   'live.reason.missingTrain': 'No live data for train {train}.',
   'live.reason.stale': 'Live data is {age} s old (more than {limit} s).',
@@ -49,7 +50,7 @@ export const live = {
   'live.reason.noCall': '{train} does not call at {station}.',
   'live.reason.boardingClosed': 'Boarding has closed for the onward train.',
   'live.reason.leaving': 'The onward train is leaving now.',
-  'live.reason.oneSideNoLive': 'One side has no live data (metro): planned times used.',
+  'live.reason.oneSideNoLive': 'One side has no live data (tram or metro): planned times used.',
   'live.reason.platformNoTime': 'Platform changed to {code}; not enough time even before.',
   'live.reason.platformReestimating': 'Platform changed to {code}: re-estimating the walk…',
   'live.reason.platformNoEstimate': 'Platform changed to {code}: no estimate for the new walk.',

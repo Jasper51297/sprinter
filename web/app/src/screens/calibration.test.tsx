@@ -52,6 +52,8 @@ describe('calibration wording', () => {
     );
     expect(platformNameText({ id: 'x', code: '5a', mode: 'rail' })).toBe('platform 5a');
     expect(platformNameText({ id: 'm', code: null, mode: 'metro' })).toBe('metro platform');
+    expect(platformNameText({ id: 't', code: null, mode: 'tram' })).toBe('tram stop');
+    expect(platformNameText({ id: 'ta', code: 'A', mode: 'tram' })).toBe('stop A');
     expect(platformNameText({ id: 'r', code: null, mode: 'rail' })).toBe('platform ?');
     expect(platformNameText({ id: 'gone', code: null, mode: null })).toBe('platform ? (gone)');
     expect(learnedNote(null)).toBe('none for this transfer');

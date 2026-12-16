@@ -199,6 +199,24 @@ describe('assessLive', () => {
     const r = { trains: response(NOW).trains.slice(0, 1) };
     expect(assessLive({ target: metro, response: r, now: NOW }).verdict).toBe('TIGHT');
   });
+
+  it('caps at TIGHT when the onward ride is a tram, and says STALE when both are', () => {
+    // Trams have no train number, like metros: no live data on that side.
+    const tram = {
+      ...target,
+      onward: { label: 'Tram', trainNumber: null, plannedDeparture: DEP, plannedPlatform: 'A' },
+    };
+    const r = { trains: response(NOW).trains.slice(0, 1) };
+    const a = assessLive({ target: tram, response: r, now: NOW });
+    expect(a.verdict).toBe('TIGHT');
+    expect(a.reasons).toContain('One side has no live data (tram or metro): planned times used.');
+    const both = { ...tram, inbound: { ...tram.inbound, trainNumber: null } };
+    const stale = assessLive({ target: both, response: null, now: NOW });
+    expect(stale.verdict).toBe('STALE');
+    expect(stale.reasons).toEqual([
+      'No live data exists for these rides (tram, metro or no train number).',
+    ]);
+  });
 });
 
 describe('liveObservationOf (what an outcome logged in live mode records)', () => {

@@ -1,4 +1,4 @@
-import type { LiveResponse, RideLeg, TransferLeg } from '@sprinter/contracts';
+import type { LiveResponse, RideLeg, SearchView, TransferLeg } from '@sprinter/contracts';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -368,5 +368,67 @@ describe('live mode', () => {
       movement_s: null,
       age_s: 90,
     });
+  });
+});
+
+describe('a change to a tram', () => {
+  /** The sample with its best bet's onward ride a tram from stop A (no train number). */
+  const TRAM: SearchView = {
+    ...SAMPLE,
+    lookup: {
+      ...SAMPLE.lookup,
+      platforms: {
+        ...SAMPLE.lookup.platforms,
+        [LEG.to.plannedIdx]: {
+          ...SAMPLE.lookup.platforms[LEG.to.plannedIdx]!,
+          code: 'A',
+          mode: 'tram',
+        },
+      },
+      trips: {
+        ...SAMPLE.lookup.trips,
+        [LEG.onwardTripIdx]: {
+          ...SAMPLE.lookup.trips[LEG.onwardTripIdx]!,
+          mode: 'tram',
+          product: null,
+          trainNumber: null,
+        },
+      },
+    },
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('names the tram stop, asks for the train only and is never GO', async () => {
+    const store = await freshStore();
+    await saveSearch(store, TRAM);
+    const now = ARR - 120;
+    const fetchMock = vi.fn<typeof fetch>(() => {
+      const body = liveResponse(now);
+      return Promise.resolve(new Response(JSON.stringify({ trains: body.trains.slice(0, 1) })));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await renderApp({ store, now: () => now, hash: '#/bet/0/live/1' });
+
+    await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent(/^TIGHT$/));
+    expect(screen.getByTestId('platform')).toHaveTextContent(/^stop A$/);
+    expect(
+      screen.getByText('One side has no live data (tram or metro): planned times used.'),
+    ).toBeInTheDocument();
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({
+      service_date: '20261214',
+      train_numbers: ['5019'],
+    });
+  });
+
+  it('shows the tram stop in the transfer detail, in Dutch too', async () => {
+    const store = await freshStore();
+    await saveSearch(store, TRAM);
+    await renderApp({ store, hash: '#/bet/0/transfer/1' });
+    expect(await screen.findByText('platform 6 → stop A')).toBeInTheDocument();
+    setLanguageChoice('nl');
+    expect(await screen.findByText('spoor 6 → perron A')).toBeInTheDocument();
   });
 });

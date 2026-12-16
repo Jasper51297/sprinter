@@ -1,6 +1,7 @@
 /**
  * Finding a station by what you type: part of its name, its station code ("asd", "ut"), another
- * name it is known by (an alias the server sends, "Den Bosch"), with small typos.
+ * name it is known by (an alias the server sends: "Den Bosch", or the name of a tram or metro stop
+ * merged into the station, "Weena" for Stadhuis), with small typos.
  *
  * Names and queries are compared in a folded form: accents removed ("ü" → "u"), apostrophes
  * removed, every other character that is not a letter or digit a space, lower case, and a

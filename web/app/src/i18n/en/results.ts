@@ -50,7 +50,7 @@ export const results = {
   'results.window': 'searched departures {from}–{to}',
   'results.emptyPast':
     'Nothing leaving now or later arrives by {time}. Choose a later time, or leave after a time instead.',
-  'results.emptyUnreachable': 'No trains or metros connect these two stations.',
+  'results.emptyUnreachable': 'No trains, metros or trams connect these two stations.',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).
@@ -171,7 +171,7 @@ export const results = {
   'results.coach.updated': "Updated with the train's position.",
   'results.row.horizontal': 'Walking/running',
   'results.row.vertical': 'Stairs, escalators, lifts',
-  'results.row.gates': 'Ticket gates (train ↔ metro)',
+  'results.row.gates': 'Checking out and in',
   'results.row.doorLead': 'Doors close before departure',
   'results.row.doorLeadOff': 'not counted: this profile does not respect the whistle',
   'results.row.doorLeadOn': 'operator rule, never reduced',
@@ -182,6 +182,8 @@ export const results = {
   'results.platform': 'platform {code}',
   'results.platformUnknown': 'platform ?',
   'results.metroPlatform': 'metro platform',
+  'results.tramStop': 'tram stop',
+  'results.tramStopCode': 'stop {code}',
 
   // Realtime (domain/realtime.ts).
   'results.realtime.unavailable': 'live data unavailable',

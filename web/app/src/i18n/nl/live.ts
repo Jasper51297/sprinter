@@ -37,7 +37,7 @@ export const live = {
   'live.exit': 'Live-modus verlaten',
 
   'live.reason.noTrainNumbers':
-    'Voor deze treinen zijn geen live-gegevens (metro of geen treinnummer).',
+    'Voor deze ritten zijn geen live-gegevens (tram, metro of geen treinnummer).',
   'live.reason.waiting': 'Wachten op live-gegevens…',
   'live.reason.missingTrain': 'Geen live-gegevens voor trein {train}.',
   'live.reason.stale': 'Live-gegevens zijn {age} s oud (meer dan {limit} s).',
@@ -47,7 +47,7 @@ export const live = {
   'live.reason.boardingClosed': 'Instappen in de aansluitende trein kan niet meer.',
   'live.reason.leaving': 'De aansluitende trein vertrekt nu.',
   'live.reason.oneSideNoLive':
-    'Eén kant heeft geen live-gegevens (metro): geplande tijden gebruikt.',
+    'Eén kant heeft geen live-gegevens (tram of metro): geplande tijden gebruikt.',
   'live.reason.platformNoTime': 'Spoor gewijzigd naar {code}; ook daarvoor was er te weinig tijd.',
   'live.reason.platformReestimating':
     'Spoor gewijzigd naar {code}: de looptijd wordt opnieuw geschat…',
