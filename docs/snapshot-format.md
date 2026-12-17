@@ -53,6 +53,13 @@ Centrum"), otherwise the town and the stop's name ("Maassluis, Steendijkpolder" 
 Steendijkpolder"). It keeps "Onbekend" when its stops have different names or none that names a
 place. The build report lists every renamed stop area (`BuildReport.renamed_stop_areas`).
 
+Feed names reach the station picker, so each stop area's name, after that, must pass
+`usable_name`: the rules of the station aliases file (`sprinter_contracts.aliases.AliasName`),
+plain text of 1–60 code points without control, format or invisible characters. A stop area
+whose name fails, or that has none, has no name: it joins no stop area by name, and a complex it
+represents takes its stop-area id as its name. The build report lists these stop areas
+(`BuildReport.unnamed_stop_areas`).
+
 Each stop area has a mode from its platforms' modes (`area_mode`): rail when any platform is
 rail, else metro when any is metro, else tram. Then stop areas join (`interchange_joins`,
 decisions D11 and D31):
@@ -62,12 +69,19 @@ decisions D11 and D31):
   one that joins no rail stop area **joins the nearest metro stop area within 200 m**
   (`TRAM_TO_METRO_M`);
 - **stop areas with the same normalised name within 250 m join each other** (`SAME_NAME_M`),
-  whatever their modes.
+  whatever their modes; a stop area without a name or with a placeholder name ("Onbekend")
+  joins none by name.
 
 The nearest stop area is the one at the smallest distance, then the one with the smallest id.
 Joins are transitive: a tram stop area that joins a metro stop area is in the station that
 metro stop area joins, and two tram stop areas with the same name are in one complex when
 either joins a station. Stop areas of the same mode join each other only by name.
+
+Each stop area is compared only with those in its own and the eight neighbouring cells of a grid
+at least 320 m wide (`GRID_CELL_M`), which holds every stop area within any of the radii. The
+build fails when more than 1,000 stop areas lie in one cell and its neighbours
+(`MAX_AREAS_NEAR`; GTFS-NL has at most 120, the stations abroad it places at 0, 0) or a stop
+area has no finite position, so the merge grows linearly with the feed.
 
 The merged complex takes the id, name, coordinates and NS code of one member, the
 representative: the stop area with an NS code, else a rail stop area, else a metro stop area,
@@ -79,8 +93,11 @@ stop areas (`BuildReport.merged_stop_areas`) and every join with its rule and di
 per join.
 
 `complex_names` holds the other names of each complex: every merged stop area whose name differs
-from the complex's own name (compared without case and surrounding space) and is not a
-placeholder, once per complex, sorted by complex and name. The station picker searches them
+from the complex's own name (compared after `sprinter_data.names.normalise`: without case,
+width and extra whitespace) and is not a placeholder, once per normalised name, at most 10 per
+complex (`MAX_OTHER_NAMES`, the maximum of the station aliases file; the first by name), sorted
+by complex and name. The build report counts the other names left out beyond that
+(`BuildReport.dropped_other_names`). The station picker searches them
 (`StationOption.aliases`). A snapshot written without this table loads with no other names.
 
 `standard_change_s` is NS's standard change time of the complex's IFF code, from the change-times
@@ -92,7 +109,9 @@ one; its build stamp records the file's sha256, so a changed file rebuilds the s
 
 ## Guarantees checked on write (and, except the sort order, on read)
 
-- Exactly the contract's columns, types and nullability.
+- Exactly the contract's columns, types and nullability, and no null in a column the contract
+  declares non-nullable (Arrow keeps nullability in the schema without enforcing it on the
+  data, so the reader counts the nulls itself).
 - Each table sorted by its `sort_key`.
 - Every `_idx` in range; `-1` only where documented.
 - Every trip has ≥ 2 events. Its events are contiguous and belong to it, `departure ≥
