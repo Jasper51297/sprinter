@@ -87,14 +87,14 @@ def bet(engine: SprinterEngine, net: BuiltNetwork) -> tuple[Itinerary, int]:
     return it, q.depart_after  # type: ignore[return-value]
 
 
-def request(it: Itinerary, window_start: int, deadline: int | None = None) -> CoachRequest:
+def request(it: Itinerary, asked_at: int, deadline: int | None = None) -> CoachRequest:
     return CoachRequest.model_validate(
         {
             "snapshotId": "dsl",
             "profileId": "running",
             "itinerary": to_json(it),
             "deadline": deadline,
-            "windowStart": window_start,
+            "askedAt": asked_at,
         }
     )
 
@@ -273,7 +273,7 @@ def test_plan_refuses_an_itinerary_of_another_timetable() -> None:
             "profileId": "running",
             "itinerary": body,
             "deadline": None,
-            "windowStart": start,
+            "askedAt": start,
         }
     )
     with pytest.raises(ApiProblem) as err:

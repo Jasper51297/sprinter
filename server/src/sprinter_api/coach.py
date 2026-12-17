@@ -531,7 +531,7 @@ def answer(
             [_fallback(leg.fallback) for leg in transfers],
             profile=profile,
             overlay=p.overlay,
-            asked_at=request.window_start,
+            asked_at=request.asked_at,
             reference=None
             if request.deadline is not None or saving is None
             else original.arrival + saving,
@@ -545,7 +545,7 @@ def answer(
             vehicles,
             profile=profile,
             overlay=p.overlay,
-            asked_at=request.window_start,
+            asked_at=request.asked_at,
             stage="baseline",
         )
         itinerary = to_json(refined)

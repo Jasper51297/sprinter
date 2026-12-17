@@ -183,13 +183,31 @@ def _hms(seconds: int) -> str:
     return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
 
 
-@pytest.mark.parametrize("profile", [RUNNING, RUNNING_WITH_WHISTLE], ids=["no-whistle", "whistle"])
-def test_the_search_needs_as_long_as_the_personal_model_for_every_pair_of_modes(
-    profile: MobilityProfile,
+@pytest.mark.parametrize(
+    ("kind", "profile", "walk_m", "standard_s"),
+    [
+        (KIND_PERSONAL, RUNNING, 60, None),
+        (KIND_PERSONAL, RUNNING_WITH_WHISTLE, 60, None),
+        (KIND_CONSERVATIVE, RUNNING, 60, None),
+        (KIND_CONSERVATIVE, RUNNING, 400, None),
+        (KIND_CONSERVATIVE, RUNNING, 400, 240),
+    ],
+    ids=[
+        "personal",
+        "personal-whistle",
+        "conservative-short",
+        "conservative-floor",
+        "conservative-station-time",
+    ],
+)
+def test_the_search_needs_as_long_as_the_models_for_every_pair_of_modes(
+    kind: int, profile: MobilityProfile, walk_m: float, standard_s: int | None
 ) -> None:
-    """The kernel's ticket gates (``NeededTables.gates``) and door lead agree with the personal
-    model (``gates_s``, ``door_lead_s``) for every inbound and onward mode: an onward trip that
-    leaves when the estimate says is boarded, one a second earlier is not."""
+    """For every inbound and onward mode the kernel needs exactly as long as the Python model:
+    the personal model's ticket gates (``NeededTables.gates``) and door lead, and the
+    conservative model's defaults with the floor of decision M18 (a 400 m walk takes the
+    relaxed profile longer than any default; an NS station time is kept). An onward trip that
+    leaves when the model says is boarded, one a second earlier is not."""
     arrival = 8 * 3600 + 10 * 60
     for in_mode in MODES:
         for out_mode in MODES:
@@ -198,7 +216,12 @@ def test_the_search_needs_as_long_as_the_personal_model_for_every_pair_of_modes(
                 return (
                     network(modes=ALL_MODES)
                     .station("o", "Origin", [("1", in_mode)])
-                    .station("hub", "Hub", [("1", in_mode), ("2", out_mode)])
+                    .station(
+                        "hub",
+                        "Hub",
+                        [("1", in_mode), ("2", out_mode)],
+                        standard_change_s=standard_s,
+                    )
                     .station("d", "Destination", [("1", out_mode)])
                     .trip("IN 1", [("o", "1", "08:00"), ("hub", "1", _hms(arrival))], mode=in_mode)
                     .trip(
@@ -209,11 +232,13 @@ def test_the_search_needs_as_long_as_the_personal_model_for_every_pair_of_modes(
                     .trip(
                         "OUT 2", [("hub", "2", _hms(departure)), ("d", "1", "09:01")], mode=out_mode
                     )
-                    .walk("hub", ("1", in_mode), ("2", out_mode), horizontal_m=60, geometry="osm")
+                    .walk(
+                        "hub", ("1", in_mode), ("2", out_mode), horizontal_m=walk_m, geometry="osm"
+                    )
                     .build()
                 )
 
-            probe = build(arrival + 600)
+            probe = build(arrival + 1200)
             snap = probe.snapshot
             models = create_transfer_models(snap, probe.stations)
             assert isinstance(models.aggressive, PersonalModel)
@@ -224,12 +249,21 @@ def test_the_search_needs_as_long_as_the_personal_model_for_every_pair_of_modes(
             ctx = TransferContext(
                 snap.platforms[frm].complex_idx, frm, to, profile, probe.time(_hms(arrival)), 0, 2
             )
-            estimate = models.aggressive.estimate(ctx)
-            assert estimate is not None
-            assert estimate.breakdown.gates == gates_s(in_mode, out_mode)
-            assert estimate.breakdown.door_lead == (
-                door_lead_s(ALL_MODES, out_mode) if profile.respect_door_close_lead else 0
-            )
+            if kind == KIND_PERSONAL:
+                estimate = models.aggressive.estimate(ctx)
+                assert estimate is not None
+                assert estimate.breakdown.gates == gates_s(in_mode, out_mode)
+                assert estimate.breakdown.door_lead == (
+                    door_lead_s(ALL_MODES, out_mode) if profile.respect_door_close_lead else 0
+                )
+            else:
+                estimate = models.conservative.estimate(ctx)
+                assert estimate is not None
+                floor = isinstance(models.conservative, ConservativeModel) and (
+                    estimate.assumptions[0].code == "official.relaxed-floor"
+                )
+                station = standard_s is not None and in_mode == out_mode == "rail"
+                assert floor == (walk_m == 400 and not station), (in_mode, out_mode)
             net = build(arrival + math.ceil(estimate.seconds))
             assert net.stations == probe.stations
             snap = net.snapshot
@@ -237,7 +271,7 @@ def test_the_search_needs_as_long_as_the_personal_model_for_every_pair_of_modes(
             assert isinstance(models.aggressive, PersonalModel)
             assert isinstance(models.conservative, ConservativeModel)
             arrays = NeededTables(snap, models.aggressive, models.conservative).arrays(
-                KIND_PERSONAL, profile
+                kind, profile
             )
             tt = build_timetable(snap, {t.id: i for i, t in enumerate(snap.trips)})
             out = search(

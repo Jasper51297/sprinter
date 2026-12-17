@@ -95,6 +95,7 @@ ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
     "official.station-time": {"seconds": float, **_STATION},
     "official.default-for-mode": {"seconds": float, "mode": Mode},
     "official.default-between-modes": {"seconds": float, "fromMode": Mode, "toMode": Mode},
+    "official.relaxed-floor": {"seconds": float, "defaultS": float},
 }
 """Assumptions of a transfer estimate (``TransferEstimate.assumptions``)."""
 

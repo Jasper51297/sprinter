@@ -416,13 +416,23 @@ baseline pass and for every fallback.
    - a rule that carries no time (type 0 or 1 naming no trip, type 2 without a minimum) is
      skipped; of several rules at one level, any type 3 forbids the change, otherwise the
      largest time wins.
-2. Otherwise, **rail → rail**: the complex's `standard_change_s`, NS's standard change time for
-   the station, when known, else ModeConfig `rail.conservative_change_s` (180 s). The snapshot
-   builder takes `standard_change_s` from `data/official/ns-change-times.csv` (NS IFF
-   `stations.dat`, decision D28) by the complex's IFF code; complexes the file does not list,
-   and complexes without an IFF code, get `-1` (unknown) and use the ModeConfig time.
-3. **Within another mode** (metro → metro, tram → tram): that mode's ModeConfig
-   `conservative_change_s`. Across modes: `cross_mode_change_s`.
+2. Otherwise, **rail → rail** at a station with a known `standard_change_s` (NS's standard
+   change time): that time. The snapshot builder takes `standard_change_s` from
+   `data/official/ns-change-times.csv` (NS IFF `stations.dat`, decision D28) by the complex's
+   IFF code; complexes the file does not list, and complexes without an IFF code, get `-1`
+   (unknown) and go to step 3.
+3. Otherwise the **default**: the mode's ModeConfig `conservative_change_s` within one mode
+   (rail 180 s, metro and tram 120 s), `cross_mode_change_s` across modes or for a mode the
+   configuration does not list; but **never less than the relaxed walk** (decision M18):
+   `FLOOR_PROFILE`'s full personal `t_needed` for this platform pair, where `FLOOR_PROFILE` is
+   the default relaxed profile counting the onward mode's door-close lead. That is
+   `alight + onPlatform + path + gates + doorLead + reserve` of the personal model, with the
+   best door, the fastest path for that profile and no calibration. The time does not depend on
+   the time of day.
+
+   The floor matters where a complex joins stop areas far apart (decision D31): Amsterdam Zuid's
+   tram stops 4251308 and 4234962 lie 481 m apart, so a tram → tram change there takes the
+   relaxed walk (several minutes), not the 120 s tram default. Steps 1 and 2 never use it.
 
 The NS change time already includes boarding, so no separate door lead is added. The returned
 `TransferEstimate` puts the whole value in `breakdown.reserve`, with the assumption "official
@@ -450,6 +460,7 @@ Each assumption of an estimate is an object: a stable `code`, its `params` and t
 | `official.station-time` | `seconds`, `complexId`, `stationName` | official NS-style change time: N s (NS standard change time at …) |
 | `official.default-for-mode` | `seconds`, `mode` | … (default for rail without an official station time) |
 | `official.default-between-modes` | `seconds`, `fromMode`, `toMode` | … (change between rail and metro) |
+| `official.relaxed-floor` | `seconds` (rounded), `defaultS` (the default it replaces) | official NS-style change time: 281 s (what the relaxed profile needs for this walk, more than the 120 s default) |
 
 Outcome counts are rounded as the sentence shows them: one decimal below 10, whole numbers from
 there.

@@ -218,6 +218,11 @@ const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => 
       fromMode: mode(p.fromMode),
       toMode: mode(p.toMode),
     }),
+  'official.relaxed-floor': (p) =>
+    t('explain.assumption.officialRelaxedFloor', {
+      seconds: seconds(p.seconds),
+      default: seconds(p.defaultS),
+    }),
 };
 
 /**

@@ -195,6 +195,8 @@ volume, and an export someone downloaded.
   outcome list answers pages of at most 500, so neither holds a whole log as objects. The store's
   lock is held for each page or chunk only. Searches and re-estimates are limited to 30 per
   account and 60 per address per minute, and at most two run at a time (503 `busy` after 5 s).
+  A search considers at most 4 hours of departures (leaving after: the earlier departures
+  `earlierS` adds and the window `windowS` together) and at most 5 transfers (422 otherwise).
   Fits of the learning loop run in one background worker, one at a time and once per account;
   status and the calibration view never fit or build an engine. At most 4 calibrated engines are
   kept (each about 15 MiB on a 5-day snapshot: they share the timetables of the engine in

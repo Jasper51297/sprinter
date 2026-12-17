@@ -486,6 +486,7 @@
           "official.default-for-mode": "#/$defs/AssumptionOfficialDefaultForMode",
           "official.designated": "#/$defs/AssumptionOfficialDesignated",
           "official.minimum": "#/$defs/AssumptionOfficialMinimum",
+          "official.relaxed-floor": "#/$defs/AssumptionOfficialRelaxedFloor",
           "official.station-time": "#/$defs/AssumptionOfficialStationTime",
           "official.timed": "#/$defs/AssumptionOfficialTimed",
           "onward-door": "#/$defs/AssumptionOnwardDoor"
@@ -537,6 +538,9 @@
         },
         {
           "$ref": "#/$defs/AssumptionOfficialDefaultBetweenModes"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialRelaxedFloor"
         }
       ],
       "title": "Assumption"
@@ -990,6 +994,46 @@
         "seconds"
       ],
       "title": "AssumptionOfficialMinimumParams",
+      "type": "object"
+    },
+    "AssumptionOfficialRelaxedFloor": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.relaxed-floor",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOfficialRelaxedFloorParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialRelaxedFloor",
+      "type": "object"
+    },
+    "AssumptionOfficialRelaxedFloorParams": {
+      "additionalProperties": false,
+      "properties": {
+        "defaultS": {
+          "type": "number"
+        },
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds",
+        "defaultS"
+      ],
+      "title": "AssumptionOfficialRelaxedFloorParams",
       "type": "object"
     },
     "AssumptionOfficialStationTime": {
@@ -1879,6 +1923,12 @@
       "additionalProperties": false,
       "description": "``POST /api/coach``: which coach to ride in on ``itinerary`` (one itinerary of the\nsearch, as it was returned), with the signed-in account's stored profile ``profileId``.\n``snapshotId`` is the search's: the server refuses (409) when its timetable has changed\nsince.",
       "properties": {
+        "askedAt": {
+          "description": "The search's result.askedAt: realtime data is as old as at that moment, as in the search.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
         "deadline": {
           "anyOf": [
             {
@@ -1902,12 +1952,6 @@
           "maxLength": 100,
           "minLength": 1,
           "type": "string"
-        },
-        "windowStart": {
-          "description": "The search's result.window.start: realtime data is as old as at that moment, as in the search.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
         }
       },
       "required": [
@@ -1915,7 +1959,7 @@
         "profileId",
         "itinerary",
         "deadline",
-        "windowStart"
+        "askedAt"
       ],
       "title": "CoachRequest",
       "type": "object"
@@ -5761,7 +5805,7 @@
     },
     "SearchRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``\n(decision D24); exactly one of the two, and two different stations (422 otherwise).\n``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and\n``maxTransfers`` default to the app's values. The server plans with the signed-in\naccount's stored profile ``profileId``.",
+      "description": "``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``\n(decision D24); exactly one of the two, and two different stations (422 otherwise).\n``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and\n``maxTransfers`` default to the app's values. The departures searched span at most\n``MAX_WINDOW_S`` (4 h): leaving after, ``earlierS`` and ``windowS`` together (422\notherwise). The server plans with the signed-in account's stored profile ``profileId``.",
       "properties": {
         "arriveBy": {
           "anyOf": [
@@ -5870,6 +5914,12 @@
           ],
           "description": "Arriving by, when nothing is found: 'past', nothing leaving now or later arrives by the deadline (no train you can still take arrives by then; the window is null when it would end before now, or set when now cut its start); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when a window the clock did not cut holds no journey (decision D24)."
         },
+        "askedAt": {
+          "description": "The moment the realtime data's age is measured against (decision M9). Leaving after: departAfter, or the server's clock when that is later (never the earlier departures earlierS adds). Arriving by: the window's start.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
         "baseline": {
           "items": {
             "$ref": "#/$defs/Itinerary"
@@ -5895,6 +5945,7 @@
         "baseline",
         "aggressive",
         "diagnostics",
+        "askedAt",
         "window",
         "arriveByEmpty"
       ],

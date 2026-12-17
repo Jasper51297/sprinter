@@ -287,10 +287,15 @@ class SprinterEngine:
         return self._builder(tt, query, target, (), stats).itinerary(best, "baseline")
 
     def explain_transfer(
-        self, query: Query, expected: ExpectedTransfer, overlay: RealtimeOverlay | None = None
+        self,
+        query: Query,
+        expected: ExpectedTransfer,
+        overlay: RealtimeOverlay | None = None,
+        now: Epoch | None = None,
     ) -> TransferDiagnosis:
-        """Why ``expected`` is or is not in the results of a depart-after ``query``
-        (``ValueError`` for an arrive-by query)."""
+        """Why ``expected`` is or is not in the results of a depart-after ``query`` searched at
+        ``now`` (as ``search``; ``ValueError`` for an arrive-by query). The departure window is
+        the search's own, ``Query.earlier_s`` included."""
         if query.depart_after is None:
             raise ValueError("explain_transfer takes a depart-after query")
         in_trip = self.trip_index.get(expected.arrive_trip_id)
@@ -308,7 +313,7 @@ class SprinterEngine:
                     f"station {cid} is not in the snapshot",
                 )
         cx = self.complex_index[expected.complex_id]
-        plan = self.plan(query, overlay)
+        plan = self.plan(query, overlay, now)
         for it in (*plan.result.aggressive, *plan.result.baseline):
             if any(
                 isinstance(leg, TransferLeg)
@@ -628,6 +633,7 @@ class SprinterEngine:
         clipped = False  # arrive by: the caller's clock moved the window's start
         window_start: float
         window_end: float
+        asked_at: float
         if deadline is None:
             assert query.depart_after is not None  # Query.__post_init__
             # Decision M17: up to earlier_s before the asked time, but nothing that has left.
@@ -636,6 +642,9 @@ class SprinterEngine:
                 window_start = min(now, query.depart_after)
             window_end = query.depart_after + query.window_s
             searchable = from_ != to
+            # Decision M9: realtime data is as old as at the asked time, or at the caller's clock
+            # when that is later; never at the earlier departures M17 adds.
+            asked_at = query.depart_after if now is None else max(query.depart_after, now)
         else:
             # Decision D24: nothing leaving after the deadline minus the shortest travel time
             # can arrive in time, and nothing leaving before the caller's clock can be taken.
@@ -649,6 +658,7 @@ class SprinterEngine:
             elif from_ != to and window_start > window_end:
                 empty = "past"
             searchable = from_ != to and empty is None
+            asked_at = window_start
         departures = (
             self._origin_departures(tt, from_, window_start, window_end - window_start)
             if searchable
@@ -682,7 +692,7 @@ class SprinterEngine:
             return window_start <= j.dep <= window_end
 
         if deadline is None:
-            build = self._builder(tt, query, to, tuple(pass1), stats, asked_at=window_start)
+            build = self._builder(tt, query, to, tuple(pass1), stats, asked_at=asked_at)
             baseline = sorted(
                 (build.itinerary(j, "baseline") for j in pass1 if in_window(j)),
                 key=lambda it: (it.departure, it.arrival, it.transfers),
@@ -709,7 +719,7 @@ class SprinterEngine:
             official = deadline_front([j for j in pass1 if in_time(j)], False)
             latest = official[0] if official else None
             build = self._builder(
-                tt, query, to, tuple(pass1), stats, latest=latest, asked_at=window_start
+                tt, query, to, tuple(pass1), stats, latest=latest, asked_at=asked_at
             )
             baseline = sorted(
                 (build.itinerary(j, "baseline") for j in official),
@@ -741,6 +751,7 @@ class SprinterEngine:
                 tuple(baseline),
                 tuple(aggressive),
                 diagnostics,
+                _num(asked_at),
                 DepartureWindow(_num(window_start), _num(window_end)) if searchable else None,
                 empty,
             ),
@@ -830,9 +841,8 @@ class SprinterEngine:
         asked_at: float | None = None,
     ) -> Builder:
         """For an arrive-by ``query``, ``latest`` is the latest official journey arriving in
-        time (None when there is none), the reference of every bet, and ``asked_at`` the start
-        of its departure window. Realtime data is as old as its ``as_of`` before ``asked_at``,
-        or before ``depart_after`` in a depart-after query."""
+        time (None when there is none), the reference of every bet. Realtime data is as old as
+        its ``as_of`` before ``asked_at`` (``SearchResult.asked_at``; default ``depart_after``)."""
         deadline = query.arrive_by
         fallbacks: dict[tuple[int, int], Journey | None] = {}
         if asked_at is None:
@@ -1193,7 +1203,13 @@ class SprinterEngine:
         # from the onward train? Searched with the same pass-2 model, with a generous ride limit.
         stats = Stats()
         assert query.depart_after is not None  # explain_transfer takes depart-after queries
-        window_start, window_end = query.depart_after, query.depart_after + query.window_s
+        searched = plan.result.window
+        # The window of the search itself (M17: earlier_s before depart_after, not before now).
+        window_start, window_end = (
+            (query.depart_after, query.depart_after + query.window_s)
+            if searched is None
+            else (searched.start, searched.end)
+        )
         prefixes = [
             f
             for f in self._range(
@@ -1536,11 +1552,6 @@ def rank(items: list[Itinerary], floor: float | None) -> list[Itinerary]:
         if floor is None or p is None or p >= floor:
             kept.append(it)
     return sorted(kept, key=lambda it: (it.departure, it.arrival, it.transfers))
-
-
-def _sign(x: float) -> int:
-    """The sign of a comparison as -1, 0 or 1 (a sort comparator's result)."""
-    return (x > 0) - (x < 0)
 
 
 def create_engine(

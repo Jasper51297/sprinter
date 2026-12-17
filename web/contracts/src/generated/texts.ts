@@ -113,6 +113,10 @@ export const ASSUMPTION_PARAMS = {
     "seconds",
     "fromMode",
     "toMode"
+  ],
+  "official.relaxed-floor": [
+    "seconds",
+    "defaultS"
   ]
 } as const;
 

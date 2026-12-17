@@ -1,9 +1,11 @@
 """The conservative model (pass 1 and every fallback): the change time NS-style rules require.
 
 1. Official change rules for this platform pair, most specific first (rules.py).
-2. rail → rail: the complex's NS standard change time when known, else ModeConfig rail.
-3. Same other mode: that mode's conservative time; across modes, or for a mode the
-   configuration does not list: cross_mode_change_s.
+2. rail → rail at a station with an NS standard change time: that time.
+3. Otherwise the mode's conservative time (rail, metro, tram), or cross_mode_change_s across
+   modes or for a mode the configuration does not list; but never less than what
+   ``FLOOR_PROFILE`` (the default relaxed profile, keeping the whistle) needs for this platform
+   pair with the personal model, without calibration and from the best door (decision M18).
 
 NS change times already include boarding, so no door lead is added: the whole value is reported
 as ``breakdown.reserve``. The path reported is the physical path the personal model would use
@@ -12,19 +14,37 @@ as ``breakdown.reserve``. The path reported is the physical path the personal mo
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+from ..jsmath import js_round, num_str
+from ..profiles import DEFAULT_PROFILES
 from ..types import (
     Assumption,
     CalibrationState,
+    Complex,
+    MobilityProfile,
     Mode,
     TimetableSnapshot,
     TransferBreakdown,
     TransferContext,
     TransferEstimate,
 )
-from .modes import default_change_s, describe_default_change, trip_mode, trip_modes_of
+from .modes import (
+    default_change_s,
+    describe_default_change,
+    door_lead_s,
+    gates_s,
+    trip_mode,
+    trip_modes_of,
+    uses_station_time,
+)
 from .paths import PathCatalog, SelectedPath
 from .personal import calibration_for, sigma_s
 from .rules import ChangeRuleIndex, describe_rule
+
+FLOOR_PROFILE: MobilityProfile = replace(DEFAULT_PROFILES["relaxed"], respect_door_close_lead=True)
+"""Decision M18: the profile whose personal estimate is the least a default change time may be
+(the default relaxed profile, counting the operator's door-close lead as pass 1 always does)."""
 
 
 class ConservativeModel:
@@ -66,12 +86,39 @@ class ConservativeModel:
         )
         if outcome.kind != "none":
             return None if outcome.kind == "forbidden" else outcome.seconds
-        return default_change_s(
-            self.snapshot.modes,
+        return self.default_s(
             self.snapshot.complexes[from_.complex_idx],
+            ctx.from_platform_idx,
+            ctx.to_platform_idx,
             self._mode_of(ctx.inbound_trip_idx, ctx.from_platform_idx),
             self._mode_of(ctx.onward_trip_idx, ctx.to_platform_idx),
         )
+
+    def floor_s(self, from_idx: int, to_idx: int, in_mode: Mode, out_mode: Mode) -> float:
+        """Decision M18: what ``FLOOR_PROFILE`` needs for this change of one complex: getting
+        off, the walk from the best door, the ticket gates, the onward mode's door-close lead
+        and the reserve, without calibration (the same terms, in the same order, as
+        ``PersonalModel.needed_seconds``)."""
+        selected = self.catalog.select(from_idx, to_idx, FLOOR_PROFILE)
+        assert selected is not None  # same complex: geometry always exists
+        movement = selected.on_platform_s + selected.horizontal_s + selected.vertical_s
+        fixed = (
+            FLOOR_PROFILE.alight_s
+            + gates_s(in_mode, out_mode)
+            + door_lead_s(self.snapshot.modes, out_mode)
+            + FLOOR_PROFILE.personal_reserve_s
+        )
+        return fixed + movement
+
+    def default_s(
+        self, complex_: Complex, from_idx: int, to_idx: int, in_mode: Mode, out_mode: Mode
+    ) -> float:
+        """Steps 2–3: the change time when no official rule applies (the module docstring)."""
+        base = default_change_s(self.snapshot.modes, complex_, in_mode, out_mode)
+        if uses_station_time(complex_, in_mode, out_mode):
+            return base
+        floor = self.floor_s(from_idx, to_idx, in_mode, out_mode)
+        return floor if floor > base else base
 
     def estimate(self, ctx: TransferContext) -> TransferEstimate | None:
         s = self.needed_seconds(ctx)
@@ -85,11 +132,14 @@ class ConservativeModel:
         if outcome.kind == "seconds" and outcome.rule is not None:
             why = describe_rule(outcome.rule, outcome.seconds)
         else:
-            why = describe_default_change(
-                self.snapshot.modes,
-                self.snapshot.complexes[selected.pair.complex_idx],
-                trip_mode(self.snapshot, ctx.inbound_trip_idx, ctx.from_platform_idx),
-                trip_mode(self.snapshot, ctx.onward_trip_idx, ctx.to_platform_idx),
+            complex_ = self.snapshot.complexes[selected.pair.complex_idx]
+            in_mode = trip_mode(self.snapshot, ctx.inbound_trip_idx, ctx.from_platform_idx)
+            out_mode = trip_mode(self.snapshot, ctx.onward_trip_idx, ctx.to_platform_idx)
+            base = default_change_s(self.snapshot.modes, complex_, in_mode, out_mode)
+            why = (
+                describe_default_change(self.snapshot.modes, complex_, in_mode, out_mode)
+                if s == base
+                else _floor_assumption(s, base)
             )
         return _conservative_estimate(
             selected,
@@ -97,6 +147,16 @@ class ConservativeModel:
             why,
             sigma_s(selected, calibration_for(self.snapshot, self.calibration, ctx)),
         )
+
+
+def _floor_assumption(seconds: float, default: float) -> Assumption:
+    shown = js_round(seconds)
+    return Assumption(
+        "official.relaxed-floor",
+        {"seconds": shown, "defaultS": default},
+        f"official NS-style change time: {num_str(shown)} s (what the relaxed profile needs for "
+        f"this walk, more than the {num_str(default)} s default)",
+    )
 
 
 def _conservative_estimate(

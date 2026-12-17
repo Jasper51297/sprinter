@@ -47,6 +47,7 @@ const SAMPLE_PARAMS: Readonly<Record<string, unknown>> = {
   units: 2,
   source: 'stop-board',
   shortS: 7,
+  defaultS: 120,
 };
 
 const params = (names: readonly string[]): Record<string, unknown> =>
@@ -102,6 +103,9 @@ describe('writing explanations', () => {
     );
     expect(assumptionText(assumption('official.default-between-modes'))).toBe(
       'official NS-style change time: 10 s (a change between train and metro)',
+    );
+    expect(assumptionText(assumption('official.relaxed-floor'))).toBe(
+      'official NS-style change time: 10 s (what the relaxed profile needs for this walk, more than the 120 s default)',
     );
     setLanguageChoice('nl');
     expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(

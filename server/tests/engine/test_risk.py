@@ -358,6 +358,17 @@ def test_estimates_p_make_from_the_histogram_and_lists_the_drivers() -> None:
     assert narrow.assess(inp(needed=estimate(sigma_s=60))).drivers[0].kind == "model-uncertainty"
 
 
+def test_names_the_platform_change_share_only_for_an_inbound_train() -> None:
+    """The share comes from NS train statistics: a metro, tram or bus arriving at the same
+    station does not have it."""
+    rm = create_risk_model(SNAP, ON_TIME)
+    assert "platform-change-likely" in kinds(rm.assess(inp()))
+    assert "platform-change-likely" in kinds(rm.assess(inp(inbound_trip_idx=-1)))
+    for label in ("MET 7", "TRAM 4", "BUS 9"):
+        risk = rm.assess(inp(inbound_trip_idx=NET.trip_idx(label)))
+        assert "platform-change-likely" not in kinds(risk), label
+
+
 def test_uses_the_realtime_delay_in_live_mode_and_flags_stale_data() -> None:
     rm = create_risk_model(SNAP, ON_TIME)
     live = rm.assess(inp(slack_s=20, live=LiveInput(90, 30)))

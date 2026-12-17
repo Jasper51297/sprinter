@@ -51,8 +51,15 @@ def gates_s(in_mode: Mode, out_mode: Mode) -> float:
     return 0
 
 
+def uses_station_time(complex_: Complex, in_mode: Mode, out_mode: Mode) -> bool:
+    """Step 2 of the conservative model: a rail → rail change at a station with an NS standard
+    change time takes that time."""
+    return in_mode == out_mode == "rail" and complex_.standard_change_s is not None
+
+
 def default_change_s(modes: ModeConfig, complex_: Complex, in_mode: Mode, out_mode: Mode) -> float:
-    """Steps 2–3 of the conservative model: the change time when no official rule applies."""
+    """Steps 2–3 of the conservative model without the floor of decision M18: the NS station
+    time, the mode's default or the time between modes."""
     if in_mode == out_mode:
         if in_mode == "rail" and complex_.standard_change_s is not None:
             return complex_.standard_change_s

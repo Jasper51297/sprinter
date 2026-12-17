@@ -694,10 +694,11 @@
     ],
     "diagnostics": {
       "runs": 235,
-      "rounds": 843,
-      "labels": 12778,
-      "boardings": 144597
+      "rounds": 830,
+      "labels": 12700,
+      "boardings": 144387
     },
+    "askedAt": 1797222060,
     "window": {
       "start": 1797222060,
       "end": 1797232860

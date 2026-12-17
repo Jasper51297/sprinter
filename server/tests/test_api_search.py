@@ -182,11 +182,22 @@ def test_search_requests_are_validated(fixture_dir: Path, fixture_snapshot: Path
             {"windowS": 99_999}, {"maxTransfers": 9}, {"departAfter": -1}, {"x": 1},
             {"earlierS": 7201}, {"earlierS": -1}, {"earlierS": 60.5},
             {"profileId": "ninja"}, {"profile": RUNNING},
+            # At most 4 h of departures: the earlier ones and the window together.
+            {"windowS": 4 * 3600}, {"windowS": 3 * 3600, "earlierS": 3601},
         ):  # fmt: skip
             r = client.post(
                 "/api/search", json={**search_body(ids["sdm"], ids["ut"]), **extra}, headers=AUTH
             )
             assert r.status_code == 422, extra
+        for fits in ({"windowS": 4 * 3600, "earlierS": 0}, {"windowS": 3 * 3600, "earlierS": 3600}):
+            r = client.post(
+                "/api/search", json={**search_body(ids["sdm"], ids["ut"]), **fits}, headers=AUTH
+            )
+            assert r.status_code == 200, fits
+        arrive = {"arriveBy": MONDAY_0800 + 4 * 3600, "windowS": 4 * 3600, "earlierS": 3600}
+        body = {k: v for k, v in search_body(ids["sdm"], ids["ut"]).items() if k != "departAfter"}
+        r = client.post("/api/search", json={**body, **arrive}, headers=AUTH)
+        assert r.status_code == 200  # arriving by: earlierS is ignored
 
         r = client.post(
             "/api/search", json=search_body("stoparea:nope-secret", ids["ut"]), headers=AUTH
@@ -566,7 +577,7 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         ) -> Any:
             if overlay is not None:
                 raise RuntimeError("bad live data")
-            return original(query)
+            return original(query, None, now)
 
         monkeypatch.setattr(loaded.engine, "search", fails_with_overlay)
         r = client.post("/api/search", json=body, headers=AUTH)

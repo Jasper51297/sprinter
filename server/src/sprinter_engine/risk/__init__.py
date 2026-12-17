@@ -79,10 +79,17 @@ class RiskModel:
         self.rules = ChangeRuleIndex(snapshot)
         self.calibration = calibration
 
-    def _context_drivers(self, inp: RiskInput, key: DelayKey) -> list[RiskDriver]:
-        """Drivers that describe the situation, whatever the probability."""
+    def _context_drivers(
+        self, inp: RiskInput, key: DelayKey, inbound_mode: str | None
+    ) -> list[RiskDriver]:
+        """Drivers that describe the situation, whatever the probability. The platform-change
+        share comes from NS train statistics, so only a train (or an unknown trip) has one."""
         drivers: list[RiskDriver] = []
-        p_change = None if self.delays is None else self.delays.platform_change(key)
+        p_change = (
+            None
+            if self.delays is None or inbound_mode not in (None, "rail")
+            else self.delays.platform_change(key)
+        )
         if p_change is not None and p_change >= PLATFORM_CHANGE_LIKELY:
             percent = js_round(p_change * 100)
             drivers.append(
@@ -154,7 +161,7 @@ class RiskModel:
             station=None if iff is None else iff.lower(),
             bucket=time_bucket(inp.at),
         )
-        context = self._context_drivers(inp, key)
+        context = self._context_drivers(inp, key, inbound_mode)
 
         unknown: list[RiskDriver] = []
         if self.delays is None:

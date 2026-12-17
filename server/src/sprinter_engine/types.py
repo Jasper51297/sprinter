@@ -570,6 +570,10 @@ class SearchResult:
     baseline: tuple[Itinerary, ...]
     aggressive: tuple[Itinerary, ...]
     diagnostics: SearchDiagnostics
+    asked_at: Epoch
+    """The moment the realtime data's age is measured against (decision M9): depart after,
+    ``depart_after``, or the caller's ``now`` when that is later; arrive by, the window's start
+    (no earlier than ``now``)."""
     window: DepartureWindow | None = None
     """Depart after: ``depart_after`` to ``depart_after + window_s``. Arrive by: ``window_s``
     seconds ending at the deadline minus the shortest travel time the timetable allows, and

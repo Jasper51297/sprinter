@@ -1,13 +1,17 @@
 """Property tests over random DSL networks (hypothesis).
 
-Random networks with trip-specific official rules, realtime overlays (delays, skipped stops,
-cancellations, platform changes), calibration, trips past midnight and on the next service date,
-and the whistle option (M11):
-- pass 1 finds exactly the official-rule Pareto optima that the exhaustive reference finds;
+Random networks of rail, metro and tram stops and trips with trip-specific official rules,
+realtime overlays (delays, skipped stops, cancellations, platform changes), calibration, trips
+past midnight and on the next service date, the whistle option (M11) and earlier departures
+(``earlier_s``, M17):
+- pass 1 finds exactly the official-rule Pareto optima that the exhaustive reference finds over
+  the search's window (``earlier_s`` before ``depart_after`` to the window's end);
 - pass 2 finds every best journey of the reference under its own rule (personal or official),
   and is never worse than pass 1;
 - every emitted transfer fits (needed ≤ available) under the model that justified it, and a
   personal estimate never needs less than alight + gates + door lead (when respected) + reserve;
+- no bet is shown that an official journey leaving no earlier beats or equals on arrival, also
+  when that journey leaves after the window (M12);
 - itineraries are well formed;
 - each transfer model's ``needed_seconds`` equals its ``estimate``, whose breakdown sums to the
   total;
@@ -24,14 +28,14 @@ from hypothesis import HealthCheck, assume, event, given, settings
 from hypothesis import strategies as st
 
 from sprinter_contracts.realtime import RealtimeOverlay
-from sprinter_engine.engine import SprinterEngine
+from sprinter_engine.engine import JOURNEY_HORIZON_S, SprinterEngine
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.realtime.overlay import apply_overlay, planned_events
 from sprinter_engine.risk import create_risk_model
 from sprinter_engine.search.bounds import shortest_ride_s
 from sprinter_engine.search.journey import dominates
 from sprinter_engine.testing import network
-from sprinter_engine.testing.dsl import BuiltNetwork, Stop
+from sprinter_engine.testing.dsl import BuiltNetwork, PlatformRef, Stop
 from sprinter_engine.testing.reference import pareto_front, reference_front
 from sprinter_engine.transfer import create_transfer_models
 from sprinter_engine.transfer.constants import BEST_DOOR_ASSUMPTION
@@ -75,7 +79,7 @@ trips_ = st.fixed_dictionaries(
             st.integers(23 * 3600 + 1800, 24 * 3600 + 1800),
         ),
         "next_date": st.booleans(),
-        "metro": st.booleans(),
+        "mode": st.sampled_from(["rail", "rail", "metro", "tram"]),
         "anchor": st.one_of(
             st.none(),
             *[
@@ -174,6 +178,7 @@ cases = st.fixed_dictionaries(
     {
         "platforms": st.lists(st.integers(1, 3), min_size=STATIONS, max_size=STATIONS),
         "metro": st.lists(st.booleans(), min_size=STATIONS, max_size=STATIONS),
+        "tram": st.lists(st.booleans(), min_size=STATIONS, max_size=STATIONS),
         "station_times": STATION_TIMES,
         "trips": st.lists(trips_, min_size=8, max_size=30),
         "rules": st.lists(rules_, max_size=10),
@@ -183,6 +188,7 @@ cases = st.fixed_dictionaries(
         "to_trip": st.integers(0, 60),
         "lead_s": st.integers(0, 900),
         "window_s": st.integers(600, 7200),
+        "earlier_s": st.sampled_from([0, 0, 600, 1800]),
         "max_transfers": st.sampled_from([0, 1, 2, 2, 3, 3]),
         "overlay": st.one_of(st.none(), st.lists(trip_updates_, max_size=8)),
         "calibration": calibration_,
@@ -211,11 +217,18 @@ def _pair_key(p: dict[str, Any], pick: Any) -> str:
 
 
 def build(c: dict[str, Any]) -> Built | None:
-    def codes(s: int) -> list[str | None]:
-        return [*CODES[: c["platforms"][s]], *([None] if c["metro"][s] else [])]
+    def codes(s: int) -> list[PlatformRef]:
+        tram: list[PlatformRef] = [(None, "tram")] if c.get("tram", [False] * STATIONS)[s] else []
+        return [*CODES[: c["platforms"][s]], *([None] if c["metro"][s] else []), *tram]
 
-    def pick(s: int, i: int, metro: bool) -> str | None:
-        listed = [code for code in codes(s) if (code is None) == metro]
+    def mode_of(ref: PlatformRef) -> str:
+        return ref[1] if isinstance(ref, tuple) else "metro" if ref is None else "rail"
+
+    def pick(s: int, i: int, mode: str | bool) -> PlatformRef:
+        """A platform of station s for ``mode`` (False: rail; "any": every kind), or any when it
+        has none."""
+        wanted = "rail" if mode is False else "metro" if mode is True else mode
+        listed = [ref for ref in codes(s) if mode_of(ref) == wanted]
         pool = listed or codes(s)
         return pool[i % len(pool)]
 
@@ -264,13 +277,14 @@ def build(c: dict[str, Any]) -> Built | None:
             time += s["dwell_s"] + s["travel_s"]
         if len(stops) < 2:
             continue
-        label = f"{'M' if trip['metro'] else 'IC'} {t + 1}"
+        mode = trip.get("mode", "metro" if trip.get("metro") else "rail")
+        label = f"{ {'rail': 'IC', 'metro': 'M', 'tram': 'T'}[mode] } {t + 1}"
         next_date = trip["next_date"] and stops[0]["arrival"] >= 86400
         shift = 86400 if next_date else 0
         dsl: list[Stop] = [
             (
                 f"s{s['station']}",
-                pick(s["station"], s["platform"], trip["metro"]),
+                pick(s["station"], s["platform"], mode),
                 _hms(s["arrival"] - shift),
                 _hms(s["departure"] - shift),
             )
@@ -279,7 +293,7 @@ def build(c: dict[str, Any]) -> Built | None:
         b.trip(
             label,
             dsl,
-            mode="metro" if trip["metro"] else "rail",
+            mode=mode,
             service_date="20261212" if next_date else None,
         )
         built.append((label, stops, ancestors))
@@ -288,8 +302,8 @@ def build(c: dict[str, Any]) -> Built | None:
     for r in c["rules"]:
         b.rule(
             f"s{r['station']}",
-            pick(r["station"], r["from"], False),
-            pick(r["station"], r["to"], False),
+            pick(r["station"], r["from"], "any"),
+            pick(r["station"], r["to"], "any"),
             r["type"],
             min_s=r["min_s"] if r["type"] == 2 else None,
             from_trip=None if r["from_trip"] is None else built[r["from_trip"] % len(built)][0],
@@ -298,8 +312,8 @@ def build(c: dict[str, Any]) -> Built | None:
     for w in c["walks"]:
         b.walk(
             f"s{w['station']}",
-            pick(w["station"], w["from"], False),
-            pick(w["station"], w["to"], False),
+            pick(w["station"], w["from"], "any"),
+            pick(w["station"], w["to"], "any"),
             horizontal_m=w["horizontal"],
             stairs_up_rise_m=w["up"],
             stairs_down_rise_m=w["down"],
@@ -360,6 +374,7 @@ def build(c: dict[str, Any]) -> Built | None:
         window_s=c["window_s"],
         profile=profile,
         max_transfers=c["max_transfers"],
+        earlier_s=c.get("earlier_s", 0),
     )
     return Built(net, query, overlay, calibration)
 
@@ -394,6 +409,9 @@ def check_invariants(c: dict[str, Any]) -> None:
     trip_index = {t.id: i for i, t in enumerate(snap.trips)}
     ev = planned_events(snap) if overlay is None else apply_overlay(snap, overlay, trip_index)
     window_end = query.depart_after + query.window_s
+    # Decision M17: the search's window starts earlier_s before depart_after (no clock here).
+    window_start = query.depart_after - query.earlier_s
+    assert plan.result.window is None or plan.result.window.start == window_start
     complex_idx = {x.id: i for i, x in enumerate(snap.complexes)}
 
     def ctx(frm: int, to: int, in_trip: int, out_trip: int, at: float) -> TransferContext:
@@ -407,7 +425,7 @@ def check_invariants(c: dict[str, Any]) -> None:
     max_rides = max(1, query.max_transfers + 1)
     reference = reference_front(
         snap, ev, official, complex_idx[query.from_], complex_idx[query.to],
-        query.depart_after, window_end, max_rides,
+        window_start, window_end, max_rides,
     )  # fmt: skip
     pass1 = pareto_front(
         [(j.dep, j.arr, j.transfers + 1) for j in plan.pass1 if j.dep <= window_end]
@@ -423,7 +441,7 @@ def check_invariants(c: dict[str, Any]) -> None:
 
     reference2 = reference_front(
         snap, ev, personal_or_official, complex_idx[query.from_], complex_idx[query.to],
-        query.depart_after, window_end, max_rides,
+        window_start, window_end, max_rides,
     )  # fmt: skip
     for dep, arr, rides in reference2:
         assert any(
@@ -437,10 +455,21 @@ def check_invariants(c: dict[str, Any]) -> None:
     if in1:
         assert min(in2) <= min(in1)
 
+    # Decision M12: no bet that an official journey leaving no earlier arrives no later than,
+    # also one leaving after the window (the search's run after it, boarding for a day more).
+    official_later = reference_front(
+        snap, ev, official, complex_idx[query.from_], complex_idx[query.to],
+        window_start, window_end + JOURNEY_HORIZON_S, max_rides, window_end + JOURNEY_HORIZON_S,
+    )  # fmt: skip
+    for it in plan.result.aggressive:
+        assert not any(
+            dep >= it.departure and arr <= it.arrival for dep, arr, _ in official_later
+        ), (it.departure, it.arrival)
+
     for it in (*plan.result.baseline, *plan.result.aggressive):
         assert isinstance(it.legs[0], RideLeg) and isinstance(it.legs[-1], RideLeg)
         assert it.transfers <= c["max_transfers"]
-        assert query.depart_after <= it.departure <= window_end
+        assert window_start <= it.departure <= window_end
         tight = 0
         for i, leg in enumerate(it.legs):
             if isinstance(leg, RideLeg):

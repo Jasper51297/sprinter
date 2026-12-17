@@ -564,7 +564,8 @@ departure and refreshes by itself like the results, while its departure is ahead
 
 **Which coach to ride in** (decision D30, `web/app/src/live/coach.ts`). On opening, the option
 asks `POST /api/coach` once, with the itinerary as the search returned it, the search's
-`snapshotId`, profile id, deadline and window start. Each change with advice then shows its coach
+`snapshotId`, profile id, deadline and `result.askedAt` (the moment the search measured the age of
+live data against). Each change with advice then shows its coach
 in short ("coach 3/8"). When the server worked a bet out again from the trains' positions
 (`updated`), the option shows the changes, chances and bet of that answer, with the line
 "Updated with the train's position." under the estimate label. A change whose estimate uses a

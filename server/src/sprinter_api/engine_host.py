@@ -266,8 +266,10 @@ class Loaded:
     station_options: bytes
     station_options_gzip: bytes
     """``station_options`` gzipped once (level 9) when the timetable is loaded."""
-    platform_by_code: dict[tuple[int, str], int] = field(repr=False)
-    """(complex index, lower-case platform code) → the first such platform."""
+    platform_by_code: dict[tuple[int, str, str], int] = field(repr=False)
+    """(complex index, mode, lower-case platform code) → the first such platform. Metro and
+    tram stops of one complex may share a code (RandstadRail stations), so the mode is part of
+    the key; NS live data names rail platforms only."""
     stations: Mapping[str, StationArtefact] = field(repr=False)
     timetables: SharedTimetables | None = field(default=None, repr=False)
     """The timetables every engine on this snapshot searches."""
@@ -447,10 +449,10 @@ def build_loaded(
         snapshot, stations, delay, create_transfer_models(snapshot, stations), None, timetables
     )
     options = dumps(station_options(snapshot, _station_aliases(aliases)))
-    by_code: dict[tuple[int, str], int] = {}
+    by_code: dict[tuple[int, str, str], int] = {}
     for i, p in enumerate(snapshot.platforms):
         if p.code is not None:
-            by_code.setdefault((p.complex_idx, p.code.lower()), i)
+            by_code.setdefault((p.complex_idx, str(p.mode), p.code.lower()), i)
     return Loaded(
         sources=sources,
         manifest=manifest,
@@ -1419,8 +1421,9 @@ class EngineHost:
                 422, "invalid-request", "the indices do not belong to the current timetable"
             )
         personal = engine_profile(profile)
+        # An NS platform change names a rail platform.
         to_idx = loaded.platform_by_code.get(
-            (request.complex_idx, request.to_platform_code.lower())
+            (request.complex_idx, "rail", request.to_platform_code.lower())
         )
         if to_idx is None:
             return b"null"

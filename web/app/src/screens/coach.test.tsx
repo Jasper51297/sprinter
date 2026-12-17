@@ -98,7 +98,7 @@ describe('coach advice', () => {
     const asked = engine.coaches[0]!;
     expect(asked.itinerary).toEqual(BEST);
     expect(asked.snapshotId).toBe(SAMPLE.snapshotId);
-    expect(asked.windowStart).toBe(SAMPLE.result.window!.start);
+    expect(asked.askedAt).toBe(SAMPLE.result.askedAt);
     expect(asked.deadline).toBeNull();
     expect(asked.profileId).toBe('running');
   });

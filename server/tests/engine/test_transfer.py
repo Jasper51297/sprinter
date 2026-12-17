@@ -24,6 +24,7 @@ from sprinter_engine.transfer.calibration import (
     pair_calibration,
     pair_outcomes,
 )
+from sprinter_engine.transfer.conservative import FLOOR_PROFILE
 from sprinter_engine.transfer.constants import (
     ESCALATOR_BELT_MPS,
     ESCALATOR_ENTRY_S,
@@ -47,6 +48,7 @@ from sprinter_engine.transfer.modes import (
     trip_mode,
 )
 from sprinter_engine.transfer.paths import PathCatalog, path_times
+from sprinter_engine.transfer.personal import PersonalModel
 from sprinter_engine.transfer.rules import ChangeRuleIndex, describe_rule
 from sprinter_engine.types import (
     Assumption,
@@ -674,7 +676,14 @@ def test_returns_none_for_platforms_in_different_complexes() -> None:
 
 
 def test_conservative_default_time_as_reserve_with_the_physical_path() -> None:
-    net, snapshot = rotterdam()
+    net, bare = rotterdam()
+    snapshot = replace(
+        bare,
+        complexes=tuple(
+            replace(c, standard_change_s=180) if c.id == "stoparea:rtd" else c
+            for c in bare.complexes
+        ),
+    )
     models = create_transfer_models(snapshot)
     ctx = ctx_for(
         snapshot,
@@ -690,6 +699,7 @@ def test_conservative_default_time_as_reserve_with_the_physical_path() -> None:
     assert (b.alight, b.on_platform, b.horizontal, b.vertical) == (0, 0, 0, 0)
     assert (b.gates, b.door_lead, b.reserve, b.calibration) == (0, 0, 180, 0)
     assert "official NS-style change time" in e.assumptions[0].text
+    assert e.assumptions[0].code == "official.station-time"
     assert (e.geometry, e.sigma_s) == ("heuristic", 30)
     assert e.path.horizontal_m == 150
     assert models.conservative.needed_seconds(ctx) == 180  # type: ignore[attr-defined]
@@ -701,7 +711,60 @@ def test_conservative_default_time_as_reserve_with_the_physical_path() -> None:
         net.trip_idx("SPR 5015"),
         net.trip_idx("MET 1"),
     )
+    # The relaxed profile needs about 288 s here, less than the 300 s between modes.
     assert models.conservative.needed_seconds(to_metro) == 300  # type: ignore[attr-defined]
+
+
+def test_a_default_change_time_is_never_less_than_the_relaxed_profile_needs() -> None:
+    """Decision M18: without a rule or an NS station time, the conservative time is at least
+    the default relaxed profile's full estimate (whistle counted, no calibration, best door);
+    a station time or an official rule is kept as it is."""
+    net, snapshot = rotterdam()  # no NS station time at rtd
+    calibrated = CalibrationState(
+        personal={"relaxed": PersonalCalibration(alpha=0.5, n=50)},
+    )
+    six, fourteen = net.platform_idx("rtd", "6"), net.platform_idx("rtd", "14")
+    relaxed_heuristic = 20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.25 + 6 / 0.3 + 20 + 10
+    for models in (
+        create_transfer_models(snapshot),
+        create_transfer_models(snapshot, None, calibrated),
+    ):
+        ctx = ctx_for(snapshot, six, fourteen, net.trip_idx("SPR 5015"), net.trip_idx("SPR 28527"))
+        e = models.conservative.estimate(ctx)
+        assert e is not None and close(e.seconds, relaxed_heuristic, 9)
+        assert e.breakdown.reserve == e.seconds
+        assert e.assumptions[0].code == "official.relaxed-floor"
+        assert e.assumptions[0].params == {"seconds": 225, "defaultS": 180}
+        assert e.assumptions[0].text == (
+            "official NS-style change time: 225 s (what the relaxed profile needs for this "
+            "walk, more than the 180 s default)"
+        )
+        assert models.conservative.needed_seconds(ctx) == e.seconds  # type: ignore[attr-defined]
+    # The floor is the relaxed profile's own personal estimate with the whistle.
+    assert FLOOR_PROFILE == replace(DEFAULT_PROFILES["relaxed"], respect_door_close_lead=True)
+    relaxed = PersonalModel(snapshot, PathCatalog(snapshot, {}))
+    ctx = ctx_for(snapshot, six, fourteen, 0, 1, FLOOR_PROFILE)
+    assert relaxed.needed_seconds(ctx) == create_transfer_models(  # type: ignore[attr-defined]
+        snapshot
+    ).conservative.needed_seconds(ctx)
+    # A long walk between two metro platforms: far more than the 120 s metro default.
+    far = net.platform_idx("mt", None)
+    metro = ctx_for(snapshot, far, far + 1, net.trip_idx("MET 1"), net.trip_idx("MET 1"))
+    floor = 20 + 20 / 1.3 + 200 / 1.3 + 8 / 0.25 + 8 / 0.3 + 20 + 10
+    assert close(models.conservative.needed_seconds(metro), floor, 9)  # type: ignore[attr-defined]
+    # An official rule is kept, however short.
+    ruled = (
+        network()
+        .station("x", "X", ["1", "2"])
+        .station("y", "Y", ["1"])
+        .trip("A 1", [("y", "1", "08:00"), ("x", "1", "08:10")])
+        .trip("B 1", [("x", "2", "08:11"), ("y", "1", "08:30")])
+        .rule("x", "1", "2", 2, min_s=60)
+        .build()
+    )
+    rule_models = create_transfer_models(ruled.snapshot)
+    x1, x2 = ruled.platform_idx("x", "1"), ruled.platform_idx("x", "2")
+    assert rule_models.conservative.needed_seconds(ctx_for(ruled.snapshot, x1, x2, 0, 1)) == 60  # type: ignore[attr-defined]
 
 
 def test_conservative_follows_designated_and_forbidden_rules() -> None:

@@ -187,15 +187,16 @@ class SnapshotInterpreter:
     """``TransferInterpreter`` over the timetable in service."""
 
     def __init__(
-        self, snapshot: TimetableSnapshot, platform_by_code: Mapping[tuple[int, str], int]
+        self, snapshot: TimetableSnapshot, platform_by_code: Mapping[tuple[int, str, str], int]
     ) -> None:
         self._snapshot = snapshot
         self._by_code = platform_by_code
         self._complexes = {c.id: i for i, c in enumerate(snapshot.complexes)}
 
     def platform_id(self, complex_id: str, code: str) -> str | None:
+        """The rail platform with ``code`` (live data from NS names rail platforms only)."""
         cx = self._complexes.get(complex_id)
-        idx = None if cx is None else self._by_code.get((cx, code.lower()))
+        idx = None if cx is None else self._by_code.get((cx, "rail", code.lower()))
         return None if idx is None else self._snapshot.platforms[idx].id
 
 

@@ -44,7 +44,8 @@ export type Assumption =
   | AssumptionOfficialMinimum
   | AssumptionOfficialStationTime
   | AssumptionOfficialDefaultForMode
-  | AssumptionOfficialDefaultBetweenModes;
+  | AssumptionOfficialDefaultBetweenModes
+  | AssumptionOfficialRelaxedFloor;
 /**
  * Transport modes. config/modes.yaml decides which of them are enabled.
  *
@@ -950,6 +951,26 @@ export interface AssumptionOfficialDefaultBetweenModesParams {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialRelaxedFloor".
+ */
+export interface AssumptionOfficialRelaxedFloor {
+  code: 'official.relaxed-floor';
+  params: AssumptionOfficialRelaxedFloorParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialRelaxedFloorParams".
+ */
+export interface AssumptionOfficialRelaxedFloorParams {
+  defaultS: number;
+  seconds: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "AuditPage".
  */
 export interface AuditPage {
@@ -1380,16 +1401,16 @@ export interface CoachChange {
  */
 export interface CoachRequest {
   /**
+   * The search's result.askedAt: realtime data is as old as at that moment, as in the search.
+   */
+  askedAt: number;
+  /**
    * Arriving by: the search's deadline (SearchView.deadline); null when leaving after.
    */
   deadline: number | null;
   itinerary: Itinerary;
   profileId: ProfileId;
   snapshotId: string;
-  /**
-   * The search's result.window.start: realtime data is as old as at that moment, as in the search.
-   */
-  windowStart: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2943,8 +2964,9 @@ export interface TripInfo {
  * ``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``
  * (decision D24); exactly one of the two, and two different stations (422 otherwise).
  * ``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and
- * ``maxTransfers`` default to the app's values. The server plans with the signed-in
- * account's stored profile ``profileId``.
+ * ``maxTransfers`` default to the app's values. The departures searched span at most
+ * ``MAX_WINDOW_S`` (4 h): leaving after, ``earlierS`` and ``windowS`` together (422
+ * otherwise). The server plans with the signed-in account's stored profile ``profileId``.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SearchRequest".
@@ -2978,6 +3000,10 @@ export interface SearchResult {
    * Arriving by, when nothing is found: 'past', nothing leaving now or later arrives by the deadline (no train you can still take arrives by then; the window is null when it would end before now, or set when now cut its start); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when a window the clock did not cut holds no journey (decision D24).
    */
   arriveByEmpty: ('past' | 'unreachable') | null;
+  /**
+   * The moment the realtime data's age is measured against (decision M9). Leaving after: departAfter, or the server's clock when that is later (never the earlier departures earlierS adds). Arriving by: the window's start.
+   */
+  askedAt: number;
   baseline: Itinerary[];
   diagnostics: SearchDiagnostics;
   /**

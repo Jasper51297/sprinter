@@ -35,10 +35,12 @@ interface Entry {
 
 const ENTRIES = new WeakMap<Itinerary, Entry>();
 
-/** The request for `it`, one itinerary of `search`; null when the search has no window. */
+/**
+ * The request for `it`, one itinerary of `search`; null when the search has no window. The
+ * server measures the age of live data against the search's own moment (`result.askedAt`).
+ */
 export function coachRequestFor(search: SearchView, it: Itinerary): CoachRequest | null {
-  const window = search.result.window;
-  if (window === null) {
+  if (search.result.window === null) {
     return null;
   }
   return {
@@ -46,7 +48,7 @@ export function coachRequestFor(search: SearchView, it: Itinerary): CoachRequest
     profileId: search.query.profile.id,
     itinerary: it,
     deadline: search.deadline,
-    windowStart: window.start,
+    askedAt: search.result.askedAt,
   };
 }
 

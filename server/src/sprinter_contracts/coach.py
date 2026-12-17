@@ -59,9 +59,9 @@ class CoachRequest(ApiContract):
         description="Arriving by: the search's deadline (SearchView.deadline); null when leaving "
         "after."
     )
-    window_start: StrictEpoch = Field(
-        description="The search's result.window.start: realtime data is as old as at that "
-        "moment, as in the search."
+    asked_at: StrictEpoch = Field(
+        description="The search's result.askedAt: realtime data is as old as at that moment, "
+        "as in the search."
     )
 
     @model_validator(mode="after")

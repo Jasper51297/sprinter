@@ -282,6 +282,11 @@ class SearchResult(ApiContract):
         description="Only the options an official planner would not show."
     )
     diagnostics: SearchDiagnostics
+    asked_at: Epoch = Field(
+        description="The moment the realtime data's age is measured against (decision M9). "
+        "Leaving after: departAfter, or the server's clock when that is later (never the "
+        "earlier departures earlierS adds). Arriving by: the window's start."
+    )
     window: DepartureWindow | None = Field(
         description="Leaving after: from earlierS before departAfter, but not before the "
         "server's clock (and never later than departAfter), to departAfter + windowS. "
@@ -371,8 +376,9 @@ class SearchRequest(ApiContract):
     """``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``
     (decision D24); exactly one of the two, and two different stations (422 otherwise).
     ``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and
-    ``maxTransfers`` default to the app's values. The server plans with the signed-in
-    account's stored profile ``profileId``."""
+    ``maxTransfers`` default to the app's values. The departures searched span at most
+    ``MAX_WINDOW_S`` (4 h): leaving after, ``earlierS`` and ``windowS`` together (422
+    otherwise). The server plans with the signed-in account's stored profile ``profileId``."""
 
     from_: StationId = Field(alias="from")
     to: StationId
@@ -399,6 +405,8 @@ class SearchRequest(ApiContract):
             raise ValueError("give either departAfter or arriveBy")
         if self.from_ == self.to:
             raise ValueError("from and to are the same station")
+        if self.earlier() + self.window() > MAX_WINDOW_S:
+            raise ValueError("earlierS and windowS together may span at most 4 hours")
         return self
 
     def window(self) -> int:

@@ -72,7 +72,8 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 6. **Drivers** are always listed, most important first, e.g.:
    - `inbound-delay` (when the delay term dominates)
    - `model-uncertainty`
-   - `platform-change-likely` (`p_platform_change ≥ 0.15`)
+   - `platform-change-likely` (`p_platform_change ≥ 0.15`; an inbound train only: the share
+     comes from NS train statistics, so a metro, tram or other ride never has it)
    - `platform-not-confirmed` (no realtime covers the inbound arrival, or a realtime platform
      code could not be resolved)
    - `realtime-stale` (realtime older than 60 s)

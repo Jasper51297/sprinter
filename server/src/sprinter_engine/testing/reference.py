@@ -26,11 +26,13 @@ def reference_front(
     window_start: float,
     window_end: float,
     max_rides: int,
+    board_until: float = math.inf,
 ) -> Front:
     """Every journey that boards at the origin inside the window, rides, changes only where
     ``needed`` allows (needed ≤ departure − arrival, boarding and alighting permitted, never to
-    the same trip), never gets off at the origin again, and ends at the destination. Returns the
-    Pareto front over (leave later, arrive earlier, fewer rides)."""
+    the same trip), boards no train leaving after ``board_until``, never gets off at the origin
+    again, and ends at the destination. Returns the Pareto front over (leave later, arrive
+    earlier, fewer rides)."""
     trip_of = snap.events.trip_idx
     platform_complex = [p.complex_idx for p in snap.platforms]
 
@@ -67,7 +69,7 @@ def reference_front(
             return memo[key]
         best = math.inf
         for b in boardable[complex_of(a)]:
-            if trip_of[b] == trip_of[a]:
+            if trip_of[b] == trip_of[a] or float(ev.departure[b]) > board_until:
                 continue
             n = needed(
                 int(ev.platform_idx[a]),

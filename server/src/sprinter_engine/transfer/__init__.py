@@ -21,7 +21,7 @@ from ..types import CalibrationState, TimetableSnapshot, TransferContext
 from .calibration import pair_outcomes
 from .conservative import ConservativeModel
 from .constants import *  # noqa: F403
-from .modes import door_lead_s, gates_s, trip_mode
+from .modes import door_lead_s, gates_s, trip_mode, trip_modes_of
 from .paths import PathCatalog
 from .personal import FastTransferModel, PersonalModel, TransferModel
 from .rules import ChangeRuleIndex, RuleOutcome
@@ -63,12 +63,15 @@ class TransferModels:
 
 
 def official_change_bound_s(snapshot: TimetableSnapshot, model: TransferModel) -> float:
-    """The largest time the conservative model can require for a change no rule forbids, or
-    infinity when the snapshot has a rule forbidding changes without naming the inbound trip, or
-    when ``model`` is not a ``ConservativeModel``. The search uses the bound as its rule horizon
-    (``SearchSpec.rule_horizon_s``; docs/engine.md, "When an earlier arrival is not simply
-    better"). Neither the code nor that section says why a forbidding rule for any inbound trip
-    makes the bound infinite."""
+    """The largest time the conservative model can require, without a rule, for a change a
+    trip-specific rule makes for another trip of the same mode, or infinity when the snapshot has
+    a rule forbidding changes without naming the inbound trip, or when ``model`` is not a
+    ``ConservativeModel``: the ModeConfig times, the NS station times, the type 2 minimums, and
+    each trip-specific rule's platform pair as the default time with the floor of decision M18
+    (for the rule's inbound mode and its onward trip's mode, or every mode when it names none).
+    The search uses the bound as its rule horizon (``SearchSpec.rule_horizon_s``;
+    docs/engine.md, "When an earlier arrival is not simply better"). Neither the code nor that
+    section says why a forbidding rule for any inbound trip makes the bound infinite."""
     if not isinstance(model, ConservativeModel):
         return math.inf
     if any(r.from_trip_idx is None and r.transfer_type == 3 for r in snapshot.change_rules):
@@ -80,6 +83,26 @@ def official_change_bound_s(snapshot: TimetableSnapshot, model: TransferModel) -
         bound = max(bound, c.standard_change_s if c.standard_change_s is not None else 0)
     for r in snapshot.change_rules:
         bound = max(bound, r.min_transfer_time_s if r.min_transfer_time_s is not None else 0)
+    modes = trip_modes_of(snapshot)
+    every_mode = tuple(sorted(set(modes)))
+    seen: set[tuple[int, int, str, str]] = set()
+    for r in snapshot.change_rules:
+        if r.from_trip_idx is None:
+            continue
+        platforms = snapshot.platforms
+        a, b = platforms[r.from_platform_idx], platforms[r.to_platform_idx]
+        if a.complex_idx != b.complex_idx:
+            continue
+        in_mode = modes[r.from_trip_idx]
+        for out_mode in (modes[r.to_trip_idx],) if r.to_trip_idx is not None else every_mode:
+            key = (r.from_platform_idx, r.to_platform_idx, in_mode, out_mode)
+            if key not in seen:
+                seen.add(key)
+                complex_ = snapshot.complexes[a.complex_idx]
+                bound = max(
+                    bound,
+                    model.default_s(complex_, key[0], key[1], in_mode, out_mode),
+                )
     return bound
 
 

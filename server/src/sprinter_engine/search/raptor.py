@@ -362,6 +362,9 @@ def _kernel(
     conservative_change = n.conservative_change
     cross_mode_change = n.cross_mode_change
     standard_change = n.standard_change
+    floor_movement = n.floor_movement
+    f_alight = n.floor_alight
+    f_reserve = n.floor_reserve
     rule_start = n.rule_start
     any_lo = n.any_lo
     rule_from = n.rule_from
@@ -895,15 +898,35 @@ def _kernel(
                                                         break
                                             if not decided:
                                                 cons = cross_mode_change
+                                                station = False
                                                 if in_mode == out_mode:
                                                     if is_rail[in_mode] == 1 and not math.isnan(
                                                         standard_change[cf]
                                                     ):
                                                         cons = standard_change[cf]
+                                                        station = True
                                                     elif not math.isnan(
                                                         conservative_change[in_mode]
                                                     ):
                                                         cons = conservative_change[in_mode]
+                                                if not station:
+                                                    # Decision M18: never less than the relaxed
+                                                    # profile needs (ConservativeModel.floor_s).
+                                                    fsize = complex_size[cf]
+                                                    fpair = (
+                                                        pair_base[cf]
+                                                        + local_idx[frm] * fsize
+                                                        + local_idx[q]
+                                                    )
+                                                    floor = (
+                                                        f_alight
+                                                        + gate_s[in_mode, out_mode]
+                                                        + door_lead[out_mode]
+                                                        + f_reserve
+                                                        + floor_movement[fpair]
+                                                    )
+                                                    if floor > cons:
+                                                        cons = floor
                                         needed = cons
                                         if kind != 0 and cf == platform_complex[q]:
                                             # personal (FIFO-consistent calibration)

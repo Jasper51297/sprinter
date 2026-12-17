@@ -22,7 +22,7 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
 | Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers |
-| Clock (optional) | Per search, `now`: the caller's time. No departure before it is searched in an arrive-by query, nor before `depart_after` − `earlier_s` in a depart-after query; realtime data is as old as its distance to the window's start (see "Arrive by") |
+| Clock (optional) | Per search, `now`: the caller's time. No departure before it is searched in an arrive-by query, nor before `depart_after` − `earlier_s` in a depart-after query. Realtime data is as old as its distance to `SearchResult.asked_at`: `depart_after`, or `now` when that is later, in a depart-after query; the window's start in an arrive-by query |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
 **aggressive** options (only the ones the official planner would *not* show). Every aggressive
@@ -124,7 +124,7 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
   - Off: your personal plans do not count the 20 s door-close lead. A transfer with less slack
     than that lead only works by boarding after the whistle, and always carries the risk driver
     `boards-after-whistle` ("boarding N s into the last 20 s before departure…"). Its chance is
-    kept, so it stays ranked by expected saving.
+    kept, and it stays in the list in departure order (decision M17).
   - On: the lead is counted, and nothing reduces it.
   - Either way, pass 1 (the official-style baseline) and every fallback respect the whistle:
     they use the conservative model, which does not depend on this option. Their *risk* does not
@@ -138,8 +138,12 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
   means "not allowed". Type 0 or 1 naming a trip means "allowed as long as the onward train has
   not left". Type 2 gives a minimum. A rule that carries no time (type 0 or 1 naming no trip,
   type 2 without a minimum) is skipped. Of several rules at one level, any type 3 forbids the
-  change; otherwise the largest time wins. Without a rule: the NS standard change time of the
-  station, or the ModeConfig defaults (rail 180 s, metro and tram 120 s, between modes 300 s).
+  change; otherwise the largest time wins. Without a rule: the NS standard change time of a
+  rail → rail change at the station, or else the ModeConfig defaults (rail 180 s, metro and tram
+  120 s, between modes 300 s), but never less than the default relaxed profile needs for that
+  platform pair, door-close lead included, without calibration (decision M18). The compiled
+  search adds the same floor from a table of that profile's movement time per platform pair
+  (`NeededTables.floor_movement`), with the same terms in the same order.
 
 In both fixture timetables every official change rule names both trips: `tt2027_20261214` has
 type 0 (designated connection) and type 3 (forbidden) rules, `tt2026_20261211` also type 1
@@ -183,10 +187,11 @@ arriving later on another. Not always:
   change.
 
   This protection is needed only briefly. An arrival at least the largest official change time
-  earlier (the largest of the ModeConfig change times, the NS station times and the type 2
-  minimums; 300 s with the fixture snapshots) can make every change a designated connection
-  allows, with at least as much slack. So a privileged arrival is only kept next to arrivals
-  less than that much earlier. The engine assumes this bound only for the conservative model of
+  earlier (the largest of the ModeConfig change times, the NS station times, the type 2
+  minimums, and the default change time with the M18 floor of each platform pair a
+  trip-specific rule names; 300 s with all fixture snapshots) can make every change a
+  designated connection allows, with at least as much slack. So a privileged arrival is only
+  kept next to arrivals less than that much earlier. The engine assumes this bound only for the conservative model of
   `create_transfer_models`, and only when no rule forbids changes without naming the inbound
   train; otherwise the protection has no time limit.
 - **Mode.** Default change times and the ticket gates depend on the mode you arrive by, so
@@ -360,10 +365,14 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
    when that journey is not an official option within the query's limits: it needs more
    transfers than the query allows, or the bet has more than one tight change.
 7. **Realtime age.** The engine reads no clock. A depart-after query measures the age of
-   realtime data against `depart_after`; an arrive-by query against the window's start, which is
-   no earlier than `now` when the caller passes it (the API does).
+   realtime data against `depart_after`, or against `now` when the caller passes a later one;
+   the earlier departures `earlier_s` adds do not change it. An arrive-by query measures it
+   against the window's start, which is no earlier than `now` when the caller passes it (the
+   API does). The result gives that moment as `asked_at`; coach advice builds an itinerary again
+   with it.
 
-`explain_transfer` takes depart-after queries only (`ValueError` otherwise).
+`explain_transfer` takes depart-after queries only (`ValueError` otherwise), and `now` like
+`search`. It explains against the search's own window, the earlier departures included.
 
 ## Risk (`risk/`)
 
@@ -665,7 +674,9 @@ outcome log (decision D19).
   the phone (decision D26). The list is gzipped once per timetable as well and sent that way to
   a client that accepts gzip (`Vary: Accept-Encoding`); it counts against the account's reads. `POST
   /api/reestimate` answers the personal model's `TransferEstimate` for one transfer to a newly
-  assigned platform code (or `null`); it carries the `snapshotId` of the search its indices
+  assigned platform code (or `null`). The code names a rail platform of the change's complex
+  (NS's live data names no other; a metro and a tram stop of one complex may share a code); it
+  carries the `snapshotId` of the search its indices
   come from, and the API answers 409 when the engine in service has another. A request names a
   profile id; the API plans with the account's stored profile of that id (`GET`/`PUT
   /api/profiles`): the contract bounds every number (`MobilityProfile`), `profile_from_json`
@@ -675,7 +686,7 @@ outcome log (decision D19).
   already holds for coach advice (never a new NS call).
 - **Coach advice** (`sprinter_api/coach.py`, decision D30). `POST /api/coach` takes one
   itinerary of a search as the search returned it, the search's snapshot id, deadline and
-  window start. The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
+  `askedAt` (the moment its realtime age was measured against). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
   422 for rides or changes that do not belong to it) on the timetable with the overlay a search
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary
@@ -694,7 +705,7 @@ outcome log (decision D19).
 - **Calibration per account** (`sprinter_api/calibration.py`). An account's *planner* is the
   engine in service plus the account's fit of its outcome log (`docs/transfer-model.md`, "How
   calibration is fitted"): all its stored outcomes, the server's clock, its setting, and the
-  timetable's platforms (to read a live platform code). When learning is on and a state was
+  timetable's platforms (to read a live platform code, which names a rail platform). When learning is on and a state was
   fitted, the account plans with an engine whose transfer and risk models get that
   `CalibrationState`; otherwise with the engine in service, exactly as `make verify` builds it.
   - **Fits run in one background worker only**, one at a time for the whole server, and at most

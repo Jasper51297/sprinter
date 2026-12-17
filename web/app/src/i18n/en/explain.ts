@@ -93,4 +93,6 @@ export const explain = {
     'official NS-style change time: {seconds} (the default for {mode} without an official station time)',
   'explain.assumption.officialDefaultBetweenModes':
     'official NS-style change time: {seconds} (a change between {fromMode} and {toMode})',
+  'explain.assumption.officialRelaxedFloor':
+    'official NS-style change time: {seconds} (what the relaxed profile needs for this walk, more than the {default} default)',
 } as const;

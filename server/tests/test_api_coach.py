@@ -142,7 +142,7 @@ def coach_body(view: dict[str, Any], it: dict[str, Any], **over: Any) -> dict[st
         "profileId": "running",
         "itinerary": it,
         "deadline": view["deadline"],
-        "windowStart": view["result"]["window"]["start"],
+        "askedAt": view["result"]["askedAt"],
     }
     body.update(over)
     return body
@@ -304,8 +304,8 @@ def test_coach_refuses(app: TestClient, fixture_snapshot: Path) -> None:
     r = post(coach_body(view, it, snapshotId="another"))
     assert (r.status_code, r.json()["code"]) == (409, "snapshot-changed")
     # Numbers as text, and an itinerary that is not one.
-    r = post(coach_body(view, it, windowStart=str(view["result"]["window"]["start"])))
-    assert (r.status_code, r.json()["fields"]) == (422, ["body.windowStart"])
+    r = post(coach_body(view, it, askedAt=str(view["result"]["askedAt"])))
+    assert (r.status_code, r.json()["fields"]) == (422, ["body.askedAt"])
     r = post(coach_body(view, {**it, "legs": it["legs"][:2]}))
     assert r.status_code == 422
     r = post(coach_body(view, {**it, "savingS": None, "legs": [it["legs"][1]] * 3}))

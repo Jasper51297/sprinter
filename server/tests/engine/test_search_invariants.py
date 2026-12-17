@@ -25,6 +25,7 @@ from sprinter_engine.types import (
     PersonalCalibration,
     PlatformState,
     Query,
+    SearchResult,
     TransferLeg,
 )
 
@@ -565,6 +566,46 @@ def test_uses_the_realtime_delay_when_covered_and_history_when_stale() -> None:
     stale = _tight_leg(covering(HUB.time("07:59") - 61)).risk
     assert close(stale.p_make, history, 12)
     assert "realtime-stale" in [d.kind for d in stale.drivers]
+
+
+def test_measures_the_realtime_age_against_depart_after_or_a_later_clock() -> None:
+    """Decision M9 with M17: the earlier departures ``earlier_s`` adds do not make data fresher
+    (the same bet has the same chance whatever ``earlier_s``), and once the asked time has
+    passed the age counts from the caller's clock (``SearchResult.asked_at``)."""
+
+    def data(as_of: int) -> RealtimeOverlay:
+        return overlay_of(
+            [
+                {
+                    "trip_id": trip_id(HUB, "IC 1"),
+                    "cancelled": False,
+                    "stops": [stop(1, departure_delay_s=0)],
+                }
+            ],
+            as_of,
+        )
+
+    def kinds(result: SearchResult) -> list[str]:
+        return [d.kind for d in transfers(result.aggressive[0])[0].risk.drivers]
+
+    engine = engine_for(HUB, PUNCTUAL)
+    asked = q(HUB, "a", "b", "07:59", window_s=0)
+    # Searched at 07:29 with data from 07:28:30, for 07:59: the data is half an hour old then.
+    now, old = HUB.time("07:29"), data(HUB.time("07:29") - 30)
+    plain = engine.search(asked, old, now)
+    earlier = engine.search(replace(asked, earlier_s=1800), old, now)
+    assert earlier.window is not None and earlier.window.start == now
+    assert plain.asked_at == earlier.asked_at == HUB.time("07:59")
+    assert transfers(plain.aggressive[0])[0].risk == transfers(earlier.aggressive[0])[0].risk
+    assert "realtime-stale" in kinds(earlier)
+    # Asked for 07:59 at 07:59:20 with data from 07:58:30: fresh; at 08:01: stale.
+    recent = data(HUB.time("07:59") - 30)
+    fresh = engine.search(asked, recent, HUB.time("07:59") + 20)
+    assert fresh.asked_at == HUB.time("07:59") + 20
+    assert "realtime-stale" not in kinds(fresh)
+    late = engine.search(asked, recent, HUB.time("08:01"))
+    assert late.asked_at == HUB.time("08:01")
+    assert "realtime-stale" in kinds(late)
 
 
 def test_keeps_platform_not_confirmed_when_the_code_cannot_be_resolved() -> None:
