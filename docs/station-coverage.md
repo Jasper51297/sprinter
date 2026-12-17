@@ -6,9 +6,12 @@ maps cover. The contract and the path semantics are in `docs/transfer-model.md` 
 semantics"); the column meanings of the three tables are in `data/stations/README.md`.
 
 - **Targets:** every complex with two or more platforms in the snapshot of fixture
-  `tt2027_20261214` (complex = interchange, D11): 535 of 677 complexes (142 have one platform).
-  Metro-only complexes have no IFF code and are named by complex id (`stoparea:617455`).
-  `targets.load_targets` picks them; `--stations` picks a subset by IFF code or complex id.
+  `tt2027_20261214-tram` (rail, metro and tram; complex = interchange, D11 and D31): 1,061 of
+  1,229 complexes (168 have one platform). Complexes without a train station have no IFF code
+  and are named by complex id (`stoparea:617455`). `targets.load_targets` picks them;
+  `--stations` picks a subset by IFF code or complex id. The engine looks maps up by complex
+  id and platform id, so a timetable without trams (`tt2027_20261214`) uses the same maps and
+  ignores the tram platforms and tram-only complexes in them.
 - **Source:** one Geofabrik `netherlands-latest.osm.pbf` for every map: replication timestamp
   **2026-12-14T21:21:21Z**, 1,416,803,195 bytes, sha256 `8b9c2d38…75740` (every artefact
   records `osm_timestamp` and `source_sha256`; `docs/data-sources.md` §7 has the full hash).
@@ -17,63 +20,77 @@ semantics"); the column meanings of the three tables are in `data/stations/READM
   stations abroad); those are no clip anchor and are left unmapped.
 - **Regenerate:** `make osm-download` (once; an interrupted transfer resumes), then
   `make stations` (every target, then the tables) or `make station STATION=rtd` (one
-  station by IFF code or complex id, then the tables from all artefacts). Clipping all targets
-  takes a few minutes and up to about 2.5 GiB of memory; building them takes about a minute
-  with the default 8 worker processes (`--jobs`). A full build removes the artefacts of
-  complexes that are no longer targets. `make osm-survey` (optionally `STATION=rtd,ut`) prints
-  the per-station survey as Markdown: platform mapping, network counts, gate rejections, flags
-  and gaps.
+  station by IFF code or complex id, then the tables from all artefacts). `OSM_PBF=file` and
+  `OSM_CLIPS=dir` (absolute paths) read the extract from, and keep the clips in, another place.
+  Clipping all targets takes about four minutes and up to about 2.5 GiB of memory; building
+  them takes about two minutes with the default 8 worker processes (`--jobs`). A full build
+  removes the artefacts of complexes that are no longer targets. `make osm-survey` (optionally
+  `STATION=rtd,ut`) prints the per-station survey as Markdown: platform mapping, network
+  counts, gate rejections, flags and gaps.
 
 ## Nationwide summary
 
 Counts from `data/stations/coverage.csv`, `transfer-times.csv` and `stop-boards.csv` (OSM of
 2026-12-14):
 
-| Coverage | Complexes | rail only | metro only | rail + metro |
+- **`osm-routed`:** every platform is mapped and every ordered pair has a path.
+- **`osm-partial`:** some pairs have paths.
+- **`heuristic`:** no pair has a path.
+
+| Platforms of the complex | `osm-routed` | `osm-partial` | `heuristic` | total |
 |---|---|---|---|---|
-| `osm-routed`: every platform mapped, every ordered pair has a path | 335 | 275 | 53 | 7 |
-| `osm-partial`: some pairs have paths | 29 | 18 | 2 | 9 |
-| `heuristic`: no pair has a path | 171 | 132 | 39 | 0 |
-| total | 535 | 425 | 94 | 16 |
+| rail only | 263 | 17 | 131 | 411 |
+| metro only | 40 | 2 | 25 | 67 |
+| tram only | 392 | 6 | 128 | 526 |
+| rail + metro | 2 | 3 | 0 | 5 |
+| rail + tram | 6 | 8 | 0 | 14 |
+| metro + tram | 10 | 16 | 1 | 27 |
+| rail + metro + tram | 3 | 8 | 0 | 11 |
+| total | 716 | 60 | 285 | 1,061 |
 
-Of the 171 `heuristic` complexes, 58 are stations abroad (Germany, Belgium) that Dutch trains
-serve: the Netherlands extract holds no data for them.
+Of the 131 rail-only `heuristic` complexes, 58 are stations abroad (Germany, Belgium) that
+Dutch trains serve: the Netherlands extract holds no data for them. Of the 286 pairs of the 128
+tram-only `heuristic` complexes, 170 have no OSM path between the mapped stops, 64 involve an
+unmapped stop and 52 were rejected by a gate.
 
-- **Platforms:** 1,150 of 1,450 GTFS platforms are matched to an OSM platform.
-- **Pairs:** 3,710 of the 4,696 ordered platform pairs have OSM paths (geometry `osm`); the
-  other 986 use the engine's heuristic. By reason (`reason` column): 472 involve an unmapped
-  platform, 236 have no OSM path between mapped platforms, and 278 were rejected by a gate
+- **Platforms:** 2,304 of 2,699 GTFS platforms are matched to an OSM platform: 967 of 1,212
+  rail, 183 of 238 metro and 1,154 of 1,249 tram platforms.
+- **Pairs:** 5,752 of the 7,954 ordered platform pairs have OSM paths (geometry `osm`); the
+  other 2,202 use the engine's heuristic. By reason (`reason` column): 672 involve an unmapped
+  platform, 756 have no OSM path between mapped platforms, and 774 were rejected by a gate
   (below).
 - **Walking time** (running profile, `onPlatform + pathTime`, pairs that need no lift): median
-  35 s, 90th percentile 66 s.
+  33 s, 90th percentile 77 s.
 - **Flags** on the running profile's best path of the routed pairs (kept): a rise estimated
-  from mapped length in 904 pairs at 56 stations; a stair or escalator of unknown direction in
-  184 pairs at 17 stations; only a lift connects 106 pairs at 11 stations (risk unknown,
-  decision M4); a level crossing in 236 pairs at 103 stations (legal, flagged, M5).
-- **Paths per routed pair:** 2,104 of the 3,710 have one path, 1,182 two to four, 424 five to
+  from mapped length in 1,192 pairs at 71 stations; a stair or escalator of unknown direction
+  in 250 pairs at 23 stations; only a lift connects 202 pairs at 12 stations (risk unknown,
+  decision M4); a level crossing in 1,540 pairs at 489 stations (legal, flagged, M5; crossing a
+  street with tram tracks between the two stops of a tram stop counts).
+- **Paths per routed pair:** 3,428 of the 5,752 have one path, 1,890 two to four, 434 five to
   eleven (the pair's own candidates, then the paths per access group, below).
 - **Stop boards** (below): 1,990 boards on 533 of the 1,212 GTFS rail platforms (967 of them
   matched to an OSM platform), at 247 stations; 175 stations have four or more. 378 boards are
   matched by track ref, 1,612 as the board of the single track beside their platform.
 
-The largest stations (all rows: `data/stations/coverage.csv`):
+The complexes with nine or more platforms (all rows: `data/stations/coverage.csv`):
 
 | Station | Platforms | Mapped | Pairs routed | Coverage | Stop boards (platforms) | What rests on estimates or was rejected |
 |---|---|---|---|---|---|---|
-| Amsterdam Centraal (asd) | 27 | 25 | 600/702 | `osm-partial` | 4 (1) | metro line 52: `platform-ambiguous` (2 stops, two side platforms); 65 % of best paths have an estimated rise |
-| Rotterdam Centraal (rtd) | 16 | 16 | 240/240 | `osm-routed` | 39 (11) | metro escalators: direction unknown (78 pairs); 42 % estimated rise |
-| Utrecht Centraal (ut) | 16 | 16 | 240/240 | `osm-routed` | 80 (11) | none |
+| Amsterdam Centraal (asd) | 30 | 28 | 696/870 | `osm-partial` | 4 (1) | metro line 52: `platform-ambiguous` (2 stops, two side platforms); tram ↔ metro and tram ↔ tram: `slow` (6 pairs); 54 pairs without an OSM path; 64 % of best paths have an estimated rise |
+| Utrecht Centraal (ut) | 22 | 22 | 408/462 | `osm-partial` | 80 (11) | rail ↔ tram and between the tram stops on either side of the station: `slow` (54 pairs) |
+| Den Haag Centraal (gvc) | 21 | 21 | 240/420 | `osm-partial` | 0 | 1 ↔ 2–11: `slow` (20 pairs, an outside route); rail ↔ tram: `slow` (160 pairs); lift only (40 pairs); 85 % estimated rise |
+| Rotterdam Centraal (rtd) | 20 | 20 | 380/380 | `osm-routed` | 39 (11) | metro escalators: direction unknown (78 pairs); 29 % estimated rise |
+| Den Haag HS (gv) | 15 | 15 | 102/210 | `osm-partial` | 13 (5) | rail ↔ tram: `slow` (8 pairs); 100 pairs without an OSM path; lift only (28 pairs) |
 | Zwolle (zl) | 15 | 13 | 156/210 | `osm-partial` | 7 (5) | 13: `platform-far` (83 m); 4: no OSM platform with that ref |
-| Den Haag Centraal (gvc) | 13 | 13 | 136/156 | `osm-partial` | 0 | 1 ↔ 2–11: `slow` (20 pairs, an outside route); 12: lift only (24 pairs); 91 % estimated rise |
-| Amsterdam Sloterdijk (ass) | 12 | 12 | 132/132 | `osm-routed` | 40 (10) | 12 % estimated rise |
+| Amsterdam Sloterdijk (ass) | 13 | 13 | 156/156 | `osm-routed` | 40 (10) | direction unknown (6 pairs); 17 % estimated rise |
+| Amsterdam Zuid (asdz) | 13 | 10 | 58/156 | `osm-partial` | 17 (4) | tram stops: `platform-ambiguous` (3 stops); rail and metro ↔ tram: `slow` (32 pairs); 69 % estimated rise |
 | 's-Hertogenbosch (ht) | 11 | 11 | 110/110 | `osm-routed` | 64 (11) | none |
 | Arnhem Centraal (ah) | 10 | 10 | 90/90 | `osm-routed` | 54 (9) | none |
+| Den Haag Laan v NOI (laa) | 10 | 10 | 58/90 | `osm-partial` | 10 (3) | 32 pairs without an OSM path; lift only (42 pairs); direction unknown (14 pairs); 24 % estimated rise |
 | Dordrecht (ddr) | 10 | 10 | 90/90 | `osm-routed` | 7 (3) | 18 % estimated rise |
 | Leiden Centraal (ledn) | 10 | 10 | 90/90 | `osm-routed` | 19 (6) | none |
-| Amersfoort Centraal (amf) | 8 | 7 | 42/56 | `osm-partial` | 37 (6) | 5b: `platform-far` (142 m; the GTFS stop lies in OSM's 5a) |
-| Amsterdam Bijlmer ArenA (asb) | 8 | 8 | 16/56 | `osm-partial` | 25 (6) | platforms 2, 3 and the metro platform touch no walkway that reaches the others |
-| Amsterdam Zuid (asdz) | 8 | 8 | 56/56 | `osm-routed` | 17 (4) | 71 % estimated rise |
-| Haarlem (hlm) | 8 | 8 | 56/56 | `osm-routed` | 42 (6) | none |
+| Amsterdam Muiderpoort (asdm) | 9 | 9 | 8/72 | `osm-partial` | 11 (3) | 64 pairs without an OSM path |
+| Schiedam Centrum (sdm) | 9 | 9 | 72/72 | `osm-routed` | 4 (1) | direction unknown (48 pairs); 67 % estimated rise |
 
 ## Method
 
@@ -85,13 +102,19 @@ The largest stations (all rows: `data/stations/coverage.csv`):
    and platforms of unknown mode within 300 m (`refs.match_quality`): an exact token (`14` in
    `13;14`) beats OSM sections of a whole GTFS platform (`5` → `5a`, `5b`; `1-2` → `1`, `2`),
    which beats a GTFS section of a whole OSM platform (`5a` → `5`). Then the `platform-far` gate.
-4. **Metro** stops match among OSM metro platforms within 150 m: by ref when GTFS gives a code
-   that an OSM ref names, else the nearest. Then the `platform-ambiguous` gate. The artefact
-   notes say how each metro stop was matched.
+4. **Every other stop** (metro and tram stops, which mostly have no platform code) matches
+   among the OSM platforms within 150 m whose modes include its own: by ref when GTFS gives a
+   code that an OSM ref names, else the nearest. Then the `platform-ambiguous` gate. The
+   artefact notes say how each stop without a code was matched.
 
 OSM platform mode comes from `subway`/`light_rail` (metro), `train`, `tram` and `bus` tags;
 `highway=platform` means bus only on a platform without `railway=platform`. A platform without
-a mode tag takes the mode of the nearest track on its own plane within 30 m.
+a mode tag takes the mode of the nearest track on its own plane within 30 m. A platform also has
+the set of modes whose stops may lie at it (`graph.platform_modes`): every mode its tags name,
+where `light_rail` names both metro and tram, or, without a mode tag, the modes of that nearest
+track (a light-rail track: metro and tram). GTFS-NL runs Utrecht's sneltram and RandstadRail
+lines 3 and 4 as tram, while OSM tags their platforms `light_rail=yes` (Utrecht Centraal,
+Nieuwegein, Zoetermeer) or `subway=yes` + `tram=yes` (Leidschenveen).
 
 ### Walking graph (`graph.py`)
 
@@ -164,13 +187,13 @@ the notes back (`reason` and `gate_*` columns).
 | Gate | Rejects | Threshold | Rejected now |
 |---|---|---|---|
 | `platform-far` | a rail platform's ref match | the GTFS stop lies more than **50 m** outside the OSM platform | 16 platforms, 11 stations |
-| `platform-ambiguous` | the proximity matches of several metro stops on one OSM platform | an OSM metro platform matched to no stop is at most **15 m** farther from one of them | 16 platforms, 7 stations |
-| `sanity` | every candidate path of a pair | longer than 800 m, more than 5 lift rides, or shorter than the straight line between its ends | 8 pairs, 4 stations |
-| `detour` | every remaining candidate of a pair | longer than **3 × the straight line between its end points + 150 m** | 14 pairs, 7 stations |
-| `slow` | a pair | the running profile's best path takes more than **120 s**, lift rides excluded | 22 pairs, 2 stations |
+| `platform-ambiguous` | the proximity matches of several stops on one OSM platform | an OSM platform of their mode matched to no stop is at most **15 m** farther from one of them | 65 platforms, 31 stations |
+| `sanity` | every candidate path of a pair | longer than 800 m, more than 5 lift rides, or shorter than the straight line between its ends | 16 pairs, 7 stations |
+| `detour` | every remaining candidate of a pair | longer than **3 × the straight line between its end points + 150 m** | 30 pairs, 9 stations |
+| `slow` | a pair | the running profile's best path takes more than **120 s**, lift rides excluded | 302 pairs, 8 stations |
 
-How the thresholds follow from the data (OSM of 2026-12-14, all targets built with the gates
-off):
+How the thresholds follow from the data (OSM of 2026-12-14, the complexes with train or metro
+platforms built with the gates off):
 
 - **50 m (`platform-far`).** Of 983 rail ref matches the median distance is 0 m (the GTFS
   stop lies on its platform), the 95th percentile 10 m. Every match beyond 50 m puts the GTFS
@@ -201,6 +224,21 @@ off):
   15, Amsterdam Sloterdijk, Rotterdam Centraal metro ↔ 15). Beyond 120 s are only Den Haag
   Centraal 1 ↔ 2–11 (130–152 s over a footbridge outside the station hall), Maarn (480 m along
   streets through a road tunnel) and the detours above.
+
+On tram stops the same gates reject:
+
+- **`platform-ambiguous`:** 49 tram stops at 24 complexes, where GTFS places the stops of both
+  directions nearest to one OSM platform and the platform across the street, matched to no
+  stop, lies at most 15 m farther.
+- **`slow`:** 280 pairs with a tram stop at 7 stations, whose running profile's best path takes
+  120–229 s: Den Haag Centraal rail ↔ tram (160 pairs), Utrecht Centraal rail ↔ tram and
+  between the tram stops on either side of the station (54), Amsterdam Zuid (32), Den Haag
+  Mariahoeve (12), Den Haag HS (8), Rotterdam Noord (8; Kootsekade, 308 m from the station,
+  197–229 s) and Amsterdam Centraal (6). These are walks to tram stops outside the station
+  building, not detours; the engine plans them with its heuristic.
+- **`detour`:** 16 pairs with a tram stop at Leidschendam-Voorburg, Voorburg 't Loo, Zwarte Pad
+  and Leidsewallen.
+- **`sanity`:** 8 pairs between tram stops at De Savornin Lohmanplein, Seghwaert and Dorp.
 
 Flagged but kept: lift-only pairs, level crossings, rises estimated from mapped length, and
 stairs or escalators of unknown direction. The artefact notes count each per station with
@@ -241,8 +279,8 @@ or `decreasing` direction along the axis, track ref).
   direction contradict this, the platform has no boards for that direction (a direction tagged
   the wrong way round, or boards of another section).
 
-Coverage (OSM of 2026-12-14): the 535 clips hold 3,300 distinct `NL:304` nodes; 2,537 have a
-coach count and 2,461 are valid boards. 2,409 of those lie within 15 m beside and 30 m beyond a
+Coverage (OSM of 2026-12-14): the 1,061 clips hold 3,325 distinct `NL:304` nodes; 2,562 have
+a coach count and 2,486 are valid boards. 2,409 of those lie within 15 m beside and 30 m beyond a
 mapped GTFS rail platform, and 1,948 are matched to one or more platforms: 1,990 rows in
 `stop-boards.csv`, 378 by track ref and 1,612 as the board of the single track beside the
 platform. The valid boards that no platform gets lie beside islands drawn as one area or
@@ -294,6 +332,15 @@ to all `5x` areas, and a GTFS section without an OSM section maps to the whole p
 metro stops share one coordinate, Amsterdam Centraal's line-52 stops lie 36 and 74 m from the
 platform.
 
+**Tram platforms** are areas or linear ways, usually one per direction on either side of the
+street, tagged `tram=yes` or without a mode tag beside a tram track. Sneltram and RandstadRail
+platforms are tagged as light rail (above, "Platform matching"). Platforms that trams share with
+buses are often tagged as bus platforms only (`highway=platform` without `railway=platform` or
+`tram=yes`: Amsterdam Mercatorplein and Keizersgracht, Zoetermeer Hoekenes). Of the 1,249 GTFS
+tram stops of the targets, 1,154 are matched; 46 have no OSM platform of their mode within
+150 m (38 of them lie within 15 m of a bus-only platform, 8 within 15 m of no OSM platform),
+and 49 are left out by the `platform-ambiguous` gate.
+
 **Pedestrian network:** stairs are `highway=steps` with `incline`, often `step_count`,
 sometimes `level=a;b`. Escalators are `highway=steps` + `conveying` (`forward`, or the older
 `conveying=yes` + `oneway=yes`). Lifts are `highway=elevator` nodes. Larger stations use
@@ -326,20 +373,30 @@ indoor tagging (`indoor=*`, `level=*`).
 8. **Den Haag Centraal**: in this extract platform 1 reaches 2–11 only by a route outside the
    station hall over a footbridge (the `slow` gate rejects those 20 pairs); platform 12 and the
    RandstadRail platform reach 2–11 by the same route (81–114 s, kept, longer than the walk
-   through the hall), and 24 pairs with platform 12 need a lift. Each train platform has a
-   single access point: 2–11 in the middle, at stairs to a footbridge, 1 and 12 at one end. The
-   20 m door → access point default underestimates the walk from a door far from it.
+   through the hall), and 40 pairs with platform 12 need a lift (24 with the train and
+   RandstadRail platforms, 16 with the tram stops). Each train platform has a single access
+   point: 2–11 in the middle, at stairs to a footbridge, 1 and 12 at one end. The 20 m door →
+   access point default underestimates the walk from a door far from it.
 9. **Platforms that touch no walkway** (Nieuw Vennep, Uitgeest 3/4a/4b, Amsterdam Bijlmer
    ArenA 2, 3 and metro): their pairs have no OSM path (`no-path`).
-10. **Rises are often estimated**: 904 routed pairs have a best path with a rise estimated
+10. **Rises are often estimated**: 1,192 routed pairs have a best path with a rise estimated
     from mapped length; the segment labels say so ("rise estimated from length").
 11. **Ticket gates** (`barrier=gate|turnstile`, e.g. between NS and RET/GVB metro) are ordinary
     nodes in the walking graph and add no time to the path. The transfer model adds a fixed 10 s
-    to every rail ↔ metro change for checking out and in (decision M7).
+    for checking out and in to every rail ↔ metro change (decision M7) and every change between
+    tram and rail or metro (decision M16).
 12. **Untagged footway/track intersections** are cut, never crossed, and listed by
     `make osm-survey`.
 13. **Stations abroad** have GTFS positions of (0, 0) or lie outside the Netherlands extract;
     their platforms are unmapped.
+14. **Light rail is metro and tram**: OSM tags the platforms of Utrecht's sneltram and of
+    RandstadRail `light_rail=yes`, or `subway=yes` + `tram=yes`, while GTFS-NL runs those lines
+    as tram (and RandstadRail E as metro). A platform's mode set (`graph.platform_modes`) holds
+    both, so tram and metro stops match these platforms.
+15. **Tram stops apart from the station**: tram stops that join a station complex lie up to
+    308 m from its stop area (decision D31). The `slow` gate leaves walks to them that take
+    the running profile more than 120 s to the engine's heuristic (Rotterdam Noord, Den Haag
+    HS, Amsterdam Zuid, above).
 
 ## Overrides
 
@@ -353,7 +410,7 @@ complex_id: "stoparea:17894"         # must match the file name
 on_platform_default_m: 20            # measured door -> access point walk, if you have one
 notes: ["why these overrides exist; they are copied into the artefact"]
 platforms:                           # fix the GTFS <-> OSM platform mapping
-  - gtfs: "14"                       # platform code, or GTFS platform_id (metro)
+  - gtfs: "14"                       # platform code, or GTFS platform_id (metro, tram)
     osm: [way/34638705]              # OSM platform(s); replaces the automatic match
   - gtfs: "4271684"
     unmapped: true                   # leave it to the engine's heuristic
