@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624271",
+ "name": "Zoutmanstraat",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031083","code":null,"mode":"tram","length_m":49.2,"access_points":[{"id":"node/10908581651","position_m":49.1,"lat":52.083944,"lon":4.2922909,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0836743,"lon":4.2917203},"axis_end":{"lat":52.0839443,"lon":4.2922913},"stop_boards":[]},
+  {"platform_id":"4031084","code":null,"mode":"tram","length_m":49.2,"access_points":[{"id":"node/10908581651","position_m":49.1,"lat":52.083944,"lon":4.2922909,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0836743,"lon":4.2917203},"axis_end":{"lat":52.0839443,"lon":4.2922913},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031083","to_platform_id":"4031084","paths":[{"horizontal_m":33.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":33.5,"rise_m":0.0,"label":"same platform (Zoutmanstraat): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031084","to_platform_id":"4031083","paths":[{"horizontal_m":33.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":33.5,"rise_m":0.0,"label":"same platform (Zoutmanstraat): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031083: GTFS has no platform code for tram; matched by mode and proximity to way/1083989883 (nearest tram platform (0 m)).",
+  "tram 4031084: GTFS has no platform code for tram; matched by mode and proximity to way/1083989883 (nearest tram platform (0 m))."
+ ]
+}

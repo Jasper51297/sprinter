@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595717",
+ "name": "Utrecht, Graadt van Roggenweg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3923890","code":null,"mode":"tram","length_m":70.2,"access_points":[{"id":"node/13972312442","position_m":0.8,"lat":52.087556,"lon":5.1004631,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0875528,"lon":5.1004418},"axis_end":{"lat":52.0881505,"lon":5.1007878},"stop_boards":[]},
+  {"platform_id":"3923891","code":null,"mode":"tram","length_m":69.6,"access_points":[{"id":"node/13972312455","position_m":0.1,"lat":52.0875308,"lon":5.1005746,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0875295,"lon":5.1005762},"axis_end":{"lat":52.088122,"lon":5.1009207},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3923890","to_platform_id":"3923891","paths":[{"horizontal_m":32.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":12.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":12.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.8,"to_position_m":0.1}]},
+  {"from_platform_id":"3923891","to_platform_id":"3923890","paths":[{"horizontal_m":32.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":12.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":12.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.8}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3923890: GTFS has no platform code for tram; matched by mode and proximity to way/24202851 (nearest tram platform (1 m)).",
+  "tram 3923891: GTFS has no platform code for tram; matched by mode and proximity to way/1220522186 (nearest tram platform (0 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3923890->tram 3923891, tram 3923891->tram 3923890."
+ ]
+}

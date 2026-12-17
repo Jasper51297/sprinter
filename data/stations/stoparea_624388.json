@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624388",
+ "name": "Handelskade",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031308","code":null,"mode":"tram","length_m":31.4,"access_points":[{"id":"node/1518481513","position_m":0.0,"lat":52.0444071,"lon":4.3362575,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0444071,"lon":4.3362575},"axis_end":{"lat":52.0441956,"lon":4.3365638},"stop_boards":[]},
+  {"platform_id":"4031309","code":null,"mode":"tram","length_m":30.4,"access_points":[{"id":"node/1518481544","position_m":30.4,"lat":52.0447395,"lon":4.3359091,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0449399,"lon":4.3356043},"axis_end":{"lat":52.0447395,"lon":4.3359091},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031308: GTFS has no platform code for tram; matched by mode and proximity to way/138483288 (nearest tram platform (2 m)).",
+  "tram 4031309: GTFS has no platform code for tram; matched by mode and proximity to way/138483294 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031308->tram 4031309, tram 4031309->tram 4031308."
+ ]
+}

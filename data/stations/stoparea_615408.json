@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615408",
+ "name": "Admiraal Helfrichstraat",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980794","code":null,"mode":"tram","length_m":81.3,"access_points":[{"id":"node/2020337495","position_m":81.3,"lat":52.3694521,"lon":4.8448537,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3694644,"lon":4.8436583},"axis_end":{"lat":52.3694573,"lon":4.8448538},"stop_boards":[]},
+  {"platform_id":"3980948","code":null,"mode":"tram","length_m":73.2,"access_points":[{"id":"node/12897925153","position_m":3.9,"lat":52.3693893,"lon":4.8438375,"level":null,"kind":"walk"},{"id":"node/2020337481","position_m":73.2,"lat":52.3693802,"lon":4.8448579,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3693896,"lon":4.8437803},"axis_end":{"lat":52.3693861,"lon":4.844858},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980794","to_platform_id":"3980948","paths":[{"horizontal_m":8.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":81.3,"to_position_m":73.2}]},
+  {"from_platform_id":"3980948","to_platform_id":"3980794","paths":[{"horizontal_m":8.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":73.2,"to_position_m":81.3}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980794: GTFS has no platform code for tram; matched by mode and proximity to way/191458085 (nearest tram platform (1 m)).",
+  "tram 3980948: GTFS has no platform code for tram; matched by mode and proximity to way/191458078 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980794->tram 3980948, tram 3980948->tram 3980794."
+ ]
+}

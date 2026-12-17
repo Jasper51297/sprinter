@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624389",
+ "name": "Patentlaan",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031310","code":null,"mode":"tram","length_m":36.4,"access_points":[{"id":"node/1518481440","position_m":36.4,"lat":52.0411294,"lon":4.3381493,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0409048,"lon":4.3377607},"axis_end":{"lat":52.0411294,"lon":4.3381493},"stop_boards":[]},
+  {"platform_id":"4031311","code":null,"mode":"tram","length_m":35.4,"access_points":[{"id":"node/1518481479","position_m":0.0,"lat":52.0413658,"lon":4.3387553,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0413658,"lon":4.3387553},"axis_end":{"lat":52.0415839,"lon":4.3391331},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031310: GTFS has no platform code for tram; matched by mode and proximity to way/138483258 (nearest tram platform (3 m)).",
+  "tram 4031311: GTFS has no platform code for tram; matched by mode and proximity to way/138483270 (nearest tram platform (3 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031310->tram 4031311, tram 4031311->tram 4031310."
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595833",
+ "name": "Utrecht, P+R Westraven",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3923905","code":"A","mode":"tram","length_m":80.1,"access_points":[{"id":"node/257907530","position_m":0.0,"lat":52.0569265,"lon":5.1063972,"level":null,"kind":"walk"},{"id":"node/257907529","position_m":80.1,"lat":52.0562402,"lon":5.1067733,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0569265,"lon":5.1063972},"axis_end":{"lat":52.0562402,"lon":5.1067733},"stop_boards":[]},
+  {"platform_id":"3924346","code":"B","mode":"tram","length_m":80.0,"access_points":[{"id":"node/257907528","position_m":0.0,"lat":52.0568977,"lon":5.1062556,"level":null,"kind":"walk"},{"id":"node/256521601","position_m":80.0,"lat":52.0562103,"lon":5.1066225,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0568977,"lon":5.1062556},"axis_end":{"lat":52.0562103,"lon":5.1066225},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3923905","to_platform_id":"3924346","paths":[{"horizontal_m":10.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":24.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":6.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":6.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":80.1,"to_position_m":80.0}]},
+  {"from_platform_id":"3924346","to_platform_id":"3923905","paths":[{"horizontal_m":10.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":24.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":6.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":6.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":80.0,"to_position_m":80.1}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): A->B, B->A."
+ ]
+}

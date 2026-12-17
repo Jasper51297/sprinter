@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624377",
+ "name": "Hoornbrug",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031286","code":null,"mode":"tram","length_m":47.9,"access_points":[{"id":"node/1515894139","position_m":47.9,"lat":52.0536019,"lon":4.340835,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0539748,"lon":4.3404774},"axis_end":{"lat":52.0536019,"lon":4.340835},"stop_boards":[]},
+  {"platform_id":"4031287","code":null,"mode":"tram","length_m":48.0,"access_points":[{"id":"node/1515894150","position_m":48.0,"lat":52.0536408,"lon":4.3409383,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0540133,"lon":4.3405782},"axis_end":{"lat":52.0536408,"lon":4.3409383},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031286","to_platform_id":"4031287","paths":[{"horizontal_m":8.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":47.9,"to_position_m":48.0}]},
+  {"from_platform_id":"4031287","to_platform_id":"4031286","paths":[{"horizontal_m":8.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":48.0,"to_position_m":47.9}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031286: GTFS has no platform code for tram; matched by mode and proximity to way/138266726 (nearest tram platform (2 m)).",
+  "tram 4031287: GTFS has no platform code for tram; matched by mode and proximity to way/138266727 (nearest tram platform (5 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031286->tram 4031287, tram 4031287->tram 4031286."
+ ]
+}

@@ -3,8 +3,10 @@
 Steps per complex:
 1. pedestrian graph of the clip (``graph.py``), with the complex's overrides applied;
 2. GTFS platform -> OSM platform(s): rail by ``platform_code`` vs OSM ``ref`` (sections and
-   island refs handled in ``refs.py``); metro platforms have no GTFS code, so they take the
-   nearest OSM metro platform (and the artefact notes say so);
+   island refs handled in ``refs.py``); every other stop (metro and tram stops, which mostly
+   have no GTFS code) takes an OSM platform whose modes include its own (light rail serves
+   metro and tram): the one whose ref is its code, else the nearest (and the artefact notes say
+   so for a stop without a code), then the ``platform-ambiguous`` gate;
 3. each rail platform's NS stop boards (``boards.py``);
 4. for every ordered platform pair, up to four candidate paths (``paths.py``), sanity-checked,
    then the per-group candidates (``_group_paths``) after them;
@@ -105,11 +107,13 @@ from .targets import (
 )
 
 # Bump when the output for the same inputs changes.
-BUILDER_VERSION = "osm-4"
+BUILDER_VERSION = "osm-5"
 ON_PLATFORM_DEFAULT_M = 20.0  # docs/transfer-model.md HEURISTIC_ON_PLATFORM_M; nothing measured
 SAME_PLATFORM_MIN_M = 10.0  # as the engine's heuristic for the same physical platform
 RAIL_MATCH_M = 300.0
-METRO_MATCH_M = 150.0
+NEAREST_MATCH_M = 150.0
+"""A stop that is not matched by rail ref takes an OSM platform within this distance whose
+modes (``PlatformFeature.modes``) include the stop's mode."""
 ACCESS_GROUP_M = 15.0
 """Access points of a platform within this distance of each other along it form one group."""
 GROUP_SLACK_S = 120.0
@@ -223,11 +227,15 @@ def match_platforms(
         near = sorted(
             (f.distance_m(here), f.key, f)
             for f in g.platforms
-            if f.mode == p.mode and f.distance_m(here) <= METRO_MATCH_M
+            if p.mode in f.modes and f.distance_m(here) <= NEAREST_MATCH_M
         )
         if not near:
             result.append(
-                PlatformMatch(p, [], f"unmapped: no OSM {p.mode.value} platform within 150 m")
+                PlatformMatch(
+                    p,
+                    [],
+                    f"unmapped: no OSM {p.mode.value} platform within {NEAREST_MATCH_M:.0f} m",
+                )
             )
             continue
         named = [x for x in near if p.code and match_quality(p.code, x[2].tokens) == 3]
@@ -755,7 +763,8 @@ def _notes(
     for m in matches:
         if m.platform.code is None and m.mapped:
             notes.append(
-                f"{m.platform.label}: GTFS has no platform code for metro; matched by mode and "
+                f"{m.platform.label}: GTFS has no platform code for {m.platform.mode.value}; "
+                "matched by mode and "
                 f"proximity to {', '.join(f.key for f in m.features)} ({m.how})."
             )
         elif not m.mapped and m.gate is None:

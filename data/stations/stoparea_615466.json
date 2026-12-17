@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615466",
+ "name": "Minervaplein",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980193","code":null,"mode":"tram","length_m":56.2,"access_points":[{"id":"node/1976785429","position_m":0.0,"lat":52.3467888,"lon":4.8729104,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3467887,"lon":4.8729104},"axis_end":{"lat":52.3468182,"lon":4.8737357},"stop_boards":[]},
+  {"platform_id":"3980400","code":null,"mode":"tram","length_m":53.6,"access_points":[{"id":"node/1976785353","position_m":53.6,"lat":52.3466761,"lon":4.8721373,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3466434,"lon":4.8713512},"axis_end":{"lat":52.3466761,"lon":4.8721373},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980193","to_platform_id":"3980400","paths":[{"horizontal_m":67.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":53.1,"rise_m":0.0,"label":"Stadionweg (street)","safety_flags":[]},{"kind":"crossing","length_m":11.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":53.6}]},
+  {"from_platform_id":"3980400","to_platform_id":"3980193","paths":[{"horizontal_m":67.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":11.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":53.1,"rise_m":0.0,"label":"Stadionweg (street)","safety_flags":[]},{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":53.6,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980193: GTFS has no platform code for tram; matched by mode and proximity to way/186929857 (nearest tram platform (0 m)).",
+  "tram 3980400: GTFS has no platform code for tram; matched by mode and proximity to way/186929858 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980193->tram 3980400, tram 3980400->tram 3980193."
+ ]
+}

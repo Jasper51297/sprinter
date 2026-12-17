@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624234",
+ "name": "Conradkade",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031011","code":null,"mode":"tram","length_m":18.9,"access_points":[{"id":"node/6393444833","position_m":0.0,"lat":52.0805149,"lon":4.2825407,"level":null,"kind":"walk"},{"id":"node/6393444829","position_m":18.9,"lat":52.0805691,"lon":4.2828021,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0805149,"lon":4.2825407},"axis_end":{"lat":52.0805691,"lon":4.2828021},"stop_boards":[]},
+  {"platform_id":"4031012","code":null,"mode":"tram","length_m":24.6,"access_points":[{"id":"node/6393444830","position_m":0.0,"lat":52.0805275,"lon":4.282918,"level":null,"kind":"walk"},{"id":"node/6393444831","position_m":24.6,"lat":52.0805969,"lon":4.2832593,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0805275,"lon":4.282918},"axis_end":{"lat":52.0805969,"lon":4.2832593},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031011: GTFS has no platform code for tram; matched by mode and proximity to way/682648136 (nearest tram platform (2 m)).",
+  "tram 4031012: GTFS has no platform code for tram; matched by mode and proximity to way/682648137 (nearest tram platform (3 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031011->tram 4031012, tram 4031012->tram 4031011."
+ ]
+}

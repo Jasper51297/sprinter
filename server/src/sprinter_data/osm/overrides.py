@@ -8,7 +8,7 @@ an error, not a silent no-op. Format, with every section optional::
     on_platform_default_m: 20            # measured door -> access point walk, if you have one
     notes: ["why these overrides exist"]
     platforms:                           # fix the GTFS <-> OSM platform mapping
-      - gtfs: "14"                       # platform code, or GTFS platform_id (metro)
+      - gtfs: "14"                       # platform code, or GTFS platform_id (metro, tram)
         osm: [way/123, relation/45]      # replaces the automatic match
       - gtfs: "4271684"
         unmapped: true                   # no usable OSM platform; the engine uses its heuristic

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624379",
+ "name": "Javabrug",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031290","code":null,"mode":"tram","length_m":31.0,"access_points":[{"id":"node/1554771083","position_m":31.0,"lat":52.0899334,"lon":4.3119712,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0901727,"lon":4.3117349},"axis_end":{"lat":52.0899334,"lon":4.3119712},"stop_boards":[]},
+  {"platform_id":"4031291","code":null,"mode":"tram","length_m":33.4,"access_points":[{"id":"node/1554770860","position_m":0.0,"lat":52.0896401,"lon":4.3121076,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0896401,"lon":4.3121076},"axis_end":{"lat":52.0893695,"lon":4.3123259},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031290","to_platform_id":"4031291","paths":[{"horizontal_m":51.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":23.0,"rise_m":0.0,"label":"Koninginnegracht (street)","safety_flags":[]},{"kind":"walk","length_m":10.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":31.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4031291","to_platform_id":"4031290","paths":[{"horizontal_m":51.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":10.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":23.0,"rise_m":0.0,"label":"Koninginnegracht (street)","safety_flags":[]},{"kind":"walk","length_m":4.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":5.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":31.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031290: GTFS has no platform code for tram; matched by mode and proximity to way/142052083 (nearest tram platform (2 m)).",
+  "tram 4031291: GTFS has no platform code for tram; matched by mode and proximity to way/142052084 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031290->tram 4031291, tram 4031291->tram 4031290."
+ ]
+}

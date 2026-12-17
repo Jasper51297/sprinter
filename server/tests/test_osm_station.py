@@ -696,6 +696,76 @@ def test_two_stops_on_one_island_are_not_ambiguous(tmp_path: Path) -> None:
     assert _pair(r, "S1", "S2")[0].segments[0].kind == SegmentKind.PLATFORM
 
 
+@pytest.mark.parametrize(
+    ("tags", "modes"),
+    [
+        ({"subway": "yes"}, {Mode.METRO}),
+        ({"light_rail": "yes"}, {Mode.METRO, Mode.TRAM}),  # sneltram, RandstadRail
+        ({"subway": "yes", "tram": "yes"}, {Mode.METRO, Mode.TRAM}),
+        ({"train": "yes"}, {Mode.RAIL}),
+        ({"tram": "yes", "bus": "yes"}, {Mode.TRAM, Mode.BUS}),
+        ({"highway": "platform"}, {Mode.BUS}),
+        ({}, set()),
+    ],
+)
+def test_platform_modes_are_every_mode_the_tags_allow(
+    tags: dict[str, str], modes: set[Mode]
+) -> None:
+    base = {} if "highway" in tags else {"railway": "platform", "public_transport": "platform"}
+    assert graph.platform_modes({**base, **tags}) == modes
+
+
+def test_tram_stops_match_light_rail_platforms_and_tram_tracks(tmp_path: Path) -> None:
+    """GTFS-NL runs Utrecht's sneltram and RandstadRail 3 and 4 as tram; OSM tags their
+    platforms light_rail (Utrecht Centraal) or leaves them untagged beside a light-rail track.
+    A tram stop matches either; a metro stop never matches a platform beside a tram track."""
+    o = OsmXml()
+    o.rect(-60, 0, 60, 4, {**METRO, "subway": "no", "light_rail": "yes"})
+    o.rect(-60, 40, 60, 44, {"public_transport": "platform", "railway": "platform"})
+    o.line([(-80, 47), (80, 47)], {"railway": "light_rail"})
+    o.rect(-60, 80, 60, 84, {"public_transport": "platform", "railway": "platform"})
+    o.line([(-80, 87), (80, 87)], {"railway": "tram"})
+    t = target(
+        platform("T1", None, 0, 2, Mode.TRAM),
+        platform("T2", "B2", 0, 42, Mode.TRAM),
+        platform("T3", None, 0, 82, Mode.TRAM),
+    )
+    r = _build(tmp_path, o, t)
+    how = {m.platform.platform_id: m.how for m in r.matches}
+    assert how == {
+        "T1": "nearest tram platform (0 m)",
+        "T2": "nearest tram platform (0 m)",
+        "T3": "nearest tram platform (0 m)",
+    }
+    assert {f.modes for f in r.graph.platforms} == {
+        frozenset({Mode.METRO, Mode.TRAM}),
+        frozenset({Mode.TRAM}),
+    }
+    notes = r.artefact.notes
+    assert any("tram T1: GTFS has no platform code for tram; matched by mode" in n for n in notes)
+    assert not any("for metro" in n for n in notes)
+    street = OsmXml()
+    street.rect(-60, 0, 60, 4, {"public_transport": "platform", "railway": "platform"})
+    street.line([(-80, 7), (80, 7)], {"railway": "tram"})
+    t = target(platform("T", None, 0, 2, Mode.TRAM), platform("M", None, 0, 2, Mode.METRO))
+    how = {m.platform.platform_id: m.how for m in _build(tmp_path, street, t).matches}
+    assert how["M"] == "unmapped: no OSM metro platform within 150 m"
+
+
+def test_tram_stops_that_gtfs_cannot_place_are_ambiguous(tmp_path: Path) -> None:
+    """The platform-ambiguous gate is the same for every stop matched by proximity."""
+    o = OsmXml()
+    o.rect(-60, 0, 60, 4, {"public_transport": "platform", "railway": "platform", "tram": "yes"})
+    o.rect(-60, 12, 60, 16, {"public_transport": "platform", "railway": "platform", "tram": "yes"})
+    t = target(platform("T1", None, 0, 5, Mode.TRAM), platform("T2", None, 0, 6, Mode.TRAM))
+    r = _build(tmp_path, o, t)
+    assert r.artefact.unmapped_platforms == ["T1", "T2"]
+    assert sorted(r.gates) == [
+        (quality.Gate.PLATFORM_AMBIGUOUS, ("T1",)),
+        (quality.Gate.PLATFORM_AMBIGUOUS, ("T2",)),
+    ]
+
+
 def test_a_negative_layer_at_ground_level_is_a_drawing_order(tmp_path: Path) -> None:
     """Sloterdijk-like: platforms under a viaduct carry layer=-1 with level=0; the footway on
     them has neither tag and still stands on them. A tunnel below them does not."""

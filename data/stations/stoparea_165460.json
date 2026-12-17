@@ -5,7 +5,7 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-4",
+ "builder_version": "osm-5",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3065387","code":"1-2","mode":"rail","length_m":432.9,"access_points":[{"id":"node/1974085039","position_m":258.1,"lat":52.3091101,"lon":4.7620237,"level":null,"kind":"stairs"},{"id":"node/13301016777","position_m":276.4,"lat":52.3092452,"lon":4.7621822,"level":null,"kind":"escalator"},{"id":"node/13301016774","position_m":276.5,"lat":52.3092344,"lon":4.762204,"level":null,"kind":"escalator"},{"id":"node/13301016783","position_m":307.7,"lat":52.3094739,"lon":4.7624532,"level":null,"kind":"escalator"},{"id":"node/13301016784","position_m":307.7,"lat":52.3094632,"lon":4.7624749,"level":null,"kind":"escalator"},{"id":"node/13301016785","position_m":318.1,"lat":52.3095373,"lon":4.7625699,"level":null,"kind":"escalator"},{"id":"node/13301016782","position_m":318.2,"lat":52.3095482,"lon":4.7625483,"level":null,"kind":"escalator"},{"id":"node/13301016795","position_m":323.4,"lat":52.3095767,"lon":4.7626127,"level":null,"kind":"stairs"},{"id":"node/13301016794","position_m":338.7,"lat":52.3096858,"lon":4.7627527,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3073088,"lon":4.7596117},"axis_end":{"lat":52.310349,"lon":4.7636204},"stop_boards":[]},

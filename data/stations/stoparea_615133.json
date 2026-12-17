@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615133",
+ "name": "Hogeweg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979687","code":null,"mode":"tram","length_m":50.2,"access_points":[{"id":"node/13988865373","position_m":0.0,"lat":52.3535699,"lon":4.9307479,"level":null,"kind":"walk"},{"id":"node/14114780011","position_m":28.7,"lat":52.3533758,"lon":4.9310281,"level":null,"kind":"walk"},{"id":"node/13988865371","position_m":50.2,"lat":52.353242,"lon":4.9312578,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3535664,"lon":4.9307417},"axis_end":{"lat":52.3532442,"lon":4.9312619},"stop_boards":[]},
+  {"platform_id":"3980439","code":null,"mode":"tram","length_m":50.2,"access_points":[{"id":"node/13988865347","position_m":50.2,"lat":52.3532919,"lon":4.9313423,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3536187,"lon":4.9308305},"axis_end":{"lat":52.3532957,"lon":4.9313486},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979687","to_platform_id":"3980439","paths":[{"horizontal_m":25.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":8.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":50.2,"to_position_m":50.2},{"horizontal_m":65.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":0.8,"rise_m":0.0,"label":"Kamerlingh Onneslaan (footway)","safety_flags":[]},{"kind":"crossing","length_m":6.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":0.7,"rise_m":0.0,"label":"Hogeweg (footway)","safety_flags":[]},{"kind":"walk","length_m":53.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":50.2}]},
+  {"from_platform_id":"3980439","to_platform_id":"3979687","paths":[{"horizontal_m":25.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":8.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":50.2,"to_position_m":50.2}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979687: GTFS has no platform code for tram; matched by mode and proximity to way/191493931 (nearest tram platform (7 m)).",
+  "tram 3980439: GTFS has no platform code for tram; matched by mode and proximity to way/191493917 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979687->tram 3980439, tram 3980439->tram 3979687."
+ ]
+}

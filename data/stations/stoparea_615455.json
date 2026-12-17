@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615455",
+ "name": "Westlandgracht",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980171","code":null,"mode":"tram","length_m":34.1,"access_points":[{"id":"node/7476378290","position_m":0.0,"lat":52.3515487,"lon":4.8451472,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3515487,"lon":4.8451472},"axis_end":{"lat":52.3515508,"lon":4.8456488},"stop_boards":[]},
+  {"platform_id":"3980942","code":null,"mode":"tram","length_m":21.2,"access_points":[{"id":"node/2020302365","position_m":0.0,"lat":52.3516106,"lon":4.8448351,"level":null,"kind":"walk"},{"id":"node/7476378289","position_m":21.2,"lat":52.351608,"lon":4.8451462,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3516097,"lon":4.8448351},"axis_end":{"lat":52.3516075,"lon":4.8451462},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980171","to_platform_id":"3980942","paths":[{"horizontal_m":27.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"platform","length_m":21.1,"rise_m":0.0,"label":"platform (way/799403406)","safety_flags":[]},{"kind":"crossing","length_m":6.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"3980942","to_platform_id":"3980171","paths":[{"horizontal_m":27.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"platform","length_m":21.1,"rise_m":0.0,"label":"platform (way/799403406)","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980171: GTFS has no platform code for tram; matched by mode and proximity to way/191456708 (nearest tram platform (12 m)).",
+  "tram 3980942: GTFS has no platform code for tram; matched by mode and proximity to way/191456710 (nearest tram platform (1 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980171->tram 3980942, tram 3980942->tram 3980171."
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615375",
+ "name": "Van Limburg Stirumstraat",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980049","code":null,"mode":"tram","length_m":32.3,"access_points":[{"id":"node/2020614420","position_m":0.0,"lat":52.3844546,"lon":4.8748493,"level":null,"kind":"walk"},{"id":"node/2020614399","position_m":32.3,"lat":52.3843078,"lon":4.8752599,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3844592,"lon":4.8748537},"axis_end":{"lat":52.3843116,"lon":4.8752635},"stop_boards":[]},
+  {"platform_id":"3980358","code":null,"mode":"tram","length_m":29.2,"access_points":[{"id":"node/441665127","position_m":0.0,"lat":52.3843705,"lon":4.8747978,"level":null,"kind":"walk"},{"id":"node/2020614397","position_m":29.2,"lat":52.3842426,"lon":4.8751734,"level":null,"kind":"walk"}],"axis_start":{"lat":52.384383,"lon":4.8748091},"axis_end":{"lat":52.3842544,"lon":4.8751841},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980049","to_platform_id":"3980358","paths":[{"horizontal_m":9.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":32.3,"to_position_m":29.2},{"horizontal_m":10.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":10.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"3980358","to_platform_id":"3980049","paths":[{"horizontal_m":9.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":29.2,"to_position_m":32.3},{"horizontal_m":10.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":10.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980049: GTFS has no platform code for tram; matched by mode and proximity to way/191489853 (nearest tram platform (1 m)).",
+  "tram 3980358: GTFS has no platform code for tram; matched by mode and proximity to way/191489854 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980049->tram 3980358, tram 3980358->tram 3980049."
+ ]
+}

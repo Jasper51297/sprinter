@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615176",
+ "name": "Meer en Vaart",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979740","code":null,"mode":"tram","length_m":64.1,"access_points":[{"id":"node/9998649669","position_m":0.0,"lat":52.3563345,"lon":4.8100567,"level":null,"kind":"walk"},{"id":"node/9998649679","position_m":64.1,"lat":52.3565262,"lon":4.8109457,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3563353,"lon":4.8100561},"axis_end":{"lat":52.3565173,"lon":4.8109507},"stop_boards":[]},
+  {"platform_id":"3980231","code":null,"mode":"tram","length_m":64.2,"access_points":[{"id":"node/9998649654","position_m":0.0,"lat":52.3564215,"lon":4.8100082,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3564167,"lon":4.8100104},"axis_end":{"lat":52.3566005,"lon":4.8109056},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979740","to_platform_id":"3980231","paths":[{"horizontal_m":57.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":21.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":23.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"3980231","to_platform_id":"3979740","paths":[{"horizontal_m":57.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":23.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":21.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979740: GTFS has no platform code for tram; matched by mode and proximity to way/191448805 (nearest tram platform (12 m)).",
+  "tram 3980231: GTFS has no platform code for tram; matched by mode and proximity to way/191448820 (nearest tram platform (7 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979740->tram 3980231, tram 3980231->tram 3979740."
+ ]
+}

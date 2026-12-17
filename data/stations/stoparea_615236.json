@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615236",
+ "name": "Zonnestein",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979824","code":null,"mode":"tram","length_m":107.1,"access_points":[{"id":"node/7638063293","position_m":3.1,"lat":52.3121184,"lon":4.8722251,"level":null,"kind":"stairs"},{"id":"node/7638063294","position_m":74.3,"lat":52.3114832,"lon":4.8723974,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3121466,"lon":4.8722246},"axis_end":{"lat":52.31119,"lon":4.8724746},"stop_boards":[]},
+  {"platform_id":"3980819","code":null,"mode":"tram","length_m":107.1,"access_points":[{"id":"node/7638063293","position_m":3.1,"lat":52.3121184,"lon":4.8722251,"level":null,"kind":"stairs"},{"id":"node/7638063294","position_m":74.3,"lat":52.3114832,"lon":4.8723974,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3121466,"lon":4.8722246},"axis_end":{"lat":52.31119,"lon":4.8724746},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979824","to_platform_id":"3980819","paths":[{"horizontal_m":64.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":64.8,"rise_m":0.0,"label":"same platform (platform (way/817856396)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3980819","to_platform_id":"3979824","paths":[{"horizontal_m":64.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":64.8,"rise_m":0.0,"label":"same platform (platform (way/817856396)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979824: GTFS has no platform code for tram; matched by mode and proximity to way/817856396 (nearest tram platform (0 m)).",
+  "tram 3980819: GTFS has no platform code for tram; matched by mode and proximity to way/817856396 (nearest tram platform (0 m))."
+ ]
+}

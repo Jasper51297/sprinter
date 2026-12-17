@@ -1,7 +1,8 @@
 """Target complexes and their GTFS platforms, read from a timetable snapshot.
 
-Complex ids, platform stop ids, codes and coordinates come from the snapshot (decision D11:
-a complex is one interchange, train + metro). The station builder never invents platforms.
+Complex ids, platform stop ids, codes and coordinates come from the snapshot (decisions D11
+and D31: a complex is one interchange of train, metro and tram). The station builder never
+invents platforms.
 Without a list of stations, the targets are every complex with at least ``MIN_PLATFORMS``
 platforms (decision D29); a complex with one platform has no platform pair to map.
 """
@@ -17,7 +18,7 @@ from sprinter_data.snapshot.arrow_io import read_snapshot
 from sprinter_data.snapshot.build import ensure_snapshot
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-DEFAULT_FIXTURE = "tt2027_20261214"
+DEFAULT_FIXTURE = "tt2027_20261214-tram"
 MIN_PLATFORMS = 2
 
 
@@ -55,7 +56,7 @@ class TargetComplex:
 
     @property
     def code(self) -> str:
-        """The station's IFF code; the complex id for a complex without one (metro only)."""
+        """The station's IFF code; the complex id for a complex without one (metro and tram)."""
         return self.iff_code or self.complex_id
 
 

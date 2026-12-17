@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624407",
+ "name": "Keizerstraat",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031346","code":null,"mode":"tram","length_m":58.0,"access_points":[{"id":"node/9506625183","position_m":0.0,"lat":52.1038907,"lon":4.276748,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1038904,"lon":4.2767481},"axis_end":{"lat":52.104408,"lon":4.2768904},"stop_boards":[]},
+  {"platform_id":"4031347","code":null,"mode":"tram","length_m":57.0,"access_points":[{"id":"node/9506625176","position_m":0.0,"lat":52.1040998,"lon":4.2769386,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1040995,"lon":4.2769393},"axis_end":{"lat":52.1046089,"lon":4.2770676},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031346: GTFS has no platform code for tram; matched by mode and proximity to way/137600239 (nearest tram platform (2 m)).",
+  "tram 4031347: GTFS has no platform code for tram; matched by mode and proximity to way/1031504404 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031346->tram 4031347, tram 4031347->tram 4031346."
+ ]
+}

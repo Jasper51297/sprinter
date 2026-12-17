@@ -152,12 +152,15 @@ local-logs: ## Follow the local test containers' logs
 osm-download: ## Download the Geofabrik Netherlands OSM extract once (~1.4 GB, data/raw/osm)
 	cd server && uv run python -m sprinter_data.osm.download
 
+# OSM_PBF=file and OSM_CLIPS=dir read the extract and keep the clips elsewhere (absolute paths).
+OSM_ARGS = $(if $(OSM_PBF),--pbf '$(OSM_PBF)') $(if $(OSM_CLIPS),--clips '$(OSM_CLIPS)')
+
 stations: ## Station maps (data/stations) from OSM for every complex with 2+ platforms, and their CSV tables
-	cd server && uv run python -m sprinter_data.osm.build
+	cd server && uv run python -m sprinter_data.osm.build $(OSM_ARGS)
 
 station: ## One station's map from OSM: make station STATION=rtd (NS code or complex id; tables too)
 	@test -n "$(STATION)" || { echo 'need STATION (NS code such as rtd, or a complex id)'; exit 2; }
-	cd server && uv run python -m sprinter_data.osm.build --stations '$(STATION)'
+	cd server && uv run python -m sprinter_data.osm.build --stations '$(STATION)' $(OSM_ARGS)
 
 osm-survey: ## OSM coverage survey of every target complex, or STATION=rtd,ut (Markdown on stdout)
 	cd server && uv run python -m sprinter_data.osm.survey $(if $(STATION),--stations '$(STATION)')

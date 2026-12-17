@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624404",
+ "name": "Schev.slag/Beelden aan Zee",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031340","code":null,"mode":"tram","length_m":49.2,"access_points":[{"id":"node/1509622450","position_m":0.0,"lat":52.1110137,"lon":4.280521,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1110134,"lon":4.2805215},"axis_end":{"lat":52.111335,"lon":4.28102},"stop_boards":[]},
+  {"platform_id":"4150195","code":null,"mode":"tram","length_m":50.6,"access_points":[{"id":"node/1509622410","position_m":0.0,"lat":52.1109623,"lon":4.2806058,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1109623,"lon":4.2806059},"axis_end":{"lat":52.1112932,"lon":4.2811181},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031340","to_platform_id":"4150195","paths":[{"horizontal_m":18.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":5.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4150195","to_platform_id":"4031340","paths":[{"horizontal_m":18.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031340: GTFS has no platform code for tram; matched by mode and proximity to way/137641584 (nearest tram platform (2 m)).",
+  "tram 4150195: GTFS has no platform code for tram; matched by mode and proximity to way/137641580 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031340->tram 4150195, tram 4150195->tram 4031340."
+ ]
+}

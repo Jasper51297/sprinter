@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615384",
+ "name": "Jan van Galenstraat",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980062","code":null,"mode":"tram","length_m":63.5,"access_points":[],"axis_start":{"lat":52.3733944,"lon":4.848471},"axis_end":{"lat":52.3728491,"lon":4.8487668},"stop_boards":[]},
+  {"platform_id":"3980149","code":null,"mode":"tram","length_m":66.5,"access_points":[],"axis_start":{"lat":52.3734406,"lon":4.8485596},"axis_end":{"lat":52.3728688,"lon":4.8488633},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980062: GTFS has no platform code for tram; matched by mode and proximity to way/323258129 (nearest tram platform (93 m)).",
+  "tram 3980149: GTFS has no platform code for tram; matched by mode and proximity to way/323258130 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3980062->tram 3980149, tram 3980149->tram 3980062."
+ ]
+}
