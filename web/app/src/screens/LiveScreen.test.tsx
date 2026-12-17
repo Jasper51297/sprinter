@@ -4,14 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from '../engine/http.ts';
 import { setLanguageChoice, t } from '../i18n/index.ts';
-import { freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
+import { BEST_BET, freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
 import { fixtureEngine, memoryAccounts, memoryOutcomes } from '../test/server.ts';
 
 /**
  * The sample's best bet: Sprinter 5019 arrives at Rotterdam Centraal 09:03 on platform 6,
  * Intercity 28531 leaves 09:05 from 14; Sprinter needs 59 s (Running, whistle not counted).
  */
-const BEST = SAMPLE.result.aggressive[0]!;
+const BEST = SAMPLE.result.aggressive[BEST_BET]!;
 const ARR = (BEST.legs[0] as RideLeg).arrival;
 const DEP = (BEST.legs[2] as RideLeg).departure;
 const LEG = BEST.legs[1] as TransferLeg;
@@ -88,7 +88,7 @@ describe('live mode', () => {
       return Promise.resolve(new Response(JSON.stringify(body)));
     });
     vi.stubGlobal('fetch', fetchMock);
-    await renderApp({ store, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
 
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent(/^GO$/));
     expect(screen.getByText("61 s to spare by Sprinter's estimate.")).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe('live mode', () => {
       );
     });
     vi.stubGlobal('fetch', fetchMock);
-    await renderApp({ store, accounts, now: () => ARR - 120, hash: '#/bet/0/live/1' });
+    await renderApp({ store, accounts, now: () => ARR - 120, hash: `#/bet/${BEST_BET}/live/1` });
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('You were signed out. Sign in again.');
     expect(screen.queryByTestId('verdict')).toBeNull();
@@ -146,7 +146,7 @@ describe('live mode', () => {
         Promise.resolve(new Response(JSON.stringify(liveResponse(now, { platform: '12' })))),
       ),
     );
-    await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, engine, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent('NO-GO'));
     expect(screen.getByTestId('platform')).toHaveTextContent('12');
     expect(screen.getByText(/Platform \(CHANGED\)/)).toBeInTheDocument();
@@ -185,7 +185,7 @@ describe('live mode', () => {
         Promise.resolve(new Response(JSON.stringify(liveResponse(now, { platform: '12' })))),
       ),
     );
-    await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, engine, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
     expect(await screen.findByTestId('reestimate-problem')).toHaveTextContent(
       'New platform, but no new estimate: The timetable on your server was updated after this search. Search again.',
     );
@@ -222,7 +222,7 @@ describe('live mode', () => {
         Promise.resolve(new Response(JSON.stringify(liveResponse(now, { platform: '12' })))),
       ),
     );
-    await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, engine, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
     await screen.findByTestId('reestimate-problem');
     engine.failure = new ApiFailure('unavailable', () => t('error.busy'), 503, 'busy');
     await user.click(screen.getByRole('button', { name: 'Search again' }));
@@ -258,7 +258,7 @@ describe('live mode', () => {
       ),
     );
     const outcomes = memoryOutcomes();
-    await renderApp({ store, engine, outcomes, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, engine, outcomes, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
     return { engine, outcomes };
   }
   const fail = (failure: ApiFailure) => () => Promise.reject(failure);
@@ -352,7 +352,7 @@ describe('live mode', () => {
       vi.fn(() => Promise.resolve(new Response(JSON.stringify(liveResponse(now - 90))))),
     );
     const outcomes = memoryOutcomes();
-    await renderApp({ store, outcomes, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, outcomes, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
     // STALE shows before the live data arrives too: wait for the data itself.
     await waitFor(() => expect(screen.getByTestId('age')).toHaveTextContent('Live data 90 s old.'));
     expect(screen.getByTestId('verdict')).toHaveTextContent('STALE');

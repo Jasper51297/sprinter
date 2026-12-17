@@ -4135,6 +4135,12 @@
           ],
           "description": "Leave at or after; null when arriving by."
         },
+        "earlierS": {
+          "default": 0,
+          "description": "Leaving after: departures also considered before departAfter, never before the server's clock (decision M17); 0 when arriving by.",
+          "minimum": 0,
+          "type": "integer"
+        },
         "from": {
           "description": "Complex id of the origin.",
           "type": "string"
@@ -4162,7 +4168,8 @@
         "windowS",
         "profile",
         "maxTransfers",
-        "arriveBy"
+        "arriveBy",
+        "earlierS"
       ],
       "title": "Query",
       "type": "object"
@@ -5705,6 +5712,20 @@
           ],
           "default": null
         },
+        "earlierS": {
+          "anyOf": [
+            {
+              "maximum": 7200,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Leaving after: also show departures up to this many seconds before departAfter, never ones that have left (decision M17). Null or absent: 30 min. Ignored when arriving by."
+        },
         "from": {
           "maxLength": 100,
           "minLength": 1,
@@ -5790,7 +5811,7 @@
               "type": "null"
             }
           ],
-          "description": "Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself."
+          "description": "Leaving after: from earlierS before departAfter, but not before the server's clock (and never later than departAfter), to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself."
         }
       },
       "required": [

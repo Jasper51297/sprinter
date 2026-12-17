@@ -13,7 +13,7 @@ import type { AuthChannel } from '../auth.tsx';
 import { captureLinks, type LinkCapture } from '../link.ts';
 import type { AppEngine, Epoch, OutcomeLog } from '../engine/api.ts';
 import type { Store } from '../storage/db.ts';
-import { freshStore, SAMPLE, SAMPLE_NOW, TOKEN } from './fixtures.ts';
+import { BEST_BET, freshStore, SAMPLE, SAMPLE_NOW, TOKEN } from './fixtures.ts';
 import {
   fixtureEngine,
   memoryAccounts,
@@ -23,7 +23,7 @@ import {
   type MemoryOutcomes,
 } from './server.ts';
 
-export { freshStore, SAMPLE, SAMPLE_NOW, TOKEN };
+export { BEST_BET, freshStore, SAMPLE, SAMPLE_NOW, TOKEN };
 
 export interface Rendered<
   E extends AppEngine = FixtureEngine,

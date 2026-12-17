@@ -83,9 +83,9 @@ describe('results that refresh themselves', () => {
     if (first === undefined) {
       return;
     }
-    // 08:59 from 07:55.
-    expect(departsText(first.departure, SAMPLE_NOW)).toBe('departs in 1 h 04 min');
-    expect(screen.getAllByRole('article')[0]).toHaveTextContent('departs in 1 h 04 min');
+    // 08:14 from 07:55: the bets are in departure order (decision M17).
+    expect(departsText(first.departure, SAMPLE_NOW)).toBe('departs in 19 min');
+    expect(screen.getAllByRole('article')[0]).toHaveTextContent('departs in 19 min');
     expect(screen.getByTestId('updated')).toHaveTextContent(
       'Updated 0 s ago. It updates by itself every minute while this screen is open.',
     );

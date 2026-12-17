@@ -8,6 +8,7 @@ import {
   SAMPLE_NOW,
   searchSchiedamToUtrecht,
   watchCsp,
+  BEST_BET,
 } from './helpers.ts';
 
 test.use({ serviceWorkers: 'block' });
@@ -48,8 +49,10 @@ test('a search goes to the server and shows official options apart from bets', a
   await expect(
     bets.getByRole('article').getByText('Sprinter estimate — not NS information'),
   ).toHaveCount(4);
-  await expect(bets.getByRole('article').first()).toContainText('79 % chance (medium)');
-  await expect(bets.getByRole('article').first()).toContainText('Saves 15 min if you make it');
+  await expect(bets.getByRole('article').nth(BEST_BET)).toContainText('79 % chance (medium)');
+  await expect(bets.getByRole('article').nth(BEST_BET)).toContainText(
+    'Saves 15 min if you make it',
+  );
   await expect(page.getByTestId('realtime-note')).toHaveText(
     'Planned times only (live data unavailable): delays, cancellations and platform changes are not included.',
   );

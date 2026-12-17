@@ -1,7 +1,14 @@
 // An outcome logged after a transfer is stored on the server and shown in History.
 import type { StoredOutcome } from '@sprinter/contracts';
 import { expect, test } from '@playwright/test';
-import { appReady, fakeServer, SAMPLE_NOW, searchSchiedamToUtrecht, watchCsp } from './helpers.ts';
+import {
+  BEST_BET,
+  appReady,
+  fakeServer,
+  SAMPLE_NOW,
+  searchSchiedamToUtrecht,
+  watchCsp,
+} from './helpers.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -12,7 +19,11 @@ test('log an outcome in two taps and see it in History', async ({ page }) => {
   await page.goto('/');
   await appReady(page);
   await searchSchiedamToUtrecht(page);
-  await page.getByRole('region', { name: 'Sprinter bets' }).getByRole('article').first().click();
+  await page
+    .getByRole('region', { name: 'Sprinter bets' })
+    .getByRole('article')
+    .nth(BEST_BET)
+    .click();
   await page.getByRole('link', { name: 'Transfer details' }).click();
   await expect(page.getByRole('heading', { name: 'Change at Rotterdam Centraal' })).toBeVisible();
 

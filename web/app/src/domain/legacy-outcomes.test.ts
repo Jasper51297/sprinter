@@ -10,14 +10,14 @@ import { openDB } from 'idb';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiFailure, failureText } from '../engine/http.ts';
 import { openStore, type Store } from '../storage/db.ts';
-import { freshDbName, SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
+import { BEST_BET, freshDbName, SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
 import { ACCOUNT_ID, renderApp } from '../test/helpers.tsx';
 import { createLegacyDb, storeNames } from '../test/legacy-db.ts';
 import { memoryAccounts, memoryOutcomes, type MemoryOutcomes } from '../test/server.ts';
 import { discardLegacyOutcomes, keptExport, uploadLegacyOutcomes } from './legacy-outcomes.ts';
 import { buildOutcomeRecord } from './outcome.ts';
 
-const LEG = SAMPLE.result.aggressive[0]!.legs[1] as TransferLeg;
+const LEG = SAMPLE.result.aggressive[BEST_BET]!.legs[1] as TransferLeg;
 
 /** An outcome as an earlier version stored it: no `live` field, display names as shown then. */
 function logged(id: string, at: number): StoredOutcome {

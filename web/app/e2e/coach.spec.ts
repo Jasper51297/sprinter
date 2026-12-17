@@ -11,11 +11,12 @@ import {
   SAMPLE_NOW,
   searchSchiedamToUtrecht,
   watchCsp,
+  BEST_BET,
 } from './helpers.ts';
 
 test.use({ serviceWorkers: 'block' });
 
-const BEST = SAMPLE.result.aggressive[0] as Itinerary;
+const BEST = SAMPLE.result.aggressive[BEST_BET] as Itinerary;
 const LEG = BEST.legs[1] as TransferLeg;
 
 function answer(): CoachView {
@@ -49,7 +50,11 @@ test('coach advice on the itinerary and the transfer detail', async ({ page }) =
   await page.goto('/');
   await appReady(page);
   await searchSchiedamToUtrecht(page);
-  await page.getByRole('region', { name: 'Sprinter bets' }).getByRole('article').first().click();
+  await page
+    .getByRole('region', { name: 'Sprinter bets' })
+    .getByRole('article')
+    .nth(BEST_BET)
+    .click();
 
   await expect(page.getByText('coach 3/6')).toBeVisible();
   await expect(page.getByTestId('coach-updated')).toHaveText("Updated with the train's position.");
@@ -77,7 +82,11 @@ test('without an NS key on the server, the itinerary looks as before', async ({ 
   await page.goto('/');
   await appReady(page);
   await searchSchiedamToUtrecht(page);
-  await page.getByRole('region', { name: 'Sprinter bets' }).getByRole('article').first().click();
+  await page
+    .getByRole('region', { name: 'Sprinter bets' })
+    .getByRole('article')
+    .nth(BEST_BET)
+    .click();
   await expect(page.getByText('79 % chance (medium)').first()).toBeVisible();
   await expect.poll(() => server.requests.filter((r) => r.path === '/api/coach').length).toBe(1);
   await expect(page.getByText(/coach \d\/\d/)).toHaveCount(0);

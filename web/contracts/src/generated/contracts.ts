@@ -2631,6 +2631,10 @@ export interface Query {
    */
   departAfter: number | null;
   /**
+   * Leaving after: departures also considered before departAfter, never before the server's clock (decision M17); 0 when arriving by.
+   */
+  earlierS: number;
+  /**
    * Complex id of the origin.
    */
   from: string;
@@ -2913,6 +2917,10 @@ export interface TripInfo {
 export interface SearchRequest {
   arriveBy?: number | null;
   departAfter?: number | null;
+  /**
+   * Leaving after: also show departures up to this many seconds before departAfter, never ones that have left (decision M17). Null or absent: 30 min. Ignored when arriving by.
+   */
+  earlierS?: number | null;
   from: string;
   maxTransfers?: number;
   profileId: ProfileId;
@@ -2938,7 +2946,7 @@ export interface SearchResult {
   baseline: Itinerary[];
   diagnostics: SearchDiagnostics;
   /**
-   * Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself.
+   * Leaving after: from earlierS before departAfter, but not before the server's clock (and never later than departAfter), to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself.
    */
   window: DepartureWindow | null;
 }

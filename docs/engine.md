@@ -21,8 +21,8 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Delay model (optional) | `data/models/delay-model.json` |
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
-| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), mobility profile, max transfers |
-| Clock (optional) | Per search, `now`: the caller's time, for an arrive-by query only: no departure before it is searched, and realtime data is as old as its distance to the window's start (see "Arrive by") |
+| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers |
+| Clock (optional) | Per search, `now`: the caller's time. No departure before it is searched in an arrive-by query, nor before `depart_after` − `earlier_s` in a depart-after query; realtime data is as old as its distance to the window's start (see "Arrive by") |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
 **aggressive** options (only the ones the official planner would *not* show). Every aggressive
@@ -285,9 +285,9 @@ only way on leaves more than 24 hours after the window gets no journey.
 
    It is computed as differences from the baseline arrival, because epoch seconds are large
    numbers and subtracting two large sums would lose precision.
-7. **Ranking (M3).** First the options whose risk is known, by expected saving. Then the unknown
-   ones, by saving if made. A profile's confidence floor hides known options below it; unknown
-   options are never hidden by it, only listed last.
+7. **Order (M17).** By departure, then arrival, then fewer transfers, whatever the risk. A
+   profile's confidence floor hides options whose known chance is below it; options with
+   unknown risk are never hidden by it.
 
 Every transfer in every itinerary carries:
 - the time **needed** and its breakdown. For baseline transfers that is the official time. For
@@ -346,7 +346,8 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
    deadline (0 or less: still in time; null when a fallback is missing). `freeBet` means every
    fallback arrives by the deadline; `costIfMissedVsBaselineS` compares the latest fallback with
    the official option's arrival. The expected saving is the later departure minus the expected
-   lateness past the deadline (`docs/risk-model.md`), and ranking is as for depart-after (M3).
+   lateness past the deadline (`docs/risk-model.md`), and the order is as for depart-after
+   (M17).
    Without an official option in time there is no saving: `savingS`, `savingIfMadeS`,
    `expectedSavingS` and the cost are null, and the bet still gives the chance, `lateIfMissedS`
    and `freeBet`.

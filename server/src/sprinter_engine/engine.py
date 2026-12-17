@@ -241,8 +241,8 @@ class SprinterEngine:
     def search(
         self, query: Query, overlay: RealtimeOverlay | None = None, now: Epoch | None = None
     ) -> SearchResult:
-        """``now``: the caller's clock, for the age of realtime data in an arrive-by query (the
-        engine reads no clock)."""
+        """``now``: the caller's clock (the engine reads none): the earliest departure an
+        arrive-by query or ``Query.earlier_s`` may offer, and the age of realtime data."""
         return self.plan(query, overlay, now).result
 
     def fallback_from(
@@ -630,7 +630,10 @@ class SprinterEngine:
         window_end: float
         if deadline is None:
             assert query.depart_after is not None  # Query.__post_init__
-            window_start = query.depart_after
+            # Decision M17: up to earlier_s before the asked time, but nothing that has left.
+            window_start = query.depart_after - query.earlier_s
+            if now is not None and now > window_start:
+                window_start = min(now, query.depart_after)
             window_end = query.depart_after + query.window_s
             searchable = from_ != to
         else:
@@ -679,7 +682,7 @@ class SprinterEngine:
             return window_start <= j.dep <= window_end
 
         if deadline is None:
-            build = self._builder(tt, query, to, tuple(pass1), stats)
+            build = self._builder(tt, query, to, tuple(pass1), stats, asked_at=window_start)
             baseline = sorted(
                 (build.itinerary(j, "baseline") for j in pass1 if in_window(j)),
                 key=lambda it: (it.departure, it.arrival, it.transfers),
@@ -1525,34 +1528,14 @@ def _chance_of(it: Itinerary) -> float | None:
 
 
 def rank(items: list[Itinerary], floor: float | None) -> list[Itinerary]:
-    """Decision M3: rank by expected time saved; unknown risk after known (by saving if made).
-    A profile's confidence floor hides known options below it."""
-
-    def key(it: Itinerary) -> float | None:
-        return None if it.bet is None else it.bet.expected_saving_s
-
-    def by_nullable_desc(a: float | None, b: float | None) -> float:
-        if a is None:
-            return 0 if b is None else 1
-        return -1 if b is None else b - a
-
-    def order(a: Itinerary, b: Itinerary) -> int:
-        ka = 1 if _chance_of(a) is None else 0
-        kb = 1 if _chance_of(b) is None else 0
-        return _sign(
-            (ka - kb)
-            or (by_nullable_desc(key(a), key(b)) if ka == 0 else 0)
-            or by_nullable_desc(a.saving_s, b.saving_s)
-            or (a.arrival - b.arrival)
-            or (b.departure - a.departure)
-        )
-
+    """Decision M17 (the order of M3): by departure, then arrival, then fewer transfers. A
+    profile's confidence floor hides known options below it (M3)."""
     kept: list[Itinerary] = []
     for it in items:
         p = _chance_of(it)
         if floor is None or p is None or p >= floor:
             kept.append(it)
-    return sorted(kept, key=functools.cmp_to_key(order))
+    return sorted(kept, key=lambda it: (it.departure, it.arrival, it.transfers))
 
 
 def _sign(x: float) -> int:

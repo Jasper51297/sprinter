@@ -13,10 +13,9 @@ export const results = {
   'results.refreshing': 'Refreshing…',
   'results.baselineTitle': 'Official-style options',
   'results.baselineIntro': 'With NS change times: what an official planner would show.',
-  'results.noBaseline': 'No official-style options in the next hour.',
+  'results.noBaseline': 'No official-style options around this time.',
   'results.betsTitle': 'Sprinter bets',
-  'results.betsIntro':
-    'Tighter connections an official planner leaves out, best expected saving first. Options whose chance is unknown are listed last.',
+  'results.betsIntro': 'Tighter connections an official planner leaves out, by departure time.',
   'results.departsIn': 'departs in {time}',
   'results.departsNow': 'departs now',
   'results.departed': 'departed',
@@ -34,7 +33,7 @@ export const results = {
     other: 'No official option arrives in time in the {count} hours before.',
   },
   'results.betsIntroArriveBy':
-    'Leave later and still arrive in time, if you make a tighter change. Best expected first; options whose chance is unknown are listed last.',
+    'Leave later and still arrive in time, if you make a tighter change. By departure time.',
   'results.noBetsArriveBy': 'No later departure with a tighter change for this profile.',
   'results.leaveLater': 'Leave {time} later if you make it',
   'results.leaveLaterLabel': 'Leave later',
