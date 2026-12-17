@@ -442,10 +442,15 @@ class Query:
     max_transfers: int
     arrive_by: Epoch | None = None
     """Arrive at or before this time (the deadline); None in a depart-after query."""
+    earlier_s: int = 0
+    """Leaving after: also consider departures up to this many seconds before ``depart_after``,
+    but none before the caller's clock (decision M17). Ignored when arriving by."""
 
     def __post_init__(self) -> None:
         if (self.depart_after is None) == (self.arrive_by is None):
             raise ValueError("a query has either depart_after or arrive_by, not both or neither")
+        if self.earlier_s < 0:
+            raise ValueError("earlier_s must not be negative")
 
 
 @dataclass(frozen=True, slots=True)

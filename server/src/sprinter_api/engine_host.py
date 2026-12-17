@@ -1357,6 +1357,7 @@ class EngineHost:
             profile=engine_profile(profile),
             max_transfers=request.max_transfers,
             arrive_by=request.arrive_by,
+            earlier_s=request.earlier(),
         )
         now = int(self._clock())
         pick = self.overlay.pick(loaded.manifest.snapshot_id, now)

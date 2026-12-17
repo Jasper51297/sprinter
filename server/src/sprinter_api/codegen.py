@@ -19,7 +19,8 @@ is out of date):
   completeness.
 - ``data/fixtures/snapshots/sample-search.json``: a recorded ``SearchView``, the answer of
   ``POST /api/search`` for Schiedam Centrum → Utrecht Centraal, Monday 14 December 2026 08:00,
-  the default Running profile without calibration, one-hour window, at most 3 transfers, on the
+  the default Running profile without calibration, one-hour window and no earlier departures
+  (``earlierS`` 0), at most 3 transfers, on the
   fixture snapshot ``tt2027_20261214`` with ``data/stations`` and the delay model, without
   realtime data. Built by the same code the route runs, and checked against the ``SearchView``
   contract.
@@ -222,7 +223,12 @@ def render_samples() -> tuple[str, str]:
     bodies = []
     with tempfile.TemporaryDirectory() as empty:  # no realtime overlay: planned times
         host = EngineHost(DataPaths(Path(empty)), clock=lambda: SAMPLE_CLOCK)
-        for when in ({"departAfter": SAMPLE_DEPART}, {"arriveBy": SAMPLE_ARRIVE}):
+        # Leaving after: departures from 08:00 on only (earlierS 0), so the sample's options
+        # stay those of one hour.
+        for when in (
+            {"departAfter": SAMPLE_DEPART, "earlierS": 0},
+            {"arriveBy": SAMPLE_ARRIVE},
+        ):
             request = SearchRequest.model_validate(
                 {"from": ids[SAMPLE_FROM], "to": ids[SAMPLE_TO], "profileId": "running", **when}
             )

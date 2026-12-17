@@ -496,11 +496,11 @@ stops and says so. **Refresh** asks at once.
 Each option counts down to its departure: "departs in 7 min" (whole minutes, rounded down; "1 h
 04 min" from an hour), "departs now" in its last minute, "departed" afterwards.
 
-Below that come two clearly separate lists (for an arrive-by search, see "Arriving by a time"
-below):
+Below that come two clearly separate lists, the Sprinter bets first (for an arrive-by search,
+see "Arriving by a time" below). Leaving after a time, both lists also hold the departures from
+up to 30 minutes before that time that have not left yet (the server's `earlierS` default,
+decision M17):
 
-- **Official-style options**: the connections an official planner would show, using NS change
-  times. One line each: departure → arrival, duration, number of changes, trains.
 - **Sprinter bets**: the tighter connections an official planner leaves out. The server drops a
   bet that saves no time against an official option (decision M12). Every bet card shows:
   - the time saved if you make it;
@@ -522,6 +522,8 @@ below):
     already be closing.". This only appears on tight changes in bets; a change that meets NS's
     change time never carries it;
   - the label **"Sprinter estimate — not NS information"**.
+- **Official-style options**: the connections an official planner would show, using NS change
+  times. One line each: departure → arrival, duration, number of changes, trains.
 
 **Arriving by a time** (decision D24). The top line reads "Arrive by 14 Dec 09:00 · profile
 Running · searched departures 05:21–08:21" (the departures the server searched, `result.window`;
@@ -547,10 +549,9 @@ connect these two stations." An empty answer without a reason shows the lists' o
 An answer without options has nothing to keep current, so the refresh line says only how fresh
 it is.
 
-The bets appear in the order the server ranks them: by expected saving, and bets whose chance is
-unknown after all bets with a known chance, ranked among themselves by the time saved (decision
-M3). With a confidence floor in your profile, the server leaves out bets with a known chance
-below it. The official-style options appear in the server's order too, by departure.
+Both lists are in the server's order: by departure, then arrival, then fewer changes (decision
+M17), whatever the chance. With a confidence floor in your profile, the server leaves out bets
+with a known chance below it.
 
 Tapping an option opens it leg by leg: each ride with times and platforms, and each change with
 its platforms, available time and slack. A rail platform reads "platform 5a", a metro platform

@@ -88,8 +88,13 @@ def search(client: Any) -> dict[str, Any]:
 
 
 def first_bet(view: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The first bet's tight transfer and the ride that arrives there."""
-    for it in view["result"]["aggressive"]:
+    """The tight transfer of the bet with the best chance (Rotterdam Centraal 6 -> 14 at 09:03 in
+    the fixture search) and the ride that arrives there. Bets come in departure order (decision
+    M17), so the best chance picks the same bet whatever the order."""
+    bets = sorted(
+        view["result"]["aggressive"], key=lambda it: -((it["bet"] or {}).get("pMake") or -1)
+    )
+    for it in bets:
         for i, leg in enumerate(it["legs"]):
             if leg["kind"] == "transfer" and leg["tight"]:
                 return leg, it["legs"][i - 1]

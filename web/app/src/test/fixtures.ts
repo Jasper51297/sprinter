@@ -23,6 +23,15 @@ export const T0: Epoch = amsterdamToEpoch(2026, 12, 11, 14, 0);
 export const SAMPLE = sampleSearch as SearchView;
 export const SAMPLE_ARRIVE_BY = sampleArriveBy as SearchView;
 
+/**
+ * The sample's bet most tests open: the one with the best chance (08:59 → 09:42, a free bet,
+ * 79 %). Bets come in departure order (decision M17), so it is the last of the four.
+ */
+export const BEST_BET: number = SAMPLE.result.aggressive.reduce(
+  (best, it, i, all) => ((it.bet?.pMake ?? -1) > (all[best]?.bet?.pMake ?? -1) ? i : best),
+  0,
+);
+
 /** Monday 14 December 2026, 07:55 in Amsterdam: five minutes before the sample's departure. */
 export const SAMPLE_NOW: Epoch = (SAMPLE.query.departAfter ?? 0) - 300;
 

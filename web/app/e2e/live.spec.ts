@@ -8,6 +8,7 @@ import {
   COOKIE,
   SESSION,
   watchCsp,
+  BEST_BET,
 } from './helpers.ts';
 
 // page.route does not see requests that a service worker handles: keep it out of this test.
@@ -15,7 +16,7 @@ test.use({ serviceWorkers: 'block' });
 
 // The sample's best bet: Sprinter 5019 arrives at Rotterdam Centraal 09:03 on platform 6,
 // Intercity 28531 leaves 09:05 from 14 (2 minutes; Sprinter needs 59 s at Running pace).
-const [inbound, , onward] = SAMPLE.result.aggressive[0]?.legs ?? [];
+const [inbound, , onward] = SAMPLE.result.aggressive[BEST_BET]?.legs ?? [];
 const ARRIVE = inbound?.kind === 'ride' ? inbound.arrival : 0;
 const DEPART = onward?.kind === 'ride' ? onward.departure : 0;
 const T0 = ARRIVE - 120;
@@ -83,7 +84,11 @@ test('live mode: GO, then NO-GO with the fallback, then STALE', async ({ page })
 
   await appReady(page);
   await searchSchiedamToUtrecht(page);
-  await page.getByRole('region', { name: 'Sprinter bets' }).getByRole('article').first().click();
+  await page
+    .getByRole('region', { name: 'Sprinter bets' })
+    .getByRole('article')
+    .nth(BEST_BET)
+    .click();
   await page.getByRole('link', { name: /Go live/ }).click();
 
   const verdict = page.getByTestId('verdict');

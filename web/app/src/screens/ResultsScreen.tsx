@@ -1,6 +1,7 @@
 /**
- * Screen 2: official-style options and Sprinter bets, clearly separated.
- * Bets are ranked by expected saving; unknown-risk bets come last (decision M3).
+ * Screen 2: Sprinter bets first, then the official-style options, clearly separated. Both
+ * lists are in departure order, and leaving after a time they also show the departures from
+ * up to half an hour before it that have not left yet (decision M17).
  * Arriving by a time (decision D24), the official options are the latest that arrive in time,
  * and a bet says how much later you can leave and how late you arrive if you miss it.
  * The top says whether the server applied live delays to this search. Each option counts down to
@@ -104,6 +105,24 @@ export function ResultsScreen() {
 
       {empty === null && (
         <>
+          <section className="bets-section" aria-labelledby="bets-title">
+            <h3 id="bets-title">{t('results.betsTitle')}</h3>
+            <p className="estimate-label">{estimateLabel()}</p>
+            <p className="sub">
+              {arriveBy ? t('results.betsIntroArriveBy') : t('results.betsIntro')}
+            </p>
+            {app.ranked.length === 0 ? (
+              <p>{arriveBy ? t('results.noBetsArriveBy') : t('results.noBets')}</p>
+            ) : (
+              <ol className="bet-list">
+                {app.ranked.map((it, i) => (
+                  <li key={`${it.departure}-${i}`}>
+                    <BetCard it={it} index={i} lookup={lookup} now={now} mode={view.timeMode} />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
           <section className="baseline-section" aria-labelledby="baseline-title">
             <h3 id="baseline-title">{t('results.baselineTitle')}</h3>
             <p className="sub">
@@ -120,25 +139,6 @@ export function ResultsScreen() {
                 {app.baseline.map((it, i) => (
                   <li key={`${it.departure}-${i}`}>
                     <BaselineRow it={it} index={i} lookup={lookup} now={now} />
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-
-          <section className="bets-section" aria-labelledby="bets-title">
-            <h3 id="bets-title">{t('results.betsTitle')}</h3>
-            <p className="estimate-label">{estimateLabel()}</p>
-            <p className="sub">
-              {arriveBy ? t('results.betsIntroArriveBy') : t('results.betsIntro')}
-            </p>
-            {app.ranked.length === 0 ? (
-              <p>{arriveBy ? t('results.noBetsArriveBy') : t('results.noBets')}</p>
-            ) : (
-              <ol className="bet-list">
-                {app.ranked.map((it, i) => (
-                  <li key={`${it.departure}-${i}`}>
-                    <BetCard it={it} index={i} lookup={lookup} now={now} mode={view.timeMode} />
                   </li>
                 ))}
               </ol>

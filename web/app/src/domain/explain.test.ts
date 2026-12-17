@@ -10,7 +10,7 @@ import {
 } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { setLanguageChoice, t, type Key, type Locale } from '../i18n/index.ts';
-import { renderApp, SAMPLE, saveSearch, freshStore } from '../test/helpers.tsx';
+import { BEST_BET, renderApp, SAMPLE, saveSearch, freshStore } from '../test/helpers.tsx';
 import { assumptionText, riskDriverText } from './explain.ts';
 import { driverText, whistleWarning } from './present.ts';
 
@@ -188,10 +188,10 @@ describe('the transfer detail', () => {
     setLanguageChoice('nl');
     const store = await freshStore();
     await saveSearch(store);
-    const bet = SAMPLE.result.aggressive[0];
+    const bet = SAMPLE.result.aggressive[BEST_BET];
     const leg = bet?.legs.findIndex((l) => l.kind === 'transfer' && l.tight) ?? -1;
     expect(leg).toBeGreaterThan(0);
-    await renderApp({ store, hash: `#/bet/0/transfer/${leg}` });
+    await renderApp({ store, hash: `#/bet/${BEST_BET}/transfer/${leg}` });
     const drivers = await screen.findByRole('region', { name: 'Waar de kans van afhangt' });
     const items = within(drivers)
       .getAllByRole('listitem')

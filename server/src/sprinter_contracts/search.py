@@ -36,6 +36,10 @@ DEFAULT_WINDOW_S = 3600
 DEFAULT_ARRIVE_BY_WINDOW_S = 3 * 3600
 """Departures considered before ``arriveBy`` when a request names no window (decision D24)."""
 DEFAULT_MAX_TRANSFERS = 3
+MAX_EARLIER_S = 2 * 3600
+DEFAULT_EARLIER_S = 1800
+"""Leaving after: departures also considered before ``departAfter`` (never before the server's
+clock) when a request names none (decision M17)."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -100,6 +104,12 @@ class Query(ApiContract):
     max_transfers: int = Field(ge=0)
     arrive_by: Epoch | None = Field(
         description="The deadline: arrive at or before (decision D24); null when leaving after."
+    )
+    earlier_s: int = Field(
+        default=0,
+        ge=0,
+        description="Leaving after: departures also considered before departAfter, never "
+        "before the server's clock (decision M17); 0 when arriving by.",
     )
 
 
@@ -273,7 +283,9 @@ class SearchResult(ApiContract):
     )
     diagnostics: SearchDiagnostics
     window: DepartureWindow | None = Field(
-        description="Leaving after: departAfter to departAfter + windowS. Arriving by: windowS "
+        description="Leaving after: from earlierS before departAfter, but not before the "
+        "server's clock (and never later than departAfter), to departAfter + windowS. "
+        "Arriving by: windowS "
         "seconds ending at the deadline minus the shortest travel time the timetable allows, "
         "starting no earlier than the server's clock. Null when no departure can arrive in "
         "time (arriveByEmpty: the window would end before now, or unreachable) and from a "
@@ -374,6 +386,12 @@ class SearchRequest(ApiContract):
     max_transfers: Annotated[int, Field(strict=True, ge=0, le=MAX_TRANSFERS)] = (
         DEFAULT_MAX_TRANSFERS
     )
+    earlier_s: Annotated[int, Field(strict=True, ge=0, le=MAX_EARLIER_S)] | None = Field(
+        default=None,
+        description="Leaving after: also show departures up to this many seconds before "
+        "departAfter, never ones that have left (decision M17). Null or absent: 30 min. "
+        "Ignored when arriving by.",
+    )
 
     @model_validator(mode="after")
     def _one_question(self) -> Self:
@@ -388,6 +406,12 @@ class SearchRequest(ApiContract):
         if self.window_s is not None:
             return self.window_s
         return DEFAULT_WINDOW_S if self.arrive_by is None else DEFAULT_ARRIVE_BY_WINDOW_S
+
+    def earlier(self) -> int:
+        """``earlier_s``, or the default; 0 when arriving by."""
+        if self.arrive_by is not None:
+            return 0
+        return DEFAULT_EARLIER_S if self.earlier_s is None else self.earlier_s
 
 
 class SearchCalibration(ApiContract):

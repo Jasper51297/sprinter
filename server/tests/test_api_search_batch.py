@@ -83,10 +83,11 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
         assert window["end"] - window["start"] == 3 * 3600 and window["end"] < MONDAY_0900
         assert view["result"]["arriveByEmpty"] is None
         query = view["query"]
-        assert (query["departAfter"], query["arriveBy"], query["windowS"]) == (
+        assert (query["departAfter"], query["arriveBy"], query["windowS"], query["earlierS"]) == (
             None,
             MONDAY_0900,
             3 * 3600,
+            0,  # arriving by: no earlier departures (decision M17)
         )
         baseline = view["result"]["baseline"]
         assert baseline and all(it["arrival"] <= MONDAY_0900 for it in baseline)
@@ -101,7 +102,12 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
             json={**body, "arriveBy": None, "departAfter": MONDAY_0900 - 3600},
             headers=AUTH,
         ).json()
-        assert depart["result"]["window"] == {"start": MONDAY_0900 - 3600, "end": MONDAY_0900}
+        # Decision M17: leaving after also considers the 30 min before, from the clock on.
+        assert depart["result"]["window"] == {
+            "start": max(EARLY, MONDAY_0900 - 3600 - 1800),
+            "end": MONDAY_0900,
+        }
+        assert depart["query"]["earlierS"] == 1800
         assert depart["result"]["arriveByEmpty"] is None
         assert (depart["timeMode"], depart["deadline"], depart["query"]["windowS"]) == (
             "depart-after",
@@ -112,6 +118,12 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
             assert it["bet"] is None or it["bet"]["lateIfMissedS"] is None
         narrow = client.post("/api/search", json={**body, "windowS": 1800}, headers=AUTH)
         assert narrow.json()["query"]["windowS"] == 1800
+        exact = client.post(
+            "/api/search",
+            json={**body, "arriveBy": None, "departAfter": MONDAY_0900 - 3600, "earlierS": 0},
+            headers=AUTH,
+        ).json()
+        assert exact["result"]["window"] == {"start": MONDAY_0900 - 3600, "end": MONDAY_0900}
 
 
 def test_arrive_by_uses_the_servers_clock_and_says_when_it_is_too_late(

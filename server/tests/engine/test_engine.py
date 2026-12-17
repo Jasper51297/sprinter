@@ -428,42 +428,76 @@ def test_bets_unknown_without_probability_or_fallback_and_absent_without_baselin
     assert bet_of(1000, [_leg(0.9, 1100)], None) is None
 
 
-def test_ranks_known_risk_by_expected_saving_then_unknown_by_saving_if_made() -> None:
-    def item(
-        name: str, p: float | None, expected_s: float | None, saving: float | None
-    ) -> Itinerary:
+def test_orders_bets_by_departure_then_arrival_then_transfers_whatever_the_chance() -> None:
+    """Decision M17: departure order; the confidence floor hides only known chances below it."""
+
+    def item(name: str, p: float | None, dep: float, arr: float, transfers: int = 1) -> Itinerary:
         return Itinerary(
             kind="aggressive",
             legs=(_leg(p, 0),),
-            departure=0,
-            arrival=0,
-            transfers=1,
+            departure=dep,
+            arrival=arr,
+            transfers=transfers,
             worst_slack_band=0,
-            saving_s=saving,
-            bet=None if saving is None else Bet(p, saving, None, expected_s, False),
+            saving_s=60,
+            bet=Bet(p, 60, None, None if p is None else 30, False),
             label=name,  # type: ignore[arg-type]
         )
 
     ranked = rank(
         [
-            item("unknown-small", None, None, 100),
-            item("known-low", 0.6, 50, 600),
-            item("unknown-big", None, None, 900),
-            item("known-high", 0.95, 400, 420),
-            item("known-no-fallback", 0.9, None, 300),
-            item("no-baseline", None, None, None),
+            item("late", 0.95, 900, 2000),
+            item("unknown-early", None, 100, 1500),
+            item("same-dep-later-arr", 0.6, 300, 1800),
+            item("same-dep-more-transfers", 0.7, 300, 1700, transfers=2),
+            item("same-dep-fewer-transfers", 0.7, 300, 1700, transfers=1),
         ],
         None,
     )
     assert [i.label for i in ranked] == [
-        "known-high",
-        "known-low",
-        "known-no-fallback",
-        "unknown-big",
-        "unknown-small",
-        "no-baseline",
+        "unknown-early",
+        "same-dep-fewer-transfers",
+        "same-dep-more-transfers",
+        "same-dep-later-arr",
+        "late",
     ]
-    assert len(rank([item("a", 0.5, 1, 1), item("b", 0.8, 1, 1)], 0.7)) == 1
+    floored = rank([item("a", 0.5, 1, 2), item("b", 0.8, 1, 2), item("c", None, 1, 2)], 0.7)
+    assert [i.label for i in floored] == ["b", "c"]
+
+
+def test_earlier_departures_are_shown_but_never_ones_that_have_left() -> None:
+    """Decision M17: leaving after 08:10 with earlier_s = 30 min also considers 07:40-08:10,
+    but never before the caller's clock; the 07:59 bet is still measured against the best
+    official option leaving at or after it."""
+    q = query(NET, "a", "b", "08:10", earlier_s=1800)
+    plain = ENGINE.search(query(NET, "a", "b", "08:10"), None, NET.time("07:00"))
+    assert plain.aggressive == ()
+    assert plain.window is not None and plain.window.start == NET.time("08:10")
+
+    earlier = ENGINE.search(q, None, NET.time("07:00"))
+    assert earlier.window is not None and earlier.window.start == NET.time("07:40")
+    assert [b.departure for b in earlier.aggressive] == [NET.time("07:59")]
+    bet = earlier.aggressive[0].bet
+    assert bet is not None and bet.saving_if_made_s == 15 * 60  # 08:40 against IC 3's 08:55
+    assert [b.departure for b in earlier.baseline] == [NET.time("08:10")]
+
+    left = ENGINE.search(q, None, NET.time("08:00"))  # 07:59 has left
+    assert left.window is not None and left.window.start == NET.time("08:00")
+    assert left.aggressive == ()
+    late = ENGINE.search(q, None, NET.time("09:00"))  # asked for a time already past
+    assert late.window is not None and late.window.start == NET.time("08:10")
+
+
+def test_earlier_departures_change_nothing_when_arriving_by() -> None:
+    q = query(NET, "a", "b", "08:00", depart_after=None, arrive_by=NET.time("09:00"))
+    assert ENGINE.search(replace(q, earlier_s=1800), None, NET.time("07:00")) == ENGINE.search(
+        q, None, NET.time("07:00")
+    )
+
+
+def test_earlier_s_must_not_be_negative() -> None:
+    with pytest.raises(ValueError, match="earlier_s"):
+        query(NET, "a", "b", "08:10", earlier_s=-1)
 
 
 # -- official change rules --------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import type { RideLeg, SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
-import { SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
+import { BEST_BET, SAMPLE, SAMPLE_NOW } from '../test/fixtures.ts';
 import type { LiveObservation } from './live.ts';
 import {
   acceptedRecord,
@@ -12,10 +12,10 @@ import {
 } from './outcome.ts';
 
 /** The sample's best bet: the change at Rotterdam Centraal from 6 to 14. */
-const LEG = SAMPLE.result.aggressive[0]!.legs[1] as TransferLeg;
+const LEG = SAMPLE.result.aggressive[BEST_BET]!.legs[1] as TransferLeg;
 
 /** The ride that arrives at that change. */
-const ARRIVAL = (SAMPLE.result.aggressive[0]!.legs[0] as RideLeg).arrival;
+const ARRIVAL = (SAMPLE.result.aggressive[BEST_BET]!.legs[0] as RideLeg).arrival;
 
 function build(lookup: SearchLookup = SAMPLE.lookup) {
   return buildOutcomeRecord({

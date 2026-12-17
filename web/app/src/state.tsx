@@ -117,7 +117,7 @@ export interface AppValue {
   readonly searchAt: Epoch | null;
   /** The newest realtime status: of the latest search, or of the latest status answer. */
   readonly live: LiveNow | null;
-  /** The bets of the current search, in the server's order (ranked, decision M3). */
+  /** The bets of the current search, in the server's order (by departure, decision M17). */
   readonly ranked: readonly Itinerary[];
   /** The official-style options of the current search, in the server's order (by departure). */
   readonly baseline: readonly Itinerary[];

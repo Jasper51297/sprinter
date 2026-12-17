@@ -17,10 +17,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiFailure } from '../engine/http.ts';
 import { setLanguageChoice } from '../i18n/index.ts';
 import { RETRY_MS } from '../live/coach.ts';
-import { freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
+import { BEST_BET, freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
 import { fixtureEngine } from '../test/server.ts';
 
-const BEST = SAMPLE.result.aggressive[0]!;
+const BEST = SAMPLE.result.aggressive[BEST_BET]!;
 const LEG = BEST.legs[1] as TransferLeg;
 const ARR = (BEST.legs[0] as RideLeg).arrival;
 
@@ -87,7 +87,7 @@ describe('coach advice', () => {
   it('shows each change’s coach and the chance from the trains’ positions', async () => {
     const store = await withSearch();
     const engine = fixtureEngine({ coach: async () => refined() });
-    await renderApp({ store, engine, hash: '#/bet/0' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}` });
 
     expect(await screen.findByText('coach 3/6')).toBeVisible();
     expect(screen.getByTestId('coach-updated')).toHaveTextContent(
@@ -106,12 +106,12 @@ describe('coach advice', () => {
   it('shows where to ride on the transfer detail, from the same answer', async () => {
     const store = await withSearch();
     const engine = fixtureEngine({ coach: async () => refined() });
-    await renderApp({ store, engine, hash: '#/bet/0' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}` });
     await screen.findByText('coach 3/6');
     cleanup();
     // The answer belongs to the itinerary object, which a fresh render reads again from the
     // phone: a new answer is asked for once there too.
-    await renderApp({ store, engine, hash: '#/bet/0/transfer/1' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}/transfer/1` });
     const block = await screen.findByRole('region', { name: 'Where to ride' });
     expect(
       within(block).getByText('Ride in coach 3 of 6, counted from the front (front unit)'),
@@ -173,7 +173,7 @@ describe('coach advice', () => {
     };
     const store = await withSearch();
     const engine = fixtureEngine({ coach: async () => answer });
-    await renderApp({ store, engine, hash: '#/bet/0/transfer/1' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}/transfer/1` });
     expect(await screen.findByText(/−7 s \(does not fit\)/)).toBeVisible();
     expect(
       screen.getByText('your estimate needs 7 s more than the time available'),
@@ -187,7 +187,7 @@ describe('coach advice', () => {
     setLanguageChoice('nl');
     const store = await withSearch();
     const engine = fixtureEngine({ coach: async () => refined() });
-    await renderApp({ store, engine, hash: '#/bet/0/transfer/1' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}/transfer/1` });
     const block = await screen.findByRole('region', { name: 'Waar in de trein' });
     expect(
       within(block).getByText(
@@ -203,13 +203,13 @@ describe('coach advice', () => {
   it('hides without a word when the server has no NS key, and does not ask again', async () => {
     const store = await withSearch();
     const engine = fixtureEngine();
-    await renderApp({ store, engine, hash: '#/bet/0' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}` });
     await waitFor(() => expect(engine.coaches).toHaveLength(1));
     expect(screen.queryByText(/coach \d\/\d/)).toBeNull();
     expect(screen.queryByTestId('coach-updated')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     cleanup();
-    await renderApp({ store, engine, hash: '#/bet/0/transfer/1' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}/transfer/1` });
     await screen.findByRole('table');
     expect(screen.queryByRole('region', { name: 'Where to ride' })).toBeNull();
     expect(screen.getByText(/assumes you are at the best door/)).toBeVisible();
@@ -223,7 +223,7 @@ describe('coach advice', () => {
         throw new ApiFailure('server', 'boom', 500, 'failed');
       },
     });
-    await renderApp({ store, engine, hash: '#/bet/0' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}` });
     await waitFor(() => expect(engine.coaches).toHaveLength(1));
     await act(() => vi.advanceTimersByTimeAsync(RETRY_MS));
     await waitFor(() => expect(engine.coaches).toHaveLength(2));
@@ -245,7 +245,7 @@ describe('coach advice', () => {
         return refined();
       },
     });
-    await renderApp({ store, engine, hash: '#/bet/0' });
+    await renderApp({ store, engine, hash: `#/bet/${BEST_BET}` });
     await waitFor(() => expect(engine.coaches).toHaveLength(1));
     expect(screen.queryByText('coach 3/6')).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(3_000));
@@ -284,7 +284,7 @@ describe('coach advice', () => {
     };
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(live))));
     const engine = fixtureEngine({ coach: async () => refined() });
-    await renderApp({ store, engine, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, engine, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
     expect(await screen.findByTestId('coach')).toHaveTextContent(
       'Ride in coach 3 of 6, counted from the front (front unit)',
     );
