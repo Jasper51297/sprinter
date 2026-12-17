@@ -52,6 +52,8 @@ dev = [
     # dependencies of webauthn already, named here because the tests import them.
     "cryptography>=51.0.1",
     "cbor2>=6.1.2",
+    # Runs the tests on every CPU core (`make test-py`, PYTEST_WORKERS); by the pytest maintainers.
+    "pytest-xdist>=3.6",
 ]
 
 [build-system]

@@ -92,7 +92,8 @@ How the engine works is in `docs/engine.md`.
 - `make verify` uses station artefacts from `data/stations/*.json` and the delay model from
   `data/models/delay-model.json` when they exist. Without them it uses heuristic geometry and
   reports risk as unknown, and says so in its last line.
-- Coverage gates: `make test-py` (part of `make test`) requires 100 % of
+- Coverage gates: `make test-py` (part of `make test`; the tests run in parallel processes,
+  see `docs/engine.md`, "Tests, coverage and speed") requires 100 % of
   `sprinter_engine/transfer`, 90 % of `sprinter_engine` and 85 % of `server/src`.
 - Property tests (hypothesis in `server/tests/engine`; random networks): no emitted transfer
   needs more time than is available, and pass 2 is never worse than pass 1.

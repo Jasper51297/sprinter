@@ -42,10 +42,15 @@ test: test-py ## Unit + property tests with coverage gates
 # with the JIT off (the kernel as plain Python) and add to the same coverage data.
 ENGINE_EXAMPLE_TESTS := tests/engine --ignore=tests/engine/test_properties.py --ignore=tests/engine/test_lines.py
 
-test-py: ## Python tests; coverage ≥85 % overall, ≥90 % sprinter_engine, 100 % sprinter_engine/transfer
+# The Python tests run in parallel processes (pytest-xdist): PYTEST_WORKERS=auto starts one per
+# CPU core; a number starts that many; 0 runs every test in one process (for a debugger).
+PYTEST_WORKERS ?= auto
+
+test-py: export SPRINTER_PYTEST_WORKERS = $(PYTEST_WORKERS)
+test-py: ## Python tests in parallel (PYTEST_WORKERS=auto|N|0); coverage ≥85 % overall, ≥90 % sprinter_engine, 100 % sprinter_engine/transfer
 	cd server && uv run coverage erase
-	cd server && uv run pytest --cov --cov-report= --cov-fail-under=0
-	cd server && NUMBA_DISABLE_JIT=1 uv run pytest $(ENGINE_EXAMPLE_TESTS) --cov --cov-append --cov-report= --cov-fail-under=0
+	cd server && uv run pytest -n "$$SPRINTER_PYTEST_WORKERS" --dist worksteal --cov --cov-report= --cov-fail-under=0
+	cd server && NUMBA_DISABLE_JIT=1 uv run pytest -n "$$SPRINTER_PYTEST_WORKERS" --dist worksteal $(ENGINE_EXAMPLE_TESTS) --cov --cov-append --cov-report= --cov-fail-under=0
 	cd server && uv run coverage report
 	@cd server && printf 'sprinter_engine: ' && uv run coverage report --include='src/sprinter_engine/*' --fail-under=90 --format=total
 	@cd server && printf 'sprinter_engine/transfer: ' && uv run coverage report --include='src/sprinter_engine/transfer/*' --fail-under=100 --format=total

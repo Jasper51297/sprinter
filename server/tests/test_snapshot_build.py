@@ -718,3 +718,39 @@ def test_too_many_stop_areas_close_together_fail_the_build(
         nowhere[0]["lat"] = bad
         with pytest.raises(SnapshotError, match="no valid position"):
             build.interchange_joins(nowhere)
+
+
+def test_ensure_snapshot_builds_once_when_asked_at_the_same_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Parallel tests and `make -j` ask for the same snapshot at once: one builds, the others
+    wait for it and reuse it, and the directory never holds half a build."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    real = build.build_snapshot
+    calls: list[int] = []
+    seen_partial: list[bool] = []
+    out = tmp_path / "runtime" / "snap"
+    guard = threading.Lock()
+
+    def slow_build(*args: object, **kwargs: object) -> build.BuildReport:
+        with guard:
+            calls.append(1)
+        report = real(*args, **kwargs)  # type: ignore[arg-type]
+        time.sleep(0.2)  # the others are waiting at the lock meanwhile
+        seen_partial.append(out.exists())  # the target appears only when the build is done
+        return report
+
+    monkeypatch.setattr(build, "build_snapshot", slow_build)
+    with ThreadPoolExecutor(4) as pool:
+        manifests = list(pool.map(lambda _: build.ensure_snapshot(feed, out, MODES), range(4)))
+    assert len(calls) == 1
+    assert seen_partial == [False]
+    assert len({m.snapshot_id for m in manifests}) == 1
+    assert (out / "build-stamp.json").exists()
+    assert not (out.parent / ".snap.building").exists()
+    assert build.ensure_snapshot(feed, out, MODES) == manifests[0]  # up to date: no rebuild
+    assert len(calls) == 1

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from hypothesis import assume, given, settings
+from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
 from sprinter_contracts.station import AccessPoint
@@ -67,6 +67,18 @@ items = st.lists(st.tuples(st.sampled_from(KINDS), st.floats(0, 200)), min_size=
 
 
 @settings(max_examples=200, deadline=None)
+@example(  # two access points that float rounding puts at the same spot after the shift
+    published=[
+        PlatformItem("stairs", 0.0),
+        PlatformItem("stairs", 1.0),
+        PlatformItem("stairs", 8.792165874759837e-14),
+    ],
+    length=50.0,
+    rijrichting="RECHTS",
+    direction=1,
+    offset=500.0,
+    shift=12.763675456659655,
+)
 @given(
     published=items,
     length=st.floats(50, 250),
