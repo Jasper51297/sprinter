@@ -46,14 +46,14 @@ stoparea:615110,Amstelveenseweg,stoparea:615110,osm-routed,4,4,12,12,0,0.00,0,0,
 stoparea:615188,Amstelveenseweg,stoparea:615188,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 asa,Amsterdam Amstel,stoparea:18186,osm-partial,5,5,20,8,4,0.50,0,0,4,0,0,0,0,0,0,0
 asb,Amsterdam Bijlmer ArenA,stoparea:18187,osm-partial,8,8,56,16,0,0.00,0,0,0,0,0,0,0,0,25,6
-asd,Amsterdam Centraal,stoparea:18188,osm-partial,30,28,870,696,446,0.64,0,0,50,0,2,0,0,6,4,1
+asd,Amsterdam Centraal,stoparea:18188,osm-partial,30,28,870,702,446,0.64,0,0,52,0,2,0,0,0,4,1
 ashd,Amsterdam Holendrecht,stoparea:18317,osm-routed,4,4,12,12,0,0.00,0,0,0,0,0,0,0,0,0,0
 asdl,Amsterdam Lelylaan,stoparea:18184,osm-partial,6,4,30,12,0,0.00,0,0,2,0,0,0,0,0,4,2
 asdm,Amsterdam Muiderpoort,stoparea:18117,osm-partial,9,9,72,8,0,0.00,0,0,4,0,0,0,0,0,11,3
 rai,Amsterdam RAI,stoparea:17974,osm-partial,8,7,56,42,0,0.00,0,20,2,0,0,0,0,0,7,1
 assp,Amsterdam Science Park,stoparea:17952,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0,3,1
 ass,Amsterdam Sloterdijk,stoparea:18177,osm-routed,13,13,156,156,26,0.17,6,0,4,0,0,0,0,0,40,10
-asdz,Amsterdam Zuid,stoparea:18146,osm-partial,13,10,156,58,40,0.69,0,0,2,0,3,0,0,32,17,4
+asdz,Amsterdam Zuid,stoparea:18146,osm-partial,13,10,156,90,72,0.80,0,0,18,0,3,0,0,0,17,4
 stoparea:624354,Anna Bijnslaan,stoparea:624354,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 ana,Anna Paulowna,stoparea:18060,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,10,2
 stoparea:624399,Anthony Fokkersingel,stoparea:624399,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
@@ -238,10 +238,10 @@ dtcp,Delft Campus,stoparea:343749,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,7,1
 stoparea:624310,Delftselaan,stoparea:624310,osm-partial,3,3,6,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 stoparea:624434,Delftsewallen,stoparea:624434,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0,0,0,0
 dld,Den Dolder,stoparea:18298,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
-gvc,Den Haag Centraal,stoparea:18217,osm-partial,21,21,420,240,204,0.85,0,40,52,0,0,0,0,180,0,0
-gv,Den Haag HS,stoparea:17971,osm-partial,15,15,210,102,4,0.04,0,28,36,0,0,0,0,8,13,5
+gvc,Den Haag Centraal,stoparea:18217,osm-partial,21,21,420,400,364,0.91,0,40,112,0,0,0,0,20,0,0
+gv,Den Haag HS,stoparea:17971,osm-partial,15,15,210,110,4,0.04,0,36,44,0,0,0,0,0,13,5
 laa,Den Haag Laan v NOI,stoparea:17901,osm-partial,10,10,90,58,14,0.24,14,42,2,0,0,0,0,0,10,3
-gvm,Den Haag Mariahoeve,stoparea:18219,osm-partial,7,7,42,30,18,0.60,4,0,22,0,0,0,0,12,9,3
+gvm,Den Haag Mariahoeve,stoparea:18219,osm-routed,7,7,42,42,26,0.62,10,0,28,0,0,0,0,0,9,3
 gvmw,Den Haag Moerwijk,stoparea:18067,osm-routed,4,4,12,12,0,0.00,0,10,6,0,0,0,0,0,0,0
 ypb,Den Haag Ypenburg,stoparea:18323,osm-partial,4,4,12,4,2,0.50,2,0,2,0,0,0,0,0,4,1
 hdr,Den Helder,stoparea:17865,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0
@@ -800,7 +800,7 @@ rta,Rotterdam Alexander,stoparea:18051,osm-partial,4,2,12,2,0,0.00,0,0,0,0,2,0,0
 rtb,Rotterdam Blaak,stoparea:17891,osm-partial,7,5,42,20,8,0.40,8,12,8,0,0,0,0,0,27,3
 rtd,Rotterdam Centraal,stoparea:17894,osm-routed,20,20,380,380,110,0.29,78,0,108,0,0,0,0,0,39,11
 rlb,Rotterdam Lombardijen,stoparea:18132,osm-routed,5,5,20,20,12,0.60,0,16,8,0,0,0,0,0,1,1
-rtn,Rotterdam Noord,stoparea:17888,osm-partial,8,6,56,12,0,0.00,0,0,12,0,0,0,0,8,4,1
+rtn,Rotterdam Noord,stoparea:17888,osm-partial,8,6,56,20,0,0.00,0,0,20,0,0,0,0,0,4,1
 rtz,Rotterdam Zuid,stoparea:17895,osm-partial,5,5,20,6,4,0.67,0,0,0,0,0,0,0,0,7,2
 stoparea:617651,Rotterdamsedijk,stoparea:617651,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 stoparea:615499,Rozengracht,stoparea:615499,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
@@ -892,7 +892,7 @@ stoparea:615386,Uithoorn Busstation,stoparea:615386,osm-routed,2,2,2,2,0,0.00,0,
 uhm,Uithuizermeeden,stoparea:18296,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
 eun,Unna,stoparea:17802,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0
 ust,Usquert,stoparea:18005,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,0
-ut,Utrecht Centraal,stoparea:17843,osm-partial,22,22,462,408,0,0.00,0,0,10,0,0,0,0,54,80,11
+ut,Utrecht Centraal,stoparea:17843,osm-routed,22,22,462,462,0,0.00,0,0,18,0,0,0,0,0,80,11
 utlr,Utrecht Leidsche Rijn,stoparea:18331,osm-routed,2,2,2,2,2,1.00,0,0,0,0,0,0,0,0,6,2
 utln,Utrecht Lunetten,stoparea:177837,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,7,2
 uto,Utrecht Overvecht,stoparea:18273,osm-routed,3,3,6,6,0,0.00,0,0,0,0,0,0,0,0,7,3

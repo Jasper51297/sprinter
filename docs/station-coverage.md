@@ -43,10 +43,10 @@ Counts from `data/stations/coverage.csv`, `transfer-times.csv` and `stop-boards.
 | metro only | 40 | 2 | 25 | 67 |
 | tram only | 392 | 6 | 128 | 526 |
 | rail + metro | 2 | 3 | 0 | 5 |
-| rail + tram | 6 | 8 | 0 | 14 |
+| rail + tram | 8 | 6 | 0 | 14 |
 | metro + tram | 10 | 16 | 1 | 27 |
 | rail + metro + tram | 3 | 8 | 0 | 11 |
-| total | 716 | 60 | 285 | 1,061 |
+| total | 718 | 58 | 285 | 1,061 |
 
 Of the 131 rail-only `heuristic` complexes, 58 are stations abroad (Germany, Belgium) that
 Dutch trains serve: the Netherlands extract holds no data for them. Of the 286 pairs of the 128
@@ -55,18 +55,18 @@ unmapped stop and 52 were rejected by a gate.
 
 - **Platforms:** 2,304 of 2,699 GTFS platforms are matched to an OSM platform: 967 of 1,212
   rail, 183 of 238 metro and 1,154 of 1,249 tram platforms.
-- **Pairs:** 5,752 of the 7,954 ordered platform pairs have OSM paths (geometry `osm`); the
-  other 2,202 use the engine's heuristic. By reason (`reason` column): 672 involve an unmapped
-  platform, 756 have no OSM path between mapped platforms, and 774 were rejected by a gate
+- **Pairs:** 6,032 of the 7,954 ordered platform pairs have OSM paths (geometry `osm`); the
+  other 1,922 use the engine's heuristic. By reason (`reason` column): 672 involve an unmapped
+  platform, 756 have no OSM path between mapped platforms, and 494 were rejected by a gate
   (below).
 - **Walking time** (running profile, `onPlatform + pathTime`, pairs that need no lift): median
-  33 s, 90th percentile 77 s.
+  35 s, 90th percentile 93 s.
 - **Flags** on the running profile's best path of the routed pairs (kept): a rise estimated
-  from mapped length in 1,192 pairs at 71 stations; a stair or escalator of unknown direction
-  in 250 pairs at 23 stations; only a lift connects 202 pairs at 12 stations (risk unknown,
-  decision M4); a level crossing in 1,540 pairs at 489 stations (legal, flagged, M5; crossing a
+  from mapped length in 1,392 pairs at 71 stations; a stair or escalator of unknown direction
+  in 256 pairs at 23 stations; only a lift connects 210 pairs at 12 stations (risk unknown,
+  decision M4); a level crossing in 1,648 pairs at 489 stations (legal, flagged, M5; crossing a
   street with tram tracks between the two stops of a tram stop counts).
-- **Paths per routed pair:** 3,428 of the 5,752 have one path, 1,890 two to four, 434 five to
+- **Paths per routed pair:** 3,601 of the 6,032 have one path, 1,997 two to four, 434 five to
   eleven (the pair's own candidates, then the paths per access group, below).
 - **Stop boards** (below): 1,990 boards on 533 of the 1,212 GTFS rail platforms (967 of them
   matched to an OSM platform), at 247 stations; 175 stations have four or more. 378 boards are
@@ -76,14 +76,14 @@ The complexes with nine or more platforms (all rows: `data/stations/coverage.csv
 
 | Station | Platforms | Mapped | Pairs routed | Coverage | Stop boards (platforms) | What rests on estimates or was rejected |
 |---|---|---|---|---|---|---|
-| Amsterdam Centraal (asd) | 30 | 28 | 696/870 | `osm-partial` | 4 (1) | metro line 52: `platform-ambiguous` (2 stops, two side platforms); tram ↔ metro and tram ↔ tram: `slow` (6 pairs); 54 pairs without an OSM path; 64 % of best paths have an estimated rise |
-| Utrecht Centraal (ut) | 22 | 22 | 408/462 | `osm-partial` | 80 (11) | rail ↔ tram and between the tram stops on either side of the station: `slow` (54 pairs) |
-| Den Haag Centraal (gvc) | 21 | 21 | 240/420 | `osm-partial` | 0 | 1 ↔ 2–11: `slow` (20 pairs, an outside route); rail ↔ tram: `slow` (160 pairs); lift only (40 pairs); 85 % estimated rise |
+| Amsterdam Centraal (asd) | 30 | 28 | 702/870 | `osm-partial` | 4 (1) | metro line 52: `platform-ambiguous` (2 stops, two side platforms); 54 pairs without an OSM path; 64 % of best paths have an estimated rise |
+| Utrecht Centraal (ut) | 22 | 22 | 462/462 | `osm-routed` | 80 (11) | none |
+| Den Haag Centraal (gvc) | 21 | 21 | 400/420 | `osm-partial` | 0 | 1 ↔ 2–11: `slow` (20 pairs, an outside route); lift only (40 pairs); 91 % estimated rise |
 | Rotterdam Centraal (rtd) | 20 | 20 | 380/380 | `osm-routed` | 39 (11) | metro escalators: direction unknown (78 pairs); 29 % estimated rise |
-| Den Haag HS (gv) | 15 | 15 | 102/210 | `osm-partial` | 13 (5) | rail ↔ tram: `slow` (8 pairs); 100 pairs without an OSM path; lift only (28 pairs) |
+| Den Haag HS (gv) | 15 | 15 | 110/210 | `osm-partial` | 13 (5) | 100 pairs without an OSM path; lift only (36 pairs) |
 | Zwolle (zl) | 15 | 13 | 156/210 | `osm-partial` | 7 (5) | 13: `platform-far` (83 m); 4: no OSM platform with that ref |
 | Amsterdam Sloterdijk (ass) | 13 | 13 | 156/156 | `osm-routed` | 40 (10) | direction unknown (6 pairs); 17 % estimated rise |
-| Amsterdam Zuid (asdz) | 13 | 10 | 58/156 | `osm-partial` | 17 (4) | tram stops: `platform-ambiguous` (3 stops); rail and metro ↔ tram: `slow` (32 pairs); 69 % estimated rise |
+| Amsterdam Zuid (asdz) | 13 | 10 | 90/156 | `osm-partial` | 17 (4) | tram stops: `platform-ambiguous` (3 stops); 80 % estimated rise |
 | 's-Hertogenbosch (ht) | 11 | 11 | 110/110 | `osm-routed` | 64 (11) | none |
 | Arnhem Centraal (ah) | 10 | 10 | 90/90 | `osm-routed` | 54 (9) | none |
 | Den Haag Laan v NOI (laa) | 10 | 10 | 58/90 | `osm-partial` | 10 (3) | 32 pairs without an OSM path; lift only (42 pairs); direction unknown (14 pairs); 24 % estimated rise |
@@ -190,7 +190,7 @@ the notes back (`reason` and `gate_*` columns).
 | `platform-ambiguous` | the proximity matches of several stops on one OSM platform | an OSM platform of their mode matched to no stop is at most **15 m** farther from one of them | 65 platforms, 31 stations |
 | `sanity` | every candidate path of a pair | longer than 800 m, more than 5 lift rides, or shorter than the straight line between its ends | 16 pairs, 7 stations |
 | `detour` | every remaining candidate of a pair | longer than **3 × the straight line between its end points + 150 m** | 30 pairs, 9 stations |
-| `slow` | a pair | the running profile's best path takes more than **120 s**, lift rides excluded | 302 pairs, 8 stations |
+| `slow` | a pair | the running profile's best path takes more than **120 s**, or **240 s** when either platform is a tram stop, lift rides excluded | 22 pairs, 2 stations |
 
 How the thresholds follow from the data (OSM of 2026-12-14, the complexes with train or metro
 platforms built with the gates off):
@@ -221,21 +221,23 @@ platforms built with the gates off):
   platforms, because platforms above one another are 0 m apart in the plane.
 - **120 s (`slow`).** The running profile's best path takes a median 31 s (90th percentile
   82 s, 2,878 pairs). The longest changes of the largest stations take 103–109 s (Amsterdam Centraal metro ↔
-  15, Amsterdam Sloterdijk, Rotterdam Centraal metro ↔ 15). Beyond 120 s are only Den Haag
-  Centraal 1 ↔ 2–11 (130–152 s over a footbridge outside the station hall), Maarn (480 m along
+  15, Amsterdam Sloterdijk, Rotterdam Centraal metro ↔ 15). Of the pairs without a tram stop,
+  beyond 120 s are only Den Haag Centraal 1 ↔ 2–11 (130–152 s over a footbridge outside the station hall), Maarn (480 m along
   streets through a road tunnel) and the detours above.
+- **240 s (`slow`, when either platform is a tram stop).** Tram stops join a station up to
+  320 m from it (decision D31), outside the station building. The running profile's best path
+  between them and the station's platforms takes up to 229 s: Rotterdam Noord ↔ Kootsekade,
+  308 m from the station, 197–229 s; Den Haag Centraal, Utrecht Centraal (between the tram stops
+  on either side of the station, too), Amsterdam Zuid, Den Haag Mariahoeve, Den Haag HS and
+  Amsterdam Centraal, 120–167 s: 280 pairs. A 120 s limit leaves them to the engine's
+  heuristic, which is shorter than these walks (`GATE_RUNNING_TRAM_S` in `quality.py`). No pair
+  with a tram stop takes longer than 240 s.
 
-On tram stops the same gates reject:
+On tram stops the other gates reject:
 
 - **`platform-ambiguous`:** 49 tram stops at 24 complexes, where GTFS places the stops of both
   directions nearest to one OSM platform and the platform across the street, matched to no
   stop, lies at most 15 m farther.
-- **`slow`:** 280 pairs with a tram stop at 7 stations, whose running profile's best path takes
-  120–229 s: Den Haag Centraal rail ↔ tram (160 pairs), Utrecht Centraal rail ↔ tram and
-  between the tram stops on either side of the station (54), Amsterdam Zuid (32), Den Haag
-  Mariahoeve (12), Den Haag HS (8), Rotterdam Noord (8; Kootsekade, 308 m from the station,
-  197–229 s) and Amsterdam Centraal (6). These are walks to tram stops outside the station
-  building, not detours; the engine plans them with its heuristic.
 - **`detour`:** 16 pairs with a tram stop at Leidschendam-Voorburg, Voorburg 't Loo, Zwarte Pad
   and Leidsewallen.
 - **`sanity`:** 8 pairs between tram stops at De Savornin Lohmanplein, Seghwaert and Dorp.
@@ -394,9 +396,9 @@ indoor tagging (`indoor=*`, `level=*`).
     as tram (and RandstadRail E as metro). A platform's mode set (`graph.platform_modes`) holds
     both, so tram and metro stops match these platforms.
 15. **Tram stops apart from the station**: tram stops that join a station complex lie up to
-    308 m from its stop area (decision D31). The `slow` gate leaves walks to them that take
-    the running profile more than 120 s to the engine's heuristic (Rotterdam Noord, Den Haag
-    HS, Amsterdam Zuid, above).
+    308 m from its stop area (decision D31), outside the station building. The walk to them
+    takes the running profile up to 229 s, so the `slow` gate allows 240 s for a pair with a
+    tram stop (above).
 
 ## Overrides
 

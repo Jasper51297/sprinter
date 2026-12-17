@@ -12,8 +12,9 @@ Steps per complex:
    then the per-group candidates (``_group_paths``) after them;
 5. the plausibility gates (decision D29): a rail platform matched far from its GTFS stop, a
    path that detours far beyond the straight line, a pair whose best running path is too slow
-   for a change inside one station. What a gate rejects is left to the engine's heuristic and
-   recorded as one ``gate`` note per item (``gate_note`` / ``parse_gate_note``);
+   for a change inside one station (or, with a tram stop, between a station and its tram
+   stops). What a gate rejects is left to the engine's heuristic and recorded as one ``gate``
+   note per item (``gate_note`` / ``parse_gate_note``);
 6. ``data/stations/<complex_id with ':' -> '_'>.json``, then the readable tables
    (``tables.py``: ``transfer-times.csv``, ``coverage.csv`` and ``stop-boards.csv``) from
    every artefact there.
@@ -78,7 +79,6 @@ from .paths import FoundPath, PathFinder, features
 from .quality import (
     GATE_AMBIGUOUS_M,
     GATE_PLATFORM_M,
-    GATE_RUNNING_S,
     MAX_LIFTS,
     MAX_PATH_M,
     PROFILES,
@@ -89,6 +89,7 @@ from .quality import (
     detour_limit_m,
     flags,
     gate_note,
+    running_limit_s,
     running_s_without_lifts,
     usable_paths,
 )
@@ -555,11 +556,9 @@ def _route_pair(
         rule, detail, _ = next((r for r in removed if RUNNING.id in r[2].profile_ids), removed[0])
         return _Routed([], found, (rule, detail), dropped)
     seconds = running_s_without_lifts(best_path(paths, RUNNING))
-    if seconds > GATE_RUNNING_S:
-        detail = (
-            f"best running path takes {seconds:.0f} s without lift rides "
-            f"(limit {GATE_RUNNING_S:.0f} s)"
-        )
+    limit = running_limit_s(a.platform.mode, b.platform.mode)
+    if seconds > limit:
+        detail = f"best running path takes {seconds:.0f} s without lift rides (limit {limit:.0f} s)"
         return _Routed([], found, (Gate.SLOW, detail), dropped)
     return _Routed([*paths, *_group_paths(g, finder, a, b, paths, found)], found, None, dropped)
 

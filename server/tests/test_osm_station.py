@@ -621,6 +621,37 @@ def test_a_change_too_slow_for_one_station_is_rejected(tmp_path: Path) -> None:
     assert any("best running path takes 162 s" in n for n in r.artefact.notes)
 
 
+def test_a_walk_to_a_tram_stop_may_take_longer(tmp_path: Path) -> None:
+    """With a tram stop on either side, the slow gate's limit is GATE_RUNNING_TRAM_S: tram stops
+    of a station lie up to 320 m from it (decision D31)."""
+    o = OsmXml()
+    a = o.rect(-50, 0, 50, 6, {**PLATFORM, "ref": "1"})[1]
+    tram = {"public_transport": "platform", "railway": "platform", "tram": "yes"}
+    b = o.rect(-50, 526, 50, 532, tram)[1]
+    o.way([a[2], b[1]], {"highway": "footway"})  # 520 m straight: 162 s running
+    t = target(platform("A", "1", 0, 3), platform("T", None, 0, 529, Mode.TRAM))
+    r = _build(tmp_path, o, t)
+    assert r.gates == [] and len(r.artefact.pairs) == 2
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "limit"),
+    [
+        (Mode.RAIL, Mode.RAIL, quality.GATE_RUNNING_S),
+        (Mode.RAIL, Mode.METRO, quality.GATE_RUNNING_S),
+        (Mode.METRO, Mode.METRO, quality.GATE_RUNNING_S),
+        (Mode.RAIL, Mode.TRAM, quality.GATE_RUNNING_TRAM_S),
+        (Mode.TRAM, Mode.METRO, quality.GATE_RUNNING_TRAM_S),
+        (Mode.TRAM, Mode.TRAM, quality.GATE_RUNNING_TRAM_S),
+    ],
+)
+def test_the_slow_limit_depends_on_whether_a_tram_stop_is_involved(
+    a: Mode, b: Mode, limit: float
+) -> None:
+    assert quality.running_limit_s(a, b) == quality.running_limit_s(b, a) == limit
+    assert (quality.GATE_RUNNING_S, quality.GATE_RUNNING_TRAM_S) == (120.0, 240.0)
+
+
 def test_a_lift_ride_does_not_count_towards_the_slow_gate(tmp_path: Path) -> None:
     o = OsmXml()
     lift_station(o, with_stairs=False)

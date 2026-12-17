@@ -1147,7 +1147,7 @@ asd,Amsterdam Centraal,B2,15,3981271,2992181,osm,,169.0,6.19,0.00,0,0,level_cros
 asd,Amsterdam Centraal,B2,15a,3981271,2992182,osm,,169.0,6.19,0.00,0,0,level_crossing;rise_estimated,170.1,119.7,70.3,50.3
 asd,Amsterdam Centraal,B2,15b,3981271,2992183,osm,,169.0,6.19,0.00,0,0,level_crossing;rise_estimated,170.1,119.7,70.3,50.3
 asd,Amsterdam Centraal,B2,A3,3981271,3981274,heuristic,no-path,,,,,,,,,,
-asd,Amsterdam Centraal,B2,C1,3981271,3979875,heuristic,gate-slow,,,,,,,,,,
+asd,Amsterdam Centraal,B2,C1,3981271,3979875,osm,,412.7,0.00,0.00,0,0,level_crossing,332.8,240.4,135.2,96.2
 asd,Amsterdam Centraal,B2,metro 3979722,3981271,3979722,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asd,Amsterdam Centraal,B2,metro 3979920,3981271,3979920,osm,,206.1,8.00,4.50,0,0,level_crossing;rise_estimated,220.9,158.5,92.7,67.3
 asd,Amsterdam Centraal,B2,metro 3981392,3981271,3981392,osm,,206.1,8.00,4.50,0,0,level_crossing;rise_estimated,220.9,158.5,92.7,67.3
@@ -1176,10 +1176,10 @@ asd,Amsterdam Centraal,C1,15,3979875,2992181,osm,,139.2,0.00,0.00,1,0,,157.1,104
 asd,Amsterdam Centraal,C1,15a,3979875,2992182,osm,,139.2,0.00,0.00,1,0,,157.1,104.6,63.3,47.2
 asd,Amsterdam Centraal,C1,15b,3979875,2992183,osm,,139.2,0.00,0.00,1,0,,157.1,104.6,63.3,47.2
 asd,Amsterdam Centraal,C1,A3,3979875,3981274,heuristic,no-path,,,,,,,,,,
-asd,Amsterdam Centraal,C1,B2,3979875,3981271,heuristic,gate-slow,,,,,,,,,,
+asd,Amsterdam Centraal,C1,B2,3979875,3981271,osm,,412.7,0.00,0.00,0,0,level_crossing,332.8,240.4,135.2,96.2
 asd,Amsterdam Centraal,C1,metro 3979722,3979875,3979722,heuristic,gate-platform-ambiguous,,,,,,,,,,
-asd,Amsterdam Centraal,C1,metro 3979920,3979875,3979920,heuristic,gate-slow,,,,,,,,,,
-asd,Amsterdam Centraal,C1,metro 3981392,3979875,3981392,heuristic,gate-slow,,,,,,,,,,
+asd,Amsterdam Centraal,C1,metro 3979920,3979875,3979920,osm,,411.2,0.00,10.62,0,0,,367.1,263.2,152.4,111.0
+asd,Amsterdam Centraal,C1,metro 3981392,3979875,3981392,osm,,411.2,0.00,10.62,0,0,,367.1,263.2,152.4,111.0
 asd,Amsterdam Centraal,C1,metro 3981395,3979875,3981395,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asd,Amsterdam Centraal,metro 3979722,1,3979722,2992168,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asd,Amsterdam Centraal,metro 3979722,2,3979722,2992184,heuristic,gate-platform-ambiguous,,,,,,,,,,
@@ -1235,7 +1235,7 @@ asd,Amsterdam Centraal,metro 3979920,15a,3979920,2992182,osm,,277.3,12.13,0.00,0
 asd,Amsterdam Centraal,metro 3979920,15b,3979920,2992183,osm,,277.3,12.13,0.00,0,0,rise_estimated,277.2,198.3,115.0,82.2
 asd,Amsterdam Centraal,metro 3979920,A3,3979920,3981274,heuristic,no-path,,,,,,,,,,
 asd,Amsterdam Centraal,metro 3979920,B2,3979920,3981271,osm,,206.1,4.50,8.00,0,0,level_crossing;rise_estimated,218.6,156.2,92.2,67.7
-asd,Amsterdam Centraal,metro 3979920,C1,3979920,3979875,heuristic,gate-slow,,,,,,,,,,
+asd,Amsterdam Centraal,metro 3979920,C1,3979920,3979875,osm,,411.2,10.62,0.00,0,0,,374.2,269.9,154.1,110.0
 asd,Amsterdam Centraal,metro 3979920,metro 3979722,3979920,3979722,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asd,Amsterdam Centraal,metro 3979920,metro 3981392,3979920,3981392,osm,,30.4,0.00,0.00,0,0,,38.8,28.0,15.7,11.2
 asd,Amsterdam Centraal,metro 3979920,metro 3981395,3979920,3981395,heuristic,gate-platform-ambiguous,,,,,,,,,,
@@ -1264,7 +1264,7 @@ asd,Amsterdam Centraal,metro 3981392,15a,3981392,2992182,osm,,277.3,12.13,0.00,0
 asd,Amsterdam Centraal,metro 3981392,15b,3981392,2992183,osm,,277.3,12.13,0.00,0,0,rise_estimated,277.2,198.3,115.0,82.2
 asd,Amsterdam Centraal,metro 3981392,A3,3981392,3981274,heuristic,no-path,,,,,,,,,,
 asd,Amsterdam Centraal,metro 3981392,B2,3981392,3981271,osm,,206.1,4.50,8.00,0,0,level_crossing;rise_estimated,218.6,156.2,92.2,67.7
-asd,Amsterdam Centraal,metro 3981392,C1,3981392,3979875,heuristic,gate-slow,,,,,,,,,,
+asd,Amsterdam Centraal,metro 3981392,C1,3981392,3979875,osm,,411.2,10.62,0.00,0,0,,374.2,269.9,154.1,110.0
 asd,Amsterdam Centraal,metro 3981392,metro 3979722,3981392,3979722,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asd,Amsterdam Centraal,metro 3981392,metro 3979920,3981392,3979920,osm,,30.4,0.00,0.00,0,0,,38.8,28.0,15.7,11.2
 asd,Amsterdam Centraal,metro 3981392,metro 3981395,3981392,3981395,heuristic,gate-platform-ambiguous,,,,,,,,,,
@@ -1628,8 +1628,8 @@ ass,Amsterdam Sloterdijk,metro 3981404,metro 3980688,3981404,3980688,osm,,61.0,0
 asdz,Amsterdam Zuid,1,2,2992208,2992210,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 asdz,Amsterdam Zuid,1,3,2992208,2992211,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
 asdz,Amsterdam Zuid,1,4,2992208,2992212,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
-asdz,Amsterdam Zuid,1,C,2992208,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,1,D,2992208,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,1,C,2992208,4234843,osm,,434.9,0.00,8.00,0,0,rise_estimated,376.6,270.5,155.5,112.5
+asdz,Amsterdam Zuid,1,D,2992208,4234962,osm,,443.8,0.00,8.00,0,0,level_crossing;rise_estimated,383.4,275.4,158.3,114.5
 asdz,Amsterdam Zuid,1,metro 4222728,2992208,4222728,osm,,79.7,8.00,8.00,0,0,rise_estimated,135.4,96.0,59.0,44.3
 asdz,Amsterdam Zuid,1,metro 4222768,2992208,4222768,osm,,60.7,8.00,8.00,0,0,rise_estimated,120.7,85.5,53.1,40.0
 asdz,Amsterdam Zuid,1,metro 4222933,2992208,4222933,osm,,60.7,8.00,8.00,0,0,rise_estimated,120.7,85.5,53.1,40.0
@@ -1640,8 +1640,8 @@ asdz,Amsterdam Zuid,1,tram 4251499,2992208,4251499,heuristic,gate-platform-ambig
 asdz,Amsterdam Zuid,2,1,2992210,2992208,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 asdz,Amsterdam Zuid,2,3,2992210,2992211,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
 asdz,Amsterdam Zuid,2,4,2992210,2992212,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
-asdz,Amsterdam Zuid,2,C,2992210,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,2,D,2992210,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,2,C,2992210,4234843,osm,,434.9,0.00,8.00,0,0,rise_estimated,376.6,270.5,155.5,112.5
+asdz,Amsterdam Zuid,2,D,2992210,4234962,osm,,443.8,0.00,8.00,0,0,level_crossing;rise_estimated,383.4,275.4,158.3,114.5
 asdz,Amsterdam Zuid,2,metro 4222728,2992210,4222728,osm,,79.7,8.00,8.00,0,0,rise_estimated,135.4,96.0,59.0,44.3
 asdz,Amsterdam Zuid,2,metro 4222768,2992210,4222768,osm,,60.7,8.00,8.00,0,0,rise_estimated,120.7,85.5,53.1,40.0
 asdz,Amsterdam Zuid,2,metro 4222933,2992210,4222933,osm,,60.7,8.00,8.00,0,0,rise_estimated,120.7,85.5,53.1,40.0
@@ -1652,8 +1652,8 @@ asdz,Amsterdam Zuid,2,tram 4251499,2992210,4251499,heuristic,gate-platform-ambig
 asdz,Amsterdam Zuid,3,1,2992211,2992208,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
 asdz,Amsterdam Zuid,3,2,2992211,2992210,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
 asdz,Amsterdam Zuid,3,4,2992211,2992212,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
-asdz,Amsterdam Zuid,3,C,2992211,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,3,D,2992211,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,3,C,2992211,4234843,osm,,415.5,0.00,8.00,0,0,rise_estimated,361.7,259.7,149.4,108.2
+asdz,Amsterdam Zuid,3,D,2992211,4234962,osm,,424.4,0.00,8.00,0,0,level_crossing;rise_estimated,368.5,264.7,152.2,110.2
 asdz,Amsterdam Zuid,3,metro 4222728,2992211,4222728,osm,,60.3,8.00,8.00,0,0,rise_estimated,120.4,85.2,53.0,39.9
 asdz,Amsterdam Zuid,3,metro 4222768,2992211,4222768,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
 asdz,Amsterdam Zuid,3,metro 4222933,2992211,4222933,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
@@ -1664,8 +1664,8 @@ asdz,Amsterdam Zuid,3,tram 4251499,2992211,4251499,heuristic,gate-platform-ambig
 asdz,Amsterdam Zuid,4,1,2992212,2992208,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
 asdz,Amsterdam Zuid,4,2,2992212,2992210,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
 asdz,Amsterdam Zuid,4,3,2992212,2992211,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
-asdz,Amsterdam Zuid,4,C,2992212,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,4,D,2992212,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,4,C,2992212,4234843,osm,,415.5,0.00,8.00,0,0,rise_estimated,361.7,259.7,149.4,108.2
+asdz,Amsterdam Zuid,4,D,2992212,4234962,osm,,424.4,0.00,8.00,0,0,level_crossing;rise_estimated,368.5,264.7,152.2,110.2
 asdz,Amsterdam Zuid,4,metro 4222728,2992212,4222728,osm,,60.3,8.00,8.00,0,0,rise_estimated,120.4,85.2,53.0,39.9
 asdz,Amsterdam Zuid,4,metro 4222768,2992212,4222768,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
 asdz,Amsterdam Zuid,4,metro 4222933,2992212,4222933,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
@@ -1673,27 +1673,27 @@ asdz,Amsterdam Zuid,4,metro 4223017,2992212,4223017,osm,,60.3,8.00,8.00,0,0,rise
 asdz,Amsterdam Zuid,4,tram 4235028,2992212,4235028,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asdz,Amsterdam Zuid,4,tram 4251308,2992212,4251308,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asdz,Amsterdam Zuid,4,tram 4251499,2992212,4251499,heuristic,gate-platform-ambiguous,,,,,,,,,,
-asdz,Amsterdam Zuid,C,1,4234843,2992208,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,C,2,4234843,2992210,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,C,3,4234843,2992211,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,C,4,4234843,2992212,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,C,1,4234843,2992208,osm,,434.9,8.00,0.00,0,0,rise_estimated,381.9,275.6,156.7,111.8
+asdz,Amsterdam Zuid,C,2,4234843,2992210,osm,,434.9,8.00,0.00,0,0,rise_estimated,381.9,275.6,156.7,111.8
+asdz,Amsterdam Zuid,C,3,4234843,2992211,osm,,415.5,8.00,0.00,0,0,rise_estimated,367.0,264.8,150.6,107.4
+asdz,Amsterdam Zuid,C,4,4234843,2992212,osm,,415.5,8.00,0.00,0,0,rise_estimated,367.0,264.8,150.6,107.4
 asdz,Amsterdam Zuid,C,D,4234843,4234962,osm,,5.6,0.00,0.00,0,0,level_crossing,19.7,14.2,8.0,5.7
-asdz,Amsterdam Zuid,C,metro 4222728,4234843,4222728,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,C,metro 4222768,4234843,4222768,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,C,metro 4222933,4234843,4222933,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,C,metro 4223017,4234843,4223017,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,C,metro 4222728,4234843,4222728,osm,,381.0,8.00,0.00,0,0,rise_estimated,340.5,245.6,139.9,99.8
+asdz,Amsterdam Zuid,C,metro 4222768,4234843,4222768,osm,,398.4,8.00,0.00,0,0,rise_estimated,353.8,255.3,145.3,103.6
+asdz,Amsterdam Zuid,C,metro 4222933,4234843,4222933,osm,,398.4,8.00,0.00,0,0,rise_estimated,353.8,255.3,145.3,103.6
+asdz,Amsterdam Zuid,C,metro 4223017,4234843,4223017,osm,,381.0,8.00,0.00,0,0,rise_estimated,340.5,245.6,139.9,99.8
 asdz,Amsterdam Zuid,C,tram 4235028,4234843,4235028,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asdz,Amsterdam Zuid,C,tram 4251308,4234843,4251308,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asdz,Amsterdam Zuid,C,tram 4251499,4234843,4251499,heuristic,gate-platform-ambiguous,,,,,,,,,,
-asdz,Amsterdam Zuid,D,1,4234962,2992208,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,D,2,4234962,2992210,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,D,3,4234962,2992211,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,D,4,4234962,2992212,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,D,1,4234962,2992208,osm,,443.8,8.00,0.00,0,0,level_crossing;rise_estimated,388.8,280.5,159.5,113.7
+asdz,Amsterdam Zuid,D,2,4234962,2992210,osm,,443.8,8.00,0.00,0,0,level_crossing;rise_estimated,388.8,280.5,159.5,113.7
+asdz,Amsterdam Zuid,D,3,4234962,2992211,osm,,424.4,8.00,0.00,0,0,level_crossing;rise_estimated,373.8,269.7,153.4,109.4
+asdz,Amsterdam Zuid,D,4,4234962,2992212,osm,,424.4,8.00,0.00,0,0,level_crossing;rise_estimated,373.8,269.7,153.4,109.4
 asdz,Amsterdam Zuid,D,C,4234962,4234843,osm,,5.6,0.00,0.00,0,0,level_crossing,19.7,14.2,8.0,5.7
-asdz,Amsterdam Zuid,D,metro 4222728,4234962,4222728,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,D,metro 4222768,4234962,4222768,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,D,metro 4222933,4234962,4222933,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,D,metro 4223017,4234962,4223017,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,D,metro 4222728,4234962,4222728,osm,,389.9,8.00,0.00,0,0,level_crossing;rise_estimated,347.3,250.6,142.6,101.8
+asdz,Amsterdam Zuid,D,metro 4222768,4234962,4222768,osm,,407.3,8.00,0.00,0,0,level_crossing;rise_estimated,360.7,260.2,148.1,105.6
+asdz,Amsterdam Zuid,D,metro 4222933,4234962,4222933,osm,,407.3,8.00,0.00,0,0,level_crossing;rise_estimated,360.7,260.2,148.1,105.6
+asdz,Amsterdam Zuid,D,metro 4223017,4234962,4223017,osm,,389.9,8.00,0.00,0,0,level_crossing;rise_estimated,347.3,250.6,142.6,101.8
 asdz,Amsterdam Zuid,D,tram 4235028,4234962,4235028,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asdz,Amsterdam Zuid,D,tram 4251308,4234962,4251308,heuristic,gate-platform-ambiguous,,,,,,,,,,
 asdz,Amsterdam Zuid,D,tram 4251499,4234962,4251499,heuristic,gate-platform-ambiguous,,,,,,,,,,
@@ -1701,8 +1701,8 @@ asdz,Amsterdam Zuid,metro 4222728,1,4222728,2992208,osm,,79.7,8.00,8.00,0,0,rise
 asdz,Amsterdam Zuid,metro 4222728,2,4222728,2992210,osm,,79.7,8.00,8.00,0,0,rise_estimated,135.4,96.0,59.0,44.3
 asdz,Amsterdam Zuid,metro 4222728,3,4222728,2992211,osm,,60.3,8.00,8.00,0,0,rise_estimated,120.4,85.2,53.0,39.9
 asdz,Amsterdam Zuid,metro 4222728,4,4222728,2992212,osm,,60.3,8.00,8.00,0,0,rise_estimated,120.4,85.2,53.0,39.9
-asdz,Amsterdam Zuid,metro 4222728,C,4222728,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,metro 4222728,D,4222728,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,metro 4222728,C,4222728,4234843,osm,,381.0,0.00,8.00,0,0,rise_estimated,335.1,240.6,138.6,100.5
+asdz,Amsterdam Zuid,metro 4222728,D,4222728,4234962,osm,,389.9,0.00,8.00,0,0,level_crossing;rise_estimated,342.0,245.5,141.4,102.5
 asdz,Amsterdam Zuid,metro 4222728,metro 4222768,4222728,4222768,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
 asdz,Amsterdam Zuid,metro 4222728,metro 4222933,4222728,4222933,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
 asdz,Amsterdam Zuid,metro 4222728,metro 4223017,4222728,4223017,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
@@ -1713,8 +1713,8 @@ asdz,Amsterdam Zuid,metro 4222768,1,4222768,2992208,osm,,60.7,8.00,8.00,0,0,rise
 asdz,Amsterdam Zuid,metro 4222768,2,4222768,2992210,osm,,60.7,8.00,8.00,0,0,rise_estimated,120.7,85.5,53.1,40.0
 asdz,Amsterdam Zuid,metro 4222768,3,4222768,2992211,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
 asdz,Amsterdam Zuid,metro 4222768,4,4222768,2992212,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
-asdz,Amsterdam Zuid,metro 4222768,C,4222768,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,metro 4222768,D,4222768,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,metro 4222768,C,4222768,4234843,osm,,398.4,0.00,8.00,0,0,rise_estimated,348.5,250.2,144.1,104.4
+asdz,Amsterdam Zuid,metro 4222768,D,4222768,4234962,osm,,407.3,0.00,8.00,0,0,level_crossing;rise_estimated,355.4,255.2,146.9,106.4
 asdz,Amsterdam Zuid,metro 4222768,metro 4222728,4222768,4222728,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
 asdz,Amsterdam Zuid,metro 4222768,metro 4222933,4222768,4222933,osm,,11.0,0.00,0.00,0,0,,23.8,17.2,9.7,6.9
 asdz,Amsterdam Zuid,metro 4222768,metro 4223017,4222768,4223017,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
@@ -1725,8 +1725,8 @@ asdz,Amsterdam Zuid,metro 4222933,1,4222933,2992208,osm,,60.7,8.00,8.00,0,0,rise
 asdz,Amsterdam Zuid,metro 4222933,2,4222933,2992210,osm,,60.7,8.00,8.00,0,0,rise_estimated,120.7,85.5,53.1,40.0
 asdz,Amsterdam Zuid,metro 4222933,3,4222933,2992211,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
 asdz,Amsterdam Zuid,metro 4222933,4,4222933,2992212,osm,,41.3,8.00,8.00,0,0,rise_estimated,105.8,74.7,47.0,35.7
-asdz,Amsterdam Zuid,metro 4222933,C,4222933,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,metro 4222933,D,4222933,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,metro 4222933,C,4222933,4234843,osm,,398.4,0.00,8.00,0,0,rise_estimated,348.5,250.2,144.1,104.4
+asdz,Amsterdam Zuid,metro 4222933,D,4222933,4234962,osm,,407.3,0.00,8.00,0,0,level_crossing;rise_estimated,355.4,255.2,146.9,106.4
 asdz,Amsterdam Zuid,metro 4222933,metro 4222728,4222933,4222728,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
 asdz,Amsterdam Zuid,metro 4222933,metro 4222768,4222933,4222768,osm,,11.0,0.00,0.00,0,0,,23.8,17.2,9.7,6.9
 asdz,Amsterdam Zuid,metro 4222933,metro 4223017,4222933,4223017,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
@@ -1737,8 +1737,8 @@ asdz,Amsterdam Zuid,metro 4223017,1,4223017,2992208,osm,,79.7,8.00,8.00,0,0,rise
 asdz,Amsterdam Zuid,metro 4223017,2,4223017,2992210,osm,,79.7,8.00,8.00,0,0,rise_estimated,135.4,96.0,59.0,44.3
 asdz,Amsterdam Zuid,metro 4223017,3,4223017,2992211,osm,,60.3,8.00,8.00,0,0,rise_estimated,120.4,85.2,53.0,39.9
 asdz,Amsterdam Zuid,metro 4223017,4,4223017,2992212,osm,,60.3,8.00,8.00,0,0,rise_estimated,120.4,85.2,53.0,39.9
-asdz,Amsterdam Zuid,metro 4223017,C,4223017,4234843,heuristic,gate-slow,,,,,,,,,,
-asdz,Amsterdam Zuid,metro 4223017,D,4223017,4234962,heuristic,gate-slow,,,,,,,,,,
+asdz,Amsterdam Zuid,metro 4223017,C,4223017,4234843,osm,,381.0,0.00,8.00,0,0,rise_estimated,335.1,240.6,138.6,100.5
+asdz,Amsterdam Zuid,metro 4223017,D,4223017,4234962,osm,,389.9,0.00,8.00,0,0,level_crossing;rise_estimated,342.0,245.5,141.4,102.5
 asdz,Amsterdam Zuid,metro 4223017,metro 4222728,4223017,4222728,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 asdz,Amsterdam Zuid,metro 4223017,metro 4222768,4223017,4222768,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
 asdz,Amsterdam Zuid,metro 4223017,metro 4222933,4223017,4222933,osm,,43.2,8.00,8.00,0,0,rise_estimated,107.3,75.7,47.6,36.1
@@ -2620,14 +2620,14 @@ gvc,Den Haag Centraal,2,9,2992938,2992945,osm,,57.1,16.00,0.00,0,0,rise_estimate
 gvc,Den Haag Centraal,2,10,2992938,2992937,osm,,72.8,16.00,0.00,0,0,rise_estimated,135.4,97.3,58.1,42.0
 gvc,Den Haag Centraal,2,11,2992938,3930347,osm,,72.8,16.00,0.00,0,0,rise_estimated,135.4,97.3,58.1,42.0
 gvc,Den Haag Centraal,2,12,2992938,3930348,osm,,253.8,8.00,5.27,0,1,lift_only;rise_estimated,350.2,276.7,198.9,169.0
-gvc,Den Haag Centraal,2,A,2992938,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,2,B,2992938,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,2,C,2992938,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,2,D,2992938,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,2,E,2992938,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,2,F,2992938,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,2,G,2992938,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,2,H,2992938,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,2,A,2992938,4031109,osm,,412.8,10.44,11.32,0,0,rise_estimated,412.4,295.4,173.1,126.3
+gvc,Den Haag Centraal,2,B,2992938,4031110,osm,,412.8,10.44,11.32,0,0,rise_estimated,412.4,295.4,173.1,126.3
+gvc,Den Haag Centraal,2,C,2992938,4031111,osm,,397.6,10.73,11.32,0,0,rise_estimated,401.9,287.8,168.9,123.3
+gvc,Den Haag Centraal,2,D,2992938,4031112,osm,,397.6,10.73,11.32,0,0,rise_estimated,401.9,287.8,168.9,123.3
+gvc,Den Haag Centraal,2,E,2992938,4031105,osm,,376.0,8.00,11.32,0,0,rise_estimated,374.3,268.0,157.2,114.8
+gvc,Den Haag Centraal,2,F,2992938,4031106,osm,,386.9,8.00,11.32,0,0,level_crossing;rise_estimated,382.7,274.1,160.6,117.3
+gvc,Den Haag Centraal,2,G,2992938,4031107,osm,,386.9,8.00,11.32,0,0,level_crossing;rise_estimated,382.7,274.1,160.6,117.3
+gvc,Den Haag Centraal,2,H,2992938,4031108,osm,,398.2,8.00,11.32,0,0,level_crossing;rise_estimated,391.4,280.3,164.1,119.8
 gvc,Den Haag Centraal,2,metro 3989280,2992938,3989280,osm,,263.4,12.50,5.27,0,0,rise_estimated,285.6,204.9,120.1,87.2
 gvc,Den Haag Centraal,3,1,2992939,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,3,2,2992939,2992938,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
@@ -2640,14 +2640,14 @@ gvc,Den Haag Centraal,3,9,2992939,2992945,osm,,57.1,16.00,0.00,0,0,rise_estimate
 gvc,Den Haag Centraal,3,10,2992939,2992937,osm,,72.8,16.00,0.00,0,0,rise_estimated,135.4,97.3,58.1,42.0
 gvc,Den Haag Centraal,3,11,2992939,3930347,osm,,72.8,16.00,0.00,0,0,rise_estimated,135.4,97.3,58.1,42.0
 gvc,Den Haag Centraal,3,12,2992939,3930348,osm,,253.8,8.00,5.27,0,1,lift_only;rise_estimated,350.2,276.7,198.9,169.0
-gvc,Den Haag Centraal,3,A,2992939,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,3,B,2992939,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,3,C,2992939,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,3,D,2992939,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,3,E,2992939,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,3,F,2992939,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,3,G,2992939,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,3,H,2992939,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,3,A,2992939,4031109,osm,,412.8,10.44,11.32,0,0,rise_estimated,412.4,295.4,173.1,126.3
+gvc,Den Haag Centraal,3,B,2992939,4031110,osm,,412.8,10.44,11.32,0,0,rise_estimated,412.4,295.4,173.1,126.3
+gvc,Den Haag Centraal,3,C,2992939,4031111,osm,,397.6,10.73,11.32,0,0,rise_estimated,401.9,287.8,168.9,123.3
+gvc,Den Haag Centraal,3,D,2992939,4031112,osm,,397.6,10.73,11.32,0,0,rise_estimated,401.9,287.8,168.9,123.3
+gvc,Den Haag Centraal,3,E,2992939,4031105,osm,,376.0,8.00,11.32,0,0,rise_estimated,374.3,268.0,157.2,114.8
+gvc,Den Haag Centraal,3,F,2992939,4031106,osm,,386.9,8.00,11.32,0,0,level_crossing;rise_estimated,382.7,274.1,160.6,117.3
+gvc,Den Haag Centraal,3,G,2992939,4031107,osm,,386.9,8.00,11.32,0,0,level_crossing;rise_estimated,382.7,274.1,160.6,117.3
+gvc,Den Haag Centraal,3,H,2992939,4031108,osm,,398.2,8.00,11.32,0,0,level_crossing;rise_estimated,391.4,280.3,164.1,119.8
 gvc,Den Haag Centraal,3,metro 3989280,2992939,3989280,osm,,263.4,12.50,5.27,0,0,rise_estimated,285.6,204.9,120.1,87.2
 gvc,Den Haag Centraal,4,1,2992940,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,4,2,2992940,2992938,osm,,23.2,0.00,16.00,0,0,rise_estimated,86.6,59.6,40.2,32.5
@@ -2660,14 +2660,14 @@ gvc,Den Haag Centraal,4,9,2992940,2992945,osm,,40.6,8.00,8.00,0,0,rise_estimated
 gvc,Den Haag Centraal,4,10,2992940,2992937,osm,,56.3,8.00,8.00,0,0,rise_estimated,117.4,83.0,51.7,39.1
 gvc,Den Haag Centraal,4,11,2992940,3930347,osm,,56.3,8.00,8.00,0,0,rise_estimated,117.4,83.0,51.7,39.1
 gvc,Den Haag Centraal,4,12,2992940,3930348,osm,,237.3,0.00,13.27,0,1,lift_only;rise_estimated,332.2,262.4,192.5,166.1
-gvc,Den Haag Centraal,4,A,2992940,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,4,B,2992940,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,4,C,2992940,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,4,D,2992940,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,4,E,2992940,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,4,F,2992940,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,4,G,2992940,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,4,H,2992940,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,4,A,2992940,4031109,osm,,396.3,2.44,19.32,0,0,rise_estimated,394.4,281.2,166.7,123.4
+gvc,Den Haag Centraal,4,B,2992940,4031110,osm,,396.3,2.44,19.32,0,0,rise_estimated,394.4,281.2,166.7,123.4
+gvc,Den Haag Centraal,4,C,2992940,4031111,osm,,381.1,2.73,19.32,0,0,rise_estimated,383.9,273.6,162.5,120.4
+gvc,Den Haag Centraal,4,D,2992940,4031112,osm,,381.1,2.73,19.32,0,0,rise_estimated,383.9,273.6,162.5,120.4
+gvc,Den Haag Centraal,4,E,2992940,4031105,osm,,359.5,0.00,19.32,0,0,rise_estimated,356.3,253.8,150.8,111.9
+gvc,Den Haag Centraal,4,F,2992940,4031106,osm,,370.4,0.00,19.32,0,0,level_crossing;rise_estimated,364.7,259.8,154.2,114.4
+gvc,Den Haag Centraal,4,G,2992940,4031107,osm,,370.4,0.00,19.32,0,0,level_crossing;rise_estimated,364.7,259.8,154.2,114.4
+gvc,Den Haag Centraal,4,H,2992940,4031108,osm,,381.7,0.00,19.32,0,0,level_crossing;rise_estimated,373.4,266.1,157.7,116.9
 gvc,Den Haag Centraal,4,metro 3989280,2992940,3989280,osm,,246.8,4.50,13.27,0,0,rise_estimated,267.5,190.6,113.7,84.2
 gvc,Den Haag Centraal,5,1,2992941,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,5,2,2992941,2992938,osm,,23.2,0.00,16.00,0,0,rise_estimated,86.6,59.6,40.2,32.5
@@ -2680,14 +2680,14 @@ gvc,Den Haag Centraal,5,9,2992941,2992945,osm,,40.6,8.00,8.00,0,0,rise_estimated
 gvc,Den Haag Centraal,5,10,2992941,2992937,osm,,56.3,8.00,8.00,0,0,rise_estimated,117.4,83.0,51.7,39.1
 gvc,Den Haag Centraal,5,11,2992941,3930347,osm,,56.3,8.00,8.00,0,0,rise_estimated,117.4,83.0,51.7,39.1
 gvc,Den Haag Centraal,5,12,2992941,3930348,osm,,237.3,0.00,13.27,0,1,lift_only;rise_estimated,332.2,262.4,192.5,166.1
-gvc,Den Haag Centraal,5,A,2992941,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,5,B,2992941,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,5,C,2992941,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,5,D,2992941,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,5,E,2992941,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,5,F,2992941,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,5,G,2992941,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,5,H,2992941,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,5,A,2992941,4031109,osm,,396.3,2.44,19.32,0,0,rise_estimated,394.4,281.2,166.7,123.4
+gvc,Den Haag Centraal,5,B,2992941,4031110,osm,,396.3,2.44,19.32,0,0,rise_estimated,394.4,281.2,166.7,123.4
+gvc,Den Haag Centraal,5,C,2992941,4031111,osm,,381.1,2.73,19.32,0,0,rise_estimated,383.9,273.6,162.5,120.4
+gvc,Den Haag Centraal,5,D,2992941,4031112,osm,,381.1,2.73,19.32,0,0,rise_estimated,383.9,273.6,162.5,120.4
+gvc,Den Haag Centraal,5,E,2992941,4031105,osm,,359.5,0.00,19.32,0,0,rise_estimated,356.3,253.8,150.8,111.9
+gvc,Den Haag Centraal,5,F,2992941,4031106,osm,,370.4,0.00,19.32,0,0,level_crossing;rise_estimated,364.7,259.8,154.2,114.4
+gvc,Den Haag Centraal,5,G,2992941,4031107,osm,,370.4,0.00,19.32,0,0,level_crossing;rise_estimated,364.7,259.8,154.2,114.4
+gvc,Den Haag Centraal,5,H,2992941,4031108,osm,,381.7,0.00,19.32,0,0,level_crossing;rise_estimated,373.4,266.1,157.7,116.9
 gvc,Den Haag Centraal,5,metro 3989280,2992941,3989280,osm,,246.8,4.50,13.27,0,0,rise_estimated,267.5,190.6,113.7,84.2
 gvc,Den Haag Centraal,6,1,2992942,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,6,2,2992942,2992938,osm,,39.4,0.00,16.00,0,0,rise_estimated,99.0,68.6,45.2,36.1
@@ -2700,14 +2700,14 @@ gvc,Den Haag Centraal,6,9,2992942,2992945,osm,,24.0,8.00,8.00,0,0,rise_estimated
 gvc,Den Haag Centraal,6,10,2992942,2992937,osm,,39.8,8.00,8.00,0,0,rise_estimated,104.7,73.9,46.6,35.4
 gvc,Den Haag Centraal,6,11,2992942,3930347,osm,,39.8,8.00,8.00,0,0,rise_estimated,104.7,73.9,46.6,35.4
 gvc,Den Haag Centraal,6,12,2992942,3930348,osm,,220.8,0.00,13.27,0,1,lift_only;rise_estimated,319.5,253.3,187.4,162.5
-gvc,Den Haag Centraal,6,A,2992942,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,6,B,2992942,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,6,C,2992942,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,6,D,2992942,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,6,E,2992942,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,6,F,2992942,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,6,G,2992942,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,6,H,2992942,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,6,A,2992942,4031109,osm,,379.8,2.44,19.32,0,0,rise_estimated,381.7,272.0,161.6,119.7
+gvc,Den Haag Centraal,6,B,2992942,4031110,osm,,379.8,2.44,19.32,0,0,rise_estimated,381.7,272.0,161.6,119.7
+gvc,Den Haag Centraal,6,C,2992942,4031111,osm,,364.5,2.73,19.32,0,0,rise_estimated,371.1,264.3,157.3,116.7
+gvc,Den Haag Centraal,6,D,2992942,4031112,osm,,364.5,2.73,19.32,0,0,rise_estimated,371.1,264.3,157.3,116.7
+gvc,Den Haag Centraal,6,E,2992942,4031105,osm,,342.9,0.00,19.32,0,0,rise_estimated,343.6,244.5,145.6,108.2
+gvc,Den Haag Centraal,6,F,2992942,4031106,osm,,353.9,0.00,19.32,0,0,level_crossing;rise_estimated,352.0,250.7,149.0,110.7
+gvc,Den Haag Centraal,6,G,2992942,4031107,osm,,353.9,0.00,19.32,0,0,level_crossing;rise_estimated,352.0,250.7,149.0,110.7
+gvc,Den Haag Centraal,6,H,2992942,4031108,osm,,365.1,0.00,19.32,0,0,level_crossing;rise_estimated,360.6,256.9,152.5,113.2
 gvc,Den Haag Centraal,6,metro 3989280,2992942,3989280,osm,,230.3,4.50,13.27,0,0,rise_estimated,254.8,181.4,108.5,80.6
 gvc,Den Haag Centraal,7,1,2992943,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,7,2,2992943,2992938,osm,,39.4,0.00,16.00,0,0,rise_estimated,99.0,68.6,45.2,36.1
@@ -2720,14 +2720,14 @@ gvc,Den Haag Centraal,7,9,2992943,2992945,osm,,24.0,8.00,8.00,0,0,rise_estimated
 gvc,Den Haag Centraal,7,10,2992943,2992937,osm,,39.8,8.00,8.00,0,0,rise_estimated,104.7,73.9,46.6,35.4
 gvc,Den Haag Centraal,7,11,2992943,3930347,osm,,39.8,8.00,8.00,0,0,rise_estimated,104.7,73.9,46.6,35.4
 gvc,Den Haag Centraal,7,12,2992943,3930348,osm,,220.8,0.00,13.27,0,1,lift_only;rise_estimated,319.5,253.3,187.4,162.5
-gvc,Den Haag Centraal,7,A,2992943,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,7,B,2992943,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,7,C,2992943,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,7,D,2992943,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,7,E,2992943,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,7,F,2992943,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,7,G,2992943,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,7,H,2992943,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,7,A,2992943,4031109,osm,,379.8,2.44,19.32,0,0,rise_estimated,381.7,272.0,161.6,119.7
+gvc,Den Haag Centraal,7,B,2992943,4031110,osm,,379.8,2.44,19.32,0,0,rise_estimated,381.7,272.0,161.6,119.7
+gvc,Den Haag Centraal,7,C,2992943,4031111,osm,,364.5,2.73,19.32,0,0,rise_estimated,371.1,264.3,157.3,116.7
+gvc,Den Haag Centraal,7,D,2992943,4031112,osm,,364.5,2.73,19.32,0,0,rise_estimated,371.1,264.3,157.3,116.7
+gvc,Den Haag Centraal,7,E,2992943,4031105,osm,,342.9,0.00,19.32,0,0,rise_estimated,343.6,244.5,145.6,108.2
+gvc,Den Haag Centraal,7,F,2992943,4031106,osm,,353.9,0.00,19.32,0,0,level_crossing;rise_estimated,352.0,250.7,149.0,110.7
+gvc,Den Haag Centraal,7,G,2992943,4031107,osm,,353.9,0.00,19.32,0,0,level_crossing;rise_estimated,352.0,250.7,149.0,110.7
+gvc,Den Haag Centraal,7,H,2992943,4031108,osm,,365.1,0.00,19.32,0,0,level_crossing;rise_estimated,360.6,256.9,152.5,113.2
 gvc,Den Haag Centraal,7,metro 3989280,2992943,3989280,osm,,230.3,4.50,13.27,0,0,rise_estimated,254.8,181.4,108.5,80.6
 gvc,Den Haag Centraal,8,1,2992944,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,8,2,2992944,2992938,osm,,57.1,0.00,16.00,0,0,rise_estimated,112.6,78.4,50.8,40.0
@@ -2740,14 +2740,14 @@ gvc,Den Haag Centraal,8,9,2992944,2992945,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4
 gvc,Den Haag Centraal,8,10,2992944,2992937,osm,,23.6,8.00,8.00,0,0,rise_estimated,92.2,64.9,41.5,31.8
 gvc,Den Haag Centraal,8,11,2992944,3930347,osm,,23.6,8.00,8.00,0,0,rise_estimated,92.2,64.9,41.5,31.8
 gvc,Den Haag Centraal,8,12,2992944,3930348,osm,,204.6,0.00,13.27,0,1,lift_only;rise_estimated,307.0,244.3,182.3,158.9
-gvc,Den Haag Centraal,8,A,2992944,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,8,B,2992944,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,8,C,2992944,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,8,D,2992944,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,8,E,2992944,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,8,F,2992944,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,8,G,2992944,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,8,H,2992944,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,8,A,2992944,4031109,osm,,363.6,2.44,19.32,0,0,rise_estimated,369.2,263.0,156.5,116.1
+gvc,Den Haag Centraal,8,B,2992944,4031110,osm,,363.6,2.44,19.32,0,0,rise_estimated,369.2,263.0,156.5,116.1
+gvc,Den Haag Centraal,8,C,2992944,4031111,osm,,348.4,2.73,19.32,0,0,rise_estimated,358.7,255.4,152.3,113.1
+gvc,Den Haag Centraal,8,D,2992944,4031112,osm,,348.4,2.73,19.32,0,0,rise_estimated,358.7,255.4,152.3,113.1
+gvc,Den Haag Centraal,8,E,2992944,4031105,osm,,326.8,0.00,19.32,0,0,rise_estimated,331.2,235.6,140.6,104.7
+gvc,Den Haag Centraal,8,F,2992944,4031106,osm,,337.7,0.00,19.32,0,0,level_crossing;rise_estimated,339.6,241.7,144.0,107.1
+gvc,Den Haag Centraal,8,G,2992944,4031107,osm,,337.7,0.00,19.32,0,0,level_crossing;rise_estimated,339.6,241.7,144.0,107.1
+gvc,Den Haag Centraal,8,H,2992944,4031108,osm,,349.0,0.00,19.32,0,0,level_crossing;rise_estimated,348.2,247.9,147.5,109.6
 gvc,Den Haag Centraal,8,metro 3989280,2992944,3989280,osm,,214.2,4.50,13.27,0,0,rise_estimated,242.4,172.5,103.5,77.0
 gvc,Den Haag Centraal,9,1,2992945,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,9,2,2992945,2992938,osm,,57.1,0.00,16.00,0,0,rise_estimated,112.6,78.4,50.8,40.0
@@ -2760,14 +2760,14 @@ gvc,Den Haag Centraal,9,8,2992945,2992944,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4
 gvc,Den Haag Centraal,9,10,2992945,2992937,osm,,23.6,8.00,8.00,0,0,rise_estimated,92.2,64.9,41.5,31.8
 gvc,Den Haag Centraal,9,11,2992945,3930347,osm,,23.6,8.00,8.00,0,0,rise_estimated,92.2,64.9,41.5,31.8
 gvc,Den Haag Centraal,9,12,2992945,3930348,osm,,204.6,0.00,13.27,0,1,lift_only;rise_estimated,307.0,244.3,182.3,158.9
-gvc,Den Haag Centraal,9,A,2992945,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,9,B,2992945,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,9,C,2992945,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,9,D,2992945,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,9,E,2992945,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,9,F,2992945,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,9,G,2992945,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,9,H,2992945,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,9,A,2992945,4031109,osm,,363.6,2.44,19.32,0,0,rise_estimated,369.2,263.0,156.5,116.1
+gvc,Den Haag Centraal,9,B,2992945,4031110,osm,,363.6,2.44,19.32,0,0,rise_estimated,369.2,263.0,156.5,116.1
+gvc,Den Haag Centraal,9,C,2992945,4031111,osm,,348.4,2.73,19.32,0,0,rise_estimated,358.7,255.4,152.3,113.1
+gvc,Den Haag Centraal,9,D,2992945,4031112,osm,,348.4,2.73,19.32,0,0,rise_estimated,358.7,255.4,152.3,113.1
+gvc,Den Haag Centraal,9,E,2992945,4031105,osm,,326.8,0.00,19.32,0,0,rise_estimated,331.2,235.6,140.6,104.7
+gvc,Den Haag Centraal,9,F,2992945,4031106,osm,,337.7,0.00,19.32,0,0,level_crossing;rise_estimated,339.6,241.7,144.0,107.1
+gvc,Den Haag Centraal,9,G,2992945,4031107,osm,,337.7,0.00,19.32,0,0,level_crossing;rise_estimated,339.6,241.7,144.0,107.1
+gvc,Den Haag Centraal,9,H,2992945,4031108,osm,,349.0,0.00,19.32,0,0,level_crossing;rise_estimated,348.2,247.9,147.5,109.6
 gvc,Den Haag Centraal,9,metro 3989280,2992945,3989280,osm,,214.2,4.50,13.27,0,0,rise_estimated,242.4,172.5,103.5,77.0
 gvc,Den Haag Centraal,10,1,2992937,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,10,2,2992937,2992938,osm,,72.8,0.00,16.00,0,0,rise_estimated,124.7,87.1,55.7,43.5
@@ -2780,14 +2780,14 @@ gvc,Den Haag Centraal,10,8,2992937,2992944,osm,,23.6,8.00,8.00,0,0,rise_estimate
 gvc,Den Haag Centraal,10,9,2992937,2992945,osm,,23.6,8.00,8.00,0,0,rise_estimated,92.2,64.9,41.5,31.8
 gvc,Den Haag Centraal,10,11,2992937,3930347,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 gvc,Den Haag Centraal,10,12,2992937,3930348,osm,,187.8,0.00,13.27,0,1,lift_only;rise_estimated,294.1,234.9,177.1,155.1
-gvc,Den Haag Centraal,10,A,2992937,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,10,B,2992937,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,10,C,2992937,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,10,D,2992937,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,10,E,2992937,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,10,F,2992937,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,10,G,2992937,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,10,H,2992937,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,10,A,2992937,4031109,osm,,346.8,2.44,19.32,0,0,rise_estimated,356.3,253.7,151.3,112.4
+gvc,Den Haag Centraal,10,B,2992937,4031110,osm,,346.8,2.44,19.32,0,0,rise_estimated,356.3,253.7,151.3,112.4
+gvc,Den Haag Centraal,10,C,2992937,4031111,osm,,331.5,2.73,19.32,0,0,rise_estimated,345.7,246.0,147.0,109.4
+gvc,Den Haag Centraal,10,D,2992937,4031112,osm,,331.5,2.73,19.32,0,0,rise_estimated,345.7,246.0,147.0,109.4
+gvc,Den Haag Centraal,10,E,2992937,4031105,osm,,309.9,0.00,19.32,0,0,rise_estimated,318.2,226.2,135.3,100.9
+gvc,Den Haag Centraal,10,F,2992937,4031106,osm,,320.9,0.00,19.32,0,0,level_crossing;rise_estimated,326.6,232.3,138.7,103.4
+gvc,Den Haag Centraal,10,G,2992937,4031107,osm,,320.9,0.00,19.32,0,0,level_crossing;rise_estimated,326.6,232.3,138.7,103.4
+gvc,Den Haag Centraal,10,H,2992937,4031108,osm,,332.1,0.00,19.32,0,0,level_crossing;rise_estimated,335.2,238.5,142.2,105.8
 gvc,Den Haag Centraal,10,metro 3989280,2992937,3989280,osm,,197.3,4.50,13.27,0,0,rise_estimated,229.4,163.1,98.2,73.2
 gvc,Den Haag Centraal,11,1,3930347,2992936,heuristic,gate-slow,,,,,,,,,,
 gvc,Den Haag Centraal,11,2,3930347,2992938,osm,,72.8,0.00,16.00,0,0,rise_estimated,124.7,87.1,55.7,43.5
@@ -2800,14 +2800,14 @@ gvc,Den Haag Centraal,11,8,3930347,2992944,osm,,23.6,8.00,8.00,0,0,rise_estimate
 gvc,Den Haag Centraal,11,9,3930347,2992945,osm,,23.6,8.00,8.00,0,0,rise_estimated,92.2,64.9,41.5,31.8
 gvc,Den Haag Centraal,11,10,3930347,2992937,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 gvc,Den Haag Centraal,11,12,3930347,3930348,osm,,187.8,0.00,13.27,0,1,lift_only;rise_estimated,294.1,234.9,177.1,155.1
-gvc,Den Haag Centraal,11,A,3930347,4031109,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,11,B,3930347,4031110,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,11,C,3930347,4031111,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,11,D,3930347,4031112,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,11,E,3930347,4031105,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,11,F,3930347,4031106,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,11,G,3930347,4031107,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,11,H,3930347,4031108,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,11,A,3930347,4031109,osm,,346.8,2.44,19.32,0,0,rise_estimated,356.3,253.7,151.3,112.4
+gvc,Den Haag Centraal,11,B,3930347,4031110,osm,,346.8,2.44,19.32,0,0,rise_estimated,356.3,253.7,151.3,112.4
+gvc,Den Haag Centraal,11,C,3930347,4031111,osm,,331.5,2.73,19.32,0,0,rise_estimated,345.7,246.0,147.0,109.4
+gvc,Den Haag Centraal,11,D,3930347,4031112,osm,,331.5,2.73,19.32,0,0,rise_estimated,345.7,246.0,147.0,109.4
+gvc,Den Haag Centraal,11,E,3930347,4031105,osm,,309.9,0.00,19.32,0,0,rise_estimated,318.2,226.2,135.3,100.9
+gvc,Den Haag Centraal,11,F,3930347,4031106,osm,,320.9,0.00,19.32,0,0,level_crossing;rise_estimated,326.6,232.3,138.7,103.4
+gvc,Den Haag Centraal,11,G,3930347,4031107,osm,,320.9,0.00,19.32,0,0,level_crossing;rise_estimated,326.6,232.3,138.7,103.4
+gvc,Den Haag Centraal,11,H,3930347,4031108,osm,,332.1,0.00,19.32,0,0,level_crossing;rise_estimated,335.2,238.5,142.2,105.8
 gvc,Den Haag Centraal,11,metro 3989280,3930347,3989280,osm,,197.3,4.50,13.27,0,0,rise_estimated,229.4,163.1,98.2,73.2
 gvc,Den Haag Centraal,12,1,3930348,2992936,osm,,141.9,0.00,6.05,0,1,lift_only;rise_estimated,234.7,193.4,150.7,134.6
 gvc,Den Haag Centraal,12,2,3930348,2992938,osm,,253.8,5.27,8.00,0,1,lift_only;rise_estimated,348.4,274.9,198.5,169.3
@@ -2830,16 +2830,16 @@ gvc,Den Haag Centraal,12,G,3930348,4031107,osm,,151.1,0.00,6.05,0,1,level_crossi
 gvc,Den Haag Centraal,12,H,3930348,4031108,osm,,162.4,0.00,6.05,0,1,level_crossing;lift_only;rise_estimated,250.5,204.8,157.1,139.2
 gvc,Den Haag Centraal,12,metro 3989280,3930348,3989280,osm,,10.7,0.00,0.00,0,1,lift_only,113.6,107.1,99.6,96.8
 gvc,Den Haag Centraal,A,1,4031109,2992936,osm,,95.7,0.00,2.44,0,0,rise_estimated,97.1,69.7,40.2,29.2
-gvc,Den Haag Centraal,A,2,4031109,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,3,4031109,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,4,4031109,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,5,4031109,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,6,4031109,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,7,4031109,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,8,4031109,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,9,4031109,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,10,4031109,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,A,11,4031109,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,A,2,4031109,2992938,osm,,412.8,11.32,10.44,0,0,rise_estimated,413.0,296.0,173.2,126.2
+gvc,Den Haag Centraal,A,3,4031109,2992939,osm,,412.8,11.32,10.44,0,0,rise_estimated,413.0,296.0,173.2,126.2
+gvc,Den Haag Centraal,A,4,4031109,2992940,osm,,396.3,19.32,2.44,0,0,rise_estimated,405.6,291.9,169.3,121.8
+gvc,Den Haag Centraal,A,5,4031109,2992941,osm,,396.3,19.32,2.44,0,0,rise_estimated,405.6,291.9,169.3,121.8
+gvc,Den Haag Centraal,A,6,4031109,2992942,osm,,379.8,19.32,2.44,0,0,rise_estimated,393.0,282.7,164.1,118.1
+gvc,Den Haag Centraal,A,7,4031109,2992943,osm,,379.8,19.32,2.44,0,0,rise_estimated,393.0,282.7,164.1,118.1
+gvc,Den Haag Centraal,A,8,4031109,2992944,osm,,363.6,19.32,2.44,0,0,rise_estimated,380.5,273.7,159.1,114.5
+gvc,Den Haag Centraal,A,9,4031109,2992945,osm,,363.6,19.32,2.44,0,0,rise_estimated,380.5,273.7,159.1,114.5
+gvc,Den Haag Centraal,A,10,4031109,2992937,osm,,346.8,19.32,2.44,0,0,rise_estimated,367.6,264.4,153.8,110.8
+gvc,Den Haag Centraal,A,11,4031109,3930347,osm,,346.8,19.32,2.44,0,0,rise_estimated,367.6,264.4,153.8,110.8
 gvc,Den Haag Centraal,A,12,4031109,3930348,osm,,177.0,6.05,2.44,0,1,lift_only;rise_estimated,273.9,222.2,166.6,145.3
 gvc,Den Haag Centraal,A,B,4031109,4031110,osm,,12.0,0.00,0.00,0,0,,24.6,17.8,10.0,7.1
 gvc,Den Haag Centraal,A,C,4031109,4031111,osm,,50.3,2.73,2.44,0,0,rise_estimated,73.1,52.3,31.0,22.7
@@ -2850,16 +2850,16 @@ gvc,Den Haag Centraal,A,G,4031109,4031107,osm,,68.4,0.00,2.44,0,0,level_crossing
 gvc,Den Haag Centraal,A,H,4031109,4031108,osm,,79.6,0.00,2.44,0,0,level_crossing;rise_estimated,84.7,60.8,35.2,25.6
 gvc,Den Haag Centraal,A,metro 3989280,4031109,3989280,osm,,182.7,10.55,2.44,0,0,rise_estimated,206.3,148.2,86.6,62.6
 gvc,Den Haag Centraal,B,1,4031110,2992936,osm,,95.7,0.00,2.44,0,0,rise_estimated,97.1,69.7,40.2,29.2
-gvc,Den Haag Centraal,B,2,4031110,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,3,4031110,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,4,4031110,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,5,4031110,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,6,4031110,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,7,4031110,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,8,4031110,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,9,4031110,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,10,4031110,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,B,11,4031110,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,B,2,4031110,2992938,osm,,412.8,11.32,10.44,0,0,rise_estimated,413.0,296.0,173.2,126.2
+gvc,Den Haag Centraal,B,3,4031110,2992939,osm,,412.8,11.32,10.44,0,0,rise_estimated,413.0,296.0,173.2,126.2
+gvc,Den Haag Centraal,B,4,4031110,2992940,osm,,396.3,19.32,2.44,0,0,rise_estimated,405.6,291.9,169.3,121.8
+gvc,Den Haag Centraal,B,5,4031110,2992941,osm,,396.3,19.32,2.44,0,0,rise_estimated,405.6,291.9,169.3,121.8
+gvc,Den Haag Centraal,B,6,4031110,2992942,osm,,379.8,19.32,2.44,0,0,rise_estimated,393.0,282.7,164.1,118.1
+gvc,Den Haag Centraal,B,7,4031110,2992943,osm,,379.8,19.32,2.44,0,0,rise_estimated,393.0,282.7,164.1,118.1
+gvc,Den Haag Centraal,B,8,4031110,2992944,osm,,363.6,19.32,2.44,0,0,rise_estimated,380.5,273.7,159.1,114.5
+gvc,Den Haag Centraal,B,9,4031110,2992945,osm,,363.6,19.32,2.44,0,0,rise_estimated,380.5,273.7,159.1,114.5
+gvc,Den Haag Centraal,B,10,4031110,2992937,osm,,346.8,19.32,2.44,0,0,rise_estimated,367.6,264.4,153.8,110.8
+gvc,Den Haag Centraal,B,11,4031110,3930347,osm,,346.8,19.32,2.44,0,0,rise_estimated,367.6,264.4,153.8,110.8
 gvc,Den Haag Centraal,B,12,4031110,3930348,osm,,177.0,6.05,2.44,0,1,lift_only;rise_estimated,273.9,222.2,166.6,145.3
 gvc,Den Haag Centraal,B,A,4031110,4031109,osm,,12.0,0.00,0.00,0,0,,24.6,17.8,10.0,7.1
 gvc,Den Haag Centraal,B,C,4031110,4031111,osm,,50.3,2.73,2.44,0,0,rise_estimated,73.1,52.3,31.0,22.7
@@ -2870,16 +2870,16 @@ gvc,Den Haag Centraal,B,G,4031110,4031107,osm,,68.4,0.00,2.44,0,0,level_crossing
 gvc,Den Haag Centraal,B,H,4031110,4031108,osm,,79.6,0.00,2.44,0,0,level_crossing;rise_estimated,84.7,60.8,35.2,25.6
 gvc,Den Haag Centraal,B,metro 3989280,4031110,3989280,osm,,182.7,10.55,2.44,0,0,rise_estimated,206.3,148.2,86.6,62.6
 gvc,Den Haag Centraal,C,1,4031111,2992936,osm,,80.5,0.00,2.73,0,0,rise_estimated,86.4,61.9,36.0,26.2
-gvc,Den Haag Centraal,C,2,4031111,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,3,4031111,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,4,4031111,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,5,4031111,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,6,4031111,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,7,4031111,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,8,4031111,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,9,4031111,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,10,4031111,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,C,11,4031111,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,C,2,4031111,2992938,osm,,397.6,11.32,10.73,0,0,rise_estimated,402.3,288.2,169.0,123.2
+gvc,Den Haag Centraal,C,3,4031111,2992939,osm,,397.6,11.32,10.73,0,0,rise_estimated,402.3,288.2,169.0,123.2
+gvc,Den Haag Centraal,C,4,4031111,2992940,osm,,381.1,19.32,2.73,0,0,rise_estimated,394.9,284.1,165.0,118.8
+gvc,Den Haag Centraal,C,5,4031111,2992941,osm,,381.1,19.32,2.73,0,0,rise_estimated,394.9,284.1,165.0,118.8
+gvc,Den Haag Centraal,C,6,4031111,2992942,osm,,364.5,19.32,2.73,0,0,rise_estimated,382.1,274.9,159.8,115.1
+gvc,Den Haag Centraal,C,7,4031111,2992943,osm,,364.5,19.32,2.73,0,0,rise_estimated,382.1,274.9,159.8,115.1
+gvc,Den Haag Centraal,C,8,4031111,2992944,osm,,348.4,19.32,2.73,0,0,rise_estimated,369.8,265.9,154.8,111.5
+gvc,Den Haag Centraal,C,9,4031111,2992945,osm,,348.4,19.32,2.73,0,0,rise_estimated,369.8,265.9,154.8,111.5
+gvc,Den Haag Centraal,C,10,4031111,2992937,osm,,331.5,19.32,2.73,0,0,rise_estimated,356.8,256.5,149.5,107.8
+gvc,Den Haag Centraal,C,11,4031111,3930347,osm,,331.5,19.32,2.73,0,0,rise_estimated,356.8,256.5,149.5,107.8
 gvc,Den Haag Centraal,C,12,4031111,3930348,osm,,161.8,6.05,2.73,0,1,lift_only;rise_estimated,263.1,214.4,162.4,142.4
 gvc,Den Haag Centraal,C,A,4031111,4031109,osm,,50.3,2.44,2.73,0,0,rise_estimated,72.9,52.1,31.0,22.8
 gvc,Den Haag Centraal,C,B,4031111,4031110,osm,,50.3,2.44,2.73,0,0,rise_estimated,72.9,52.1,31.0,22.8
@@ -2890,16 +2890,16 @@ gvc,Den Haag Centraal,C,G,4031111,4031107,osm,,53.1,0.00,2.73,0,0,level_crossing
 gvc,Den Haag Centraal,C,H,4031111,4031108,osm,,64.4,0.00,2.73,0,0,level_crossing;rise_estimated,74.0,53.0,30.9,22.7
 gvc,Den Haag Centraal,C,metro 3989280,4031111,3989280,osm,,167.4,10.55,2.73,0,0,rise_estimated,195.5,140.3,82.3,59.6
 gvc,Den Haag Centraal,D,1,4031112,2992936,osm,,80.5,0.00,2.73,0,0,rise_estimated,86.4,61.9,36.0,26.2
-gvc,Den Haag Centraal,D,2,4031112,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,3,4031112,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,4,4031112,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,5,4031112,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,6,4031112,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,7,4031112,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,8,4031112,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,9,4031112,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,10,4031112,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,D,11,4031112,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,D,2,4031112,2992938,osm,,397.6,11.32,10.73,0,0,rise_estimated,402.3,288.2,169.0,123.2
+gvc,Den Haag Centraal,D,3,4031112,2992939,osm,,397.6,11.32,10.73,0,0,rise_estimated,402.3,288.2,169.0,123.2
+gvc,Den Haag Centraal,D,4,4031112,2992940,osm,,381.1,19.32,2.73,0,0,rise_estimated,394.9,284.1,165.0,118.8
+gvc,Den Haag Centraal,D,5,4031112,2992941,osm,,381.1,19.32,2.73,0,0,rise_estimated,394.9,284.1,165.0,118.8
+gvc,Den Haag Centraal,D,6,4031112,2992942,osm,,364.5,19.32,2.73,0,0,rise_estimated,382.1,274.9,159.8,115.1
+gvc,Den Haag Centraal,D,7,4031112,2992943,osm,,364.5,19.32,2.73,0,0,rise_estimated,382.1,274.9,159.8,115.1
+gvc,Den Haag Centraal,D,8,4031112,2992944,osm,,348.4,19.32,2.73,0,0,rise_estimated,369.8,265.9,154.8,111.5
+gvc,Den Haag Centraal,D,9,4031112,2992945,osm,,348.4,19.32,2.73,0,0,rise_estimated,369.8,265.9,154.8,111.5
+gvc,Den Haag Centraal,D,10,4031112,2992937,osm,,331.5,19.32,2.73,0,0,rise_estimated,356.8,256.5,149.5,107.8
+gvc,Den Haag Centraal,D,11,4031112,3930347,osm,,331.5,19.32,2.73,0,0,rise_estimated,356.8,256.5,149.5,107.8
 gvc,Den Haag Centraal,D,12,4031112,3930348,osm,,161.8,6.05,2.73,0,1,lift_only;rise_estimated,263.1,214.4,162.4,142.4
 gvc,Den Haag Centraal,D,A,4031112,4031109,osm,,50.3,2.44,2.73,0,0,rise_estimated,72.9,52.1,31.0,22.8
 gvc,Den Haag Centraal,D,B,4031112,4031110,osm,,50.3,2.44,2.73,0,0,rise_estimated,72.9,52.1,31.0,22.8
@@ -2910,16 +2910,16 @@ gvc,Den Haag Centraal,D,G,4031112,4031107,osm,,53.1,0.00,2.73,0,0,level_crossing
 gvc,Den Haag Centraal,D,H,4031112,4031108,osm,,64.4,0.00,2.73,0,0,level_crossing;rise_estimated,74.0,53.0,30.9,22.7
 gvc,Den Haag Centraal,D,metro 3989280,4031112,3989280,osm,,167.4,10.55,2.73,0,0,rise_estimated,195.5,140.3,82.3,59.6
 gvc,Den Haag Centraal,E,1,4031105,2992936,osm,,58.9,0.00,0.00,0,0,,60.7,43.8,24.7,17.5
-gvc,Den Haag Centraal,E,2,4031105,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,3,4031105,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,4,4031105,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,5,4031105,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,6,4031105,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,7,4031105,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,8,4031105,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,9,4031105,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,10,4031105,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,E,11,4031105,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,E,2,4031105,2992938,osm,,376.0,11.32,8.00,0,0,rise_estimated,376.6,270.1,157.7,114.5
+gvc,Den Haag Centraal,E,3,4031105,2992939,osm,,376.0,11.32,8.00,0,0,rise_estimated,376.6,270.1,157.7,114.5
+gvc,Den Haag Centraal,E,4,4031105,2992940,osm,,359.5,19.32,0.00,0,0,rise_estimated,369.2,266.0,153.7,110.1
+gvc,Den Haag Centraal,E,5,4031105,2992941,osm,,359.5,19.32,0.00,0,0,rise_estimated,369.2,266.0,153.7,110.1
+gvc,Den Haag Centraal,E,6,4031105,2992942,osm,,342.9,19.32,0.00,0,0,rise_estimated,356.4,256.8,148.5,106.4
+gvc,Den Haag Centraal,E,7,4031105,2992943,osm,,342.9,19.32,0.00,0,0,rise_estimated,356.4,256.8,148.5,106.4
+gvc,Den Haag Centraal,E,8,4031105,2992944,osm,,326.8,19.32,0.00,0,0,rise_estimated,344.0,247.9,143.5,102.8
+gvc,Den Haag Centraal,E,9,4031105,2992945,osm,,326.8,19.32,0.00,0,0,rise_estimated,344.0,247.9,143.5,102.8
+gvc,Den Haag Centraal,E,10,4031105,2992937,osm,,309.9,19.32,0.00,0,0,rise_estimated,331.0,238.5,138.2,99.1
+gvc,Den Haag Centraal,E,11,4031105,3930347,osm,,309.9,19.32,0.00,0,0,rise_estimated,331.0,238.5,138.2,99.1
 gvc,Den Haag Centraal,E,12,4031105,3930348,osm,,140.2,6.05,0.00,0,1,lift_only;rise_estimated,237.4,196.3,151.1,133.7
 gvc,Den Haag Centraal,E,A,4031105,4031109,osm,,57.5,2.44,0.00,0,0,rise_estimated,69.4,50.0,28.7,20.5
 gvc,Den Haag Centraal,E,B,4031105,4031110,osm,,57.5,2.44,0.00,0,0,rise_estimated,69.4,50.0,28.7,20.5
@@ -2930,16 +2930,16 @@ gvc,Den Haag Centraal,E,G,4031105,4031107,osm,,6.1,0.00,0.00,0,0,level_crossing,
 gvc,Den Haag Centraal,E,H,4031105,4031108,osm,,16.7,0.00,0.00,0,0,level_crossing,28.2,20.4,11.5,8.2
 gvc,Den Haag Centraal,E,metro 3989280,4031105,3989280,osm,,145.8,10.55,0.00,0,0,rise_estimated,169.7,122.3,71.0,50.9
 gvc,Den Haag Centraal,F,1,4031106,2992936,osm,,69.8,0.00,0.00,0,0,level_crossing,69.1,49.9,28.1,20.0
-gvc,Den Haag Centraal,F,2,4031106,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,3,4031106,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,4,4031106,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,5,4031106,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,6,4031106,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,7,4031106,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,8,4031106,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,9,4031106,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,10,4031106,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,F,11,4031106,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,F,2,4031106,2992938,osm,,386.9,11.32,8.00,0,0,level_crossing;rise_estimated,384.9,276.2,161.1,116.9
+gvc,Den Haag Centraal,F,3,4031106,2992939,osm,,386.9,11.32,8.00,0,0,level_crossing;rise_estimated,384.9,276.2,161.1,116.9
+gvc,Den Haag Centraal,F,4,4031106,2992940,osm,,370.4,19.32,0.00,0,0,level_crossing;rise_estimated,377.6,272.1,157.1,112.5
+gvc,Den Haag Centraal,F,5,4031106,2992941,osm,,370.4,19.32,0.00,0,0,level_crossing;rise_estimated,377.6,272.1,157.1,112.5
+gvc,Den Haag Centraal,F,6,4031106,2992942,osm,,353.9,19.32,0.00,0,0,level_crossing;rise_estimated,364.9,262.9,152.0,108.8
+gvc,Den Haag Centraal,F,7,4031106,2992943,osm,,353.9,19.32,0.00,0,0,level_crossing;rise_estimated,364.9,262.9,152.0,108.8
+gvc,Den Haag Centraal,F,8,4031106,2992944,osm,,337.7,19.32,0.00,0,0,level_crossing;rise_estimated,352.4,253.9,146.9,105.2
+gvc,Den Haag Centraal,F,9,4031106,2992945,osm,,337.7,19.32,0.00,0,0,level_crossing;rise_estimated,352.4,253.9,146.9,105.2
+gvc,Den Haag Centraal,F,10,4031106,2992937,osm,,320.9,19.32,0.00,0,0,level_crossing;rise_estimated,339.5,244.6,141.7,101.5
+gvc,Den Haag Centraal,F,11,4031106,3930347,osm,,320.9,19.32,0.00,0,0,level_crossing;rise_estimated,339.5,244.6,141.7,101.5
 gvc,Den Haag Centraal,F,12,4031106,3930348,osm,,151.1,6.05,0.00,0,1,level_crossing;lift_only;rise_estimated,245.8,202.3,154.5,136.1
 gvc,Den Haag Centraal,F,A,4031106,4031109,osm,,68.4,2.44,0.00,0,0,level_crossing;rise_estimated,77.8,56.1,32.1,22.9
 gvc,Den Haag Centraal,F,B,4031106,4031110,osm,,68.4,2.44,0.00,0,0,level_crossing;rise_estimated,77.8,56.1,32.1,22.9
@@ -2950,16 +2950,16 @@ gvc,Den Haag Centraal,F,G,4031106,4031107,osm,,56.4,0.00,0.00,0,0,,58.8,42.4,23.
 gvc,Den Haag Centraal,F,H,4031106,4031108,osm,,5.9,0.00,0.00,0,0,level_crossing,19.9,14.4,8.1,5.8
 gvc,Den Haag Centraal,F,metro 3989280,4031106,3989280,osm,,156.7,10.55,0.00,0,0,level_crossing;rise_estimated,178.1,128.3,74.4,53.3
 gvc,Den Haag Centraal,G,1,4031107,2992936,osm,,69.8,0.00,0.00,0,0,level_crossing,69.1,49.9,28.1,20.0
-gvc,Den Haag Centraal,G,2,4031107,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,3,4031107,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,4,4031107,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,5,4031107,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,6,4031107,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,7,4031107,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,8,4031107,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,9,4031107,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,10,4031107,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,G,11,4031107,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,G,2,4031107,2992938,osm,,386.9,11.32,8.00,0,0,level_crossing;rise_estimated,384.9,276.2,161.1,116.9
+gvc,Den Haag Centraal,G,3,4031107,2992939,osm,,386.9,11.32,8.00,0,0,level_crossing;rise_estimated,384.9,276.2,161.1,116.9
+gvc,Den Haag Centraal,G,4,4031107,2992940,osm,,370.4,19.32,0.00,0,0,level_crossing;rise_estimated,377.6,272.1,157.1,112.5
+gvc,Den Haag Centraal,G,5,4031107,2992941,osm,,370.4,19.32,0.00,0,0,level_crossing;rise_estimated,377.6,272.1,157.1,112.5
+gvc,Den Haag Centraal,G,6,4031107,2992942,osm,,353.9,19.32,0.00,0,0,level_crossing;rise_estimated,364.9,262.9,152.0,108.8
+gvc,Den Haag Centraal,G,7,4031107,2992943,osm,,353.9,19.32,0.00,0,0,level_crossing;rise_estimated,364.9,262.9,152.0,108.8
+gvc,Den Haag Centraal,G,8,4031107,2992944,osm,,337.7,19.32,0.00,0,0,level_crossing;rise_estimated,352.4,253.9,146.9,105.2
+gvc,Den Haag Centraal,G,9,4031107,2992945,osm,,337.7,19.32,0.00,0,0,level_crossing;rise_estimated,352.4,253.9,146.9,105.2
+gvc,Den Haag Centraal,G,10,4031107,2992937,osm,,320.9,19.32,0.00,0,0,level_crossing;rise_estimated,339.5,244.6,141.7,101.5
+gvc,Den Haag Centraal,G,11,4031107,3930347,osm,,320.9,19.32,0.00,0,0,level_crossing;rise_estimated,339.5,244.6,141.7,101.5
 gvc,Den Haag Centraal,G,12,4031107,3930348,osm,,151.1,6.05,0.00,0,1,level_crossing;lift_only;rise_estimated,245.8,202.3,154.5,136.1
 gvc,Den Haag Centraal,G,A,4031107,4031109,osm,,68.4,2.44,0.00,0,0,level_crossing;rise_estimated,77.8,56.1,32.1,22.9
 gvc,Den Haag Centraal,G,B,4031107,4031110,osm,,68.4,2.44,0.00,0,0,level_crossing;rise_estimated,77.8,56.1,32.1,22.9
@@ -2970,16 +2970,16 @@ gvc,Den Haag Centraal,G,F,4031107,4031106,osm,,56.4,0.00,0.00,0,0,,58.8,42.4,23.
 gvc,Den Haag Centraal,G,H,4031107,4031108,osm,,5.9,0.00,0.00,0,0,level_crossing,19.9,14.4,8.1,5.8
 gvc,Den Haag Centraal,G,metro 3989280,4031107,3989280,osm,,156.7,10.55,0.00,0,0,level_crossing;rise_estimated,178.1,128.3,74.4,53.3
 gvc,Den Haag Centraal,H,1,4031108,2992936,osm,,81.1,0.00,0.00,0,0,level_crossing,77.8,56.2,31.6,22.5
-gvc,Den Haag Centraal,H,2,4031108,2992938,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,3,4031108,2992939,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,4,4031108,2992940,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,5,4031108,2992941,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,6,4031108,2992942,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,7,4031108,2992943,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,8,4031108,2992944,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,9,4031108,2992945,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,10,4031108,2992937,heuristic,gate-slow,,,,,,,,,,
-gvc,Den Haag Centraal,H,11,4031108,3930347,heuristic,gate-slow,,,,,,,,,,
+gvc,Den Haag Centraal,H,2,4031108,2992938,osm,,398.2,11.32,8.00,0,0,level_crossing;rise_estimated,393.6,282.5,164.6,119.5
+gvc,Den Haag Centraal,H,3,4031108,2992939,osm,,398.2,11.32,8.00,0,0,level_crossing;rise_estimated,393.6,282.5,164.6,119.5
+gvc,Den Haag Centraal,H,4,4031108,2992940,osm,,381.7,19.32,0.00,0,0,level_crossing;rise_estimated,386.3,278.4,160.7,115.0
+gvc,Den Haag Centraal,H,5,4031108,2992941,osm,,381.7,19.32,0.00,0,0,level_crossing;rise_estimated,386.3,278.4,160.7,115.0
+gvc,Den Haag Centraal,H,6,4031108,2992942,osm,,365.1,19.32,0.00,0,0,level_crossing;rise_estimated,373.5,269.1,155.5,111.3
+gvc,Den Haag Centraal,H,7,4031108,2992943,osm,,365.1,19.32,0.00,0,0,level_crossing;rise_estimated,373.5,269.1,155.5,111.3
+gvc,Den Haag Centraal,H,8,4031108,2992944,osm,,349.0,19.32,0.00,0,0,level_crossing;rise_estimated,361.1,260.2,150.4,107.8
+gvc,Den Haag Centraal,H,9,4031108,2992945,osm,,349.0,19.32,0.00,0,0,level_crossing;rise_estimated,361.1,260.2,150.4,107.8
+gvc,Den Haag Centraal,H,10,4031108,2992937,osm,,332.1,19.32,0.00,0,0,level_crossing;rise_estimated,348.1,250.8,145.2,104.0
+gvc,Den Haag Centraal,H,11,4031108,3930347,osm,,332.1,19.32,0.00,0,0,level_crossing;rise_estimated,348.1,250.8,145.2,104.0
 gvc,Den Haag Centraal,H,12,4031108,3930348,osm,,162.4,6.05,0.00,0,1,level_crossing;lift_only;rise_estimated,254.5,208.6,158.0,138.6
 gvc,Den Haag Centraal,H,A,4031108,4031109,osm,,79.6,2.44,0.00,0,0,level_crossing;rise_estimated,86.4,62.3,35.6,25.4
 gvc,Den Haag Centraal,H,B,4031108,4031110,osm,,79.6,2.44,0.00,0,0,level_crossing;rise_estimated,86.4,62.3,35.6,25.4
@@ -3063,8 +3063,8 @@ gv,Den Haag HS,5,tram 4031125,3670843,4031125,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,5,tram 4031126,3670843,4031126,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,5,tram 4031127,3670843,4031127,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,5,tram 4118666,3670843,4118666,heuristic,no-path,,,,,,,,,,
-gv,Den Haag HS,5,tram 4118668,3670843,4118668,heuristic,gate-slow,,,,,,,,,,
-gv,Den Haag HS,5,tram 4118669,3670843,4118669,heuristic,gate-slow,,,,,,,,,,
+gv,Den Haag HS,5,tram 4118668,3670843,4118668,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
+gv,Den Haag HS,5,tram 4118669,3670843,4118669,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
 gv,Den Haag HS,6,1,3670844,3670840,osm,,51.6,0.00,4.50,0,1,lift_only,160.1,139.8,119.9,112.3
 gv,Den Haag HS,6,3,3670844,3670841,osm,,17.0,0.00,4.50,0,1,lift_only,133.5,120.6,109.1,104.7
 gv,Den Haag HS,6,4,3670844,3670842,osm,,17.0,0.00,4.50,0,1,lift_only,133.5,120.6,109.1,104.7
@@ -3077,8 +3077,8 @@ gv,Den Haag HS,6,tram 4031125,3670844,4031125,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,6,tram 4031126,3670844,4031126,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,6,tram 4031127,3670844,4031127,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,6,tram 4118666,3670844,4118666,heuristic,no-path,,,,,,,,,,
-gv,Den Haag HS,6,tram 4118668,3670844,4118668,heuristic,gate-slow,,,,,,,,,,
-gv,Den Haag HS,6,tram 4118669,3670844,4118669,heuristic,gate-slow,,,,,,,,,,
+gv,Den Haag HS,6,tram 4118668,3670844,4118668,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
+gv,Den Haag HS,6,tram 4118669,3670844,4118669,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
 gv,Den Haag HS,A,1,4031129,3670840,osm,,59.9,0.00,4.50,0,0,,76.5,54.4,32.5,24.2
 gv,Den Haag HS,A,3,4031129,3670841,osm,,78.4,0.00,4.50,0,0,,90.7,64.4,38.2,28.3
 gv,Den Haag HS,A,4,4031129,3670842,osm,,78.4,0.00,4.50,0,0,,90.7,64.4,38.2,28.3
@@ -3194,8 +3194,8 @@ gv,Den Haag HS,tram 4118666,tram 4118669,4118666,4118669,heuristic,no-path,,,,,,
 gv,Den Haag HS,tram 4118668,1,4118668,3670840,osm,,332.5,0.00,4.50,0,0,level_crossing,286.2,205.8,117.7,84.8
 gv,Den Haag HS,tram 4118668,3,4118668,3670841,osm,,351.0,0.00,4.50,0,0,level_crossing,300.4,215.8,123.4,88.9
 gv,Den Haag HS,tram 4118668,4,4118668,3670842,osm,,351.0,0.00,4.50,0,0,level_crossing,300.4,215.8,123.4,88.9
-gv,Den Haag HS,tram 4118668,5,4118668,3670843,heuristic,gate-slow,,,,,,,,,,
-gv,Den Haag HS,tram 4118668,6,4118668,3670844,heuristic,gate-slow,,,,,,,,,,
+gv,Den Haag HS,tram 4118668,5,4118668,3670843,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
+gv,Den Haag HS,tram 4118668,6,4118668,3670844,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
 gv,Den Haag HS,tram 4118668,A,4118668,4031129,osm,,328.7,0.00,0.00,0,0,level_crossing,268.2,193.7,109.0,77.5
 gv,Den Haag HS,tram 4118668,B,4118668,4118670,osm,,328.7,0.00,0.00,0,0,level_crossing,268.2,193.7,109.0,77.5
 gv,Den Haag HS,tram 4118668,C,4118668,4118672,osm,,188.5,0.00,0.00,0,0,level_crossing,160.4,115.8,65.2,46.3
@@ -3208,8 +3208,8 @@ gv,Den Haag HS,tram 4118668,tram 4118669,4118668,4118669,osm,,10.0,0.00,0.00,0,0
 gv,Den Haag HS,tram 4118669,1,4118669,3670840,osm,,332.5,0.00,4.50,0,0,level_crossing,286.2,205.8,117.7,84.8
 gv,Den Haag HS,tram 4118669,3,4118669,3670841,osm,,351.0,0.00,4.50,0,0,level_crossing,300.4,215.8,123.4,88.9
 gv,Den Haag HS,tram 4118669,4,4118669,3670842,osm,,351.0,0.00,4.50,0,0,level_crossing,300.4,215.8,123.4,88.9
-gv,Den Haag HS,tram 4118669,5,4118669,3670843,heuristic,gate-slow,,,,,,,,,,
-gv,Den Haag HS,tram 4118669,6,4118669,3670844,heuristic,gate-slow,,,,,,,,,,
+gv,Den Haag HS,tram 4118669,5,4118669,3670843,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
+gv,Den Haag HS,tram 4118669,6,4118669,3670844,osm,,384.1,0.00,0.00,0,1,level_crossing;lift_only,400.8,314.5,216.3,179.8
 gv,Den Haag HS,tram 4118669,A,4118669,4031129,osm,,328.7,0.00,0.00,0,0,level_crossing,268.2,193.7,109.0,77.5
 gv,Den Haag HS,tram 4118669,B,4118669,4118670,osm,,328.7,0.00,0.00,0,0,level_crossing,268.2,193.7,109.0,77.5
 gv,Den Haag HS,tram 4118669,C,4118669,4118672,osm,,188.5,0.00,0.00,0,0,level_crossing,160.4,115.8,65.2,46.3
@@ -3313,14 +3313,14 @@ gvm,Den Haag Mariahoeve,1,2,2992949,2992950,osm,,11.8,4.18,4.35,0,0,rise_estimat
 gvm,Den Haag Mariahoeve,1,4,2992949,2992952,osm,,25.9,3.40,4.35,0,0,rise_estimated,63.4,44.9,27.8,20.9
 gvm,Den Haag Mariahoeve,1,tram 4031103,2992949,4031103,osm,,300.0,0.00,4.35,0,0,level_crossing;rise_estimated,260.7,187.4,107.2,77.3
 gvm,Den Haag Mariahoeve,1,tram 4031104,2992949,4031104,osm,,309.1,0.00,4.35,0,0,level_crossing;rise_estimated,267.7,192.5,110.1,79.3
-gvm,Den Haag Mariahoeve,1,tram 4031367,2992949,4031367,heuristic,gate-slow,,,,,,,,,,
-gvm,Den Haag Mariahoeve,1,tram 4031368,2992949,4031368,heuristic,gate-slow,,,,,,,,,,
+gvm,Den Haag Mariahoeve,1,tram 4031367,2992949,4031367,osm,,406.3,0.00,4.35,0,0,rise_estimated,342.4,246.5,140.5,100.9
+gvm,Den Haag Mariahoeve,1,tram 4031368,2992949,4031368,osm,,404.4,5.66,4.35,0,0,direction_unknown;level_crossing;rise_estimated,363.6,261.6,150.2,108.1
 gvm,Den Haag Mariahoeve,2,1,2992950,2992949,osm,,11.8,4.35,4.18,0,0,rise_estimated,55.8,39.4,24.8,18.8
 gvm,Den Haag Mariahoeve,2,4,2992950,2992952,osm,,14.2,3.40,4.18,0,0,rise_estimated,53.8,38.0,23.8,18.1
 gvm,Den Haag Mariahoeve,2,tram 4031103,2992950,4031103,osm,,311.8,0.00,4.18,0,0,level_crossing;rise_estimated,269.2,193.6,110.7,79.7
 gvm,Den Haag Mariahoeve,2,tram 4031104,2992950,4031104,osm,,320.9,0.00,4.18,0,0,level_crossing;rise_estimated,276.2,198.7,113.5,81.7
-gvm,Den Haag Mariahoeve,2,tram 4031367,2992950,4031367,heuristic,gate-slow,,,,,,,,,,
-gvm,Den Haag Mariahoeve,2,tram 4031368,2992950,4031368,heuristic,gate-slow,,,,,,,,,,
+gvm,Den Haag Mariahoeve,2,tram 4031367,2992950,4031367,osm,,383.3,5.66,4.18,0,0,direction_unknown;rise_estimated,346.8,249.5,143.3,103.1
+gvm,Den Haag Mariahoeve,2,tram 4031368,2992950,4031368,osm,,392.7,5.66,4.18,0,0,direction_unknown;level_crossing;rise_estimated,354.0,254.7,146.2,105.2
 gvm,Den Haag Mariahoeve,4,1,2992952,2992949,osm,,25.9,4.35,3.40,0,0,rise_estimated,64.0,45.5,27.9,20.9
 gvm,Den Haag Mariahoeve,4,2,2992952,2992950,osm,,14.2,4.18,3.40,0,0,rise_estimated,54.4,38.5,24.0,18.0
 gvm,Den Haag Mariahoeve,4,tram 4031103,2992952,4031103,osm,,326.0,0.00,3.40,0,0,level_crossing,277.5,199.8,113.8,81.7
@@ -3332,24 +3332,24 @@ gvm,Den Haag Mariahoeve,tram 4031103,2,4031103,2992950,osm,,311.8,4.18,0.00,0,0,
 gvm,Den Haag Mariahoeve,tram 4031103,4,4031103,2992952,osm,,326.0,3.40,0.00,0,0,level_crossing,279.8,201.9,114.3,81.4
 gvm,Den Haag Mariahoeve,tram 4031103,tram 4031104,4031103,4031104,osm,,9.1,0.00,0.00,0,0,level_crossing,22.4,16.2,9.1,6.5
 gvm,Den Haag Mariahoeve,tram 4031103,tram 4031367,4031103,4031367,osm,,357.0,0.00,0.00,0,0,level_crossing,290.0,209.4,117.8,83.8
-gvm,Den Haag Mariahoeve,tram 4031103,tram 4031368,4031103,4031368,heuristic,gate-slow,,,,,,,,,,
+gvm,Den Haag Mariahoeve,tram 4031103,tram 4031368,4031103,4031368,osm,,395.3,0.00,0.00,0,0,level_crossing,319.5,230.7,129.8,92.3
 gvm,Den Haag Mariahoeve,tram 4031104,1,4031104,2992949,osm,,309.1,4.35,0.00,0,0,level_crossing;rise_estimated,270.6,195.3,110.8,78.9
 gvm,Den Haag Mariahoeve,tram 4031104,2,4031104,2992950,osm,,320.9,4.18,0.00,0,0,level_crossing;rise_estimated,279.0,201.3,114.1,81.3
 gvm,Den Haag Mariahoeve,tram 4031104,4,4031104,2992952,osm,,335.0,3.40,0.00,0,0,level_crossing,286.7,206.9,117.1,83.4
 gvm,Den Haag Mariahoeve,tram 4031104,tram 4031103,4031104,4031103,osm,,9.1,0.00,0.00,0,0,level_crossing,22.4,16.2,9.1,6.5
 gvm,Den Haag Mariahoeve,tram 4031104,tram 4031367,4031104,4031367,osm,,366.0,0.00,0.00,0,0,level_crossing,296.9,214.4,120.6,85.8
-gvm,Den Haag Mariahoeve,tram 4031104,tram 4031368,4031104,4031368,heuristic,gate-slow,,,,,,,,,,
-gvm,Den Haag Mariahoeve,tram 4031367,1,4031367,2992949,heuristic,gate-slow,,,,,,,,,,
-gvm,Den Haag Mariahoeve,tram 4031367,2,4031367,2992950,heuristic,gate-slow,,,,,,,,,,
+gvm,Den Haag Mariahoeve,tram 4031104,tram 4031368,4031104,4031368,osm,,389.9,0.00,0.00,0,0,,315.3,227.7,128.1,91.1
+gvm,Den Haag Mariahoeve,tram 4031367,1,4031367,2992949,osm,,406.3,4.35,0.00,0,0,rise_estimated,345.3,249.3,141.1,100.5
+gvm,Den Haag Mariahoeve,tram 4031367,2,4031367,2992950,osm,,383.3,4.18,5.66,0,0,direction_unknown;rise_estimated,345.8,248.6,143.1,102.9
 gvm,Den Haag Mariahoeve,tram 4031367,4,4031367,2992952,osm,,285.6,0.00,2.26,0,0,direction_unknown;rise_estimated,242.6,174.8,99.3,71.1
 gvm,Den Haag Mariahoeve,tram 4031367,tram 4031103,4031367,4031103,osm,,357.0,0.00,0.00,0,0,level_crossing,290.0,209.4,117.8,83.8
 gvm,Den Haag Mariahoeve,tram 4031367,tram 4031104,4031367,4031104,osm,,366.0,0.00,0.00,0,0,level_crossing,296.9,214.4,120.6,85.8
 gvm,Den Haag Mariahoeve,tram 4031367,tram 4031368,4031367,4031368,osm,,50.3,0.00,0.00,0,0,level_crossing,54.1,39.1,22.0,15.6
-gvm,Den Haag Mariahoeve,tram 4031368,1,4031368,2992949,heuristic,gate-slow,,,,,,,,,,
-gvm,Den Haag Mariahoeve,tram 4031368,2,4031368,2992950,heuristic,gate-slow,,,,,,,,,,
+gvm,Den Haag Mariahoeve,tram 4031368,1,4031368,2992949,osm,,404.4,4.35,5.66,0,0,direction_unknown;level_crossing;rise_estimated,362.7,260.8,150.0,108.2
+gvm,Den Haag Mariahoeve,tram 4031368,2,4031368,2992950,osm,,392.7,4.18,5.66,0,0,direction_unknown;level_crossing;rise_estimated,353.0,253.8,146.0,105.4
 gvm,Den Haag Mariahoeve,tram 4031368,4,4031368,2992952,osm,,295.0,0.00,2.26,0,0,direction_unknown;level_crossing;rise_estimated,249.8,180.0,102.2,73.2
-gvm,Den Haag Mariahoeve,tram 4031368,tram 4031103,4031368,4031103,heuristic,gate-slow,,,,,,,,,,
-gvm,Den Haag Mariahoeve,tram 4031368,tram 4031104,4031368,4031104,heuristic,gate-slow,,,,,,,,,,
+gvm,Den Haag Mariahoeve,tram 4031368,tram 4031103,4031368,4031103,osm,,395.3,0.00,0.00,0,0,level_crossing,319.5,230.7,129.8,92.3
+gvm,Den Haag Mariahoeve,tram 4031368,tram 4031104,4031368,4031104,osm,,389.9,0.00,0.00,0,0,,315.3,227.7,128.1,91.1
 gvm,Den Haag Mariahoeve,tram 4031368,tram 4031367,4031368,4031367,osm,,50.3,0.00,0.00,0,0,level_crossing,54.1,39.1,22.0,15.6
 gvmw,Den Haag Moerwijk,1,3,2992955,2992957,osm,,27.6,0.00,0.00,0,2,lift_only,216.6,206.4,194.9,190.6
 gvmw,Den Haag Moerwijk,1,tram 4031249,2992955,4031249,osm,,59.7,0.00,0.00,0,1,lift_only,151.3,134.3,114.9,107.7
@@ -6171,14 +6171,14 @@ rtn,Rotterdam Noord,1,tram 3989388,2993776,3989388,heuristic,no-path,,,,,,,,,,
 rtn,Rotterdam Noord,1,tram 3989398,2993776,3989398,heuristic,no-path,,,,,,,,,,
 rtn,Rotterdam Noord,1,tram 3989428,2993776,3989428,heuristic,no-path,,,,,,,,,,
 rtn,Rotterdam Noord,2,1,2993777,2993776,heuristic,no-path,,,,,,,,,,
-rtn,Rotterdam Noord,2,tram 3989364,2993777,3989364,heuristic,gate-slow,,,,,,,,,,
+rtn,Rotterdam Noord,2,tram 3989364,2993777,3989364,osm,,640.7,0.00,0.00,0,0,level_crossing,508.2,367.1,206.5,146.8
 rtn,Rotterdam Noord,2,tram 3989365,2993777,3989365,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,2,tram 3989387,2993777,3989387,heuristic,unmapped,,,,,,,,,,
-rtn,Rotterdam Noord,2,tram 3989388,2993777,3989388,heuristic,gate-slow,,,,,,,,,,
-rtn,Rotterdam Noord,2,tram 3989398,2993777,3989398,heuristic,gate-slow,,,,,,,,,,
-rtn,Rotterdam Noord,2,tram 3989428,2993777,3989428,heuristic,gate-slow,,,,,,,,,,
+rtn,Rotterdam Noord,2,tram 3989388,2993777,3989388,osm,,646.3,0.00,0.00,0,0,level_crossing,512.5,370.2,208.2,148.1
+rtn,Rotterdam Noord,2,tram 3989398,2993777,3989398,osm,,630.3,0.00,0.00,0,0,level_crossing,500.2,361.3,203.2,144.5
+rtn,Rotterdam Noord,2,tram 3989428,2993777,3989428,osm,,733.7,0.00,0.00,0,0,level_crossing,579.8,418.7,235.5,167.5
 rtn,Rotterdam Noord,tram 3989364,1,3989364,2993776,heuristic,no-path,,,,,,,,,,
-rtn,Rotterdam Noord,tram 3989364,2,3989364,2993777,heuristic,gate-slow,,,,,,,,,,
+rtn,Rotterdam Noord,tram 3989364,2,3989364,2993777,osm,,640.7,0.00,0.00,0,0,level_crossing,508.2,367.1,206.5,146.8
 rtn,Rotterdam Noord,tram 3989364,tram 3989365,3989364,3989365,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989364,tram 3989387,3989364,3989387,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989364,tram 3989388,3989364,3989388,osm,,51.0,0.00,0.00,0,0,level_crossing,54.6,39.4,22.2,15.8
@@ -6199,21 +6199,21 @@ rtn,Rotterdam Noord,tram 3989387,tram 3989388,3989387,3989388,heuristic,unmapped
 rtn,Rotterdam Noord,tram 3989387,tram 3989398,3989387,3989398,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989387,tram 3989428,3989387,3989428,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989388,1,3989388,2993776,heuristic,no-path,,,,,,,,,,
-rtn,Rotterdam Noord,tram 3989388,2,3989388,2993777,heuristic,gate-slow,,,,,,,,,,
+rtn,Rotterdam Noord,tram 3989388,2,3989388,2993777,osm,,646.3,0.00,0.00,0,0,level_crossing,512.5,370.2,208.2,148.1
 rtn,Rotterdam Noord,tram 3989388,tram 3989364,3989388,3989364,osm,,51.0,0.00,0.00,0,0,level_crossing,54.6,39.4,22.2,15.8
 rtn,Rotterdam Noord,tram 3989388,tram 3989365,3989388,3989365,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989388,tram 3989387,3989388,3989387,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989388,tram 3989398,3989388,3989398,osm,,87.9,0.00,0.00,0,0,level_crossing,83.0,59.9,33.7,24.0
 rtn,Rotterdam Noord,tram 3989388,tram 3989428,3989388,3989428,osm,,191.3,0.00,0.00,0,0,level_crossing,162.5,117.4,66.0,47.0
 rtn,Rotterdam Noord,tram 3989398,1,3989398,2993776,heuristic,no-path,,,,,,,,,,
-rtn,Rotterdam Noord,tram 3989398,2,3989398,2993777,heuristic,gate-slow,,,,,,,,,,
+rtn,Rotterdam Noord,tram 3989398,2,3989398,2993777,osm,,630.3,0.00,0.00,0,0,level_crossing,500.2,361.3,203.2,144.5
 rtn,Rotterdam Noord,tram 3989398,tram 3989364,3989398,3989364,osm,,65.4,0.00,0.00,0,0,level_crossing,65.7,47.4,26.7,19.0
 rtn,Rotterdam Noord,tram 3989398,tram 3989365,3989398,3989365,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989398,tram 3989387,3989398,3989387,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989398,tram 3989388,3989398,3989388,osm,,87.9,0.00,0.00,0,0,level_crossing,83.0,59.9,33.7,24.0
 rtn,Rotterdam Noord,tram 3989398,tram 3989428,3989398,3989428,osm,,114.8,0.00,0.00,0,0,level_crossing,103.7,74.9,42.1,30.0
 rtn,Rotterdam Noord,tram 3989428,1,3989428,2993776,heuristic,no-path,,,,,,,,,,
-rtn,Rotterdam Noord,tram 3989428,2,3989428,2993777,heuristic,gate-slow,,,,,,,,,,
+rtn,Rotterdam Noord,tram 3989428,2,3989428,2993777,osm,,733.7,0.00,0.00,0,0,level_crossing,579.8,418.7,235.5,167.5
 rtn,Rotterdam Noord,tram 3989428,tram 3989364,3989428,3989364,osm,,168.7,0.00,0.00,0,0,level_crossing,145.2,104.8,59.0,41.9
 rtn,Rotterdam Noord,tram 3989428,tram 3989365,3989428,3989365,heuristic,unmapped,,,,,,,,,,
 rtn,Rotterdam Noord,tram 3989428,tram 3989387,3989428,3989387,heuristic,unmapped,,,,,,,,,,
@@ -6622,8 +6622,8 @@ ut,Utrecht Centraal,1,B1,2993986,3923743,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.
 ut,Utrecht Centraal,1,B2,2993986,4118547,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,1,B3,2993986,4118548,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,1,B4,2993986,3923746,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
-ut,Utrecht Centraal,1,H1,2993986,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,1,H2,2993986,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,1,H1,2993986,3923776,osm,,373.9,0.00,5.78,1,0,,359.1,248.8,147.0,108.2
+ut,Utrecht Centraal,1,H2,2993986,3923769,osm,,429.4,1.02,4.50,0,0,,364.8,258.5,149.8,107.7
 ut,Utrecht Centraal,2,1,2994003,2993986,osm,,10.1,0.00,0.00,0,0,,23.2,16.7,9.4,6.7
 ut,Utrecht Centraal,2,3,2994003,2994006,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 ut,Utrecht Centraal,2,4,2994003,2994007,osm,,41.1,0.00,0.00,0,0,,47.0,33.9,19.1,13.6
@@ -6643,8 +6643,8 @@ ut,Utrecht Centraal,2,B1,2994003,3923743,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.
 ut,Utrecht Centraal,2,B2,2994003,4118547,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,2,B3,2994003,4118548,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,2,B4,2994003,3923746,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
-ut,Utrecht Centraal,2,H1,2994003,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,2,H2,2994003,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,2,H1,2994003,3923776,osm,,373.9,0.00,5.78,1,0,,359.1,248.8,147.0,108.2
+ut,Utrecht Centraal,2,H2,2994003,3923769,osm,,429.4,1.02,4.50,0,0,,364.8,258.5,149.8,107.7
 ut,Utrecht Centraal,3,1,2994006,2993986,osm,,13.5,0.00,0.00,0,0,,25.8,18.6,10.5,7.4
 ut,Utrecht Centraal,3,2,2994006,2994003,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 ut,Utrecht Centraal,3,4,2994006,2994007,osm,,41.1,0.00,0.00,0,0,,47.0,33.9,19.1,13.6
@@ -6664,8 +6664,8 @@ ut,Utrecht Centraal,3,B1,2994006,3923743,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.
 ut,Utrecht Centraal,3,B2,2994006,4118547,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,3,B3,2994006,4118548,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,3,B4,2994006,3923746,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
-ut,Utrecht Centraal,3,H1,2994006,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,3,H2,2994006,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,3,H1,2994006,3923776,osm,,373.9,0.00,5.78,1,0,,359.1,248.8,147.0,107.1
+ut,Utrecht Centraal,3,H2,2994006,3923769,osm,,411.9,1.02,4.50,0,0,,351.3,252.9,144.3,103.8
 ut,Utrecht Centraal,4,1,2994007,2993986,osm,,43.8,0.00,0.00,0,0,,49.1,35.4,19.9,14.2
 ut,Utrecht Centraal,4,2,2994007,2994003,osm,,41.1,0.00,0.00,0,0,,47.0,33.9,19.1,13.6
 ut,Utrecht Centraal,4,3,2994007,2994006,osm,,41.1,0.00,0.00,0,0,,47.0,33.9,19.1,13.6
@@ -6685,8 +6685,8 @@ ut,Utrecht Centraal,4,B1,2994007,3923743,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.
 ut,Utrecht Centraal,4,B2,2994007,4118547,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,4,B3,2994007,4118548,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
 ut,Utrecht Centraal,4,B4,2994007,3923746,osm,,58.6,0.00,6.97,1,0,,120.5,76.2,50.4,39.8
-ut,Utrecht Centraal,4,H1,2994007,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,4,H2,2994007,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,4,H1,2994007,3923776,osm,,373.9,0.00,5.78,1,0,,359.1,248.8,147.0,107.1
+ut,Utrecht Centraal,4,H2,2994007,3923769,osm,,411.9,1.02,4.50,0,0,,351.3,252.9,144.3,103.8
 ut,Utrecht Centraal,5,1,2994010,2993986,osm,,27.4,0.00,0.00,0,0,,36.5,26.3,14.8,10.5
 ut,Utrecht Centraal,5,2,2994010,2994003,osm,,27.4,0.00,0.00,0,0,,36.5,26.3,14.8,10.5
 ut,Utrecht Centraal,5,3,2994010,2994006,osm,,27.4,0.00,0.00,0,0,,36.5,26.3,14.8,10.5
@@ -6706,8 +6706,8 @@ ut,Utrecht Centraal,5,B1,2994010,3923743,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.
 ut,Utrecht Centraal,5,B2,2994010,4118547,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.3,41.7
 ut,Utrecht Centraal,5,B3,2994010,4118548,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.3,41.7
 ut,Utrecht Centraal,5,B4,2994010,3923746,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.3,41.7
-ut,Utrecht Centraal,5,H1,2994010,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,5,H2,2994010,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,5,H1,2994010,3923776,osm,,356.2,0.00,5.78,1,0,,345.5,238.9,141.5,102.8
+ut,Utrecht Centraal,5,H2,2994010,3923769,osm,,393.0,1.02,4.42,0,0,,336.5,242.2,138.3,99.5
 ut,Utrecht Centraal,7,1,2994013,2993986,osm,,27.4,0.00,0.00,0,0,,36.5,26.3,14.8,10.5
 ut,Utrecht Centraal,7,2,2994013,2994003,osm,,27.4,0.00,0.00,0,0,,36.5,26.3,14.8,10.5
 ut,Utrecht Centraal,7,3,2994013,2994006,osm,,27.4,0.00,0.00,0,0,,36.5,26.3,14.8,10.5
@@ -6727,8 +6727,8 @@ ut,Utrecht Centraal,7,B1,2994013,3923743,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.
 ut,Utrecht Centraal,7,B2,2994013,4118547,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.3,41.7
 ut,Utrecht Centraal,7,B3,2994013,4118548,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.3,41.7
 ut,Utrecht Centraal,7,B4,2994013,3923746,osm,,71.0,0.00,6.97,1,0,,127.0,81.9,53.3,41.7
-ut,Utrecht Centraal,7,H1,2994013,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,7,H2,2994013,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,7,H1,2994013,3923776,osm,,356.2,0.00,5.78,1,0,,345.5,238.9,141.5,102.8
+ut,Utrecht Centraal,7,H2,2994013,3923769,osm,,393.0,1.02,4.42,0,0,,336.5,242.2,138.3,99.5
 ut,Utrecht Centraal,8,1,2994016,2993986,osm,,46.0,5.78,4.50,0,0,,88.9,63.2,38.6,28.8
 ut,Utrecht Centraal,8,2,2994016,2994003,osm,,46.0,5.78,4.50,0,0,,88.9,63.2,38.6,28.8
 ut,Utrecht Centraal,8,3,2994016,2994006,osm,,47.0,4.50,4.50,0,0,,84.5,60.1,36.6,27.3
@@ -6748,8 +6748,8 @@ ut,Utrecht Centraal,8,B1,2994016,3923743,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.
 ut,Utrecht Centraal,8,B2,2994016,4118547,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.9,47.1
 ut,Utrecht Centraal,8,B3,2994016,4118548,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.9,47.1
 ut,Utrecht Centraal,8,B4,2994016,3923746,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.9,47.1
-ut,Utrecht Centraal,8,H1,2994016,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,8,H2,2994016,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,8,H1,2994016,3923776,osm,,332.2,0.00,5.78,1,0,,327.0,225.6,134.0,98.2
+ut,Utrecht Centraal,8,H2,2994016,3923769,osm,,371.9,1.02,4.50,0,0,,320.5,230.6,131.8,94.9
 ut,Utrecht Centraal,9,1,2994019,2993986,osm,,46.0,5.78,4.50,0,0,,88.9,63.2,38.6,28.8
 ut,Utrecht Centraal,9,2,2994019,2994003,osm,,46.0,5.78,4.50,0,0,,88.9,63.2,38.6,28.8
 ut,Utrecht Centraal,9,3,2994019,2994006,osm,,47.0,4.50,4.50,0,0,,84.5,60.1,36.6,27.3
@@ -6769,8 +6769,8 @@ ut,Utrecht Centraal,9,B1,2994019,3923743,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.
 ut,Utrecht Centraal,9,B2,2994019,4118547,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.9,47.1
 ut,Utrecht Centraal,9,B3,2994019,4118548,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.9,47.1
 ut,Utrecht Centraal,9,B4,2994019,3923746,osm,,95.1,0.00,6.97,1,0,,145.6,95.3,60.9,47.1
-ut,Utrecht Centraal,9,H1,2994019,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,9,H2,2994019,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,9,H1,2994019,3923776,osm,,332.2,0.00,5.78,1,0,,327.0,225.6,134.0,98.2
+ut,Utrecht Centraal,9,H2,2994019,3923769,osm,,371.9,1.02,4.50,0,0,,320.5,230.6,131.8,94.9
 ut,Utrecht Centraal,11,1,2993987,2993986,osm,,68.5,5.78,4.59,0,0,,106.5,75.9,45.8,33.9
 ut,Utrecht Centraal,11,2,2993987,2994003,osm,,68.5,5.78,4.59,0,0,,106.5,75.9,45.8,33.9
 ut,Utrecht Centraal,11,3,2993987,2994006,osm,,71.7,4.50,4.50,0,0,,103.5,73.8,44.3,32.8
@@ -6790,7 +6790,7 @@ ut,Utrecht Centraal,11,B1,2993987,3923743,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,
 ut,Utrecht Centraal,11,B2,2993987,4118547,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,68.0,52.2
 ut,Utrecht Centraal,11,B3,2993987,4118548,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,68.0,52.2
 ut,Utrecht Centraal,11,B4,2993987,3923746,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,68.0,52.2
-ut,Utrecht Centraal,11,H1,2993987,3923776,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,11,H1,2993987,3923776,osm,,309.5,0.00,5.78,1,0,,309.5,213.0,126.9,93.9
 ut,Utrecht Centraal,11,H2,2993987,3923769,osm,,352.9,1.02,4.50,0,0,,305.9,220.1,125.9,90.7
 ut,Utrecht Centraal,12,1,2993990,2993986,osm,,68.5,5.78,4.59,0,0,,106.5,75.9,45.8,33.9
 ut,Utrecht Centraal,12,2,2993990,2994003,osm,,68.5,5.78,4.59,0,0,,106.5,75.9,45.8,33.9
@@ -6811,7 +6811,7 @@ ut,Utrecht Centraal,12,B1,2993990,3923743,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,
 ut,Utrecht Centraal,12,B2,2993990,4118547,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,68.0,52.2
 ut,Utrecht Centraal,12,B3,2993990,4118548,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,68.0,52.2
 ut,Utrecht Centraal,12,B4,2993990,3923746,osm,,118.0,0.00,6.97,1,0,,163.2,108.0,68.0,52.2
-ut,Utrecht Centraal,12,H1,2993990,3923776,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,12,H1,2993990,3923776,osm,,309.5,0.00,5.78,1,0,,309.5,213.0,126.9,93.9
 ut,Utrecht Centraal,12,H2,2993990,3923769,osm,,352.9,1.02,4.50,0,0,,305.9,220.1,125.9,90.7
 ut,Utrecht Centraal,14,1,2993993,2993986,osm,,92.5,5.78,4.42,0,0,,124.4,88.8,53.0,39.0
 ut,Utrecht Centraal,14,2,2993993,2994003,osm,,92.5,5.78,4.42,0,0,,124.4,88.8,53.0,39.0
@@ -6958,8 +6958,8 @@ ut,Utrecht Centraal,B1,21,3923743,2994005,osm,,186.6,6.97,0.00,1,0,,224.4,150.8,
 ut,Utrecht Centraal,B1,B2,3923743,4118547,osm,,36.6,0.00,0.00,0,0,,43.5,31.4,17.7,12.6
 ut,Utrecht Centraal,B1,B3,3923743,4118548,osm,,72.3,0.00,0.00,0,0,,71.0,51.3,28.8,20.5
 ut,Utrecht Centraal,B1,B4,3923743,3923746,osm,,75.9,0.00,0.00,0,0,,73.8,53.3,30.0,21.3
-ut,Utrecht Centraal,B1,H1,3923743,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,B1,H2,3923743,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,B1,H1,3923743,3923776,osm,,423.6,6.97,5.78,0,0,,388.4,277.8,160.9,116.1
+ut,Utrecht Centraal,B1,H2,3923743,3923769,osm,,441.2,6.97,5.78,0,0,level_crossing,401.9,287.6,166.4,120.0
 ut,Utrecht Centraal,B2,1,4118547,2993986,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
 ut,Utrecht Centraal,B2,2,4118547,2994003,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
 ut,Utrecht Centraal,B2,3,4118547,2994006,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
@@ -6979,8 +6979,8 @@ ut,Utrecht Centraal,B2,21,4118547,2994005,osm,,186.6,6.97,0.00,1,0,,224.4,150.8,
 ut,Utrecht Centraal,B2,B1,4118547,3923743,osm,,36.6,0.00,0.00,0,0,,43.5,31.4,17.7,12.6
 ut,Utrecht Centraal,B2,B3,4118547,4118548,osm,,36.5,0.00,0.00,0,0,,43.5,31.4,17.7,12.6
 ut,Utrecht Centraal,B2,B4,4118547,3923746,osm,,39.3,0.00,0.00,0,0,,45.6,32.9,18.5,13.2
-ut,Utrecht Centraal,B2,H1,4118547,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,B2,H2,4118547,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,B2,H1,4118547,3923776,osm,,423.6,6.97,5.78,0,0,,388.4,277.8,160.9,116.1
+ut,Utrecht Centraal,B2,H2,4118547,3923769,osm,,441.2,6.97,5.78,0,0,level_crossing,401.9,287.6,166.4,120.0
 ut,Utrecht Centraal,B3,1,4118548,2993986,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
 ut,Utrecht Centraal,B3,2,4118548,2994003,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
 ut,Utrecht Centraal,B3,3,4118548,2994006,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
@@ -7000,8 +7000,8 @@ ut,Utrecht Centraal,B3,21,4118548,2994005,osm,,186.6,6.97,0.00,1,0,,224.4,150.8,
 ut,Utrecht Centraal,B3,B1,4118548,3923743,osm,,72.3,0.00,0.00,0,0,,71.0,51.3,28.8,20.5
 ut,Utrecht Centraal,B3,B2,4118548,4118547,osm,,36.5,0.00,0.00,0,0,,43.5,31.4,17.7,12.6
 ut,Utrecht Centraal,B3,B4,4118548,3923746,osm,,13.0,0.00,0.00,0,0,,25.4,18.3,10.3,7.3
-ut,Utrecht Centraal,B3,H1,4118548,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,B3,H2,4118548,3923769,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,B3,H1,4118548,3923776,osm,,423.6,6.97,5.78,0,0,,388.4,277.8,160.9,116.1
+ut,Utrecht Centraal,B3,H2,4118548,3923769,osm,,441.2,6.97,5.78,0,0,level_crossing,401.9,287.6,166.4,120.0
 ut,Utrecht Centraal,B4,1,3923746,2993986,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
 ut,Utrecht Centraal,B4,2,3923746,2994003,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
 ut,Utrecht Centraal,B4,3,3923746,2994006,osm,,58.6,6.97,0.00,1,0,,125.1,77.8,51.5,39.1
@@ -7021,49 +7021,49 @@ ut,Utrecht Centraal,B4,21,3923746,2994005,osm,,186.6,6.97,0.00,1,0,,224.4,150.8,
 ut,Utrecht Centraal,B4,B1,3923746,3923743,osm,,75.9,0.00,0.00,0,0,,73.8,53.3,30.0,21.3
 ut,Utrecht Centraal,B4,B2,3923746,4118547,osm,,39.3,0.00,0.00,0,0,,45.6,32.9,18.5,13.2
 ut,Utrecht Centraal,B4,B3,3923746,4118548,osm,,13.0,0.00,0.00,0,0,,25.4,18.3,10.3,7.3
-ut,Utrecht Centraal,B4,H1,3923746,3923776,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,B4,H2,3923746,3923769,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,1,3923776,2993986,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,2,3923776,2994003,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,3,3923776,2994006,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,4,3923776,2994007,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,5,3923776,2994010,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,7,3923776,2994013,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,8,3923776,2994016,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,9,3923776,2994019,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,11,3923776,2993987,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,12,3923776,2993990,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,B4,H1,3923746,3923776,osm,,423.6,6.97,5.78,0,0,,388.4,277.8,160.9,116.1
+ut,Utrecht Centraal,B4,H2,3923746,3923769,osm,,441.2,6.97,5.78,0,0,level_crossing,401.9,287.6,166.4,120.0
+ut,Utrecht Centraal,H1,1,3923776,2993986,osm,,373.9,5.78,0.00,1,0,,362.9,252.4,147.9,107.6
+ut,Utrecht Centraal,H1,2,3923776,2994003,osm,,373.9,5.78,0.00,1,0,,362.9,252.4,147.9,107.6
+ut,Utrecht Centraal,H1,3,3923776,2994006,osm,,373.9,5.78,0.00,1,0,,362.9,252.4,147.9,106.8
+ut,Utrecht Centraal,H1,4,3923776,2994007,osm,,373.9,5.78,0.00,1,0,,362.9,252.4,147.9,106.8
+ut,Utrecht Centraal,H1,5,3923776,2994010,osm,,356.1,5.78,0.00,1,0,,349.2,242.5,142.3,102.5
+ut,Utrecht Centraal,H1,7,3923776,2994013,osm,,356.1,5.78,0.00,1,0,,349.2,242.5,142.3,102.5
+ut,Utrecht Centraal,H1,8,3923776,2994016,osm,,332.2,5.78,0.00,1,0,,330.8,229.3,134.8,97.9
+ut,Utrecht Centraal,H1,9,3923776,2994019,osm,,332.2,5.78,0.00,1,0,,330.8,229.3,134.8,97.9
+ut,Utrecht Centraal,H1,11,3923776,2993987,osm,,309.4,5.78,0.00,1,0,,313.3,216.6,127.7,93.3
+ut,Utrecht Centraal,H1,12,3923776,2993990,osm,,309.4,5.78,0.00,1,0,,313.3,216.6,127.7,93.3
 ut,Utrecht Centraal,H1,14,3923776,2993993,osm,,284.7,5.78,0.00,1,0,,294.3,202.9,120.0,87.8
 ut,Utrecht Centraal,H1,15,3923776,2993996,osm,,284.7,5.78,0.00,1,0,,294.3,202.9,120.0,87.8
 ut,Utrecht Centraal,H1,18,3923776,2993997,osm,,259.7,5.78,0.00,1,0,,274.1,188.6,111.8,82.0
 ut,Utrecht Centraal,H1,19,3923776,2994000,osm,,259.7,5.78,0.00,1,0,,274.1,188.6,111.8,82.0
 ut,Utrecht Centraal,H1,20,3923776,2994004,osm,,240.4,5.78,0.00,1,0,,260.2,178.3,106.2,78.0
 ut,Utrecht Centraal,H1,21,3923776,2994005,osm,,240.4,5.78,0.00,1,0,,260.2,178.3,106.2,78.0
-ut,Utrecht Centraal,H1,B1,3923776,3923743,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,B2,3923776,4118547,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,B3,3923776,4118548,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H1,B4,3923776,3923746,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,H1,B1,3923776,3923743,osm,,423.6,5.78,6.97,0,0,,387.6,278.4,160.8,116.2
+ut,Utrecht Centraal,H1,B2,3923776,4118547,osm,,423.6,5.78,6.97,0,0,,387.6,278.4,160.8,116.2
+ut,Utrecht Centraal,H1,B3,3923776,4118548,osm,,423.6,5.78,6.97,0,0,,387.6,278.4,160.8,116.2
+ut,Utrecht Centraal,H1,B4,3923776,3923746,osm,,423.6,5.78,6.97,0,0,,387.6,278.4,160.8,116.2
 ut,Utrecht Centraal,H1,H2,3923776,3923769,osm,,19.3,0.00,0.00,0,0,level_crossing,30.2,21.8,12.3,8.7
-ut,Utrecht Centraal,H2,1,3923769,2993986,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,2,3923769,2994003,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,3,3923769,2994006,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,4,3923769,2994007,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,5,3923769,2994010,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,7,3923769,2994013,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,8,3923769,2994016,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,9,3923769,2994019,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,11,3923769,2993987,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,12,3923769,2993990,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,H2,1,3923769,2993986,osm,,429.4,4.50,1.02,0,0,,367.1,262.2,150.3,107.3
+ut,Utrecht Centraal,H2,2,3923769,2994003,osm,,429.4,4.50,1.02,0,0,,367.1,262.2,150.3,107.3
+ut,Utrecht Centraal,H2,3,3923769,2994006,osm,,411.9,4.50,1.02,0,0,,353.6,255.1,144.9,103.4
+ut,Utrecht Centraal,H2,4,3923769,2994007,osm,,411.9,4.50,1.02,0,0,,353.6,255.1,144.9,103.4
+ut,Utrecht Centraal,H2,5,3923769,2994010,osm,,393.0,4.42,1.02,0,0,,338.8,244.3,138.8,99.1
+ut,Utrecht Centraal,H2,7,3923769,2994013,osm,,393.0,4.42,1.02,0,0,,338.8,244.3,138.8,99.1
+ut,Utrecht Centraal,H2,8,3923769,2994016,osm,,371.9,4.50,1.02,0,0,,322.9,232.8,132.4,94.5
+ut,Utrecht Centraal,H2,9,3923769,2994019,osm,,371.9,4.50,1.02,0,0,,322.9,232.8,132.4,94.5
+ut,Utrecht Centraal,H2,11,3923769,2993987,osm,,352.9,4.50,1.02,0,0,,308.2,222.3,126.4,90.3
+ut,Utrecht Centraal,H2,12,3923769,2993990,osm,,352.9,4.50,1.02,0,0,,308.2,222.3,126.4,90.3
 ut,Utrecht Centraal,H2,14,3923769,2993993,osm,,332.0,4.50,1.02,0,0,,292.2,210.7,119.9,85.7
 ut,Utrecht Centraal,H2,15,3923769,2993996,osm,,332.0,4.50,1.02,0,0,,292.2,210.7,119.9,85.7
 ut,Utrecht Centraal,H2,18,3923769,2993997,osm,,277.2,5.78,0.00,1,0,level_crossing,287.5,198.3,117.3,85.9
 ut,Utrecht Centraal,H2,19,3923769,2994000,osm,,277.2,5.78,0.00,1,0,level_crossing,287.5,198.3,117.3,85.9
 ut,Utrecht Centraal,H2,20,3923769,2994004,osm,,257.9,5.78,0.00,1,0,level_crossing,273.7,188.0,111.6,81.9
 ut,Utrecht Centraal,H2,21,3923769,2994005,osm,,257.9,5.78,0.00,1,0,level_crossing,273.7,188.0,111.6,81.9
-ut,Utrecht Centraal,H2,B1,3923769,3923743,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,B2,3923769,4118547,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,B3,3923769,4118548,heuristic,gate-slow,,,,,,,,,,
-ut,Utrecht Centraal,H2,B4,3923769,3923746,heuristic,gate-slow,,,,,,,,,,
+ut,Utrecht Centraal,H2,B1,3923769,3923743,osm,,441.2,5.78,6.97,0,0,level_crossing,401.1,288.2,166.3,120.2
+ut,Utrecht Centraal,H2,B2,3923769,4118547,osm,,441.2,5.78,6.97,0,0,level_crossing,401.1,288.2,166.3,120.2
+ut,Utrecht Centraal,H2,B3,3923769,4118548,osm,,441.2,5.78,6.97,0,0,level_crossing,401.1,288.2,166.3,120.2
+ut,Utrecht Centraal,H2,B4,3923769,3923746,osm,,441.2,5.78,6.97,0,0,level_crossing,401.1,288.2,166.3,120.2
 ut,Utrecht Centraal,H2,H1,3923769,3923776,osm,,19.3,0.00,0.00,0,0,level_crossing,30.2,21.8,12.3,8.7
 utlr,Utrecht Leidsche Rijn,1,4,2862913,2862914,osm,,194.3,3.30,0.00,0,0,rise_estimated,178.0,128.5,73.0,52.0
 utlr,Utrecht Leidsche Rijn,4,1,2862914,2862913,osm,,194.3,0.00,3.30,0,0,rise_estimated,175.8,126.4,72.5,52.3
