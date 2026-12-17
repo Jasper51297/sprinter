@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -580,3 +581,140 @@ def test_every_complex_of_the_rail_and_metro_fixture_keeps_its_id_with_trams(
     before, after = platforms(rail_metro), platforms(with_trams)
     assert {k: after[k] for k in before} == before
     assert {mode for k, (_, mode) in after.items() if k not in before} == {"tram"}
+
+
+def _with_tram_areas(areas: list[tuple[str, str, float, float]]) -> dict[str, str]:
+    """NETWORK plus one tram line through the given stop areas (id, name, lat, lon), each with
+    one stop of the same name."""
+    files = dict(NETWORK)
+    stops = []
+    times = []
+    for n, (area, name, lat, lon) in enumerate(areas):
+        stops.append(f'{area},,"{name}",{lat},{lon},1,,')
+        stops.append(f'{area}-P,,"{name}",{lat},{lon},0,{area},')
+        times.append(f"TT1,{n + 1},{area}-P,08:{n:02d}:00,08:{n:02d}:00,0,0")
+    files["routes.txt"] = NETWORK["routes.txt"].rstrip() + "\nR_T,RET,23,,0\n"
+    files["stops.txt"] = NETWORK["stops.txt"].rstrip() + "\n" + "\n".join(stops) + "\n"
+    files["trips.txt"] = NETWORK["trips.txt"].rstrip() + "\nR_T,S1,TT1,RET:23:1,End,,,\n"
+    files["stop_times.txt"] = NETWORK["stop_times.txt"].rstrip() + "\n" + "\n".join(times) + "\n"
+    return files
+
+
+def test_feed_names_that_are_not_plain_text_never_reach_the_station_picker(
+    tmp_path: Path,
+) -> None:
+    """Stop-area names become complex names and other names, which the station picker shows:
+    they follow the rules of the curated aliases (plain text, at most 60 characters). A name
+    with a bidi override, a zero-width space or 61 characters is left out; a complex whose own
+    name fails takes its stop-area id."""
+    near = 51.9222  # 299 m south of Rotterdam Centraal: tram stops join the station
+    areas = [
+        ("stoparea:t1", "Weena", near, 4.4690),
+        ("stoparea:t2", "Weena‮beurt", near, 4.4691),
+        ("stoparea:t3", "Wee​na Zuid", near, 4.4692),
+        ("stoparea:t4", "W" * 61, near, 4.4693),
+        ("stoparea:t5", "W" * 60, near, 4.4694),
+        ("stoparea:far1", "Lonely⁦", 52.05, 4.5),
+        ("stoparea:far2", "Elsewhere", 52.06, 4.5),
+    ]
+    feed = write_feed(tmp_path / "feed.zip", _with_tram_areas(areas))
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    snap = load_snapshot(tmp_path / "snap")
+    by_id = {c.id: c for c in snap.complexes}
+    assert by_id["stoparea:rtd"].other_names == ("W" * 60, "Weena")
+    assert by_id["stoparea:far1"].name == "stoparea:far1"  # its own name fails: its id
+    assert by_id["stoparea:far2"].name == "Elsewhere"
+    assert report.unnamed_stop_areas == [
+        "stoparea:far1",
+        "stoparea:t2",
+        "stoparea:t3",
+        "stoparea:t4",
+    ]
+    assert report.dropped_other_names == 0
+    assert all(build.usable_name(n) for c in snap.complexes for n in (c.name, *c.other_names))
+
+
+def test_a_complex_keeps_at_most_the_alias_maximum_of_other_names(tmp_path: Path) -> None:
+    areas = [
+        (f"stoparea:t{k:02d}", f"Tram stop {k:02d}", 51.9222, 4.4690 + k * 0.00001)
+        for k in range(build.MAX_OTHER_NAMES + 2)
+    ]
+    feed = write_feed(tmp_path / "feed.zip", _with_tram_areas(areas))
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    rtd = next(c for c in load_snapshot(tmp_path / "snap").complexes if c.id == "stoparea:rtd")
+    assert rtd.other_names == tuple(f"Tram stop {k:02d}" for k in range(build.MAX_OTHER_NAMES))
+    assert report.dropped_other_names == 2
+
+
+def test_stop_areas_without_a_name_build_and_join_no_area_by_name(tmp_path: Path) -> None:
+    """A stop area without a name (and whose stops name none) joins no area by name and is
+    named by its id; two nameless areas 30 m apart stay apart."""
+    files = _with_tram_areas([("stoparea:n1", "", 52.05, 4.5), ("stoparea:n2", "", 52.0503, 4.5)])
+    feed = write_feed(tmp_path / "feed.zip", files)
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    names = {c.id: c.name for c in load_snapshot(tmp_path / "snap").complexes}
+    assert names["stoparea:n1"] == "stoparea:n1" and names["stoparea:n2"] == "stoparea:n2"
+    assert report.unnamed_stop_areas == ["stoparea:n1", "stoparea:n2"]
+    areas = [_area("a", "tram", name="x"), _area("b", "tram", 10.0, name="x")]
+    areas[0]["stop_name"] = areas[1]["stop_name"] = None
+    assert build.interchange_joins(areas) == []
+    onbekend = [_area("a", "metro", name="Onbekend"), _area("b", "metro", 10.0, name="onbekend")]
+    assert build.interchange_joins(onbekend) == []  # a placeholder names no place
+
+
+def _joins_by_brute_force(areas: list[dict[str, Any]]) -> list[tuple[str, str, str]]:
+    """``interchange_joins`` without the grid: every area against every other."""
+
+    def dist(a: dict[str, Any], b: dict[str, Any]) -> float:
+        return build._distance_m(a["lat"], a["lon"], b["lat"], b["lon"])
+
+    out = []
+    rules = [
+        ("metro", "rail", build.METRO_TO_RAIL_M, "metro-rail"),
+        ("tram", "rail", build.TRAM_TO_RAIL_M, "tram-rail"),
+        ("tram", "metro", build.TRAM_TO_METRO_M, "tram-metro"),
+    ]
+    for a in areas:
+        for mode, target, radius, rule in rules:
+            among = [b for b in areas if b["mode"] == target]
+            if a["mode"] != mode or not among:
+                continue
+            b = min(among, key=lambda b: (dist(a, b), b["stop_id"]))
+            if dist(a, b) <= radius:
+                out.append((a["stop_id"], b["stop_id"], rule))
+                break
+    for i, a in enumerate(areas):
+        for b in areas[i + 1 :]:
+            if a["stop_name"] == b["stop_name"] and dist(a, b) <= build.SAME_NAME_M:
+                out.append((a["stop_id"], b["stop_id"], "same-name"))
+    return sorted(out)
+
+
+def test_the_grid_finds_exactly_the_joins_of_comparing_every_pair() -> None:
+    import random
+
+    rng = random.Random(20261217)  # noqa: S311 - test data
+    areas = []
+    for k in range(600):
+        a = _area(f"s{k:03d}", rng.choice(["rail", "metro", "tram", "tram"]), rng.uniform(0, 4000))
+        a["lon"] = 5.0 + rng.uniform(0, 0.05)  # about 3.4 km east-west
+        a["stop_name"] = rng.choice(["A", "B", "C", "D"]) + str(rng.randrange(20))
+        areas.append(a)
+    found = [(j.area, j.joins, j.rule.value) for j in build.interchange_joins(areas)]
+    assert found == _joins_by_brute_force(areas)
+    assert len(found) > 100
+
+
+def test_too_many_stop_areas_close_together_fail_the_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(build, "MAX_AREAS_NEAR", 5)
+    crowd = [_area(f"s{k}", "tram", float(k)) for k in range(6)]
+    with pytest.raises(SnapshotError, match="6 stop areas lie within about 320 m"):
+        build.interchange_joins(crowd)
+    assert build.interchange_joins(crowd[:5]) == []
+    for bad in (math.nan, math.inf, None):
+        nowhere = [_area("s", "tram")]
+        nowhere[0]["lat"] = bad
+        with pytest.raises(SnapshotError, match="no valid position"):
+            build.interchange_joins(nowhere)

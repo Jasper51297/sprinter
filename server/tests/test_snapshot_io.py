@@ -202,3 +202,58 @@ def test_rejects_other_name_of_an_unknown_complex(tmp_path: Path, cols: dict[str
     cols["complex_names"]["complex_idx"][0] = 99
     with pytest.raises(arrow_io.SnapshotError, match=r"complex_names\.complex_idx"):
         _write(tmp_path, cols)
+
+
+def _with_null(target: Path, table: str, column: str) -> None:
+    """Rewrite one Arrow file of a snapshot with a null in ``column`` (row 0), keeping the
+    contract's schema, and record the new file in the manifest, as a crafted file would be."""
+    import pyarrow as pa
+
+    path = target / f"{table}.arrow"
+    t = pa.ipc.open_file(pa.BufferReader(path.read_bytes())).read_all()
+    values = t.column(column).to_pylist()
+    values[0] = None
+    i = t.schema.get_field_index(column)
+    t = pa.Table.from_arrays(
+        [pa.array(values, type=t.schema.field(column).type) if k == i else t.column(k)
+         for k in range(t.num_columns)],
+        schema=t.schema,
+    )  # fmt: skip
+    sink = pa.BufferOutputStream()
+    with pa.ipc.new_file(sink, t.schema) as writer:
+        writer.write_table(t)
+    data = sink.getvalue().to_pybytes()
+    path.write_bytes(data)
+    manifest = json.loads((target / "manifest.json").read_text())
+    for f in manifest["files"]:
+        if f["table"] == table:
+            f["sha256"], f["bytes"] = arrow_io._sha256(data), len(data)
+    (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [("complex_names", "name"), ("complexes", "name"), ("platforms", "platform_id")],
+)
+def test_reader_rejects_a_null_in_a_non_nullable_column(
+    tmp_path: Path, table: str, column: str
+) -> None:
+    """Arrow keeps nullability in the schema without enforcing it on the data, so the reader
+    counts nulls in every non-nullable column itself."""
+    target = tmp_path / "s"
+    shutil.copytree(COMMITTED_SAMPLE, target)
+    _with_null(target, table, column)
+    with pytest.raises(arrow_io.SnapshotError, match=rf"{table}\.{column}: null"):
+        arrow_io.read_snapshot(target)
+
+
+def test_writer_checks_nulls_in_the_arrow_table_too() -> None:
+    import pyarrow as pa
+
+    spec = arrow_io.SPECS["complex_names"]
+    table = pa.Table.from_arrays(
+        [pa.array([0], type=pa.int32()), pa.array([None], type=pa.string())],
+        schema=arrow_io.arrow_schema(spec),
+    )
+    with pytest.raises(arrow_io.SnapshotError, match=r"complex_names\.name: null"):
+        arrow_io.check_not_null(spec, table)

@@ -3,7 +3,7 @@
 Every table is checked against the contract in ``sprinter_contracts.snapshot`` before it is
 written: exact columns, types, nullability, sort order and referential integrity. A snapshot
 that would confuse an engine is rejected here with a readable error, so it never reaches the
-API's engine. ``read_snapshot`` checks hashes, schemas and references again on the way in.
+API's engine. ``read_snapshot`` checks hashes, schemas, nulls and references again on the way in.
 
 Arrow IPC files are written uncompressed. Output bytes are deterministic.
 """
@@ -68,8 +68,17 @@ def build_table(spec: ArrowTableSpec, columns: Mapping[str, Sequence[Any]]) -> p
     except (pa.ArrowInvalid, pa.ArrowTypeError, OverflowError) as exc:
         raise SnapshotError(f"{spec.name}: {exc}") from exc
     table = pa.Table.from_arrays(arrays, schema=arrow_schema(spec))
+    check_not_null(spec, table)
     _check_sorted(spec, table)
     return table
+
+
+def check_not_null(spec: ArrowTableSpec, table: pa.Table) -> None:
+    """Every non-nullable column of the contract holds no null. Arrow records nullability in
+    the schema but does not enforce it on the data, so a file can carry nulls a schema forbids."""
+    for col in spec.columns:
+        if not col.nullable and table.column(col.name).null_count:
+            raise SnapshotError(f"{spec.name}.{col.name}: null in a non-nullable column")
 
 
 def _check_sorted(spec: ArrowTableSpec, table: pa.Table) -> None:
@@ -198,7 +207,8 @@ def write_snapshot(
 
 
 def read_snapshot(snapshot_dir: Path) -> tuple[SnapshotManifest, SnapshotTables]:
-    """Read a snapshot, verifying hashes, schemas and references."""
+    """Read a snapshot, verifying hashes, schemas, nulls in non-nullable columns and
+    references."""
     manifest = SnapshotManifest.model_validate_json(
         (snapshot_dir / MANIFEST_NAME).read_text(encoding="utf-8")
     )
@@ -210,6 +220,7 @@ def read_snapshot(snapshot_dir: Path) -> tuple[SnapshotManifest, SnapshotTables]
         table = pa.ipc.open_file(pa.BufferReader(data)).read_all()
         if not table.schema.equals(arrow_schema(SPECS[entry.table])):
             raise SnapshotError(f"{entry.file}: schema does not match the contract")
+        check_not_null(SPECS[entry.table], table)
         tables[entry.table] = table
     result = SnapshotTables(tables)
     validate_references(result)

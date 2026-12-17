@@ -336,6 +336,24 @@ volume, and an export someone downloaded.
   the timetable does not have are kept and answered as unavailable. The same rules apply to the
   station aliases file. Writing favourites or settings counts against the account's 60 changes
   per minute, reading them (and the station options) against its 120 reads.
+- **Timetable feed data.** The GTFS-NL feed comes from a third party (OVapi), and the snapshot
+  builder (`sprinter_data/snapshot/build.py`) treats it as untrusted:
+  - stop-area names become complex names and other names, which `/api/station-options` returns
+    as names and `aliases`. A name must pass the rules of the station aliases file
+    (`usable_name`: plain text as above, 1–60 code points); one that fails, or a missing one,
+    leaves its stop area without a name (it joins no stop area by name, and a complex it
+    represents is named by its stop-area id). A complex keeps at most 10 other names, the first
+    by name. The build report lists the stop areas without a usable name and counts the other
+    names left out;
+  - merging stop areas compares each one only with those in its own and the eight neighbouring
+    cells of a 320 m grid, and the build fails when more than 1,000 stop areas lie in one such
+    neighbourhood, or a stop area has no finite position, so the work grows linearly with the
+    feed;
+  - `read_snapshot` (`sprinter_data/snapshot/arrow_io.py`), which the API, the worker and every
+    tool use, rejects a snapshot whose files do not match the manifest's sha256, whose tables
+    differ from the contract's schema, that holds a null in a column the contract declares
+    non-nullable (Arrow records nullability without enforcing it), or whose row references are
+    out of range. The writer checks the same before it writes.
 
 ## Location
 
