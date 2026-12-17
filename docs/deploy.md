@@ -367,7 +367,11 @@ survives updates.
   free. The image sets `MALLOC_ARENA_MAX=2`: with glibc's default of one malloc arena per busy
   thread, the same run left 752 MiB of anonymous memory instead of 566 MiB, with a 902 MiB
   peak. More service days (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again
-  before raising them.
+  before raising them. With trams enabled (decision D31; 1,231 complexes and 1.43 million stop
+  events over 5 days, against 679 and 0.53 million without), one engine measured outside the
+  container with the 1,061 station maps peaks about 100 MiB higher than without trams (609
+  against 510 MiB, loaded, warmed up and after 30 searches six at a time; median search 533
+  against 162 ms). The container scenario above has not been measured again with trams.
 - **Calibrated engines.** An account whose outcomes give a calibration plans with an engine of
   its own on the same timetable, which searches the timetables of the engine in service
   (shared, built once). Measured outside the container on the 5-day snapshot with Python's
