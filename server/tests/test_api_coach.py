@@ -97,13 +97,21 @@ def rotterdam_with_positions(target: Path) -> None:
     (target / ROTTERDAM).write_text(json.dumps(artefact), encoding="utf-8")
 
 
-@pytest.fixture
-def data_dir(tmp_path: Path, fixture_snapshot: Path) -> Path:
-    install_snapshot(tmp_path, fixture_snapshot, "tt2027_20261214")
-    install_delay_model(tmp_path)
-    stations = tmp_path / "stations"
+@pytest.fixture(scope="session")
+def stations_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The committed station maps with Rotterdam Centraal's made ready for coach advice, copied
+    once per test session (the tests only read it)."""
+    stations = tmp_path_factory.mktemp("coach") / "stations"
     shutil.copytree(STATIONS, stations, ignore=shutil.ignore_patterns("*.csv", "*.md"))
     rotterdam_with_positions(stations)
+    return stations
+
+
+@pytest.fixture
+def data_dir(tmp_path: Path, fixture_snapshot: Path, stations_dir: Path) -> Path:
+    install_snapshot(tmp_path, fixture_snapshot, "tt2027_20261214")
+    install_delay_model(tmp_path)
+    (tmp_path / "stations").symlink_to(stations_dir, target_is_directory=True)
     return tmp_path
 
 

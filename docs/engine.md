@@ -798,6 +798,12 @@ outcome log (decision D19).
   `NUMBA_DISABLE_JIT=1`, which runs the kernel as plain Python, and add to the same data. Branch
   coverage is on. The gates are 85 % for `server/src`, 90 % for `sprinter_engine` and 100 % for
   `sprinter_engine/transfer`.
+- Parallel runs: `make test-py` runs both passes in parallel processes (pytest-xdist, `--dist
+  worksteal`), one per CPU core by default. `PYTEST_WORKERS=N` sets the number of processes, and
+  `PYTEST_WORKERS=0` runs every test in one process (for a debugger). Tests share no writable
+  state: each writes in its own temporary directory, and a timetable built into a shared
+  directory (`ensure_snapshot`) is built by one process at a time behind a file lock. On the
+  development machine (11 cores) the two passes take about 2.5 minutes together.
 - `make bench`, ten queries, median of five runs each, measured on the development
   machine:
 

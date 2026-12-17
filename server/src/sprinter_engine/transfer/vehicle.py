@@ -158,24 +158,26 @@ def _matches(
     """A one-to-one matching of items to access points for ``offset``: every pair within
     ``ALIGN_TOLERANCE_M``, closest first, each item and access point used once. Returns
     (distance, item index, the offset that item implies) per matched item."""
-    pairs: list[tuple[float, int, str, float]] = []
+    pairs: list[tuple[float, int, str, int]] = []
     for i, item in enumerate(usable):
         target = offset + s * item.x_m
         positions = by_kind[item.kind]
         lo = bisect.bisect_left(positions, target - ALIGN_TOLERANCE_M)
         hi = bisect.bisect_right(positions, target + ALIGN_TOLERANCE_M)
-        for position in positions[lo:hi]:
-            pairs.append((abs(position - target), i, item.kind, position))
+        for j in range(lo, hi):
+            pairs.append((abs(positions[j] - target), i, item.kind, j))
     pairs.sort()
     used_items: set[int] = set()
-    used_points: set[tuple[str, float]] = set()
+    # Access points are told apart by their index, never by their position: two of them can
+    # lie at the same spot (and float rounding can make two nearby ones equal).
+    used_points: set[tuple[str, int]] = set()
     out: list[tuple[float, int, float]] = []
-    for distance, i, kind, position in pairs:
-        if i in used_items or (kind, position) in used_points:
+    for distance, i, kind, j in pairs:
+        if i in used_items or (kind, j) in used_points:
             continue
         used_items.add(i)
-        used_points.add((kind, position))
-        out.append((distance, i, position - s * usable[i].x_m))
+        used_points.add((kind, j))
+        out.append((distance, i, by_kind[kind][j] - s * usable[i].x_m))
     return out
 
 

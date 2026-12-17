@@ -105,7 +105,10 @@ file the caller passes in (`data/official/ns-change-times.csv`, decision D28); `
 without an IFF code or without an entry in that file. With a change-times file, the manifest's
 `attribution` adds "Change times: NS IFF via NDOV Loket, CC0 1.0.". `ensure_snapshot` (fixtures,
 `make verify`, `make codegen`) always reads the committed file and refuses a missing or invalid
-one; its build stamp records the file's sha256, so a changed file rebuilds the snapshot.
+one; its build stamp records the file's sha256, so a changed file rebuilds the snapshot. Several
+processes may ask it for the same directory at once (parallel tests, `make -j`): a file lock next
+to the directory lets one build while the others wait and reuse the result, and the build goes
+to a staging directory that replaces the old one only when it is complete.
 
 ## Guarantees checked on write (and, except the sort order, on read)
 

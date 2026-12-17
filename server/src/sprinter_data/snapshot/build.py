@@ -21,9 +21,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import math
+import shutil
 import tempfile
 import zipfile
 from dataclasses import dataclass, field
@@ -763,22 +765,36 @@ def ensure_snapshot(
 
     The official change times are an input like the feed and the modes: their sha256 is in the
     build stamp. A missing or invalid change-times file raises (ChangeTimesError or OSError), so
-    tests and ``make verify`` never run on a timetable without them."""
+    tests and ``make verify`` never run on a timetable without them.
+
+    Several processes may ask for the same ``out_dir`` at once (parallel tests, ``make -j``): an
+    exclusive lock on ``.<name>.lock`` next to it lets one build while the others wait and then
+    reuse its result. The build goes to ``.<name>.building`` and replaces ``out_dir`` only when it
+    is complete, stamp included, so ``out_dir`` never holds half a snapshot."""
     change_times = load_change_times(change_times_path)
-    stamp = out_dir / "build-stamp.json"
     want = {
         "builder_version": BUILDER_VERSION,
         "source_sha256": file_sha256(gtfs_zip),
         "modes_sha256": hashlib.sha256(modes.model_dump_json().encode()).hexdigest(),
         "change_times_sha256": change_times.sha256,
     }
-    if stamp.exists() and json.loads(stamp.read_text(encoding="utf-8")) == want:
-        return SnapshotManifest.model_validate_json(
-            (out_dir / MANIFEST_NAME).read_text(encoding="utf-8")
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    with (out_dir.parent / f".{out_dir.name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes
+        stamp = out_dir / "build-stamp.json"
+        if stamp.exists() and json.loads(stamp.read_text(encoding="utf-8")) == want:
+            return SnapshotManifest.model_validate_json(
+                (out_dir / MANIFEST_NAME).read_text(encoding="utf-8")
+            )
+        staging = out_dir.parent / f".{out_dir.name}.building"
+        shutil.rmtree(staging, ignore_errors=True)
+        report = build_snapshot(gtfs_zip, staging, modes=modes, change_times=change_times)
+        (staging / "build-stamp.json").write_text(
+            json.dumps(want, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
-    report = build_snapshot(gtfs_zip, out_dir, modes=modes, change_times=change_times)
-    stamp.write_text(json.dumps(want, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return report.manifest
+        shutil.rmtree(out_dir, ignore_errors=True)
+        staging.replace(out_dir)
+        return report.manifest
 
 
 def main(argv: list[str] | None = None) -> int:
