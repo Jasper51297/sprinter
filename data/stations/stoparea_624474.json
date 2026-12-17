@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624474",
+ "name": "Weidevogellaan",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031480","code":null,"mode":"tram","length_m":43.2,"access_points":[{"id":"node/9505362294","position_m":0.0,"lat":52.0516267,"lon":4.3846163,"level":null,"kind":"walk"},{"id":"node/9505362293","position_m":43.2,"lat":52.0512588,"lon":4.3848294,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0516289,"lon":4.3846256},"axis_end":{"lat":52.0512579,"lon":4.3848255},"stop_boards":[]},
+  {"platform_id":"4031481","code":null,"mode":"tram","length_m":43.1,"access_points":[{"id":"node/9505362291","position_m":43.1,"lat":52.0512929,"lon":4.3849791,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0516599,"lon":4.3847681},"axis_end":{"lat":52.0512909,"lon":4.3849735},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031480: GTFS has no platform code for tram; matched by mode and proximity to way/1031333023 (nearest tram platform (1 m)).",
+  "tram 4031481: GTFS has no platform code for tram; matched by mode and proximity to way/1031333022 (nearest tram platform (1 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031480->tram 4031481, tram 4031481->tram 4031480."
+ ]
+}

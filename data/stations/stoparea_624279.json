@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624279",
+ "name": "Reigersbergenweg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031097","code":null,"mode":"tram","length_m":48.4,"access_points":[{"id":"node/1546352726","position_m":0.0,"lat":52.0892277,"lon":4.3529378,"level":null,"kind":"walk"},{"id":"node/1546352975","position_m":48.4,"lat":52.089502,"lon":4.3534892,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0892277,"lon":4.3529378},"axis_end":{"lat":52.089502,"lon":4.3534892},"stop_boards":[]},
+  {"platform_id":"4031098","code":null,"mode":"tram","length_m":48.3,"access_points":[{"id":"node/1546352743","position_m":0.0,"lat":52.0892846,"lon":4.3528642,"level":null,"kind":"walk"},{"id":"node/1546353025","position_m":48.3,"lat":52.0895602,"lon":4.3534124,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0892846,"lon":4.3528642},"axis_end":{"lat":52.0895602,"lon":4.3534124},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031097","to_platform_id":"4031098","paths":[{"horizontal_m":8.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":8.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":48.4,"to_position_m":48.3}]},
+  {"from_platform_id":"4031098","to_platform_id":"4031097","paths":[{"horizontal_m":8.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":8.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":48.3,"to_position_m":48.4}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031097: GTFS has no platform code for tram; matched by mode and proximity to way/141261442 (nearest tram platform (3 m)).",
+  "tram 4031098: GTFS has no platform code for tram; matched by mode and proximity to way/141261441 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031097->tram 4031098, tram 4031098->tram 4031097."
+ ]
+}

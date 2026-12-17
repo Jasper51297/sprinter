@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615423",
+ "name": "Gerrit van der Veenstr",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980115","code":null,"mode":"tram","length_m":60.4,"access_points":[{"id":"node/1976839547","position_m":0.0,"lat":52.3491692,"lon":4.877276,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3491702,"lon":4.8772735},"axis_end":{"lat":52.3496231,"lon":4.877771},"stop_boards":[]},
+  {"platform_id":"3980164","code":null,"mode":"tram","length_m":54.1,"access_points":[{"id":"node/1976839533","position_m":54.1,"lat":52.3488991,"lon":4.8772528,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3484126,"lon":4.8771609},"axis_end":{"lat":52.3488992,"lon":4.8772519},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980115","to_platform_id":"3980164","paths":[{"horizontal_m":36.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":27.4,"rise_m":0.0,"label":"Beethovenstraat (street)","safety_flags":[]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":54.1}]},
+  {"from_platform_id":"3980164","to_platform_id":"3980115","paths":[{"horizontal_m":36.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":27.4,"rise_m":0.0,"label":"Beethovenstraat (street)","safety_flags":[]},{"kind":"crossing","length_m":6.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":54.1,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980115: GTFS has no platform code for tram; matched by mode and proximity to way/186934814 (nearest tram platform (2 m)).",
+  "tram 3980164: GTFS has no platform code for tram; matched by mode and proximity to way/186934816 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980115->tram 3980164, tram 3980164->tram 3980115."
+ ]
+}

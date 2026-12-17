@@ -1,0 +1,30 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624420",
+ "name": "Zuiderstrand",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031373","code":null,"mode":"tram","length_m":33.0,"access_points":[{"id":"node/1535412046","position_m":33.0,"lat":52.0876917,"lon":4.2523863,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0876928,"lon":4.2519044},"axis_end":{"lat":52.0876917,"lon":4.2523863},"stop_boards":[]},
+  {"platform_id":"4031374","code":null,"mode":"tram","length_m":33.0,"access_points":[{"id":"node/1535412046","position_m":33.0,"lat":52.0876917,"lon":4.2523863,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0876928,"lon":4.2519044},"axis_end":{"lat":52.0876917,"lon":4.2523863},"stop_boards":[]},
+  {"platform_id":"4194787","code":null,"mode":"tram","length_m":33.0,"access_points":[{"id":"node/1535412046","position_m":33.0,"lat":52.0876917,"lon":4.2523863,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0876928,"lon":4.2519044},"axis_end":{"lat":52.0876917,"lon":4.2523863},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031373","to_platform_id":"4031374","paths":[{"horizontal_m":51.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":51.3,"rise_m":0.0,"label":"same platform (Zuiderstrand): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031373","to_platform_id":"4194787","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (Zuiderstrand): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031374","to_platform_id":"4031373","paths":[{"horizontal_m":51.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":51.3,"rise_m":0.0,"label":"same platform (Zuiderstrand): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031374","to_platform_id":"4194787","paths":[{"horizontal_m":47.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":47.8,"rise_m":0.0,"label":"same platform (Zuiderstrand): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4194787","to_platform_id":"4031373","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (Zuiderstrand): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4194787","to_platform_id":"4031374","paths":[{"horizontal_m":47.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":47.8,"rise_m":0.0,"label":"same platform (Zuiderstrand): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031373: GTFS has no platform code for tram; matched by mode and proximity to way/140144414 (nearest tram platform (2 m)).",
+  "tram 4031374: GTFS has no platform code for tram; matched by mode and proximity to way/140144414 (nearest tram platform (53 m)).",
+  "tram 4194787: GTFS has no platform code for tram; matched by mode and proximity to way/140144414 (nearest tram platform (5 m))."
+ ]
+}

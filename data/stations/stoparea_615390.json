@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615390",
+ "name": "Hugo de Grootplein",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980068","code":null,"mode":"tram","length_m":30.7,"access_points":[{"id":"node/14457437444","position_m":0.0,"lat":52.3749905,"lon":4.8729071,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3749905,"lon":4.8729071},"axis_end":{"lat":52.3752479,"lon":4.8730762},"stop_boards":[]},
+  {"platform_id":"3980154","code":null,"mode":"tram","length_m":27.3,"access_points":[{"id":"node/14457437439","position_m":27.3,"lat":52.3743238,"lon":4.8725821,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3740945,"lon":4.8724323},"axis_end":{"lat":52.3743238,"lon":4.8725821},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980068","to_platform_id":"3980154","paths":[{"horizontal_m":96.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":10.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":13.6,"rise_m":0.0,"label":"Frederik Hendrikstraat (street)","safety_flags":[]},{"kind":"walk","length_m":38.4,"rise_m":0.0,"label":"Hugo de Grootplein (street)","safety_flags":[]},{"kind":"walk","length_m":14.3,"rise_m":0.0,"label":"Frederik Hendrikstraat (street)","safety_flags":[]},{"kind":"crossing","length_m":10.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":27.3}]},
+  {"from_platform_id":"3980154","to_platform_id":"3980068","paths":[{"horizontal_m":96.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":14.3,"rise_m":0.0,"label":"Frederik Hendrikstraat (street)","safety_flags":[]},{"kind":"walk","length_m":38.4,"rise_m":0.0,"label":"Hugo de Grootplein (street)","safety_flags":[]},{"kind":"walk","length_m":13.6,"rise_m":0.0,"label":"Frederik Hendrikstraat (street)","safety_flags":[]},{"kind":"walk","length_m":10.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":27.3,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980068: GTFS has no platform code for tram; matched by mode and proximity to way/191489843 (nearest tram platform (3 m)).",
+  "tram 3980154: GTFS has no platform code for tram; matched by mode and proximity to way/1590391319 (nearest tram platform (7 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980068->tram 3980154, tram 3980154->tram 3980068."
+ ]
+}

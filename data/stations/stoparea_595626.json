@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595626",
+ "name": "Nieuwegein, Nieuwegein-Zuid",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3924536","code":null,"mode":"tram","length_m":70.8,"access_points":[{"id":"node/12393534203","position_m":0.1,"lat":52.0059786,"lon":5.0864676,"level":null,"kind":"walk"},{"id":"node/12393534202","position_m":70.7,"lat":52.0066004,"lon":5.0867025,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0059817,"lon":5.0864423},"axis_end":{"lat":52.0066035,"lon":5.08669},"stop_boards":[]},
+  {"platform_id":"3924541","code":null,"mode":"tram","length_m":70.8,"access_points":[{"id":"node/12393534203","position_m":0.1,"lat":52.0059786,"lon":5.0864676,"level":null,"kind":"walk"},{"id":"node/12393534202","position_m":70.7,"lat":52.0066004,"lon":5.0867025,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0059817,"lon":5.0864423},"axis_end":{"lat":52.0066035,"lon":5.08669},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3924536","to_platform_id":"3924541","paths":[{"horizontal_m":33.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":33.0,"rise_m":0.0,"label":"same platform (platform (way/217991024)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3924541","to_platform_id":"3924536","paths":[{"horizontal_m":33.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":33.0,"rise_m":0.0,"label":"same platform (platform (way/217991024)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3924536: GTFS has no platform code for tram; matched by mode and proximity to way/217991024 (nearest tram platform (0 m)).",
+  "tram 3924541: GTFS has no platform code for tram; matched by mode and proximity to way/217991024 (nearest tram platform (3 m))."
+ ]
+}

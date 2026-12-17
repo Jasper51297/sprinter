@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624401",
+ "name": "Dorpskade",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031333","code":null,"mode":"tram","length_m":58.1,"access_points":[{"id":"node/1518492380","position_m":58.1,"lat":52.0172574,"lon":4.2897398,"level":null,"kind":"walk"}],"axis_start":{"lat":52.016844,"lon":4.2892152},"axis_end":{"lat":52.0172574,"lon":4.2897398},"stop_boards":[]},
+  {"platform_id":"4031335","code":null,"mode":"tram","length_m":86.6,"access_points":[{"id":"node/1518492388","position_m":86.6,"lat":52.0173839,"lon":4.289494,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0169821,"lon":4.2884092},"axis_end":{"lat":52.0173839,"lon":4.289494},"stop_boards":[]},
+  {"platform_id":"4031336","code":null,"mode":"tram","length_m":58.1,"access_points":[{"id":"node/1526377391","position_m":58.1,"lat":52.0172894,"lon":4.2896797,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0168761,"lon":4.289155},"axis_end":{"lat":52.0172894,"lon":4.2896797},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031333: GTFS has no platform code for tram; matched by mode and proximity to way/138483915 (nearest tram platform (2 m)).",
+  "tram 4031335: GTFS has no platform code for tram; matched by mode and proximity to way/138483916 (nearest tram platform (3 m)).",
+  "tram 4031336: GTFS has no platform code for tram; matched by mode and proximity to way/139251434 (nearest tram platform (3 m)).",
+  "6 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031333->tram 4031335, tram 4031333->tram 4031336, tram 4031335->tram 4031333, tram 4031335->tram 4031336, tram 4031336->tram 4031333, tram 4031336->tram 4031335."
+ ]
+}

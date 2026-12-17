@@ -5,7 +5,7 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-4",
+ "builder_version": "osm-5",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992750","code":null,"mode":"rail","length_m":144.3,"access_points":[],"axis_start":{"lat":52.2220829,"lon":6.8876478},"axis_end":{"lat":52.2223047,"lon":6.8897327},"stop_boards":[]},
@@ -39,7 +39,7 @@
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "rail 2992750: GTFS has no platform code for metro; matched by mode and proximity to way/310704878 (nearest rail platform (3 m)).",
+  "rail 2992750: GTFS has no platform code for rail; matched by mode and proximity to way/310704878 (nearest rail platform (3 m)).",
   "1: OSM platform way/310704880 is not connected to any mapped pedestrian way.",
   "2: OSM platform way/310704878 is not connected to any mapped pedestrian way.",
   "3: OSM platform way/310704888 is not connected to any mapped pedestrian way.",

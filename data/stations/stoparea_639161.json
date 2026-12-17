@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:639161",
+ "name": "Noordeinde",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4181788","code":null,"mode":"tram","length_m":58.4,"access_points":[{"id":"node/12942524732","position_m":0.1,"lat":52.0162158,"lon":4.3510687,"level":null,"kind":"walk"},{"id":"node/12942524725","position_m":58.4,"lat":52.0166305,"lon":4.3515952,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0162135,"lon":4.3510718},"axis_end":{"lat":52.0166342,"lon":4.3515873},"stop_boards":[]},
+  {"platform_id":"4181789","code":null,"mode":"tram","length_m":58.3,"access_points":[{"id":"node/12942524739","position_m":0.0,"lat":52.0161629,"lon":4.3511834,"level":null,"kind":"walk"},{"id":"node/12942524723","position_m":58.3,"lat":52.0165789,"lon":4.3517055,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0161659,"lon":4.3511773},"axis_end":{"lat":52.0165768,"lon":4.3517096},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4181788","to_platform_id":"4181789","paths":[{"horizontal_m":11.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":0.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":0.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.0}]},
+  {"from_platform_id":"4181789","to_platform_id":"4181788","paths":[{"horizontal_m":11.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":0.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":0.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.1}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4181788: GTFS has no platform code for tram; matched by mode and proximity to way/1408284237 (nearest tram platform (0 m)).",
+  "tram 4181789: GTFS has no platform code for tram; matched by mode and proximity to way/1408284232 (nearest tram platform (0 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4181788->tram 4181789, tram 4181789->tram 4181788."
+ ]
+}

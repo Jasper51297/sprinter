@@ -126,6 +126,9 @@ class PlatformFeature:
     rings: list[list[Point]]
     outline: set[int] = field(default_factory=set)  # OSM nodes of the way / member ways
     nodes: set[int] = field(default_factory=set)  # graph nodes standing on it
+    modes: frozenset[Mode] = frozenset()
+    """Every mode whose stops may lie at this platform (``platform_modes``); ``mode`` is the
+    first of them."""
 
     @property
     def label(self) -> str:
@@ -213,6 +216,36 @@ def platform_mode(tags: Mapping[str, str]) -> Mode | None:
     if tags.get("highway") == "platform" and tags.get("railway") != "platform":
         return Mode.BUS  # with railway=platform it is a railway platform, mode from tracks
     return None
+
+
+# OSM light rail is the Dutch sneltram and RandstadRail, which GTFS-NL runs as metro or tram.
+_TAG_MODES: tuple[tuple[str, frozenset[Mode]], ...] = (
+    ("subway", frozenset({Mode.METRO})),
+    ("light_rail", frozenset({Mode.METRO, Mode.TRAM})),
+    ("train", frozenset({Mode.RAIL})),
+    ("tram", frozenset({Mode.TRAM})),
+    ("bus", frozenset({Mode.BUS})),
+)
+TRACK_MODES: Mapping[str, frozenset[Mode]] = {
+    "subway": frozenset({Mode.METRO}),
+    "light_rail": frozenset({Mode.METRO, Mode.TRAM}),
+    "tram": frozenset({Mode.TRAM}),
+}
+"""Modes of the stops beside a track, by its ``railway`` value; any other track is rail."""
+
+
+def platform_modes(tags: Mapping[str, str]) -> frozenset[Mode]:
+    """Every mode whose stops the tags allow at a platform: each of ``subway``, ``light_rail``
+    (metro and tram), ``train``, ``tram`` and ``bus`` that is ``yes``, plus the mode of
+    ``platform_mode``. Empty when the tags don't say (the tracks then decide)."""
+    out: set[Mode] = set()
+    for key, modes in _TAG_MODES:
+        if tags.get(key) == "yes":
+            out |= modes
+    first = platform_mode(tags)
+    if first is not None:
+        out.add(first)
+    return frozenset(out)
 
 
 def _is_area(way: Way) -> bool:
@@ -487,6 +520,7 @@ class _Builder:
                     points=pts,
                     rings=[pts[:-1]] if area else [],
                     outline=set(w.nodes),
+                    modes=platform_modes(w.tags),
                 )
             )
         for r in d.relations.values():
@@ -509,6 +543,7 @@ class _Builder:
                     points=pts,
                     rings=rings,
                     outline=outline,
+                    modes=platform_modes(r.tags),
                 )
             )
         self._modes_from_tracks()
@@ -545,8 +580,9 @@ class _Builder:
 
     def _modes_from_tracks(self) -> None:
         """Untagged platforms take the mode of the nearest track on their own plane within
-        30 m (rail, subway/light rail = metro, tram). Amsterdam's tram platforms lie over the
-        metro tunnel, so the plane matters."""
+        30 m (rail, subway/light rail = metro, tram), and the modes of that track's stops
+        (``TRACK_MODES``: light rail also tram). Amsterdam's tram platforms lie over the metro
+        tunnel, so the plane matters."""
         tracks: list[tuple[Mode, Mapping[str, str], list[Point]]] = []
         modes = {"subway": Mode.METRO, "light_rail": Mode.METRO, "tram": Mode.TRAM}
         for w in self.d.ways.values():
@@ -564,12 +600,14 @@ class _Builder:
                 sum(y for _, y in p.points) / len(p.points),
             )
             near = [
-                (distance_to_polyline(centre, pts), mode.value, mode)
-                for mode, tags, pts in tracks
+                (distance_to_polyline(centre, pts), mode.value, i)
+                for i, (mode, tags, pts) in enumerate(tracks)
                 if _same_plane(tags, p.tags)
             ]
             if near and min(near)[0] <= 30:
-                p.mode = min(near)[2]
+                mode, tags, _ = tracks[min(near)[2]]
+                p.mode = mode
+                p.modes = TRACK_MODES.get(tags.get("railway") or "", frozenset({Mode.RAIL}))
 
     # linear ways ------------------------------------------------------------------------
     def _add_linear(self, w: Way) -> None:

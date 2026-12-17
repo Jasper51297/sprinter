@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -242,14 +243,145 @@ def test_ensure_snapshot_refuses_a_missing_or_invalid_change_times_file(tmp_path
     assert not (tmp_path / "s").exists()
 
 
+def _area(
+    stop_id: str,
+    mode: str,
+    north_m: float = 0.0,
+    *,
+    name: str | None = None,
+    iff: str | None = None,
+) -> dict[str, Any]:
+    """A stop area ``north_m`` metres north of (52.0, 5.0); straight north, so the builder's
+    distance between two of them is the difference of their ``north_m``."""
+    return {
+        "stop_id": stop_id,
+        "stop_name": name or f"Name of {stop_id}",
+        "lat": 52.0 + north_m / 110_540.0,
+        "lon": 5.0,
+        "mode": mode,
+        "iff": iff,
+    }
+
+
 def test_merge_interchanges_unit() -> None:
     areas = [
-        {"stop_id": "r", "stop_name": "X", "lat": 52.0, "lon": 5.0, "rail": True, "iff": "x"},
-        {"stop_id": "m", "stop_name": "Y", "lat": 52.001, "lon": 5.0, "rail": False, "iff": None},
-        {"stop_id": "far", "stop_name": "Z", "lat": 52.01, "lon": 5.0, "rail": False, "iff": None},
+        _area("r", "rail", iff="x"),
+        _area("m", "metro", 110.0),
+        _area("far", "metro", 1100.0),
     ]
     assert build.merge_interchanges(areas) == {"r": "r", "m": "r", "far": "far"}
     assert build.merge_interchanges([areas[1]]) == {"m": "m"}  # no rail at all
+
+
+@pytest.mark.parametrize(
+    ("mode", "target", "radius"),
+    [
+        ("metro", "rail", build.METRO_TO_RAIL_M),
+        ("tram", "rail", build.TRAM_TO_RAIL_M),
+        ("tram", "metro", build.TRAM_TO_METRO_M),
+    ],
+)
+@pytest.mark.parametrize("delta", [-0.5, 0.5])
+def test_each_radius_is_inclusive_up_to_its_edge(
+    mode: str, target: str, radius: float, delta: float
+) -> None:
+    """Decisions D11 and D31: metro joins rail within 250 m; tram joins rail within 320 m,
+    else metro within 200 m."""
+    areas = [_area("a", target), _area("b", mode, radius + delta)]
+    joined = delta < 0
+    assert build.merge_interchanges(areas)["b"] == ("a" if joined else "b")
+    joins = build.interchange_joins(areas)
+    if joined:
+        (j,) = joins
+        assert (j.area, j.joins, j.rule.value) == ("b", "a", f"{mode}-{target}")
+        assert j.distance_m == pytest.approx(radius + delta)
+    else:
+        assert joins == []
+
+
+def test_a_metro_area_uses_its_own_radius_not_the_tram_radius() -> None:
+    areas = [_area("r", "rail"), _area("m", "metro", 260.0)]
+    assert build.merge_interchanges(areas) == {"r": "r", "m": "m"}
+
+
+def test_a_tram_area_joins_the_nearest_rail_area_before_any_metro_area() -> None:
+    """A tram stop 300 m from a station and 50 m from a metro stop joins the station; the metro
+    stop, 350 m from the station, stays apart."""
+    areas = [_area("r", "rail"), _area("t", "tram", 300.0), _area("m", "metro", 350.0)]
+    assert build.merge_interchanges(areas) == {"r": "r", "t": "r", "m": "m"}
+    assert [(j.area, j.rule) for j in build.interchange_joins(areas)] == [
+        ("t", build.JoinRule.TRAM_RAIL)
+    ]
+
+
+def test_a_tram_area_joins_the_nearest_of_several_areas() -> None:
+    areas = [_area("r1", "rail"), _area("t", "tram", 200.0), _area("r2", "rail", 390.0)]
+    assert build.merge_interchanges(areas)["t"] == "r2"  # 190 m against 200 m
+    tie = [_area("m2", "metro"), _area("t", "tram", 100.0), _area("m1", "metro")]
+    assert build.merge_interchanges(tie) == {"m1": "m1", "m2": "m2", "t": "m1"}  # smaller id
+
+
+def test_a_tram_area_joins_a_station_through_its_metro_area() -> None:
+    areas = [_area("r", "rail"), _area("m", "metro", 240.0), _area("t", "tram", 430.0)]
+    assert build.merge_interchanges(areas) == {"r": "r", "m": "r", "t": "r"}
+
+
+def test_tram_areas_join_each_other_only_by_name() -> None:
+    near_other_name = [_area("t1", "tram"), _area("t2", "tram", 10.0)]
+    assert build.merge_interchanges(near_other_name) == {"t1": "t1", "t2": "t2"}
+    for delta, joined in ((-0.5, True), (0.5, False)):
+        same_name = [
+            _area("t1", "tram", name="Haagse Markt"),
+            _area("t2", "tram", build.SAME_NAME_M + delta, name="Haagse  markt"),
+        ]
+        assert build.merge_interchanges(same_name)["t2"] == ("t1" if joined else "t2")
+
+
+@pytest.mark.parametrize(
+    ("areas", "representative"),
+    [
+        # An NS code first, then rail, metro and tram, each time the smallest id. Areas of
+        # one mode join each other only by name.
+        (
+            [
+                _area("a", "tram", 10.0),
+                _area("b", "metro", 20.0),
+                _area("c", "rail", name="X"),
+                _area("d", "rail", 5.0, name="X", iff="x"),
+            ],
+            "d",
+        ),
+        ([_area("a", "tram", 10.0), _area("b", "metro", 20.0), _area("c", "rail")], "c"),
+        (
+            [
+                _area("a", "tram", 10.0),
+                _area("c", "metro", name="X"),
+                _area("b", "metro", 20.0, name="X"),
+            ],
+            "b",
+        ),
+        ([_area("b", "tram", name="X"), _area("a", "tram", 30.0, name="X")], "a"),
+    ],
+)
+def test_the_representative_is_never_an_area_of_a_later_mode(
+    areas: list[dict[str, Any]], representative: str
+) -> None:
+    """Decision D31: favourites store complex ids, so a tram area with a smaller id never takes
+    over a station or metro complex."""
+    assert set(build.merge_interchanges(areas).values()) == {representative}
+
+
+@pytest.mark.parametrize(
+    ("modes", "expected"),
+    [(["tram", "metro"], "metro"), (["tram", "rail"], "rail"), (["tram"], "tram")],
+)
+def test_area_mode_is_the_first_mode_of_its_platforms(modes: list[str], expected: str) -> None:
+    assert build.area_mode(modes) == expected
+
+
+def test_area_mode_needs_a_platform() -> None:
+    with pytest.raises(SnapshotError):
+        build.area_mode([])
 
 
 @pytest.mark.parametrize(
@@ -350,3 +482,101 @@ def test_a_merged_area_with_the_same_name_adds_no_other_name(
 ) -> None:  # type: ignore[type-arg]
     _, t = built
     assert t["complex_names"] == []  # stoparea:rtdm is also named "Rotterdam Centraal"
+
+
+def _with_trams() -> dict[str, str]:
+    """NETWORK plus a tram line: 'Weena' 299 m from Rotterdam Centraal's train stop area, and
+    'Keizerstraat' 188 m from the metro area stoparea:far, then 'Lonely', far from both."""
+    files = dict(NETWORK)
+
+    def add(name: str, rows: str) -> None:
+        files[name] = NETWORK[name].rstrip() + "\n" + rows.strip() + "\n"
+
+    add("routes.txt", "R_T,RET,23,,0")
+    add(
+        "stops.txt",
+        """
+stoparea:weena,,Weena,51.9222,4.4690,1,,
+WEENA1,,Weena,51.9222,4.4690,0,stoparea:weena,A
+stoparea:keizer,,Keizerstraat,51.9917,4.6000,1,,
+KEIZER1,,Keizerstraat,51.9917,4.6000,0,stoparea:keizer,
+stoparea:lonely,,Lonely,52.0500,4.5000,1,,
+LONELY1,,Lonely,52.0500,4.5000,0,stoparea:lonely,
+""",
+    )
+    add("trips.txt", "R_T,S1,TT1,RET:23:1,Lonely,,,")
+    add(
+        "stop_times.txt",
+        """
+TT1,1,WEENA1,08:00:00,08:00:00,0,1
+TT1,2,KEIZER1,08:20:00,08:20:00,0,0
+TT1,3,LONELY1,08:40:00,08:40:00,1,0
+""",
+    )
+    return files
+
+
+def test_tram_stop_areas_join_stations_and_metro_areas(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Decision D31 on a built snapshot: a tram area joins the station 299 m away and another
+    the metro area 188 m away; their names become other names of those complexes, and the build
+    report lists every join."""
+    feed = write_feed(tmp_path / "feed.zip", _with_trams())
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    snap = load_snapshot(tmp_path / "snap")
+    by_id = {c.id: c for c in snap.complexes}
+    assert "stoparea:weena" not in by_id and "stoparea:keizer" not in by_id
+    assert by_id["stoparea:rtd"].other_names == ("Weena",)
+    assert by_id["stoparea:far"].other_names == ("Keizerstraat",)
+    assert by_id["stoparea:lonely"].other_names == ()
+    weena = next(p for p in snap.platforms if p.id == "WEENA1")
+    assert (snap.complexes[weena.complex_idx].id, weena.mode, weena.code) == (
+        "stoparea:rtd",
+        "tram",
+        "A",
+    )
+    assert report.merged_stop_areas == {
+        "stoparea:far": ["stoparea:far", "stoparea:keizer"],
+        "stoparea:rtd": ["stoparea:rtd", "stoparea:rtdm", "stoparea:weena"],
+    }
+    rules = {(j.area, j.joins): (j.rule, round(j.distance_m)) for j in report.area_joins}
+    assert rules == {
+        ("stoparea:keizer", "stoparea:far"): (build.JoinRule.TRAM_METRO, 188),
+        ("stoparea:rtd", "stoparea:rtdm"): (build.JoinRule.SAME_NAME, 46),
+        ("stoparea:rtdm", "stoparea:rtd"): (build.JoinRule.METRO_RAIL, 46),
+        ("stoparea:weena", "stoparea:rtd"): (build.JoinRule.TRAM_RAIL, 298),
+    }
+    assert build.main(["--gtfs", str(feed), "--out", str(tmp_path / "cli")]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert (
+        "stoparea:weena (Weena) -> stoparea:rtd (Rotterdam Centraal): tram-rail, 298 m"
+        in printed["area_joins"]
+    )
+
+
+def test_every_complex_of_the_rail_and_metro_fixture_keeps_its_id_with_trams(
+    tmp_path: Path,
+) -> None:
+    """Decision D31: favourites store complex ids, so adding trams to the frozen timetable
+    (fixture tt2027_20261214_tram) keeps every complex of tt2027_20261214, with its name and NS
+    code, and only adds tram platforms to it."""
+
+    def snapshot(fixture: str) -> Any:
+        out = tmp_path / fixture
+        build.ensure_snapshot(REPO / f"data/fixtures/timetables/{fixture}/gtfs.zip", out, MODES)
+        return load_snapshot(out)
+
+    rail_metro, with_trams = snapshot("tt2027_20261214"), snapshot("tt2027_20261214_tram")
+    trams = {c.id: c for c in with_trams.complexes}
+    assert len(trams) > len(rail_metro.complexes)
+    for c in rail_metro.complexes:
+        assert c.id in trams, c.id
+        assert (trams[c.id].name, trams[c.id].iff_code) == (c.name, c.iff_code)
+
+    def platforms(snap: Any) -> dict[str, tuple[str, str]]:
+        return {p.id: (snap.complexes[p.complex_idx].id, p.mode) for p in snap.platforms}
+
+    before, after = platforms(rail_metro), platforms(with_trams)
+    assert {k: after[k] for k in before} == before
+    assert {mode for k, (_, mode) in after.items() if k not in before} == {"tram"}

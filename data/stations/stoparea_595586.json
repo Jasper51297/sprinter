@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595586",
+ "name": "Nieuwegein, Fokkesteeg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3924531","code":null,"mode":"tram","length_m":87.3,"access_points":[{"id":"node/2273008708","position_m":0.0,"lat":52.0184683,"lon":5.0884986,"level":null,"kind":"walk"},{"id":"node/2273008706","position_m":87.3,"lat":52.0192269,"lon":5.0888531,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0184683,"lon":5.0884986},"axis_end":{"lat":52.0192269,"lon":5.0888531},"stop_boards":[]},
+  {"platform_id":"3924532","code":null,"mode":"tram","length_m":87.8,"access_points":[{"id":"node/2273008711","position_m":0.0,"lat":52.0184446,"lon":5.0886358,"level":null,"kind":"walk"},{"id":"node/2273008703","position_m":87.8,"lat":52.019208,"lon":5.0889922,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0184446,"lon":5.0886358},"axis_end":{"lat":52.019208,"lon":5.0889922},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3924531","to_platform_id":"3924532","paths":[{"horizontal_m":9.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":87.3,"to_position_m":87.8},{"horizontal_m":16.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"3924532","to_platform_id":"3924531","paths":[{"horizontal_m":9.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":87.8,"to_position_m":87.3},{"horizontal_m":16.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3924531: GTFS has no platform code for tram; matched by mode and proximity to way/311567330 (nearest tram platform (0 m)).",
+  "tram 3924532: GTFS has no platform code for tram; matched by mode and proximity to way/217991021 (nearest tram platform (1 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3924531->tram 3924532, tram 3924532->tram 3924531."
+ ]
+}

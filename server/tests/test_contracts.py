@@ -26,9 +26,11 @@ REPO = Path(__file__).resolve().parents[2]
 
 def test_repo_mode_config_is_valid() -> None:
     config = load_mode_config(REPO / "config" / "modes.yaml")
-    assert config.enabled_route_types() == {2: "rail", 1: "metro"}
+    assert config.enabled_route_types() == {2: "rail", 1: "metro", 0: "tram"}  # D31
     rail = next(m for m in config.modes if m.mode == "rail")
     assert rail.door_close_lead_s == 20 and rail.door_close_lead_verified
+    tram = next(m for m in config.modes if m.mode == "tram")
+    assert tram.door_close_lead_s == 10 and not tram.door_close_lead_verified
 
 
 def _mode(mode: str, types: list[int], enabled: bool = True) -> dict[str, Any]:

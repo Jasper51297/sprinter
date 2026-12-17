@@ -1,0 +1,26 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624246",
+ "name": "Kraayensteinlaan",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031034","code":null,"mode":"tram","length_m":65.8,"access_points":[{"id":"node/3948450374","position_m":0.1,"lat":52.0488313,"lon":4.2356903,"level":null,"kind":"walk"},{"id":"node/3948450389","position_m":65.7,"lat":52.0490807,"lon":4.2365598,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0488271,"lon":4.2356912},"axis_end":{"lat":52.0490804,"lon":4.2365604},"stop_boards":[]},
+  {"platform_id":"4031035","code":null,"mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4118663","code":null,"mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4031035",
+  "4118663"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031034: GTFS has no platform code for tram; matched by mode and proximity to way/391622300 (nearest tram platform (1 m)).",
+  "gate platform-ambiguous: tram 4031035: GTFS stops tram 4031035, tram 4118663 are all nearest to OSM platform way/391622301; OSM platform way/391622302, matched to no stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4031035]",
+  "gate platform-ambiguous: tram 4118663: GTFS stops tram 4031035, tram 4118663 are all nearest to OSM platform way/391622301; OSM platform way/391622302, matched to no stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4118663]"
+ ]
+}

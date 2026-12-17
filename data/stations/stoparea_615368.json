@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615368",
+ "name": "Burgemeester Röellstraat",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980036","code":null,"mode":"tram","length_m":65.9,"access_points":[],"axis_start":{"lat":52.377221,"lon":4.8196097},"axis_end":{"lat":52.3777954,"lon":4.8198674},"stop_boards":[]},
+  {"platform_id":"3980825","code":null,"mode":"tram","length_m":65.3,"access_points":[{"id":"node/2020386479","position_m":65.3,"lat":52.3752422,"lon":4.8187815,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3746679,"lon":4.8185558},"axis_end":{"lat":52.3752417,"lon":4.818785},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980036: GTFS has no platform code for tram; matched by mode and proximity to way/191464103 (nearest tram platform (51 m)).",
+  "tram 3980825: GTFS has no platform code for tram; matched by mode and proximity to way/191464112 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3980036->tram 3980825, tram 3980825->tram 3980036."
+ ]
+}

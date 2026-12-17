@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624265",
+ "name": "Zwarte Pad",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031071","code":null,"mode":"tram","length_m":39.0,"access_points":[{"id":"node/1434814569","position_m":0.0,"lat":52.1162157,"lon":4.2887374,"level":null,"kind":"walk"},{"id":"node/1434814540","position_m":39.0,"lat":52.1159321,"lon":4.2890778,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1162157,"lon":4.2887374},"axis_end":{"lat":52.1159321,"lon":4.2890778},"stop_boards":[]},
+  {"platform_id":"4031080","code":null,"mode":"tram","length_m":57.4,"access_points":[{"id":"node/8363816743","position_m":0.0,"lat":52.1164976,"lon":4.287996,"level":null,"kind":"walk"},{"id":"node/8363816745","position_m":57.4,"lat":52.1168243,"lon":4.2886492,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1164969,"lon":4.2879969},"axis_end":{"lat":52.1168238,"lon":4.2886498},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031071: GTFS has no platform code for tram; matched by mode and proximity to way/130177376 (nearest tram platform (14 m)).",
+  "tram 4031080: GTFS has no platform code for tram; matched by mode and proximity to way/900305361 (nearest tram platform (5 m)).",
+  "2 candidate paths failed the sanity or detour checks and were dropped.",
+  "gate detour: tram 4031071 -> tram 4031080: 506 m path for a 97 m straight line (limit 440 m); the engine uses its heuristic [4031071 -> 4031080]",
+  "gate detour: tram 4031080 -> tram 4031071: 506 m path for a 97 m straight line (limit 440 m); the engine uses its heuristic [4031080 -> 4031071]"
+ ]
+}

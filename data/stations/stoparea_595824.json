@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595824",
+ "name": "Utrecht, 24 Oktoberplein-Zuid",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3923892","code":null,"mode":"tram","length_m":74.8,"access_points":[{"id":"node/259867148","position_m":0.0,"lat":52.079032,"lon":5.0924953,"level":null,"kind":"walk"}],"axis_start":{"lat":52.079032,"lon":5.0924953},"axis_end":{"lat":52.078445,"lon":5.0930403},"stop_boards":[]},
+  {"platform_id":"3923893","code":null,"mode":"tram","length_m":73.2,"access_points":[{"id":"node/259867141","position_m":73.2,"lat":52.0794589,"lon":5.0922435,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0800347,"lon":5.0917158},"axis_end":{"lat":52.0794589,"lon":5.0922435},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3923892: GTFS has no platform code for tram; matched by mode and proximity to way/23972171 (nearest tram platform (1 m)).",
+  "tram 3923893: GTFS has no platform code for tram; matched by mode and proximity to way/23972168 (nearest tram platform (1 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3923892->tram 3923893, tram 3923893->tram 3923892."
+ ]
+}

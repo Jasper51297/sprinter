@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615363",
+ "name": "Oranjebaan",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980812","code":null,"mode":"tram","length_m":84.0,"access_points":[{"id":"node/1923339544","position_m":57.3,"lat":52.3033728,"lon":4.8720361,"level":null,"kind":"walk"},{"id":"node/1923339581","position_m":63.1,"lat":52.3034241,"lon":4.8720582,"level":null,"kind":"stairs"},{"id":"node/1923339476@area way/181982925","position_m":74.8,"lat":52.3035275,"lon":4.8720932,"level":"area way/181982925","kind":"lift"},{"id":"node/1923339555","position_m":78.6,"lat":52.303557,"lon":4.8721301,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3028769,"lon":4.8717934},"axis_end":{"lat":52.303607,"lon":4.8721349},"stop_boards":[]},
+  {"platform_id":"3981183","code":null,"mode":"tram","length_m":84.0,"access_points":[{"id":"node/1923339544","position_m":57.3,"lat":52.3033728,"lon":4.8720361,"level":null,"kind":"walk"},{"id":"node/1923339581","position_m":63.1,"lat":52.3034241,"lon":4.8720582,"level":null,"kind":"stairs"},{"id":"node/1923339476@area way/181982925","position_m":74.8,"lat":52.3035275,"lon":4.8720932,"level":"area way/181982925","kind":"lift"},{"id":"node/1923339555","position_m":78.6,"lat":52.303557,"lon":4.8721301,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3028769,"lon":4.8717934},"axis_end":{"lat":52.303607,"lon":4.8721349},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980812","to_platform_id":"3981183","paths":[{"horizontal_m":69.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":69.0,"rise_m":0.0,"label":"same platform (Oranjebaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3981183","to_platform_id":"3980812","paths":[{"horizontal_m":69.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":69.0,"rise_m":0.0,"label":"same platform (Oranjebaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980812: GTFS has no platform code for tram; matched by mode and proximity to way/181982925 (nearest tram platform (1 m)).",
+  "tram 3981183: GTFS has no platform code for tram; matched by mode and proximity to way/181982925 (nearest tram platform (0 m))."
+ ]
+}

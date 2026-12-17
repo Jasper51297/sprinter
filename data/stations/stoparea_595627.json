@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595627",
+ "name": "Nieuwegein, Zuilenstein",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3924523","code":null,"mode":"tram","length_m":89.8,"access_points":[{"id":"node/2273008714","position_m":0.0,"lat":52.0459928,"lon":5.0894584,"level":null,"kind":"walk"},{"id":"node/5669845149","position_m":56.2,"lat":52.0458225,"lon":5.0902323,"level":null,"kind":"stairs"},{"id":"node/45006269","position_m":89.8,"lat":52.0457237,"lon":5.0906961,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0459924,"lon":5.0894581},"axis_end":{"lat":52.045723,"lon":5.0906957},"stop_boards":[]},
+  {"platform_id":"3924524","code":null,"mode":"tram","length_m":88.3,"access_points":[{"id":"node/2273008709","position_m":0.0,"lat":52.045915,"lon":5.0894384,"level":null,"kind":"walk"},{"id":"node/899314739","position_m":88.3,"lat":52.0456496,"lon":5.0906541,"level":null,"kind":"walk"}],"axis_start":{"lat":52.045915,"lon":5.0894384},"axis_end":{"lat":52.0456496,"lon":5.0906541},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3924523","to_platform_id":"3924524","paths":[{"horizontal_m":8.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":89.8,"to_position_m":88.3}]},
+  {"from_platform_id":"3924524","to_platform_id":"3924523","paths":[{"horizontal_m":8.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":88.3,"to_position_m":89.8}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3924523: GTFS has no platform code for tram; matched by mode and proximity to way/217991026 (nearest tram platform (0 m)).",
+  "tram 3924524: GTFS has no platform code for tram; matched by mode and proximity to way/217991022 (nearest tram platform (0 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3924523->tram 3924524, tram 3924524->tram 3924523."
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615377",
+ "name": "Prinsengracht",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980051","code":null,"mode":"tram","length_m":7.8,"access_points":[{"id":"node/7223550643","position_m":0.0,"lat":52.3620746,"lon":4.8989237,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3620746,"lon":4.8989237},"axis_end":{"lat":52.3620059,"lon":4.8989507},"stop_boards":[]},
+  {"platform_id":"3981156","code":null,"mode":"tram","length_m":6.7,"access_points":[{"id":"node/7223550639","position_m":6.7,"lat":52.3621544,"lon":4.899004,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3622132,"lon":4.8989807},"axis_end":{"lat":52.3621544,"lon":4.899004},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980051","to_platform_id":"3981156","paths":[{"horizontal_m":50.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"platform","length_m":3.4,"rise_m":0.0,"label":"Prinsengracht","safety_flags":[]},{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"walk","length_m":3.3,"rise_m":0.0,"label":"Utrechtsestraat (street (bridge))","safety_flags":[]},{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"Utrechtsestraat (street)","safety_flags":[]},{"kind":"crossing","length_m":11.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.7,"rise_m":0.0,"label":"Utrechtsestraat (street)","safety_flags":[]},{"kind":"walk","length_m":3.4,"rise_m":0.0,"label":"Utrechtsestraat (street (bridge))","safety_flags":[]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"platform","length_m":3.3,"rise_m":0.0,"label":"Prinsengracht","safety_flags":[]}],"from_position_m":0.0,"to_position_m":6.7}]},
+  {"from_platform_id":"3981156","to_platform_id":"3980051","paths":[{"horizontal_m":50.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"platform","length_m":3.3,"rise_m":0.0,"label":"Prinsengracht","safety_flags":[]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"walk","length_m":3.4,"rise_m":0.0,"label":"Utrechtsestraat (street (bridge))","safety_flags":[]},{"kind":"walk","length_m":9.7,"rise_m":0.0,"label":"Utrechtsestraat (street)","safety_flags":[]},{"kind":"crossing","length_m":11.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"Utrechtsestraat (street)","safety_flags":[]},{"kind":"walk","length_m":3.3,"rise_m":0.0,"label":"Utrechtsestraat (street (bridge))","safety_flags":[]},{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"platform","length_m":3.4,"rise_m":0.0,"label":"Prinsengracht","safety_flags":[]}],"from_position_m":6.7,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980051: GTFS has no platform code for tram; matched by mode and proximity to way/773878002 (nearest tram platform (4 m)).",
+  "tram 3981156: GTFS has no platform code for tram; matched by mode and proximity to way/612297208 (nearest tram platform (4 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980051->tram 3981156, tram 3981156->tram 3980051."
+ ]
+}

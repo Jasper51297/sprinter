@@ -5,7 +5,7 @@
  "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-4",
+ "builder_version": "osm-5",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992629","code":"1","mode":"rail","length_m":266.7,"access_points":[{"id":"node/4382943326@area way/186762215","position_m":123.0,"lat":52.1471354,"lon":4.4560582,"level":"area way/186762215","kind":"lift"},{"id":"node/2311547312","position_m":129.9,"lat":52.1471743,"lon":4.4561439,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.1462258,"lon":4.4550203},"axis_end":{"lat":52.1481885,"lon":4.4572923},"stop_boards":[{"position_m":38.4,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":62.5,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":87.9,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":107.0,"carriages":[2],"direction":"decreasing","track_ref":null},{"position_m":162.9,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":188.0,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":212.4,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":237.3,"carriages":[8],"direction":"increasing","track_ref":null}]},

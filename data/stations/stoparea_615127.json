@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615127",
+ "name": "Concertgebouw",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979681","code":null,"mode":"tram","length_m":76.0,"access_points":[{"id":"node/5454051057","position_m":76.0,"lat":52.3563435,"lon":4.8799259,"level":null,"kind":"walk"}],"axis_start":{"lat":52.356973,"lon":4.8794766},"axis_end":{"lat":52.3563436,"lon":4.8799261},"stop_boards":[]},
+  {"platform_id":"3980793","code":null,"mode":"tram","length_m":67.3,"access_points":[{"id":"node/1976839674","position_m":67.3,"lat":52.3563878,"lon":4.8797879,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3569447,"lon":4.8793881},"axis_end":{"lat":52.3563878,"lon":4.879788},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979681","to_platform_id":"3980793","paths":[{"horizontal_m":15.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":14.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":76.0,"to_position_m":67.3}]},
+  {"from_platform_id":"3980793","to_platform_id":"3979681","paths":[{"horizontal_m":15.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":14.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":67.3,"to_position_m":76.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979681: GTFS has no platform code for tram; matched by mode and proximity to way/566345166 (nearest tram platform (2 m)).",
+  "tram 3980793: GTFS has no platform code for tram; matched by mode and proximity to way/186934821 (nearest tram platform (8 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979681->tram 3980793, tram 3980793->tram 3979681."
+ ]
+}

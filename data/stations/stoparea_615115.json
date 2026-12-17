@@ -5,7 +5,7 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-4",
+ "builder_version": "osm-5",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3980550","code":"2","mode":"metro","length_m":166.9,"access_points":[{"id":"node/1925324863","position_m":18.2,"lat":52.2963135,"lon":4.9877827,"level":null,"kind":"stairs"},{"id":"node/12165425814","position_m":32.2,"lat":52.2963337,"lon":4.9879873,"level":null,"kind":"walk"},{"id":"node/1925324871@area way/166187932","position_m":32.7,"lat":52.2963337,"lon":4.9879948,"level":"area way/166187932","kind":"lift"},{"id":"node/1925324872","position_m":47.9,"lat":52.2963391,"lon":4.988218,"level":null,"kind":"walk"},{"id":"node/4192295876","position_m":121.3,"lat":52.2963552,"lon":4.9892955,"level":null,"kind":"walk"},{"id":"node/1925324873","position_m":141.7,"lat":52.2963606,"lon":4.9895957,"level":null,"kind":"stairs"},{"id":"node/1925324867","position_m":141.9,"lat":52.2963227,"lon":4.9895989,"level":null,"kind":"walk"},{"id":"node/1925324868@area way/166187932","position_m":150.5,"lat":52.2963227,"lon":4.9897261,"level":"area way/166187932","kind":"lift"},{"id":"node/12165425817","position_m":157.8,"lat":52.2963243,"lon":4.9898327,"level":null,"kind":"walk"},{"id":"node/1925324869","position_m":163.7,"lat":52.2963254,"lon":4.9899191,"level":null,"kind":"walk"},{"id":"node/1925324874","position_m":163.8,"lat":52.296362,"lon":4.9899208,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.2963235,"lon":4.987515},"axis_end":{"lat":52.296347,"lon":4.9899667},"stop_boards":[]},

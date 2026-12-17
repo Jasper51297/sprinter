@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624434",
+ "name": "Delftsewallen",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031400","code":null,"mode":"tram","length_m":97.0,"access_points":[{"id":"node/8443769922","position_m":73.5,"lat":52.0509491,"lon":4.4873654,"level":null,"kind":"walk"},{"id":"node/3519649732","position_m":92.6,"lat":52.0510794,"lon":4.487549,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0504586,"lon":4.48664},"axis_end":{"lat":52.0511163,"lon":4.4875771},"stop_boards":[]},
+  {"platform_id":"4031401","code":null,"mode":"tram","length_m":96.6,"access_points":[{"id":"node/3519649724","position_m":12.7,"lat":52.0506266,"lon":4.4866114,"level":null,"kind":"walk"},{"id":"node/3519649729","position_m":64.3,"lat":52.0509817,"lon":4.4871018,"level":null,"kind":"walk"},{"id":"node/2313267452","position_m":73.8,"lat":52.0510332,"lon":4.4872179,"level":null,"kind":"stairs"},{"id":"node/9814250638","position_m":96.5,"lat":52.0511927,"lon":4.487427,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0505331,"lon":4.4865029},"axis_end":{"lat":52.0511935,"lon":4.487427},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031400: GTFS has no platform code for tram; matched by mode and proximity to way/345279548 (nearest tram platform (1 m)).",
+  "tram 4031401: GTFS has no platform code for tram; matched by mode and proximity to way/345279547 (nearest tram platform (1 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031400->tram 4031401, tram 4031401->tram 4031400."
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624240",
+ "name": "Azaleaplein",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031023","code":null,"mode":"tram","length_m":45.0,"access_points":[{"id":"node/9492640020","position_m":43.6,"lat":52.0733512,"lon":4.2619331,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0731538,"lon":4.2613807},"axis_end":{"lat":52.0733629,"lon":4.2619446},"stop_boards":[]},
+  {"platform_id":"4031024","code":null,"mode":"tram","length_m":44.1,"access_points":[{"id":"node/9492640018","position_m":44.1,"lat":52.0732496,"lon":4.2619191,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0730485,"lon":4.2613623},"axis_end":{"lat":52.0732472,"lon":4.2619216},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031023","to_platform_id":"4031024","paths":[{"horizontal_m":14.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":43.6,"to_position_m":44.1}]},
+  {"from_platform_id":"4031024","to_platform_id":"4031023","paths":[{"horizontal_m":14.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":44.1,"to_position_m":43.6}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031023: GTFS has no platform code for tram; matched by mode and proximity to way/510588274 (nearest tram platform (2 m)).",
+  "tram 4031024: GTFS has no platform code for tram; matched by mode and proximity to way/510588275 (nearest tram platform (1 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031023->tram 4031024, tram 4031024->tram 4031023."
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624423",
+ "name": "Voorweg Laag",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031377","code":null,"mode":"tram","length_m":75.1,"access_points":[{"id":"node/9817118113","position_m":46.3,"lat":52.0626497,"lon":4.4708592,"level":null,"kind":"stairs"},{"id":"node/1432620531","position_m":51.1,"lat":52.0626386,"lon":4.4709261,"level":null,"kind":"walk"},{"id":"node/9817185319","position_m":64.9,"lat":52.0626063,"lon":4.4711213,"level":null,"kind":"walk"},{"id":"node/9814384465","position_m":71.0,"lat":52.062592,"lon":4.4712075,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.0627829,"lon":4.4702172},"axis_end":{"lat":52.0625883,"lon":4.4712682},"stop_boards":[]},
+  {"platform_id":"4031378","code":null,"mode":"tram","length_m":74.7,"access_points":[{"id":"node/2313285071","position_m":1.8,"lat":52.0628756,"lon":4.4702892,"level":null,"kind":"walk"},{"id":"node/2313285062","position_m":45.0,"lat":52.0627902,"lon":4.4709049,"level":null,"kind":"stairs"},{"id":"node/9817118109","position_m":50.5,"lat":52.062772,"lon":4.4709808,"level":null,"kind":"walk"},{"id":"node/2313285052","position_m":71.6,"lat":52.0627243,"lon":4.47128,"level":null,"kind":"stairs"},{"id":"node/9817118104","position_m":73.7,"lat":52.0627199,"lon":4.4713098,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0628651,"lon":4.470258},"axis_end":{"lat":52.0627077,"lon":4.4713187},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031377","to_platform_id":"4031378","paths":[{"horizontal_m":16.0,"stairs_up_rise_m":9.0,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":18.8,"rise_m":9.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"platform","length_m":16.0,"rise_m":0.0,"label":"platform 1","safety_flags":[]},{"kind":"stairs","length_m":17.2,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]}],"from_position_m":71.0,"to_position_m":71.6}]},
+  {"from_platform_id":"4031378","to_platform_id":"4031377","paths":[{"horizontal_m":16.0,"stairs_up_rise_m":8.0,"stairs_down_rise_m":9.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":17.2,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"platform","length_m":16.0,"rise_m":0.0,"label":"platform 1","safety_flags":[]},{"kind":"stairs","length_m":18.8,"rise_m":-9.0,"label":"stairs down (rise estimated from length)","safety_flags":[]}],"from_position_m":71.6,"to_position_m":71.0},{"horizontal_m":17.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":20.57,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":20.8,"rise_m":-10.39,"label":"stairs down (direction unknown, rise estimated from length; rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":17.0,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":20.4,"rise_m":-10.18,"label":"stairs down (direction unknown, rise estimated from length; rise estimated from length)","safety_flags":[]}],"from_position_m":45.0,"to_position_m":46.3}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031377: GTFS has no platform code for tram; matched by mode and proximity to way/345049806 (nearest tram platform (1 m)).",
+  "tram 4031378: GTFS has no platform code for tram; matched by mode and proximity to way/345049807 (nearest tram platform (0 m)).",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: tram 4031377->tram 4031378, tram 4031378->tram 4031377."
+ ]
+}

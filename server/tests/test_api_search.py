@@ -278,7 +278,7 @@ def test_status_and_station_options(fixture_dir: Path, fixture_snapshot: Path) -
         assert status.timetable.age_s == max(0, NOW - status.timetable.built_at)
         assert status.delays.source == "network"
         assert status.stations.source == "network"
-        assert status.door_close_lead_s == {"rail": 20, "metro": 20}
+        assert status.door_close_lead_s == {"rail": 20, "metro": 20, "tram": 10}
         assert any("OpenStreetMap" in a for a in status.attribution)
         # The app's Settings screen lists these; the change times are CC0 (decision D28).
         assert "Change times: NS IFF via NDOV Loket, CC0 1.0." in status.attribution

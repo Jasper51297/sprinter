@@ -4,8 +4,9 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-FEED_DIR  := data/raw/gtfs-nl
-FIXTURES  := data/fixtures/timetables
+FEED_DIR  ?= data/raw/gtfs-nl
+FIXTURES  ?= data/fixtures/timetables
+FIXTURE_WORKDIR ?= data/raw
 SNAPSHOTS := data/runtime/snapshots
 RESOLVED  := data/runtime/verify/resolved-cases.json
 
@@ -82,12 +83,19 @@ codegen-check: ## Fail if generated contract files are out of date
 check: lint typecheck codegen-check test ## The code checks CI runs (CI adds e2e, audit, lint-ci, secrets-scan, sast-web, image checks)
 	$(MAKE) verify
 
-fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (see data/fixtures/timetables/README.md)
-	@test -f "$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip" || { echo "download the source feed first (see README)"; exit 1; }
-	cd server && uv run python -m sprinter_data.gtfs.subset --source ../$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip \
-	  --out-dir ../$(FIXTURES)/tt2026_20261211 --dates 20261211,20261212 --route-types 1,2 --workdir ../data/raw
-	cd server && uv run python -m sprinter_data.gtfs.subset --source ../$(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip \
-	  --out-dir ../$(FIXTURES)/tt2027_20261214 --dates 20261214,20261215 --route-types 1,2 --workdir ../data/raw
+# FEED_DIR (the directory that holds NL-20261211/), FIXTURES (where the fixtures are written) and
+# FIXTURE_WORKDIR (scratch space for extraction) may be relative to the repository or absolute.
+FIXTURE_SOURCE = $(abspath $(FEED_DIR))/NL-20261211/NL-20261211.gtfs.zip
+SUBSET = cd server && uv run python -m sprinter_data.gtfs.subset --source '$(FIXTURE_SOURCE)' \
+  --workdir '$(abspath $(FIXTURE_WORKDIR))'
+
+fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip (FEED_DIR=dir; see data/fixtures/timetables/README.md)
+	@test -f '$(FIXTURE_SOURCE)' || { echo "download the source feed first (see README)"; exit 1; }
+	@mkdir -p '$(abspath $(FIXTURE_WORKDIR))'
+	$(SUBSET) --out-dir '$(abspath $(FIXTURES))/tt2026_20261211' --dates 20261211,20261212 --route-types 1,2
+	$(SUBSET) --out-dir '$(abspath $(FIXTURES))/tt2027_20261214' --dates 20261214,20261215 --route-types 1,2
+	$(SUBSET) --out-dir '$(abspath $(FIXTURES))/tt2027_20261214_tram' --dates 20261214,20261215 \
+	  --route-types 0,1,2
 
 # ---- Upstream data: NS API, delay model, realtime bindings, local servers ---------------------
 # Targets that talk to upstream APIs read secrets from the server's .env. Point a worktree at the
@@ -144,12 +152,15 @@ local-logs: ## Follow the local test containers' logs
 osm-download: ## Download the Geofabrik Netherlands OSM extract once (~1.4 GB, data/raw/osm)
 	cd server && uv run python -m sprinter_data.osm.download
 
+# OSM_PBF=file and OSM_CLIPS=dir read the extract and keep the clips elsewhere (absolute paths).
+OSM_ARGS = $(if $(OSM_PBF),--pbf '$(OSM_PBF)') $(if $(OSM_CLIPS),--clips '$(OSM_CLIPS)')
+
 stations: ## Station maps (data/stations) from OSM for every complex with 2+ platforms, and their CSV tables
-	cd server && uv run python -m sprinter_data.osm.build
+	cd server && uv run python -m sprinter_data.osm.build $(OSM_ARGS)
 
 station: ## One station's map from OSM: make station STATION=rtd (NS code or complex id; tables too)
 	@test -n "$(STATION)" || { echo 'need STATION (NS code such as rtd, or a complex id)'; exit 2; }
-	cd server && uv run python -m sprinter_data.osm.build --stations '$(STATION)'
+	cd server && uv run python -m sprinter_data.osm.build --stations '$(STATION)' $(OSM_ARGS)
 
 osm-survey: ## OSM coverage survey of every target complex, or STATION=rtd,ut (Markdown on stdout)
 	cd server && uv run python -m sprinter_data.osm.survey $(if $(STATION),--stations '$(STATION)')

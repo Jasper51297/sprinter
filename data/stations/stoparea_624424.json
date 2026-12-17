@@ -1,0 +1,30 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624424",
+ "name": "Centrum-West",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031379","code":"2","mode":"tram","length_m":78.8,"access_points":[{"id":"node/2313255343","position_m":0.1,"lat":52.0606548,"lon":4.4826158,"level":null,"kind":"walk"},{"id":"node/2313255344","position_m":21.9,"lat":52.0606607,"lon":4.4829434,"level":null,"kind":"stairs"},{"id":"node/3518111179","position_m":32.8,"lat":52.0605966,"lon":4.4830844,"level":null,"kind":"walk"},{"id":"node/2313255338@area way/222350724","position_m":33.0,"lat":52.0606086,"lon":4.4830906,"level":"area way/222350724","kind":"lift"},{"id":"node/3518163020","position_m":59.6,"lat":52.0606053,"lon":4.4834875,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.0606894,"lon":4.4826262},"axis_end":{"lat":52.0605381,"lon":4.4837516},"stop_boards":[]},
+  {"platform_id":"4031380","code":"1","mode":"tram","length_m":112.7,"access_points":[{"id":"node/9814257949","position_m":67.0,"lat":52.0607707,"lon":4.483106,"level":null,"kind":"walk"},{"id":"node/2313255346","position_m":97.1,"lat":52.0606945,"lon":4.4835277,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.0609219,"lon":4.4821576},"axis_end":{"lat":52.060661,"lon":4.4837496},"stop_boards":[]},
+  {"platform_id":"4031404","code":"4","mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031411","code":"6","mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031379","to_platform_id":"4031380","paths":[{"horizontal_m":16.4,"stairs_up_rise_m":8.0,"stairs_down_rise_m":5.78,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":18.0,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":16.4,"rise_m":0.0,"label":"Overwest (street (bridge))","safety_flags":[]},{"kind":"stairs","length_m":24.9,"rise_m":-5.78,"label":"stairs down (34 steps)","safety_flags":[]}],"from_position_m":21.9,"to_position_m":97.1},{"horizontal_m":16.4,"stairs_up_rise_m":8.0,"stairs_down_rise_m":5.78,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":23.0,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":16.4,"rise_m":0.0,"label":"Overwest (street (bridge))","safety_flags":[]},{"kind":"stairs","length_m":24.9,"rise_m":-5.78,"label":"stairs down (34 steps)","safety_flags":[]}],"from_position_m":59.6,"to_position_m":97.1}]},
+  {"from_platform_id":"4031380","to_platform_id":"4031379","paths":[{"horizontal_m":16.4,"stairs_up_rise_m":5.78,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":24.9,"rise_m":5.78,"label":"stairs up (34 steps)","safety_flags":[]},{"kind":"walk","length_m":16.4,"rise_m":0.0,"label":"Overwest (street (bridge))","safety_flags":[]},{"kind":"stairs","length_m":18.0,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]}],"from_position_m":97.1,"to_position_m":21.9}]}
+ ],
+ "unmapped_platforms": [
+  "4031404",
+  "4031411"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 2->1, 1->2.",
+  "gate platform-ambiguous: 4: GTFS stops 4, 6 are all nearest to OSM platform way/222350724; OSM platform way/1093944392, matched to no stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4031404]",
+  "gate platform-ambiguous: 6: GTFS stops 4, 6 are all nearest to OSM platform way/222350724; OSM platform way/1093944392, matched to no stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4031411]"
+ ]
+}

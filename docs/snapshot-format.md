@@ -21,7 +21,8 @@ disagrees with the code, the code wins.
                        ModeConfig, file list
   complexes.arrow      station complexes (incl. NS standard change time when known, D28)
   complex_names.arrow  other names of complexes: merged stop areas named differently (D31)
-  platforms.arrow      platform stops; '5', '5a', '5b' are separate rows; metro code = null
+  platforms.arrow      platform stops; '5', '5a', '5b' are separate rows; code = null for
+                       metro and most tram stops
   routes.arrow         routes of enabled modes
   trips.arrow          trip *instances*: one row per (GTFS trip, service date)
   stop_events.arrow    stops with absolute UTC times, grouped by trip, ordered by seq
@@ -50,15 +51,32 @@ metro stop areas "Onbekend") takes its stops' name, which GTFS-NL writes as "tow
 stop's name when it starts with the town ("Maassluis, Maassluis Centrum" gives "Maassluis
 Centrum"), otherwise the town and the stop's name ("Maassluis, Steendijkpolder" gives "Maassluis
 Steendijkpolder"). It keeps "Onbekend" when its stops have different names or none that names a
-place. The build report lists every renamed stop area (`BuildReport.renamed_stop_areas`). Then:
+place. The build report lists every renamed stop area (`BuildReport.renamed_stop_areas`).
 
-- a **metro-only stop area joins the nearest rail station within 250 m**;
-- **stop areas with the same normalised name within 250 m merge**.
+Each stop area has a mode from its platforms' modes (`area_mode`): rail when any platform is
+rail, else metro when any is metro, else tram. Then stop areas join (`interchange_joins`,
+decisions D11 and D31):
 
-The merged complex takes the id, name, coordinates and NS code of one member: the stop area with
-an NS code, else a rail stop area, else the one with the smallest id (decision D11). The build
-report lists every merge (`BuildReport.merged_stop_areas`); the command line prints their
-number.
+- a **metro stop area joins the nearest rail stop area within 250 m** (`METRO_TO_RAIL_M`);
+- a **tram stop area joins the nearest rail stop area within 320 m** (`TRAM_TO_RAIL_M`), and
+  one that joins no rail stop area **joins the nearest metro stop area within 200 m**
+  (`TRAM_TO_METRO_M`);
+- **stop areas with the same normalised name within 250 m join each other** (`SAME_NAME_M`),
+  whatever their modes.
+
+The nearest stop area is the one at the smallest distance, then the one with the smallest id.
+Joins are transitive: a tram stop area that joins a metro stop area is in the station that
+metro stop area joins, and two tram stop areas with the same name are in one complex when
+either joins a station. Stop areas of the same mode join each other only by name.
+
+The merged complex takes the id, name, coordinates and NS code of one member, the
+representative: the stop area with an NS code, else a rail stop area, else a metro stop area,
+else a tram stop area, each time the one with the smallest id. A stop area of a later mode never
+takes over a complex, so the complexes of a timetable without trams keep their ids when trams
+are added (favourites store complex ids). The build report lists every merged complex with its
+stop areas (`BuildReport.merged_stop_areas`) and every join with its rule and distance
+(`BuildReport.area_joins`); the command line prints the number of merged complexes and one line
+per join.
 
 `complex_names` holds the other names of each complex: every merged stop area whose name differs
 from the complex's own name (compared without case and surrounding space) and is not a

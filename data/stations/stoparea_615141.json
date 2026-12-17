@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615141",
+ "name": "Valeriusplein",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979700","code":null,"mode":"tram","length_m":29.1,"access_points":[{"id":"node/1978358500","position_m":29.1,"lat":52.3531682,"lon":4.8634107,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3531719,"lon":4.8629832},"axis_end":{"lat":52.3531682,"lon":4.8634107},"stop_boards":[]},
+  {"platform_id":"3980765","code":null,"mode":"tram","length_m":28.7,"access_points":[{"id":"node/1978358516","position_m":0.0,"lat":52.3533105,"lon":4.8636213,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3533101,"lon":4.8636219},"axis_end":{"lat":52.3534911,"lon":4.8639244},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979700: GTFS has no platform code for tram; matched by mode and proximity to way/187080473 (nearest tram platform (1 m)).",
+  "tram 3980765: GTFS has no platform code for tram; matched by mode and proximity to way/187080472 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3979700->tram 3980765, tram 3980765->tram 3979700."
+ ]
+}

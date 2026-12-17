@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595820",
+ "name": "Utrecht, Vasco da Gamalaan",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3923900","code":null,"mode":"tram","length_m":78.3,"access_points":[{"id":"node/257908868","position_m":78.3,"lat":52.0684073,"lon":5.1025052,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0690184,"lon":5.1019256},"axis_end":{"lat":52.0684073,"lon":5.1025052},"stop_boards":[]},
+  {"platform_id":"3923904","code":null,"mode":"tram","length_m":77.4,"access_points":[{"id":"node/257908870","position_m":77.4,"lat":52.0683717,"lon":5.1023787,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0689796,"lon":5.1018171},"axis_end":{"lat":52.0683719,"lon":5.1023792},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3923900: GTFS has no platform code for tram; matched by mode and proximity to way/23801123 (nearest tram platform (2 m)).",
+  "tram 3923904: GTFS has no platform code for tram; matched by mode and proximity to way/23801124 (nearest tram platform (1 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3923900->tram 3923904, tram 3923904->tram 3923900."
+ ]
+}

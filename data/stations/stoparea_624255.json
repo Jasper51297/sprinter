@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624255",
+ "name": "Arnold Spoelplein",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031051","code":"1","mode":"tram","length_m":49.0,"access_points":[{"id":"node/3854801304","position_m":0.0,"lat":52.0547583,"lon":4.2326228,"level":null,"kind":"walk"},{"id":"node/1923658585","position_m":48.9,"lat":52.0545149,"lon":4.2332193,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0547646,"lon":4.2326289},"axis_end":{"lat":52.0545166,"lon":4.2332215},"stop_boards":[]},
+  {"platform_id":"4031052","code":"2","mode":"tram","length_m":49.0,"access_points":[{"id":"node/3854801304","position_m":0.0,"lat":52.0547583,"lon":4.2326228,"level":null,"kind":"walk"},{"id":"node/1923658585","position_m":48.9,"lat":52.0545149,"lon":4.2332193,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0547646,"lon":4.2326289},"axis_end":{"lat":52.0545166,"lon":4.2332215},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031051","to_platform_id":"4031052","paths":[{"horizontal_m":20.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":20.3,"rise_m":0.0,"label":"same platform (Arnold Spoelplein): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031052","to_platform_id":"4031051","paths":[{"horizontal_m":20.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":20.3,"rise_m":0.0,"label":"same platform (Arnold Spoelplein): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+ ]
+}

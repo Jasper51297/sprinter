@@ -27,7 +27,7 @@ modes:
     door_close_lead_verified: false
     source_note: GVB/RET door-closing practice not yet verified; NS value used as a safe default.
   - mode: tram
-    enabled: false
+    enabled: true
     gtfs_route_types: [0]
     conservative_change_s: 120
     door_close_lead_s: 10

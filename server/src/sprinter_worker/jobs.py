@@ -109,31 +109,43 @@ def change_times_tag(change_times: ChangeTimes | None) -> str:
     return "ctnone" if change_times is None else f"ct{change_times.sha256[:8]}"
 
 
-def build_tag(change_times: ChangeTimes | None) -> str:
-    """The end of a snapshot id: the snapshot builder's version and the change-times file
-    (``b5-ct1a2b3c4d``)."""
-    return f"b{BUILDER_VERSION}-{change_times_tag(change_times)}"
+def modes_tag(modes: Path) -> str:
+    """The part of a snapshot id that names the mode configuration it was built with: ``m`` and
+    the first 8 hex digits of the file's sha256. Raises OSError when the file cannot be read."""
+    return f"m{file_sha256(modes)[:8]}"
+
+
+def build_tag(change_times: ChangeTimes | None, modes: Path) -> str:
+    """The end of a snapshot id: the snapshot builder's version, the mode configuration file and
+    the change-times file (``b7-m1a2b3c4d-ct1a2b3c4d``)."""
+    return f"b{BUILDER_VERSION}-{modes_tag(modes)}-{change_times_tag(change_times)}"
 
 
 def needs_snapshot(paths: DataPaths) -> bool:
     """True when there is no current snapshot, or the current one was built by another version
-    of the snapshot builder or with another change-times file than ``paths.change_times`` holds
-    now (e.g. after a new image)."""
+    of the snapshot builder, with another mode configuration than ``paths.modes`` holds, or with
+    another change-times file than ``paths.change_times`` holds (e.g. after a new image). Also
+    True when the mode configuration cannot be read: the build then fails and logs why."""
     folder = current_snapshot_dir(paths)
     if folder is None:
         return True
-    return not folder.name.endswith(f"-{build_tag(official_change_times(paths))}")
+    try:
+        tag = build_tag(official_change_times(paths), paths.modes)
+    except OSError:
+        return True
+    return not folder.name.endswith(f"-{tag}")
 
 
 def build_daily_snapshot(
     paths: DataPaths, feed_zip: Path, today: date, *, days: int = DEFAULT_SNAPSHOT_DAYS
 ) -> str:
     """Build the snapshot for ``days`` service days from today (if not built yet), make it
-    current. The day count, the feed's sha256, the builder's version and the change-times file's
-    sha256 are part of the id, so a change in any of them builds a new one."""
+    current. The day count, the feed's sha256, the builder's version and the sha256 of the mode
+    configuration and of the change-times file are part of the id, so a change in any of them
+    builds a new one."""
     sha = file_sha256(feed_zip)
     change_times = official_change_times(paths)
-    snapshot_id = f"nl-{today:%Y%m%d}-{days}d-{sha[:12]}-{build_tag(change_times)}"
+    snapshot_id = f"nl-{today:%Y%m%d}-{days}d-{sha[:12]}-{build_tag(change_times, paths.modes)}"
     out = paths.snapshots / snapshot_id
     if not (out / "manifest.json").is_file():
         work = paths.runtime / "tmp"

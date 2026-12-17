@@ -283,7 +283,7 @@ def test_worker_start_skips_the_build_for_a_current_snapshot(
 ) -> None:
     worker = make_worker(tmp_path, lambda _: httpx.Response(304))
     worker.paths.change_times = write_change_times(tmp_path / "ct.csv")
-    tag = jobs.build_tag(load_change_times(worker.paths.change_times))
+    tag = jobs.build_tag(load_change_times(worker.paths.change_times), worker.paths.modes)
     worker.paths.snapshots.mkdir(parents=True)
     shutil.copytree(SAMPLE, worker.paths.snapshots / f"nl-20261214-5d-0-{tag}")
     jobs.write_current_pointer(worker.paths, f"nl-20261214-5d-0-{tag}")
@@ -338,10 +338,39 @@ def test_a_snapshot_of_another_builder_version_is_rebuilt(tmp_path: Path) -> Non
     paths.change_times = write_change_times(tmp_path / "official" / "ct.csv")
     feed = write_feed(tmp_path / "feed.zip", NETWORK)
     snapshot_id = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
-    assert snapshot_id.endswith(f"-{jobs.build_tag(load_change_times(paths.change_times))}")
-    assert f"-b{jobs.BUILDER_VERSION}-ct" in snapshot_id
+    tag = jobs.build_tag(load_change_times(paths.change_times), paths.modes)
+    assert snapshot_id.endswith(f"-{tag}")
+    assert f"-b{jobs.BUILDER_VERSION}-m" in snapshot_id
     assert not jobs.needs_snapshot(paths)
     older = snapshot_id.replace(f"-b{jobs.BUILDER_VERSION}-", "-b0-")
     (paths.snapshots / snapshot_id).rename(paths.snapshots / older)
     jobs.write_current_pointer(paths, older)
     assert jobs.needs_snapshot(paths)
+
+
+def test_a_changed_mode_configuration_rebuilds_the_snapshot(tmp_path: Path) -> None:
+    """The mode configuration's sha256 is part of the snapshot id, so enabling or disabling a
+    mode in config/modes.yaml builds today's timetable again when the worker starts."""
+    paths = DataPaths(tmp_path)
+    paths.change_times = write_change_times(tmp_path / "official" / "ct.csv")
+    paths.modes = tmp_path / "config" / "modes.yaml"
+    paths.modes.parent.mkdir()
+    text = (REPO / "config" / "modes.yaml").read_text(encoding="utf-8")
+    paths.modes.write_text(text, encoding="utf-8")
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    first = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    assert f"-{jobs.modes_tag(paths.modes)}-ct" in first
+    assert not jobs.needs_snapshot(paths)
+    metro_on = "  - mode: metro\n    enabled: true\n"
+    assert metro_on in text
+    paths.modes.write_text(text.replace(metro_on, metro_on.replace("true", "false")), "utf-8")
+    assert jobs.needs_snapshot(paths)
+    second = jobs.build_daily_snapshot(paths, feed, date(2026, 12, 14))
+    assert second != first
+    assert second.split("-m")[0] == first.split("-m")[0]
+    assert second.rsplit("-", 1)[1] == first.rsplit("-", 1)[1]  # the same change-times file
+    _, tables = read_snapshot(paths.snapshots / second)
+    assert {r["mode"] for r in tables["routes"].to_pylist()} == {"rail"}
+    assert not jobs.needs_snapshot(paths)
+    paths.modes.unlink()
+    assert jobs.needs_snapshot(paths)  # unreadable: the build reports why

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615136",
+ "name": "Steigereiland",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979693","code":null,"mode":"tram","length_m":65.0,"access_points":[{"id":"node/2021794438","position_m":0.0,"lat":52.3634709,"lon":4.9793906,"level":null,"kind":"walk"},{"id":"node/13131154444","position_m":64.9,"lat":52.3631005,"lon":4.9801316,"level":null,"kind":"walk"}],"axis_start":{"lat":52.363482,"lon":4.9794059},"axis_end":{"lat":52.3631024,"lon":4.9801352},"stop_boards":[]},
+  {"platform_id":"3980674","code":null,"mode":"tram","length_m":48.3,"access_points":[{"id":"node/14458546076","position_m":0.0,"lat":52.3627711,"lon":4.980955,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3627724,"lon":4.9809562},"axis_end":{"lat":52.3624935,"lon":4.9815022},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979693","to_platform_id":"3980674","paths":[{"horizontal_m":105.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":23.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":37.5,"rise_m":0.0,"label":"IJburglaan (street)","safety_flags":[]},{"kind":"walk","length_m":11.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":64.9,"to_position_m":0.0}]},
+  {"from_platform_id":"3980674","to_platform_id":"3979693","paths":[{"horizontal_m":105.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":18.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":37.5,"rise_m":0.0,"label":"IJburglaan (street)","safety_flags":[]},{"kind":"walk","length_m":23.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":64.9}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979693: GTFS has no platform code for tram; matched by mode and proximity to way/191591261 (nearest tram platform (1 m)).",
+  "tram 3980674: GTFS has no platform code for tram; matched by mode and proximity to way/191591257 (nearest tram platform (8 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979693->tram 3980674, tram 3980674->tram 3979693."
+ ]
+}
