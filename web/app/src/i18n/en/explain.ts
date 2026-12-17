@@ -94,5 +94,5 @@ export const explain = {
   'explain.assumption.officialDefaultBetweenModes':
     'official NS-style change time: {seconds} (a change between {fromMode} and {toMode})',
   'explain.assumption.officialRelaxedFloor':
-    'official NS-style change time: {seconds} (what the relaxed profile needs for this walk, more than the {default} default)',
+    "no official change time here: {seconds} is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the {default} default)",
 } as const;

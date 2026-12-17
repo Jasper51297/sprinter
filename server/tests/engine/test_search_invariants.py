@@ -26,6 +26,7 @@ from sprinter_engine.types import (
     PlatformState,
     Query,
     SearchResult,
+    TransferContext,
     TransferLeg,
 )
 
@@ -326,6 +327,53 @@ def test_adds_10_s_for_the_gates_on_a_train_to_metro_transfer() -> None:
     leg = transfers(engine_for(net).search(q(net, "a", "m", "07:59")).aggressive[0])[0]
     assert leg.needed.breakdown.gates == 10
     assert close(leg.needed.seconds, 8 + 220 / 3.2 + 8 / 0.6 + 8 / 0.55 + 10 + 3, 9)
+
+
+# -- the rule horizon covers the relaxed floor (decision M18) -------------------------------
+
+
+def test_the_rule_horizon_keeps_a_designated_connection_beyond_the_old_300_s() -> None:
+    """Hub with two metro platforms 400 m apart: the floored default is about 373 s. M A 1 and
+    M B 1 leave the origin together; A reaches hub/1 at 08:00:00, B at 08:05:30 (330 s later:
+    more than 300 s, less than the floor). A designated connection (type 0) lets B's riders take
+    M C 1 at 08:06; A's riders, needing the floor, cannot, and wait for M D 1 at 08:10. A rule
+    horizon of 300 s would drop B's arrival for A's and lose the 08:20 arrival."""
+    m1, m2 = ("1", "metro"), ("2", "metro")
+    net = (
+        network()
+        .station("o", "Origin", [m1], mode="metro")
+        .station("x", "X", [m1], mode="metro")
+        .station("hub", "Hub", [m1, m2], mode="metro")
+        .station("d", "Destination", [m1], mode="metro")
+        .trip("M A 1", [("o", m1, "07:50"), ("hub", m1, "08:00:00")], mode="metro")
+        .trip(
+            "M B 1", [("o", m1, "07:50"), ("x", m1, "07:58"), ("hub", m1, "08:05:30")], mode="metro"
+        )
+        .trip("M C 1", [("hub", m2, "08:06:00"), ("d", m1, "08:20")], mode="metro")
+        .trip("M D 1", [("hub", m2, "08:10:00"), ("d", m1, "08:24")], mode="metro")
+        .walk("hub", m1, m2, horizontal_m=400, geometry="osm")
+        .rule("hub", m1, m2, 0, from_trip="M B 1", to_trip="M C 1")
+        .build()
+    )
+    snap = net.snapshot
+    models = create_transfer_models(snap, net.stations)
+    engine = SprinterEngine(snap, models, create_risk_model(snap))
+    hub1, hub2 = net.platform_idx("hub", m1), net.platform_idx("hub", m2)
+    floored = models.conservative.needed_seconds(  # type: ignore[attr-defined]
+        TransferContext(
+            snap.platforms[hub1].complex_idx, hub1, hub2, SPRINT, net.time("08:00"),
+            net.trip_idx("M A 1"), net.trip_idx("M D 1"),
+        )
+    )  # fmt: skip
+    assert 330 < floored < 600 and close(engine.rule_horizon_s, floored, 9)
+    query = q(net, "o", "d", "07:50", window_s=0, profile=RELAXED, max_transfers=2)
+    pass1 = engine.plan(query).pass1
+    assert [(j.arr, [snap.trips[r.trip].gtfs_trip_id for r in j.rides]) for j in pass1] == [
+        (net.time("08:20"), ["M B 1", "M C 1"])
+    ]
+    old = SprinterEngine(snap, models, create_risk_model(snap))
+    old.rule_horizon_s = 300  # the horizon without the floor loses it
+    assert [j.arr for j in old.plan(query).pass1] == [net.time("08:24")]
 
 
 # -- trams: ticket gates, the street heuristic and unknown risk (decisions M16, D31) --------

@@ -154,8 +154,8 @@ def _floor_assumption(seconds: float, default: float) -> Assumption:
     return Assumption(
         "official.relaxed-floor",
         {"seconds": shown, "defaultS": default},
-        f"official NS-style change time: {num_str(shown)} s (what the relaxed profile needs for "
-        f"this walk, more than the {num_str(default)} s default)",
+        f"no official change time here: {num_str(shown)} s is Sprinter's walking estimate for a "
+        f"relaxed walker, not an NS time (longer than the {num_str(default)} s default)",
     )
 
 

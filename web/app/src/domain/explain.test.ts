@@ -105,7 +105,7 @@ describe('writing explanations', () => {
       'official NS-style change time: 10 s (a change between train and metro)',
     );
     expect(assumptionText(assumption('official.relaxed-floor'))).toBe(
-      'official NS-style change time: 10 s (what the relaxed profile needs for this walk, more than the 120 s default)',
+      "no official change time here: 10 s is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the 120 s default)",
     );
     setLanguageChoice('nl');
     expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(

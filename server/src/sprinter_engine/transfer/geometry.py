@@ -10,6 +10,7 @@ from sprinter_contracts.station import GeometrySource, PathFeatures
 
 from ..types import Platform
 from .constants import (
+    HEURISTIC_MAX_STRAIGHT_M,
     HEURISTIC_OTHER,
     HEURISTIC_RAIL_RAIL,
     HEURISTIC_SAME_PLATFORM,
@@ -32,6 +33,26 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * EARTH_RADIUS_M * math.asin(min(1, math.sqrt(a)))
 
 
+def has_position(p: Platform) -> bool:
+    """False for a platform without a usable position: not finite, outside WGS84, or 0, 0 (what
+    GTFS-NL gives some foreign platforms)."""
+    return (
+        math.isfinite(p.lat)
+        and math.isfinite(p.lon)
+        and abs(p.lat) <= 90
+        and abs(p.lon) <= 180
+        and not (p.lat == 0 and p.lon == 0)
+    )
+
+
+def straight_m(from_: Platform, to: Platform) -> float:
+    """The straight-line distance the heuristic uses: 0 when either platform has no usable
+    position, at most ``HEURISTIC_MAX_STRAIGHT_M``."""
+    if not (has_position(from_) and has_position(to)):
+        return 0
+    return min(HEURISTIC_MAX_STRAIGHT_M, distance_m(from_.lat, from_.lon, to.lat, to.lon))
+
+
 def base_number(code: str | None) -> str | None:
     """The leading number of a platform code: '5a' → '5', '1-2' → '1'; None when there is none."""
     match = None if code is None else _LEADING_NUMBER.match(code)
@@ -52,7 +73,7 @@ def same_physical_platform(from_idx: int, to_idx: int, from_: Platform, to: Plat
 def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> PathFeatures:
     """The heuristic path between two platforms of one complex: one physical platform, rail ↔
     rail, tram ↔ tram (street level, decision M16), or any other pair."""
-    straight = distance_m(from_.lat, from_.lon, to.lat, to.lon)
+    straight = straight_m(from_, to)
     if same_physical_platform(from_idx, to_idx, from_, to):
         rule = HEURISTIC_SAME_PLATFORM
     elif from_.mode == "rail" and to.mode == "rail":

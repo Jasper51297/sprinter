@@ -95,5 +95,5 @@ export const explain = {
   'explain.assumption.officialDefaultBetweenModes':
     'officiële overstaptijd zoals NS die rekent: {seconds} (overstap tussen {fromMode} en {toMode})',
   'explain.assumption.officialRelaxedFloor':
-    'officiële overstaptijd zoals NS die rekent: {seconds} (wat het rustige profiel voor deze looproute nodig heeft, meer dan de standaard van {default})',
+    'geen officiële overstaptijd hier: {seconds} is de loopschatting van Sprinter voor iemand die rustig loopt, geen tijd van NS (langer dan de standaard van {default})',
 } as const satisfies Translation<typeof en>;

@@ -68,6 +68,10 @@ HEURISTIC_RAIL_RAIL = HeuristicRule(min_m=150, factor=1.5, down_m=6, up_m=6)
 HEURISTIC_OTHER = HeuristicRule(min_m=200, factor=1.5, down_m=8, up_m=8)
 HEURISTIC_STREET = HeuristicRule(min_m=30, factor=1.5, down_m=0, up_m=0)
 """Tram ↔ tram: both stops at street level (decision M16)."""
+HEURISTIC_MAX_STRAIGHT_M = 1000
+"""The heuristic counts at most this straight-line distance between two platforms of one complex,
+m. A platform without a usable position (GTFS-NL gives some foreign platforms 0, 0) counts as 0 m
+away; the rule's minimum then applies."""
 
 _NONE: MappingProxyType[str, int] = MappingProxyType({})
 

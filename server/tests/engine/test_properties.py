@@ -21,6 +21,7 @@ past midnight and on the next service date, the whistle option (M11) and earlier
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -34,12 +35,23 @@ from sprinter_engine.realtime.overlay import apply_overlay, planned_events
 from sprinter_engine.risk import create_risk_model
 from sprinter_engine.search.bounds import shortest_ride_s
 from sprinter_engine.search.journey import dominates
+from sprinter_engine.search.needed import (
+    KIND_COMBINED,
+    KIND_CONSERVATIVE,
+    KIND_PERSONAL,
+    NeededTables,
+)
+from sprinter_engine.search.raptor import SearchSpec, Seed, search
+from sprinter_engine.search.timetable import build_timetable
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork, PlatformRef, Stop
 from sprinter_engine.testing.reference import pareto_front, reference_front
 from sprinter_engine.transfer import create_transfer_models
+from sprinter_engine.transfer.conservative import FLOOR_PROFILE, ConservativeModel
 from sprinter_engine.transfer.constants import BEST_DOOR_ASSUMPTION
-from sprinter_engine.transfer.modes import door_lead_s
+from sprinter_engine.transfer.modes import door_lead_s, trip_mode, uses_station_time
+from sprinter_engine.transfer.paths import PathCatalog
+from sprinter_engine.transfer.personal import PersonalModel
 from sprinter_engine.types import (
     CalibrationState,
     PairCalibrationEntry,
@@ -50,7 +62,7 @@ from sprinter_engine.types import (
     TransferLeg,
 )
 
-from .helpers import check_arrive_by, close
+from .helpers import ALL_MODES, check_arrive_by, close
 from .test_search_invariants import PUNCTUAL
 
 STATIONS = 5
@@ -593,6 +605,162 @@ def test_the_fast_path_equals_the_full_estimate(
             )  # fmt: skip
             assert close(e.seconds, total, 9)
             assert e.sigma_s > 0
+    # Decision M18: where no rule and no NS station time applies, the official-style time is at
+    # least what the default relaxed profile (whistle counted, no calibration) needs.
+    conservative = models.conservative
+    assert isinstance(conservative, ConservativeModel)
+    if snap.platforms[frm].complex_idx == snap.platforms[to].complex_idx:
+        in_mode = trip_mode(snap, ctx.inbound_trip_idx, frm)
+        out_mode = trip_mode(snap, ctx.onward_trip_idx, to)
+        rule = conservative.rules.lookup(frm, to, ctx.inbound_trip_idx, ctx.onward_trip_idx)
+        complex_ = snap.complexes[snap.platforms[frm].complex_idx]
+        if rule.kind == "none" and not uses_station_time(complex_, in_mode, out_mode):
+            relaxed = PersonalModel(snap, PathCatalog(snap, net.stations))
+            floor = relaxed.needed_seconds(replace(ctx, profile=FLOOR_PROFILE))
+            official = conservative.needed_seconds(ctx)
+            assert floor is not None and official is not None and official >= floor
+
+
+PAIR_MODES = st.sampled_from(["rail", "metro", "tram", "bus"])
+pairs_ = st.fixed_dictionaries(
+    {
+        "in": PAIR_MODES,
+        "out": PAIR_MODES,
+        "one_platform": st.integers(0, 4).map(lambda v: v == 0),
+        "apart_m": st.integers(0, 1500),
+        "walk": st.one_of(
+            st.none(),
+            st.fixed_dictionaries(
+                {
+                    "horizontal": st.integers(0, 800),
+                    "up": st.integers(0, 12),
+                    "down": st.integers(0, 12),
+                    "escalator": st.booleans(),
+                    "lifts": st.sampled_from([0, 0, 1]),
+                }
+            ),
+        ),
+        "station_time": st.sampled_from([None, None, 120, 240]),
+        "rule": st.one_of(
+            st.none(),
+            st.fixed_dictionaries(
+                {
+                    "type": st.sampled_from([0, 1, 2, 3]),
+                    "min_s": st.integers(0, 400),
+                    "named": st.booleans(),
+                }
+            ),
+        ),
+        "profile": st.sampled_from(["relaxed", "brisk", "running", "sprint"]),
+        "respect": st.booleans(),
+        "kind": st.sampled_from([KIND_CONSERVATIVE, KIND_COMBINED, KIND_PERSONAL]),
+    }
+)
+
+
+@settings(max_examples=300, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(pairs_)
+def test_the_kernel_needs_as_long_as_the_models_for_any_pair(p: dict[str, Any]) -> None:
+    """For any pair of platforms and of modes, walk, station time, official rule, profile and
+    pass, the compiled search boards an onward trip exactly when the Python models (pass 1: the
+    conservative model with the M18 floor; pass 2: the quicker of the two; personal) say the
+    change fits: the trip leaving after the time needed, not the one a second before."""
+    arrival = 8 * 3600 + 10 * 60
+    in_ref: PlatformRef = ("1", p["in"])
+    out_ref: PlatformRef = in_ref if p["one_platform"] else ("2", p["out"])
+    profile = replace(DEFAULT_PROFILES[p["profile"]], respect_door_close_lead=p["respect"])
+
+    def build_pair(departure: int) -> BuiltNetwork:
+        b = (
+            network(modes=ALL_MODES)
+            .station("o", "Origin", [("1", p["in"])])
+            .station(
+                "hub",
+                "Hub",
+                [in_ref] if p["one_platform"] else [in_ref, out_ref],
+                standard_change_s=p["station_time"],
+            )
+            .station("d", "Destination", [("1", p["out"])])
+            .trip("IN 1", [("o", "1", "08:00"), ("hub", in_ref, _hms(arrival))], mode=p["in"])
+            .trip(
+                "OUT 1",
+                [("hub", out_ref, _hms(departure - 1)), ("d", "1", _hms(departure + 1200))],
+                mode=p["out"],
+            )
+            .trip(
+                "OUT 2",
+                [("hub", out_ref, _hms(departure)), ("d", "1", _hms(departure + 1260))],
+                mode=p["out"],
+            )
+        )
+        w = p["walk"]
+        if w is not None and not p["one_platform"]:
+            b = b.walk(
+                "hub", in_ref, out_ref, horizontal_m=w["horizontal"], stairs_up_rise_m=w["up"],
+                stairs_down_rise_m=w["down"], lifts=w["lifts"], geometry="osm",
+                escalators=[{"direction": "up", "length_m": 20, "rise_m": 6}]
+                if w["escalator"]
+                else [],
+            )  # fmt: skip
+        r = p["rule"]
+        if r is not None:
+            b = b.rule(
+                "hub", in_ref, out_ref, r["type"],
+                min_s=r["min_s"] if r["type"] == 2 else None,
+                from_trip="IN 1" if r["named"] else None,
+            )  # fmt: skip
+        net = b.build()
+        if p["one_platform"]:
+            return net
+        # The second platform lies apart_m north of the first (the heuristic's straight line).
+        platforms = list(net.snapshot.platforms)
+        i = net.platform_idx("hub", out_ref)
+        platforms[i] = replace(platforms[i], lat=platforms[i].lat + p["apart_m"] / 111_195)
+        return replace(net, snapshot=replace(net.snapshot, platforms=tuple(platforms)))
+
+    def needed(net: BuiltNetwork, onward: str) -> float | None:
+        snap = net.snapshot
+        models = create_transfer_models(snap, net.stations)
+        frm, to = net.platform_idx("hub", in_ref), net.platform_idx("hub", out_ref)
+        ctx = TransferContext(
+            snap.platforms[frm].complex_idx, frm, to, profile, net.time(_hms(arrival)),
+            net.trip_idx("IN 1"), net.trip_idx(onward),
+        )  # fmt: skip
+        cons = models.conservative.needed_seconds(ctx)  # type: ignore[attr-defined]
+        pers = models.aggressive.needed_seconds(ctx)  # type: ignore[attr-defined]
+        if p["kind"] == KIND_CONSERVATIVE:
+            return cons  # type: ignore[no-any-return]
+        if p["kind"] == KIND_PERSONAL or cons is None:
+            return pers  # type: ignore[no-any-return]
+        return cons if pers is None else min(pers, cons)  # type: ignore[no-any-return]
+
+    probe = needed(build_pair(arrival + 3600), "OUT 2")
+    departure = arrival + (3000 if probe is None else max(1, math.ceil(probe)))
+    net = build_pair(departure)
+    snap = net.snapshot
+    models = create_transfer_models(snap, net.stations)
+    assert isinstance(models.aggressive, PersonalModel)
+    assert isinstance(models.conservative, ConservativeModel)
+    arrays = NeededTables(snap, models.aggressive, models.conservative).arrays(p["kind"], profile)
+    tt = build_timetable(snap, {t.id: i for i, t in enumerate(snap.trips)})
+    out = search(
+        tt.a,
+        arrays,
+        len(snap.complexes),
+        SearchSpec(use_band=False, max_trips=1, target_complex=2),
+        [
+            Seed(
+                net.platform_idx("hub", in_ref), net.time(_hms(arrival)), net.trip_idx("IN 1"), True
+            )
+        ],
+    )
+    boarded = [snap.trips[int(out.state.lab_trip[f.idx])].gtfs_trip_id for f in out.found]
+    fits = {
+        label: (n := needed(net, label)) is not None and gap >= n
+        for label, gap in (("OUT 1", departure - 1 - arrival), ("OUT 2", departure - arrival))
+    }
+    expected = ["OUT 1"] if fits["OUT 1"] else ["OUT 2"] if fits["OUT 2"] else []
+    assert boarded == expected, (fits, probe)
 
 
 @settings(max_examples=1000, deadline=None, suppress_health_check=[HealthCheck.too_slow])

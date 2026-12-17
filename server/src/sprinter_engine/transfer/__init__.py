@@ -67,8 +67,9 @@ def official_change_bound_s(snapshot: TimetableSnapshot, model: TransferModel) -
     trip-specific rule makes for another trip of the same mode, or infinity when the snapshot has
     a rule forbidding changes without naming the inbound trip, or when ``model`` is not a
     ``ConservativeModel``: the ModeConfig times, the NS station times, the type 2 minimums, and
-    each trip-specific rule's platform pair as the default time with the floor of decision M18
-    (for the rule's inbound mode and its onward trip's mode, or every mode when it names none).
+    the platform pair of each trip-specific rule that allows a change (types 0–2) as the default
+    time with the floor of decision M18 (for the rule's inbound mode and its onward trip's mode,
+    or every mode when it names none).
     The search uses the bound as its rule horizon (``SearchSpec.rule_horizon_s``;
     docs/engine.md, "When an earlier arrival is not simply better"). Neither the code nor that
     section says why a forbidding rule for any inbound trip makes the bound infinite."""
@@ -87,8 +88,8 @@ def official_change_bound_s(snapshot: TimetableSnapshot, model: TransferModel) -
     every_mode = tuple(sorted(set(modes)))
     seen: set[tuple[int, int, str, str]] = set()
     for r in snapshot.change_rules:
-        if r.from_trip_idx is None:
-            continue
+        if r.from_trip_idx is None or r.transfer_type == 3:
+            continue  # privileges no trip (type 3 only ever hurts the trip it names)
         platforms = snapshot.platforms
         a, b = platforms[r.from_platform_idx], platforms[r.to_platform_idx]
         if a.complex_idx != b.complex_idx:

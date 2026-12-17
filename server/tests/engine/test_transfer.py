@@ -31,14 +31,17 @@ from sprinter_engine.transfer.constants import (
     GATE_S,
     GATES_ASSUMPTION,
     HEURISTIC_ASSUMPTION,
+    HEURISTIC_MAX_STRAIGHT_M,
     LIFT_ASSUMPTION,
     LIFT_COST_S,
 )
 from sprinter_engine.transfer.geometry import (
     base_number,
     distance_m,
+    has_position,
     heuristic_path,
     same_physical_platform,
+    straight_m,
 )
 from sprinter_engine.transfer.modes import (
     default_change_s,
@@ -131,6 +134,43 @@ def test_uses_the_heuristic_table() -> None:
     m2 = m1 + 1
     assert not same_physical_platform(m1, m2, at(m1), at(m2))
     assert heuristic_path(m1, m2, at(m1), at(m2)).horizontal_m == 200
+
+
+def test_caps_the_heuristic_distance_and_ignores_unusable_positions() -> None:
+    """A platform at 0, 0 (GTFS-NL gives some foreign platforms that) or with a non-finite
+    position counts as 0 m away, so the rule's minimum applies; any other straight line counts
+    at most ``HEURISTIC_MAX_STRAIGHT_M``. The conservative floor (M18) follows: an Osnabrück-like
+    pair keeps its 180 s default."""
+    net = (
+        network()
+        .station("os", "Osnabrück Hbf", ["12", "13", "14"], iff_code="osn")
+        .station("o", "O", ["1"])
+        .trip("IC 1", [("o", "1", "08:00"), ("os", "12", "08:30")])
+        .trip("IC 2", [("os", "13", "08:33"), ("o", "1", "09:00")])
+        .build()
+    )
+    twelve, thirteen, fourteen = (net.platform_idx("os", c) for c in ("12", "13", "14"))
+    platforms = list(net.snapshot.platforms)
+    platforms[thirteen] = replace(platforms[thirteen], lat=0.0, lon=0.0)
+    platforms[fourteen] = replace(platforms[fourteen], lat=platforms[twelve].lat + 0.1)  # 11 km
+    snapshot = replace(net.snapshot, platforms=tuple(platforms))
+    at = snapshot.platforms
+    assert not has_position(at[thirteen]) and has_position(at[twelve])
+    assert not has_position(replace(at[twelve], lat=math.nan))
+    assert not has_position(replace(at[twelve], lon=181.0))
+    assert straight_m(at[twelve], at[thirteen]) == 0
+    unknown = heuristic_path(twelve, thirteen, at[twelve], at[thirteen])
+    assert unknown.horizontal_m == 150  # the rail minimum
+    far = heuristic_path(twelve, fourteen, at[twelve], at[fourteen])
+    assert straight_m(at[twelve], at[fourteen]) == HEURISTIC_MAX_STRAIGHT_M == 1000
+    assert far.horizontal_m == 1.5 * HEURISTIC_MAX_STRAIGHT_M
+    models = create_transfer_models(snapshot)
+    ctx = ctx_for(snapshot, twelve, thirteen, 0, 1)
+    floor = 20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.25 + 6 / 0.3 + 20 + 10
+    assert close(models.conservative.needed_seconds(ctx), floor, 9)  # type: ignore[attr-defined]
+    assert floor < 230
+    capped = models.conservative.needed_seconds(ctx_for(snapshot, twelve, fourteen, 0, 1))  # type: ignore[attr-defined]
+    assert capped < 20 + 20 / 1.3 + 1500 / 1.3 + 6 / 0.25 + 6 / 0.3 + 20 + 10 + 1e-9
 
 
 def test_uses_the_street_heuristic_between_tram_stops_only() -> None:
@@ -736,8 +776,8 @@ def test_a_default_change_time_is_never_less_than_the_relaxed_profile_needs() ->
         assert e.assumptions[0].code == "official.relaxed-floor"
         assert e.assumptions[0].params == {"seconds": 225, "defaultS": 180}
         assert e.assumptions[0].text == (
-            "official NS-style change time: 225 s (what the relaxed profile needs for this "
-            "walk, more than the 180 s default)"
+            "no official change time here: 225 s is Sprinter's walking estimate for a relaxed "
+            "walker, not an NS time (longer than the 180 s default)"
         )
         assert models.conservative.needed_seconds(ctx) == e.seconds  # type: ignore[attr-defined]
     # The floor is the relaxed profile's own personal estimate with the whistle.
@@ -1156,3 +1196,17 @@ def test_bounds_the_official_change_time_unless_a_generic_rule_forbids() -> None
     assert official_change_bound_s(across, create_transfer_models(across).conservative) == 300
     unnamed = replace(far, change_rules=(ChangeRule(six, metro, None, met, 0, None),))
     assert official_change_bound_s(unnamed, create_transfer_models(unnamed).conservative) == 300
+    # A type-3 rule only ever hurts the trip it names: it privileges none.
+    forbidding = replace(far, change_rules=(ChangeRule(six, metro, spr, met, 3, None),))
+    assert (
+        official_change_bound_s(forbidding, create_transfer_models(forbidding).conservative) == 300
+    )
+    # Bad coordinates cannot blow the bound up: the heuristic caps the distance.
+    nowhere = replace(
+        far,
+        platforms=tuple(
+            replace(p, lat=0.0, lon=0.0) if p.id == "rtd-m" else p for p in far.platforms
+        ),
+        change_rules=(ChangeRule(six, metro, spr, met, 0, None),),
+    )
+    assert official_change_bound_s(nowhere, create_transfer_models(nowhere).conservative) == 300

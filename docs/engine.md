@@ -189,8 +189,9 @@ arriving later on another. Not always:
   This protection is needed only briefly. An arrival at least the largest official change time
   earlier (the largest of the ModeConfig change times, the NS station times, the type 2
   minimums, and the default change time with the M18 floor of each platform pair a
-  trip-specific rule names; 300 s with all fixture snapshots) can make every change a
-  designated connection allows, with at least as much slack. So a privileged arrival is only
+  trip-specific rule of types 0–2 names) can make every change a designated connection allows,
+  with at least as much slack. The bound depends on the data: 300 s on both fixture snapshots,
+  more where such a rule names a pair whose relaxed walk is longer. So a privileged arrival is only
   kept next to arrivals less than that much earlier. The engine assumes this bound only for the conservative model of
   `create_transfer_models`, and only when no rule forbids changes without naming the inbound
   train; otherwise the protection has no time limit.

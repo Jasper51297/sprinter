@@ -78,6 +78,7 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 | `GATE_S` | 10 | check-out + check-in between two different `GATED_MODES` (M7, M16) |
 | `GATED_MODES` | rail, metro, tram | modes whose changes with each other include `GATE_S` |
 | `HEURISTIC_STREET` | min 30 m, 1.5 × straight line, no stairs | tram ↔ tram without a station map (M16); below, "Heuristic fallback" |
+| `HEURISTIC_MAX_STRAIGHT_M` | 1000 | the most straight-line distance the heuristic counts between two platforms of one complex, m |
 | `DOOR_FRACTIONS` | ¼, ¾ | a coach's doors, as fractions of its length from its front end (D30) |
 | `STOP_BOARD_SIGMA_M` | 10 m | uncertainty of a stop-board position, per side (D30) |
 | `STOP_BOARD_SPREAD_M` | 10 m | boards for the chosen count farther apart leave the position unknown |
@@ -400,6 +401,10 @@ finite and within its bounds.
 Stops of different modes never count as one physical platform, even with the same code (rail
 platform 1 and tram stop 1 of one complex).
 
+The straight-line distance is at most `HEURISTIC_MAX_STRAIGHT_M` (1,000 m). A platform without a
+usable position (coordinates that are not finite, outside WGS84, or 0, 0, which GTFS-NL gives
+some foreign platforms) counts as 0 m away, so the row's minimum applies.
+
 `geometry = 'heuristic'`, σ = 30 s. The assumptions list includes "estimated geometry: no
 station map for this platform pair".
 
@@ -430,9 +435,19 @@ baseline pass and for every fallback.
    best door, the fastest path for that profile and no calibration. The time does not depend on
    the time of day.
 
-   The floor matters where a complex joins stop areas far apart (decision D31): Amsterdam Zuid's
-   tram stops 4251308 and 4234962 lie 481 m apart, so a tram → tram change there takes the
-   relaxed walk (several minutes), not the 120 s tram default. Steps 1 and 2 never use it.
+   Steps 1 and 2 never use the floor. It raises a default wherever the relaxed walk is longer;
+   on the tram fixture's timetable (`tt2027_20261214_tram`), counting the pairs of two
+   platforms of one mode in one complex:
+   - **rail ↔ rail without an NS station time** (stations abroad): all 376 such pairs have
+     heuristic geometry and go from 180 s to 225–441 s;
+   - **metro ↔ metro without a station map**: all 118 heuristic pairs go from 120 s to
+     278–362 s (Beurs, for example); 76 of the 188 mapped pairs go up as well, to at most 191 s;
+   - **tram ↔ tram**, where a complex joins stop areas far apart (decision D31): 248 of 464
+     heuristic and 220 of 1,262 mapped pairs, up to 704 s at Amsterdam Zuid, whose tram stops
+     4251308 and 4234962 lie 481 m apart.
+
+   A floored time is not an official one: its assumption (`official.relaxed-floor`) says it is
+   Sprinter's walking estimate for a relaxed walker.
 
 The NS change time already includes boarding, so no separate door lead is added. The returned
 `TransferEstimate` puts the whole value in `breakdown.reserve`, with the assumption "official
@@ -460,7 +475,7 @@ Each assumption of an estimate is an object: a stable `code`, its `params` and t
 | `official.station-time` | `seconds`, `complexId`, `stationName` | official NS-style change time: N s (NS standard change time at …) |
 | `official.default-for-mode` | `seconds`, `mode` | … (default for rail without an official station time) |
 | `official.default-between-modes` | `seconds`, `fromMode`, `toMode` | … (change between rail and metro) |
-| `official.relaxed-floor` | `seconds` (rounded), `defaultS` (the default it replaces) | official NS-style change time: 281 s (what the relaxed profile needs for this walk, more than the 120 s default) |
+| `official.relaxed-floor` | `seconds` (rounded), `defaultS` (the default it replaces) | no official change time here: 281 s is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the 120 s default) |
 
 Outcome counts are rounded as the sentence shows them: one decimal below 10, whole numbers from
 there.
