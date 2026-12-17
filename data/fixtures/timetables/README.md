@@ -8,10 +8,10 @@ to it.** To add a newer timetable, add a new fixture directory instead.
 |---|---|---|---|
 | `tt2026_20261211` | Fri 11 + Sat 12 Dec 2026 | NS 2026 (last days before the change) | rail (route_type 2) + metro (1) |
 | `tt2027_20261214` | Mon 14 + Tue 15 Dec 2026 | NS 2027 (from Sun 13 Dec 2026) | rail (route_type 2) + metro (1) |
-| `tt2027_20261214-tram` | Mon 14 + Tue 15 Dec 2026 | NS 2027 (from Sun 13 Dec 2026) | rail (2) + metro (1) + tram (0) |
+| `tt2027_20261214_tram` | Mon 14 + Tue 15 Dec 2026 | NS 2027 (from Sun 13 Dec 2026) | rail (2) + metro (1) + tram (0) |
 
 The golden and negative cases and the NS baseline recordings are pinned to `tt2027_20261214`.
-`tt2027_20261214-tram` is the same feed and dates with trams added: per service day 7,646 tram
+`tt2027_20261214_tram` is the same feed and dates with trams added: per service day 7,646 tram
 trips (GVB 3,257, HTM 2,390, RET 1,663, U-OV 336) stopping at 1,275 tram stops in 628 stop
 areas. The station maps (`data/stations/`) are built from its snapshot.
 

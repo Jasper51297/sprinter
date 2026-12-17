@@ -559,7 +559,7 @@ def test_every_complex_of_the_rail_and_metro_fixture_keeps_its_id_with_trams(
     tmp_path: Path,
 ) -> None:
     """Decision D31: favourites store complex ids, so adding trams to the frozen timetable
-    (fixture tt2027_20261214-tram) keeps every complex of tt2027_20261214, with its name and NS
+    (fixture tt2027_20261214_tram) keeps every complex of tt2027_20261214, with its name and NS
     code, and only adds tram platforms to it."""
 
     def snapshot(fixture: str) -> Any:
@@ -567,7 +567,7 @@ def test_every_complex_of_the_rail_and_metro_fixture_keeps_its_id_with_trams(
         build.ensure_snapshot(REPO / f"data/fixtures/timetables/{fixture}/gtfs.zip", out, MODES)
         return load_snapshot(out)
 
-    rail_metro, with_trams = snapshot("tt2027_20261214"), snapshot("tt2027_20261214-tram")
+    rail_metro, with_trams = snapshot("tt2027_20261214"), snapshot("tt2027_20261214_tram")
     trams = {c.id: c for c in with_trams.complexes}
     assert len(trams) > len(rail_metro.complexes)
     for c in rail_metro.complexes:

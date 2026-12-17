@@ -94,7 +94,7 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 	@mkdir -p '$(abspath $(FIXTURE_WORKDIR))'
 	$(SUBSET) --out-dir '$(abspath $(FIXTURES))/tt2026_20261211' --dates 20261211,20261212 --route-types 1,2
 	$(SUBSET) --out-dir '$(abspath $(FIXTURES))/tt2027_20261214' --dates 20261214,20261215 --route-types 1,2
-	$(SUBSET) --out-dir '$(abspath $(FIXTURES))/tt2027_20261214-tram' --dates 20261214,20261215 \
+	$(SUBSET) --out-dir '$(abspath $(FIXTURES))/tt2027_20261214_tram' --dates 20261214,20261215 \
 	  --route-types 0,1,2
 
 # ---- Upstream data: NS API, delay model, realtime bindings, local servers ---------------------

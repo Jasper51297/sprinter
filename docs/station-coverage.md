@@ -6,7 +6,7 @@ maps cover. The contract and the path semantics are in `docs/transfer-model.md` 
 semantics"); the column meanings of the three tables are in `data/stations/README.md`.
 
 - **Targets:** every complex with two or more platforms in the snapshot of fixture
-  `tt2027_20261214-tram` (rail, metro and tram; complex = interchange, D11 and D31): 1,061 of
+  `tt2027_20261214_tram` (rail, metro and tram; complex = interchange, D11 and D31): 1,061 of
   1,229 complexes (168 have one platform). Complexes without a train station have no IFF code
   and are named by complex id (`stoparea:617455`). `targets.load_targets` picks them;
   `--stations` picks a subset by IFF code or complex id. The engine looks maps up by complex

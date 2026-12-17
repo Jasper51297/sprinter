@@ -18,7 +18,7 @@ from sprinter_data.snapshot.arrow_io import read_snapshot
 from sprinter_data.snapshot.build import ensure_snapshot
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
-DEFAULT_FIXTURE = "tt2027_20261214-tram"
+DEFAULT_FIXTURE = "tt2027_20261214_tram"
 MIN_PLATFORMS = 2
 
 
