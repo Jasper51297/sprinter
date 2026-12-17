@@ -24,7 +24,7 @@ from sprinter_engine.transfer.calibration import (
     pair_calibration,
     pair_outcomes,
 )
-from sprinter_engine.transfer.conservative import FLOOR_PROFILE
+from sprinter_engine.transfer.conservative import FLOOR_PROFILE, ConservativeModel
 from sprinter_engine.transfer.constants import (
     ESCALATOR_BELT_MPS,
     ESCALATOR_ENTRY_S,
@@ -1105,12 +1105,13 @@ def test_calibrated_sigma_for_the_official_time_and_the_unknown_trip_mode() -> N
 
 
 def test_bounds_the_official_change_time_unless_a_generic_rule_forbids() -> None:
-    """The bound is the largest mode default, standard change time or rule minimum. It is
+    """The bound is the largest mode default, standard change time or rule minimum, and the
+    floored default (decision M18) of each platform pair a trip-specific rule names. It is
     infinite when a type-3 rule does not name the inbound trip (the ``generic`` rule here names
     only the onward trip), and for the personal model."""
     from sprinter_engine.transfer import official_change_bound_s
 
-    _net, snapshot = rotterdam()
+    net, snapshot = rotterdam()
     models = create_transfer_models(snapshot)
     assert official_change_bound_s(snapshot, models.conservative) == 300
     rich = replace(
@@ -1124,3 +1125,34 @@ def test_bounds_the_official_change_time_unless_a_generic_rule_forbids() -> None
         official_change_bound_s(generic, create_transfer_models(generic).conservative) == math.inf
     )
     assert official_change_bound_s(snapshot, models.aggressive) == math.inf
+    # A metro platform 300 m from platform 6: the relaxed walk beats every default.
+    far = replace(
+        snapshot,
+        platforms=tuple(
+            replace(p, lat=p.lat + 0.0027) if p.id == "rtd-m" else p for p in snapshot.platforms
+        ),
+    )
+    six, metro = net.platform_idx("rtd", "6"), net.platform_idx("rtd", None)
+    spr, met = net.trip_idx("SPR 5015"), net.trip_idx("MET 1")
+    rtd = far.complexes[0]
+    named = replace(far, change_rules=(ChangeRule(six, metro, spr, met, 0, None),))
+    floored = create_transfer_models(named).conservative
+    assert isinstance(floored, ConservativeModel)
+    walk = floored.default_s(rtd, six, metro, "rail", "metro")
+    assert walk > 300
+    assert official_change_bound_s(named, floored) == walk
+    # Without an onward trip, every mode of the timetable's trips counts.
+    onward_any = replace(far, change_rules=(ChangeRule(six, metro, spr, None, 0, None),))
+    any_model = create_transfer_models(onward_any).conservative
+    assert isinstance(any_model, ConservativeModel)
+    assert official_change_bound_s(onward_any, any_model) == max(
+        any_model.default_s(rtd, six, metro, "rail", out) for out in ("rail", "metro")
+    )
+    # A rule between two complexes names no change the search makes; one for any inbound trip
+    # privileges none.
+    across = replace(
+        far, change_rules=(ChangeRule(six, net.platform_idx("sdm", "1"), spr, met, 0, None),)
+    )
+    assert official_change_bound_s(across, create_transfer_models(across).conservative) == 300
+    unnamed = replace(far, change_rules=(ChangeRule(six, metro, None, met, 0, None),))
+    assert official_change_bound_s(unnamed, create_transfer_models(unnamed).conservative) == 300
