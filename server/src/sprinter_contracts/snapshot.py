@@ -94,7 +94,12 @@ SNAPSHOT_TABLES: tuple[ArrowTableSpec, ...] = (
         columns=[
             _c("platform_id", "utf8", "GTFS stop_id of the platform stop."),
             _c("complex_idx", "int32", "Row index into complexes."),
-            _c("code", "utf8", "Platform code ('5a'); null for metro stops.", nullable=True),
+            _c(
+                "code",
+                "utf8",
+                "Platform code ('5a', tram 'A'); null for metro stops and most tram stops.",
+                nullable=True,
+            ),
             _c("mode", "utf8", "Mode of the services using this platform."),
             _c("lat", "float64", "WGS84 latitude."),
             _c("lon", "float64", "WGS84 longitude."),

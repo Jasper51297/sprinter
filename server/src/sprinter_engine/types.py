@@ -60,7 +60,8 @@ class Platform:
     id: str
     complex_idx: int
     code: str | None
-    """'5a', '11b'; None for metro stops, which have no platform code in GTFS-NL."""
+    """'5a', '11b', tram 'A'; None for metro stops and most tram stops, which have no platform
+    code in GTFS-NL."""
     mode: Mode
     lat: float
     lon: float

@@ -1262,7 +1262,7 @@ export interface PairCorrection {
  */
 export interface PlatformName {
   /**
-   * Platform code ('5a'); null for metro platforms.
+   * Platform code ('5a', tram 'A'); null for metro platforms and most tram stops.
    */
   code: string | null;
   id: string;

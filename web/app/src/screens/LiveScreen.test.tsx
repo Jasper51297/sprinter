@@ -410,7 +410,7 @@ describe('a change to a tram', () => {
       return Promise.resolve(new Response(JSON.stringify({ trains: body.trains.slice(0, 1) })));
     });
     vi.stubGlobal('fetch', fetchMock);
-    await renderApp({ store, now: () => now, hash: '#/bet/0/live/1' });
+    await renderApp({ store, now: () => now, hash: `#/bet/${BEST_BET}/live/1` });
 
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent(/^TIGHT$/));
     expect(screen.getByTestId('platform')).toHaveTextContent(/^stop A$/);
@@ -426,7 +426,7 @@ describe('a change to a tram', () => {
   it('shows the tram stop in the transfer detail, in Dutch too', async () => {
     const store = await freshStore();
     await saveSearch(store, TRAM);
-    await renderApp({ store, hash: '#/bet/0/transfer/1' });
+    await renderApp({ store, hash: `#/bet/${BEST_BET}/transfer/1` });
     expect(await screen.findByText('platform 6 → stop A')).toBeInTheDocument();
     setLanguageChoice('nl');
     expect(await screen.findByText('spoor 6 → perron A')).toBeInTheDocument();

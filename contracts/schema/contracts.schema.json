@@ -3917,7 +3917,7 @@
               "type": "null"
             }
           ],
-          "description": "Platform code ('5a'); null for metro platforms."
+          "description": "Platform code ('5a', tram 'A'); null for metro platforms and most tram stops."
         },
         "id": {
           "type": "string"

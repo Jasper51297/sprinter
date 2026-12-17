@@ -533,7 +533,12 @@ searches with the same pass-2 rules:
   08:00, Running profile) and five arrive-by queries (arrive by 10:00 that day, three-hour window,
   four transfers) and two long arrive-by journeys (Maastricht → Groningen and Vlissingen →
   Delfzijl, arrive by 18:00, Sprint profile, five transfers) on the fixture snapshot
-  `tt2027_20261214` with `data/stations` and the delay model, five runs each. It prints the
+  `tt2027_20261214` with `data/stations` and the delay model, five runs each. Then, on the
+  tram fixture `tt2027_20261214_tram` (rail, metro and tram; its snapshot is built when missing
+  or out of date), the same ten queries and five tram queries: Utrecht Centraal → Nieuwegein
+  City and Den Haag Centraal → Kurhaus (tram only), Amsterdam Centraal → Museumplein (tram with
+  a change), Amsterdam Centraal → IJsselstein Binnenstad (train, then tram from Utrecht CS
+  Jaarbeursplein) and Rotterdam Centraal → Kurhaus (train, then tram in Den Haag). It prints the
   times and enforces no limit.
 
 ## Refining an opened itinerary (decision D30)
@@ -793,3 +798,7 @@ outcome log (decision D19).
   Eindhoven Centraal), each searching three hours of departures that can still arrive in time;
   the two long ones (Maastricht → Groningen, Vlissingen → Delfzijl, Sprint profile, five
   transfers): 39 and 40 ms. On five days: median 50 ms, slowest 59 ms; long ones 40 and 37 ms.
+  On the tram fixture (2 days, with trams), measured with other work running on the machine:
+  the same ten queries median 117–120 ms, slowest about 235 ms (Den Haag Centraal → Groningen,
+  82,426 labels against 23,657 without trams); the five tram queries median 41 ms, slowest
+  125–131 ms (Amsterdam Centraal → IJsselstein Binnenstad).

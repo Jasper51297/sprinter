@@ -47,12 +47,12 @@ ALL_MODES = TEST_MODE_CONFIG.model_copy(
             *TEST_MODE_CONFIG.modes,
             *(
                 ModeSettings.model_validate(_mode(*m))
-                for m in (("tram", 0, 120, 10), ("bus", 3, 180, 10), ("ferry", 4, 300, 60))
+                for m in (("bus", 3, 180, 10), ("ferry", 4, 300, 60))
             ),
         ]
     }
 )
-"""``TEST_MODE_CONFIG`` with tram, bus and ferry as config/modes.yaml lists them, all enabled."""
+"""``TEST_MODE_CONFIG`` with bus and ferry as config/modes.yaml lists them, all enabled."""
 
 
 def rotterdam() -> tuple[BuiltNetwork, TimetableSnapshot]:

@@ -78,10 +78,20 @@ TEST_MODE_CONFIG = ModeConfig.model_validate(
                 "door_close_lead_verified": False,
                 "source_note": "test copy of config/modes.yaml",
             },
+            {
+                "mode": "tram",
+                "enabled": True,
+                "gtfs_route_types": [0],
+                "conservative_change_s": 120,
+                "door_close_lead_s": 10,
+                "door_close_lead_verified": False,
+                "source_note": "test copy of config/modes.yaml",
+            },
         ],
     }
 )
-"""The rail and metro entries of config/modes.yaml; the modes that file disables are left out."""
+"""The rail, metro and tram entries of config/modes.yaml; the modes that file disables are left
+out."""
 
 _TIME = re.compile(r"(\d{1,2}):([0-5]\d)(?::([0-5]\d))?")
 _DATE = re.compile(r"(\d{4})(\d{2})(\d{2})")

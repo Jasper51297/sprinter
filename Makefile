@@ -178,7 +178,7 @@ e2e: ## Browser tests of the PWA against a stand-in server: search, realtime, no
 	cd web/app && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium && npx playwright test
 
 # ---- Benchmarks ---------------------------------------------------------------------------------
-bench: ## Routing engine speed on ten queries (fixture; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
+bench: ## Routing engine speed on ten queries, then with trams (fixtures; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
 	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
 	cd server && uv run python -m sprinter_data.verify.bench
 
