@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615190",
+ "name": "Rembrandtplein",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979757","code":null,"mode":"tram","length_m":60.9,"access_points":[{"id":"node/13084072951","position_m":21.9,"lat":52.3661825,"lon":4.8964586,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3661957,"lon":4.896136},"axis_end":{"lat":52.3662048,"lon":4.8970319},"stop_boards":[]},
+  {"platform_id":"3979798","code":null,"mode":"tram","length_m":62.8,"access_points":[],"axis_start":{"lat":52.3662815,"lon":4.8961336},"axis_end":{"lat":52.3662818,"lon":4.8970569},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979757: GTFS has no platform code for tram; matched by mode and proximity to way/191607045 (nearest tram platform (2 m)).",
+  "tram 3979798: GTFS has no platform code for tram; matched by mode and proximity to way/191607044 (nearest tram platform (5 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3979757->tram 3979798, tram 3979798->tram 3979757."
+ ]
+}

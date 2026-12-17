@@ -40,9 +40,9 @@ without a code last).
 
 | Column | Meaning |
 |---|---|
-| `station` | IFF code of the station; the complex id for a complex without one (metro only) |
+| `station` | IFF code of the station; the complex id for a complex without one (metro and tram only) |
 | `name` | Station name |
-| `from`, `to` | Platform code; a platform without a code (metro) is `metro <stop id>` |
+| `from`, `to` | Platform code; a platform without a code (metro, most tram stops) is `metro <stop id>` or `tram <stop id>` |
 | `from_id`, `to_id` | GTFS stop ids of the platforms |
 | `geometry` | `osm` or `osm+manual` (an override is used): the artefact has paths for the pair. `heuristic`: it has none, and the engine uses its heuristic geometry (risk unknown, decision R3) |
 | `reason` | Why a `heuristic` row has no path: `unmapped` (a platform has no OSM platform), `no-path` (OSM does not connect the platforms), or `gate-platform-far`, `gate-platform-ambiguous`, `gate-sanity`, `gate-detour`, `gate-slow` (a plausibility gate rejected a platform's match or every path of the pair). Empty for mapped pairs. |
@@ -50,7 +50,7 @@ without a code last).
 | `stairs_up_m`, `stairs_down_m` | Summed rise of the stairs up and down on that path, m |
 | `escalators`, `lifts` | Escalators and lift rides on that path |
 | `flags` | On that path, separated by `;`: the safety flags `level_crossing`, `crowded`, `narrow_platform`; `lift_only` (every path of the pair needs a lift); `rise_estimated` (a stair or escalator rise is estimated from its mapped length); `direction_unknown` (OSM does not say which way a stair or escalator goes) |
-| `relaxed_s`, `brisk_s`, `running_s`, `sprint_s` | Walking time of each default profile on its own best path, s: the walk on both platforms (`on_platform_default_m` at the profile's flat pace) plus `pathTime`, as the personal model computes them. **Walking only:** getting off, the personal reserve, the door-close lead, ticket gates (rail ↔ metro) and calibration are not included. |
+| `relaxed_s`, `brisk_s`, `running_s`, `sprint_s` | Walking time of each default profile on its own best path, s: the walk on both platforms (`on_platform_default_m` at the profile's flat pace) plus `pathTime`, as the personal model computes them. **Walking only:** getting off, the personal reserve, the door-close lead, ticket gates and calibration are not included. |
 
 ## coverage.csv
 

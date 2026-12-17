@@ -5,12 +5,20 @@ two long arrive-by journeys (Maastricht → Groningen, about 4 h, and Vlissingen
 about 5.5 h: arrive by 18:00, the three-hour window, the Sprint profile, at most five
 transfers).
 
-    python -m sprinter_data.verify.bench [--snapshot DIR] [--samples N]
+Then, on the timetable with trams (fixture ``tt2027_20261214_tram``: rail, metro and tram), the
+same ten one-hour queries and five tram queries like them: Utrecht Centraal → Nieuwegein City
+and Den Haag Centraal → Kurhaus (tram only), Amsterdam Centraal → Museumplein (tram, with a
+change), Amsterdam Centraal → IJsselstein Binnenstad (train, then tram from Utrecht CS
+Jaarbeursplein) and Rotterdam Centraal → Kurhaus (train, then tram in Den Haag).
 
-Defaults to the fixture snapshot; ``SPRINTER_BENCH_SNAPSHOT`` or ``--snapshot`` (which wins)
-points it at another, e.g. a 5-day snapshot. Prints the snapshot load time, the first search
-(timetable index plus numba compile), the median of N timings per query (after one untimed
-search), and the median, mean and maximum of those medians, for each set.
+    python -m sprinter_data.verify.bench [--snapshot DIR] [--tram-snapshot DIR] [--samples N]
+
+Defaults to the fixture snapshots; ``SPRINTER_BENCH_SNAPSHOT`` or ``--snapshot`` (which wins)
+points the first sets at another, e.g. a 5-day snapshot, and ``--tram-snapshot`` the tram sets.
+The tram fixture's snapshot is built (``ensure_snapshot``, with ``config/modes.yaml``) when it
+is missing or out of date. Prints each snapshot's load time, the first search (timetable index
+plus numba compile), the median of N timings per query (after one untimed search), and the
+median, mean and maximum of those medians, for each set.
 """
 
 from __future__ import annotations
@@ -22,13 +30,15 @@ import sys
 import time
 from pathlib import Path
 
+from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.search import DEFAULT_ARRIVE_BY_WINDOW_S
-from sprinter_engine.engine import create_engine
+from sprinter_engine.engine import SprinterEngine, create_engine
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.risk import create_risk_model
 from sprinter_engine.transfer import create_transfer_models
-from sprinter_engine.types import Query
+from sprinter_engine.types import Query, TimetableSnapshot
 
+from ..snapshot.build import ensure_snapshot
 from .load import load_delay_model, load_snapshot, load_station_artefacts
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -49,6 +59,23 @@ PAIRS = (
 )
 ARRIVE_BY_PAIRS = PAIRS[:5]
 LONG_PAIRS = (("mt", "gn"), ("vs", "dz"))
+TRAM_FIXTURE = "tt2027_20261214_tram"
+TRAM_STOPS = {
+    "nwgc": "stoparea:595581",  # Nieuwegein, Nieuwegein City (U-OV)
+    "ijsb": "stoparea:595887",  # IJsselstein, Binnenstad (U-OV)
+    "khs": "stoparea:624262",  # Kurhaus, Scheveningen (HTM)
+    "mspl": "stoparea:615210",  # Museumplein, Amsterdam (GVB)
+}
+"""The tram stops of the tram set, by a short label: their complex ids in the tram fixture."""
+TRAM_PAIRS = (("ut", "nwgc"), ("gvc", "khs"), ("asd", "mspl"), ("asd", "ijsb"), ("rtd", "khs"))
+
+
+def _engine(snapshot: TimetableSnapshot) -> SprinterEngine:  # pragma: no cover - timing tool
+    return create_engine(
+        snapshot,
+        create_transfer_models(snapshot, load_station_artefacts(REPO_ROOT / "data/stations")),
+        create_risk_model(snapshot, load_delay_model(REPO_ROOT / "data/models/delay-model.json")),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - a timing tool
@@ -63,17 +90,14 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - a timing t
             )
         ),
     )
+    parser.add_argument("--tram-snapshot", type=Path, default=None)
     parser.add_argument("--samples", type=int, default=5)
     args = parser.parse_args(argv)
 
     started = time.perf_counter()
     snapshot = load_snapshot(args.snapshot)
     loaded = time.perf_counter() - started
-    engine = create_engine(
-        snapshot,
-        create_transfer_models(snapshot, load_station_artefacts(REPO_ROOT / "data/stations")),
-        create_risk_model(snapshot, load_delay_model(REPO_ROOT / "data/models/delay-model.json")),
-    )
+    engine = _engine(snapshot)
     ids = {c.iff_code.lower(): c.id for c in snapshot.complexes if c.iff_code is not None}
 
     def query(a: str, b: str) -> Query:
@@ -93,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - a timing t
     print(f"first query (timetable index + numba compile): {first * 1000:.0f} ms")
 
     def timed(queries: list[tuple[str, str, Query]]) -> None:
+        # Searches ``engine`` as main binds it when called: the tram sets rebind it.
         medians: list[float] = []
         for a, b, q in queries:
             samples = []
@@ -119,6 +144,30 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - a timing t
     timed([(a, b, arrive_by(a, b)) for a, b in ARRIVE_BY_PAIRS])
     print("long journeys, arrive by 18:00, three-hour window, Sprint, five transfers:")
     timed([(a, b, arrive_by(a, b, MONDAY_1800, "sprint")) for a, b in LONG_PAIRS])
+
+    tram_dir = args.tram_snapshot
+    if tram_dir is None:
+        tram_dir = REPO_ROOT / "data/runtime/snapshots" / TRAM_FIXTURE
+        ensure_snapshot(
+            REPO_ROOT / "data/fixtures/timetables" / TRAM_FIXTURE / "gtfs.zip",
+            tram_dir,
+            load_mode_config(REPO_ROOT / "config/modes.yaml"),
+        )
+    started = time.perf_counter()
+    snapshot = load_snapshot(tram_dir)
+    loaded = time.perf_counter() - started
+    engine = _engine(snapshot)
+    ids = {c.iff_code.lower(): c.id for c in snapshot.complexes if c.iff_code is not None}
+    ids |= TRAM_STOPS
+    t0 = time.perf_counter()
+    engine.search(query(*PAIRS[0]))
+    first = time.perf_counter() - t0
+    print(f"snapshot {tram_dir.name} (with trams): loaded in {loaded * 1000:.0f} ms")
+    print(f"first query (timetable index): {first * 1000:.0f} ms")
+    print("the same ten queries on the timetable with trams:")
+    timed([(a, b, query(a, b)) for a, b in PAIRS])
+    print("tram queries (Nieuwegein City, IJsselstein Binnenstad, Kurhaus, Museumplein):")
+    timed([(a, b, query(a, b)) for a, b in TRAM_PAIRS])
     return 0
 
 

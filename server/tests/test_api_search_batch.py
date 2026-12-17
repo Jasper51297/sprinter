@@ -83,10 +83,11 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
         assert window["end"] - window["start"] == 3 * 3600 and window["end"] < MONDAY_0900
         assert view["result"]["arriveByEmpty"] is None
         query = view["query"]
-        assert (query["departAfter"], query["arriveBy"], query["windowS"]) == (
+        assert (query["departAfter"], query["arriveBy"], query["windowS"], query["earlierS"]) == (
             None,
             MONDAY_0900,
             3 * 3600,
+            0,  # arriving by: no earlier departures (decision M17)
         )
         baseline = view["result"]["baseline"]
         assert baseline and all(it["arrival"] <= MONDAY_0900 for it in baseline)
@@ -101,7 +102,12 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
             json={**body, "arriveBy": None, "departAfter": MONDAY_0900 - 3600},
             headers=AUTH,
         ).json()
-        assert depart["result"]["window"] == {"start": MONDAY_0900 - 3600, "end": MONDAY_0900}
+        # Decision M17: leaving after also considers the 30 min before, from the clock on.
+        assert depart["result"]["window"] == {
+            "start": max(EARLY, MONDAY_0900 - 3600 - 1800),
+            "end": MONDAY_0900,
+        }
+        assert depart["query"]["earlierS"] == 1800
         assert depart["result"]["arriveByEmpty"] is None
         assert (depart["timeMode"], depart["deadline"], depart["query"]["windowS"]) == (
             "depart-after",
@@ -112,6 +118,12 @@ def test_arrive_by_search_reports_the_deadline_and_bets_that_leave_later(
             assert it["bet"] is None or it["bet"]["lateIfMissedS"] is None
         narrow = client.post("/api/search", json={**body, "windowS": 1800}, headers=AUTH)
         assert narrow.json()["query"]["windowS"] == 1800
+        exact = client.post(
+            "/api/search",
+            json={**body, "arriveBy": None, "departAfter": MONDAY_0900 - 3600, "earlierS": 0},
+            headers=AUTH,
+        ).json()
+        assert exact["result"]["window"] == {"start": MONDAY_0900 - 3600, "end": MONDAY_0900}
 
 
 def test_arrive_by_uses_the_servers_clock_and_says_when_it_is_too_late(
@@ -617,3 +629,23 @@ def test_duplicate_keys_and_deep_nesting_in_yaml(tmp_path: Path) -> None:
     deep = tmp_path / "deep.yaml"
     deep.write_text("aliases:\n  ut: " + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8")
     assert _station_aliases(deep) == {}
+
+
+def test_station_options_add_the_names_of_merged_stop_areas() -> None:
+    """Decision D31: a complex's other names follow its configured aliases, each once, and never
+    repeat its own name."""
+    net = network().station("b", "Bergen", ["1"], iff_code="BGN").build()
+    snap = net.snapshot
+    named = replace(
+        snap,
+        complexes=(
+            replace(
+                snap.complexes[0],
+                lat=52.0,
+                lon=4.5,
+                other_names=("Bergen Busstation", "berg", "Bergen", "Bergen Busstation"),
+            ),
+        ),
+    )
+    (option,) = station_options(named, {"bgn": ["Berg"]})
+    assert option["aliases"] == ["Berg", "Bergen Busstation"]

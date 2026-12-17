@@ -122,7 +122,7 @@ def test_baseline_risk_does_not_depend_on_the_whistle_switch() -> None:
     net = (
         network()
         .station("a", "A", ["1"])
-        .station("b", "B", ["1", "2"])
+        .station("b", "B", ["1", "2"], standard_change_s=180)
         .station("c", "C", ["1"])
         .trip("IC 100", [("a", "1", "10:00"), ("b", "1", "10:10")])
         .trip("IC 200", [("b", "2", "10:13:05"), ("c", "1", "10:30")])
@@ -170,7 +170,7 @@ def test_warns_about_the_whistle_only_on_tight_changes() -> None:
         network()
         .station("o", "O", ["1"])
         .station("s", "S", ["1", "2"])
-        .station("m", "M", ["1", "2"])
+        .station("m", "M", ["1", "2"], standard_change_s=180)
         .station("d", "D", ["1"])
         .trip("IC 1", [("o", "1", "08:00"), ("s", "1", "08:10")])
         .trip("IC 2", [("s", "2", "08:11"), ("m", "1", "08:20")])

@@ -8,11 +8,14 @@ import type { SearchView, TransferLeg } from '@sprinter/contracts';
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { boardsAfterWhistle, driverText, whistleWarning } from '../domain/present.ts';
-import { freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
+import { BEST_BET, freshStore, renderApp, SAMPLE, saveSearch } from '../test/helpers.tsx';
 import { buildLiveTarget } from './LiveScreen.tsx';
 
 const RANKED = SAMPLE.result.aggressive;
-const WHISTLE_BET = 3;
+/** The sample's one bet whose change needs boarding after the whistle (08:30 → 09:12). */
+const WHISTLE_BET = RANKED.findIndex((it) =>
+  it.legs.some((l) => l.kind === 'transfer' && boardsAfterWhistle(l)),
+);
 
 async function withSearch(view: SearchView = SAMPLE) {
   const store = await freshStore();
@@ -31,10 +34,8 @@ describe('the whistle warning (M11)', () => {
       "You'd board after the whistle: NS doesn't allow this and the doors may already be closing.",
     );
     expect(
-      RANKED.slice(0, WHISTLE_BET).some((it) =>
-        it.legs.some((l) => l.kind === 'transfer' && boardsAfterWhistle(l)),
-      ),
-    ).toBe(false);
+      RANKED.filter((it) => it.legs.some((l) => l.kind === 'transfer' && boardsAfterWhistle(l))),
+    ).toHaveLength(1);
   });
 
   it('shows on the bet card, the itinerary and the transfer detail', async () => {
@@ -43,7 +44,7 @@ describe('the whistle warning (M11)', () => {
     const bets = await screen.findByRole('region', { name: 'Sprinter bets' });
     const cards = within(bets).getAllByRole('article');
     expect(within(cards[WHISTLE_BET]!).getByText(whistleWarning())).toBeVisible();
-    expect(within(cards[0]!).queryByText(whistleWarning())).toBeNull();
+    expect(within(cards[BEST_BET]!).queryByText(whistleWarning())).toBeNull();
     cleanup();
 
     await renderApp({ store, hash: `#/bet/${WHISTLE_BET}` });

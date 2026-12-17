@@ -6,7 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { setLanguageChoice } from '../i18n/index.ts';
-import { renderApp } from '../test/helpers.tsx';
+import { BEST_BET, renderApp } from '../test/helpers.tsx';
 import { memoryAccounts } from '../test/server.ts';
 
 describe('the first-run walkthrough', () => {
@@ -95,7 +95,7 @@ describe('the first-run walkthrough', () => {
 
   it('is not shown in live mode', async () => {
     const accounts = memoryAccounts({ onboarded: false });
-    await renderApp({ accounts, hash: '#/bet/0/live/1' });
+    await renderApp({ accounts, hash: `#/bet/${BEST_BET}/live/1` });
     await waitFor(() => expect(accounts.calls).toContain('settings'));
     expect(screen.queryByRole('dialog', { name: 'Welcome to Sprinter' })).toBeNull();
   });

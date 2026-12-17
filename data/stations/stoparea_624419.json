@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624419",
+ "name": "Elzendreef",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031371","code":null,"mode":"tram","length_m":36.1,"access_points":[{"id":"node/1549367132","position_m":36.1,"lat":52.0841179,"lon":4.3696652,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0838975,"lon":4.3692755},"axis_end":{"lat":52.0841179,"lon":4.3696652},"stop_boards":[]},
+  {"platform_id":"4031372","code":null,"mode":"tram","length_m":37.7,"access_points":[{"id":"node/1549367003","position_m":0.0,"lat":52.0841851,"lon":4.3699628,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0841851,"lon":4.3699628},"axis_end":{"lat":52.0844161,"lon":4.3703677},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031371","to_platform_id":"4031372","paths":[{"horizontal_m":35.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":20.3,"rise_m":0.0,"label":"Monseigneur van Steelaan (street)","safety_flags":[]},{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":36.1,"to_position_m":0.0}]},
+  {"from_platform_id":"4031372","to_platform_id":"4031371","paths":[{"horizontal_m":35.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":20.3,"rise_m":0.0,"label":"Monseigneur van Steelaan (street)","safety_flags":[]},{"kind":"walk","length_m":4.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":36.1}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031371: GTFS has no platform code for tram; matched by mode and proximity to way/141554046 (nearest tram platform (2 m)).",
+  "tram 4031372: GTFS has no platform code for tram; matched by mode and proximity to way/141554051 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031371->tram 4031372, tram 4031372->tram 4031371."
+ ]
+}

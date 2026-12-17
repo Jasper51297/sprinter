@@ -20,6 +20,13 @@
     1797032220
   ],
   "ic3567_arrival_asd_local": "2026-12-12T00:17:00+01:00",
+  "other_names": {
+    "stoparea:asd": [
+      "Centraal Station"
+    ],
+    "stoparea:asdz": [],
+    "stoparea:ut": []
+  },
   "platform_codes": [
     "4",
     null,
@@ -29,6 +36,7 @@
   ],
   "row_counts": {
     "change_rules": 2,
+    "complex_names": 1,
     "complexes": 3,
     "platforms": 5,
     "routes": 2,

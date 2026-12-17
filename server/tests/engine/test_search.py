@@ -2,22 +2,29 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
+from typing import Any
+
+import pytest
 
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_engine.engine import SprinterEngine
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.risk import create_risk_model
 from sprinter_engine.search.journey import Journey, dominates, pareto
-from sprinter_engine.search.needed import KIND_CONSERVATIVE, NeededTables
+from sprinter_engine.search.needed import KIND_CONSERVATIVE, KIND_PERSONAL, NeededTables
 from sprinter_engine.search.raptor import SearchSpec, Seed, search, slack_band
 from sprinter_engine.search.timetable import build_timetable
 from sprinter_engine.testing import network
 from sprinter_engine.testing.dsl import BuiltNetwork
 from sprinter_engine.transfer import create_transfer_models
 from sprinter_engine.transfer.conservative import ConservativeModel
+from sprinter_engine.transfer.modes import door_lead_s, gates_s
 from sprinter_engine.transfer.personal import PersonalModel
-from sprinter_engine.types import Query
+from sprinter_engine.types import MobilityProfile, Query, TransferContext
+
+from .helpers import ALL_MODES, RUNNING, RUNNING_WITH_WHISTLE
 
 
 def j(dep: float, arr: float, transfers: int, band: int = 0) -> Journey:
@@ -167,3 +174,112 @@ def test_stops_after_the_ride_limit_and_honours_excluded_and_first_round_trips()
     assert run(sixty, first_round_trips=(2,)) == [2]
     assert run(_criteria_net(3)) == []
     assert run(sixty, max_trips=0) == []
+
+
+MODES = ("rail", "metro", "tram", "bus", "ferry")
+
+
+def _hms(seconds: int) -> str:
+    return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
+@pytest.mark.parametrize(
+    ("kind", "profile", "walk_m", "standard_s"),
+    [
+        (KIND_PERSONAL, RUNNING, 60, None),
+        (KIND_PERSONAL, RUNNING_WITH_WHISTLE, 60, None),
+        (KIND_CONSERVATIVE, RUNNING, 60, None),
+        (KIND_CONSERVATIVE, RUNNING, 400, None),
+        (KIND_CONSERVATIVE, RUNNING, 400, 240),
+    ],
+    ids=[
+        "personal",
+        "personal-whistle",
+        "conservative-short",
+        "conservative-floor",
+        "conservative-station-time",
+    ],
+)
+def test_the_search_needs_as_long_as_the_models_for_every_pair_of_modes(
+    kind: int, profile: MobilityProfile, walk_m: float, standard_s: int | None
+) -> None:
+    """For every inbound and onward mode the kernel needs exactly as long as the Python model:
+    the personal model's ticket gates (``NeededTables.gates``) and door lead, and the
+    conservative model's defaults with the floor of decision M18 (a 400 m walk takes the
+    relaxed profile longer than any default; an NS station time is kept). An onward trip that
+    leaves when the model says is boarded, one a second earlier is not."""
+    arrival = 8 * 3600 + 10 * 60
+    for in_mode in MODES:
+        for out_mode in MODES:
+
+            def build(departure: int, in_mode: str = in_mode, out_mode: str = out_mode) -> Any:
+                return (
+                    network(modes=ALL_MODES)
+                    .station("o", "Origin", [("1", in_mode)])
+                    .station(
+                        "hub",
+                        "Hub",
+                        [("1", in_mode), ("2", out_mode)],
+                        standard_change_s=standard_s,
+                    )
+                    .station("d", "Destination", [("1", out_mode)])
+                    .trip("IN 1", [("o", "1", "08:00"), ("hub", "1", _hms(arrival))], mode=in_mode)
+                    .trip(
+                        "OUT 1",
+                        [("hub", "2", _hms(departure - 1)), ("d", "1", "09:00")],
+                        mode=out_mode,
+                    )
+                    .trip(
+                        "OUT 2", [("hub", "2", _hms(departure)), ("d", "1", "09:01")], mode=out_mode
+                    )
+                    .walk(
+                        "hub", ("1", in_mode), ("2", out_mode), horizontal_m=walk_m, geometry="osm"
+                    )
+                    .build()
+                )
+
+            probe = build(arrival + 1200)
+            snap = probe.snapshot
+            models = create_transfer_models(snap, probe.stations)
+            assert isinstance(models.aggressive, PersonalModel)
+            frm, to = (
+                probe.platform_idx("hub", ("1", in_mode)),
+                probe.platform_idx("hub", ("2", out_mode)),
+            )
+            ctx = TransferContext(
+                snap.platforms[frm].complex_idx, frm, to, profile, probe.time(_hms(arrival)), 0, 2
+            )
+            if kind == KIND_PERSONAL:
+                estimate = models.aggressive.estimate(ctx)
+                assert estimate is not None
+                assert estimate.breakdown.gates == gates_s(in_mode, out_mode)
+                assert estimate.breakdown.door_lead == (
+                    door_lead_s(ALL_MODES, out_mode) if profile.respect_door_close_lead else 0
+                )
+            else:
+                estimate = models.conservative.estimate(ctx)
+                assert estimate is not None
+                floor = isinstance(models.conservative, ConservativeModel) and (
+                    estimate.assumptions[0].code == "official.relaxed-floor"
+                )
+                station = standard_s is not None and in_mode == out_mode == "rail"
+                assert floor == (walk_m == 400 and not station), (in_mode, out_mode)
+            net = build(arrival + math.ceil(estimate.seconds))
+            assert net.stations == probe.stations
+            snap = net.snapshot
+            models = create_transfer_models(snap, net.stations)
+            assert isinstance(models.aggressive, PersonalModel)
+            assert isinstance(models.conservative, ConservativeModel)
+            arrays = NeededTables(snap, models.aggressive, models.conservative).arrays(
+                kind, profile
+            )
+            tt = build_timetable(snap, {t.id: i for i, t in enumerate(snap.trips)})
+            out = search(
+                tt.a,
+                arrays,
+                len(snap.complexes),
+                SearchSpec(use_band=False, max_trips=1, target_complex=2),
+                [Seed(frm, net.time(_hms(arrival)), net.trip_idx("IN 1"), True)],
+            )
+            boarded = [int(out.state.lab_trip[f.idx]) for f in out.found]
+            assert boarded == [net.trip_idx("OUT 2")], (in_mode, out_mode)

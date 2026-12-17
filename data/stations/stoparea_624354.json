@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624354",
+ "name": "Anna Bijnslaan",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031239","code":null,"mode":"tram","length_m":39.7,"access_points":[{"id":"node/14460944799","position_m":39.6,"lat":52.0555846,"lon":4.2995025,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0554096,"lon":4.2989978},"axis_end":{"lat":52.0555839,"lon":4.2995048},"stop_boards":[]},
+  {"platform_id":"4031240","code":null,"mode":"tram","length_m":40.2,"access_points":[{"id":"node/14460945201","position_m":0.1,"lat":52.0556367,"lon":4.2999146,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0556397,"lon":4.2999105},"axis_end":{"lat":52.0558166,"lon":4.3004241},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031239","to_platform_id":"4031240","paths":[{"horizontal_m":41.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":21.9,"rise_m":0.0,"label":"Melis Stokelaan (street)","safety_flags":[]},{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":39.6,"to_position_m":0.1}]},
+  {"from_platform_id":"4031240","to_platform_id":"4031239","paths":[{"horizontal_m":41.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":21.9,"rise_m":0.0,"label":"Melis Stokelaan (street)","safety_flags":[]},{"kind":"crossing","length_m":11.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":39.6}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031239: GTFS has no platform code for tram; matched by mode and proximity to way/409237619 (nearest tram platform (0 m)).",
+  "tram 4031240: GTFS has no platform code for tram; matched by mode and proximity to way/409237618 (nearest tram platform (1 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031239->tram 4031240, tram 4031240->tram 4031239."
+ ]
+}

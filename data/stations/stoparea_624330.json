@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624330",
+ "name": "Kamperfoeliestraat",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031191","code":null,"mode":"tram","length_m":42.6,"access_points":[{"id":"node/1551976679","position_m":0.0,"lat":52.0668423,"lon":4.2705895,"level":null,"kind":"walk"},{"id":"node/1551976684","position_m":42.6,"lat":52.0670168,"lon":4.2711447,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0668423,"lon":4.2705895},"axis_end":{"lat":52.0670168,"lon":4.2711447},"stop_boards":[]},
+  {"platform_id":"4031192","code":null,"mode":"tram","length_m":43.1,"access_points":[{"id":"node/1551976670","position_m":0.0,"lat":52.0667623,"lon":4.2706426,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0667623,"lon":4.2706426},"axis_end":{"lat":52.066942,"lon":4.271202},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031191","to_platform_id":"4031192","paths":[{"horizontal_m":9.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4031192","to_platform_id":"4031191","paths":[{"horizontal_m":9.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031191: GTFS has no platform code for tram; matched by mode and proximity to way/141790088 (nearest tram platform (3 m)).",
+  "tram 4031192: GTFS has no platform code for tram; matched by mode and proximity to way/141790086 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031191->tram 4031192, tram 4031192->tram 4031191."
+ ]
+}

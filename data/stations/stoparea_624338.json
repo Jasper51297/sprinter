@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624338",
+ "name": "Leyenburg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031207","code":"B","mode":"tram","length_m":164.3,"access_points":[{"id":"node/8694884969","position_m":0.1,"lat":52.0575305,"lon":4.2652612,"level":null,"kind":"walk"},{"id":"node/8284848757","position_m":45.4,"lat":52.05719,"lon":4.2656287,"level":null,"kind":"walk"},{"id":"node/8694919356","position_m":45.4,"lat":52.0572148,"lon":4.2656826,"level":null,"kind":"walk"},{"id":"node/8694919338","position_m":160.8,"lat":52.0563764,"lon":4.2666883,"level":null,"kind":"walk"},{"id":"node/8284848761","position_m":163.3,"lat":52.0563445,"lon":4.2666806,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0575295,"lon":4.2652555},"axis_end":{"lat":52.0563371,"lon":4.2666897},"stop_boards":[]},
+  {"platform_id":"4150186","code":"A","mode":"tram","length_m":164.3,"access_points":[{"id":"node/8694884970","position_m":0.1,"lat":52.0575858,"lon":4.2653853,"level":null,"kind":"walk"},{"id":"node/8694919359","position_m":45.2,"lat":52.0572693,"lon":4.265801,"level":null,"kind":"walk"},{"id":"node/8694919360","position_m":45.2,"lat":52.0572483,"lon":4.2657553,"level":null,"kind":"walk"},{"id":"node/8694919335","position_m":160.6,"lat":52.0564103,"lon":4.266763,"level":null,"kind":"walk"},{"id":"node/4011895641","position_m":163.3,"lat":52.0564009,"lon":4.266807,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0575896,"lon":4.2653909},"axis_end":{"lat":52.0563954,"lon":4.2668196},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031207","to_platform_id":"4150186","paths":[{"horizontal_m":6.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":45.4,"to_position_m":45.2},{"horizontal_m":17.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.1},{"horizontal_m":6.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":160.8,"to_position_m":160.6}]},
+  {"from_platform_id":"4150186","to_platform_id":"4031207","paths":[{"horizontal_m":6.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":45.2,"to_position_m":45.4},{"horizontal_m":17.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.1},{"horizontal_m":6.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":160.6,"to_position_m":160.8}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): B->A, A->B."
+ ]
+}

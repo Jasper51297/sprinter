@@ -42,6 +42,8 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "heuristic-geometry.few-outcomes": {},
     "no-delay-history.no-model": {},
     "no-delay-history.metro": {},
+    "no-delay-history.tram": {},
+    "no-delay-history.other-mode": {"mode": Mode},
     "no-delay-history.no-entry": {},
     "platform-not-confirmed": {},
     "platform-change-likely": {"percent": int},
@@ -93,6 +95,7 @@ ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
     "official.station-time": {"seconds": float, **_STATION},
     "official.default-for-mode": {"seconds": float, "mode": Mode},
     "official.default-between-modes": {"seconds": float, "fromMode": Mode, "toMode": Mode},
+    "official.relaxed-floor": {"seconds": float, "defaultS": float},
 }
 """Assumptions of a transfer estimate (``TransferEstimate.assumptions``)."""
 

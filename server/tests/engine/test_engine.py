@@ -85,11 +85,12 @@ def trains(it: Itinerary) -> list[str | None]:
 
 def hub() -> NetworkBuilder:
     """a ─IC 1 07:59─▶ hub 5 08:03 ─▶ c      hub 14 08:05 ─IC 2─▶ b 08:40 (tight: 2 min)
-    a ─IC 4 08:10─▶ hub 5 08:14 ─▶ c      hub 14 08:20 ─IC 3─▶ b 08:55 (baseline)"""
+    a ─IC 4 08:10─▶ hub 5 08:14 ─▶ c      hub 14 08:20 ─IC 3─▶ b 08:55 (baseline)
+    The hub's NS standard change time is 3 min."""
     return (
         network()
         .station("a", "A", ["1"])
-        .station("hub", "Hub", ["5", "5a", "14"])
+        .station("hub", "Hub", ["5", "5a", "14"], standard_change_s=180)
         .station("b", "B", ["1"])
         .station("c", "C", ["1"])
         .trip("IC 1", [("a", "1", "07:59"), ("hub", "5", "08:03"), ("c", "1", "08:30")])
@@ -428,42 +429,76 @@ def test_bets_unknown_without_probability_or_fallback_and_absent_without_baselin
     assert bet_of(1000, [_leg(0.9, 1100)], None) is None
 
 
-def test_ranks_known_risk_by_expected_saving_then_unknown_by_saving_if_made() -> None:
-    def item(
-        name: str, p: float | None, expected_s: float | None, saving: float | None
-    ) -> Itinerary:
+def test_orders_bets_by_departure_then_arrival_then_transfers_whatever_the_chance() -> None:
+    """Decision M17: departure order; the confidence floor hides only known chances below it."""
+
+    def item(name: str, p: float | None, dep: float, arr: float, transfers: int = 1) -> Itinerary:
         return Itinerary(
             kind="aggressive",
             legs=(_leg(p, 0),),
-            departure=0,
-            arrival=0,
-            transfers=1,
+            departure=dep,
+            arrival=arr,
+            transfers=transfers,
             worst_slack_band=0,
-            saving_s=saving,
-            bet=None if saving is None else Bet(p, saving, None, expected_s, False),
+            saving_s=60,
+            bet=Bet(p, 60, None, None if p is None else 30, False),
             label=name,  # type: ignore[arg-type]
         )
 
     ranked = rank(
         [
-            item("unknown-small", None, None, 100),
-            item("known-low", 0.6, 50, 600),
-            item("unknown-big", None, None, 900),
-            item("known-high", 0.95, 400, 420),
-            item("known-no-fallback", 0.9, None, 300),
-            item("no-baseline", None, None, None),
+            item("late", 0.95, 900, 2000),
+            item("unknown-early", None, 100, 1500),
+            item("same-dep-later-arr", 0.6, 300, 1800),
+            item("same-dep-more-transfers", 0.7, 300, 1700, transfers=2),
+            item("same-dep-fewer-transfers", 0.7, 300, 1700, transfers=1),
         ],
         None,
     )
     assert [i.label for i in ranked] == [
-        "known-high",
-        "known-low",
-        "known-no-fallback",
-        "unknown-big",
-        "unknown-small",
-        "no-baseline",
+        "unknown-early",
+        "same-dep-fewer-transfers",
+        "same-dep-more-transfers",
+        "same-dep-later-arr",
+        "late",
     ]
-    assert len(rank([item("a", 0.5, 1, 1), item("b", 0.8, 1, 1)], 0.7)) == 1
+    floored = rank([item("a", 0.5, 1, 2), item("b", 0.8, 1, 2), item("c", None, 1, 2)], 0.7)
+    assert [i.label for i in floored] == ["b", "c"]
+
+
+def test_earlier_departures_are_shown_but_never_ones_that_have_left() -> None:
+    """Decision M17: leaving after 08:10 with earlier_s = 30 min also considers 07:40-08:10,
+    but never before the caller's clock; the 07:59 bet is still measured against the best
+    official option leaving at or after it."""
+    q = query(NET, "a", "b", "08:10", earlier_s=1800)
+    plain = ENGINE.search(query(NET, "a", "b", "08:10"), None, NET.time("07:00"))
+    assert plain.aggressive == ()
+    assert plain.window is not None and plain.window.start == NET.time("08:10")
+
+    earlier = ENGINE.search(q, None, NET.time("07:00"))
+    assert earlier.window is not None and earlier.window.start == NET.time("07:40")
+    assert [b.departure for b in earlier.aggressive] == [NET.time("07:59")]
+    bet = earlier.aggressive[0].bet
+    assert bet is not None and bet.saving_if_made_s == 15 * 60  # 08:40 against IC 3's 08:55
+    assert [b.departure for b in earlier.baseline] == [NET.time("08:10")]
+
+    left = ENGINE.search(q, None, NET.time("08:00"))  # 07:59 has left
+    assert left.window is not None and left.window.start == NET.time("08:00")
+    assert left.aggressive == ()
+    late = ENGINE.search(q, None, NET.time("09:00"))  # asked for a time already past
+    assert late.window is not None and late.window.start == NET.time("08:10")
+
+
+def test_earlier_departures_change_nothing_when_arriving_by() -> None:
+    q = query(NET, "a", "b", "08:00", depart_after=None, arrive_by=NET.time("09:00"))
+    assert ENGINE.search(replace(q, earlier_s=1800), None, NET.time("07:00")) == ENGINE.search(
+        q, None, NET.time("07:00")
+    )
+
+
+def test_earlier_s_must_not_be_negative() -> None:
+    with pytest.raises(ValueError, match="earlier_s"):
+        query(NET, "a", "b", "08:10", earlier_s=-1)
 
 
 # -- official change rules --------------------------------------------------------------------
@@ -533,7 +568,7 @@ def station_time_hub(station_time_s: int | None, available_s: int) -> BuiltNetwo
     ("station_time_s", "available_s", "official"),
     [
         (120, 150, True),  # NS allows 2 min here: a 150 s change is official
-        (None, 150, False),  # without a station time the 180 s default refuses it
+        (None, 150, False),  # without a station time the relaxed walk (225 s, M18) refuses it
         (300, 240, False),  # NS asks 5 min here: a 240 s change is not official
         (None, 240, True),
         (300, 300, True),
@@ -545,21 +580,22 @@ def test_pass_1_uses_the_station_change_time(
 ) -> None:
     net = station_time_hub(station_time_s, available_s)
     r = engine_for(net).search(query(net, "a", "b", "07:59"))
-    needed = station_time_s if station_time_s is not None else 180
+    # Decision M18: without a station time, never less than the relaxed profile needs for the
+    # estimated 150 m with 6 m of stairs each way (more than the 180 s rail default).
+    relaxed = 20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.25 + 6 / 0.3 + 20 + 10
+    needed = station_time_s if station_time_s is not None else relaxed
     assert (["1", "2"] in [trains(b) for b in r.baseline]) is official
     if official:
         leg = transfers(_first(r, "1"))[0]
-        assert leg.conservative_needed_s == needed
-        code = (
-            "official.station-time" if station_time_s is not None else "official.default-for-mode"
-        )
+        assert close(leg.conservative_needed_s, needed, 9)
+        code = "official.station-time" if station_time_s is not None else "official.relaxed-floor"
         assert [a.code for a in leg.needed.assumptions] == [code]
         assert r.aggressive == ()
     else:
         # Pass 2 (Running, about 85 s here) offers the refused change as a bet, saving 15 min.
         assert [trains(b) for b in r.baseline] == [["1", "3"]]
         bet = next(it for it in r.aggressive if trains(it) == ["1", "2"])
-        assert transfers(bet)[0].conservative_needed_s == needed
+        assert close(transfers(bet)[0].conservative_needed_s, needed, 9)
         assert bet.saving_s == 15 * 60
 
 
@@ -621,6 +657,25 @@ def test_says_when_the_inbound_train_cannot_be_reached_in_the_window() -> None:
             "windowStart": NET.time("08:00"),
             "windowEnd": NET.time("09:00"),
         },
+    )
+
+
+def test_explains_with_the_searchs_own_window_earlier_departures_included() -> None:
+    """Decision M17: a transfer reachable only before ``depart_after`` is found when
+    ``earlier_s`` reaches it, and the window reported is the one searched (not before now)."""
+    e = expected(NET, "hub", "IC 1", "IC 2")
+    q = query(NET, "a", "b", "08:10", earlier_s=1800)
+    found = ENGINE.explain_transfer(q, e, None, NET.time("07:00"))
+    assert found.kind == "found" and found.itinerary is not None
+    assert found.itinerary.departure == NET.time("07:59")
+    plain = ENGINE.explain_transfer(replace(q, earlier_s=0), e, None, NET.time("07:00"))
+    assert plain.kind == "outside-window" and plain.params is not None
+    assert plain.params["windowStart"] == NET.time("08:10")
+    left = ENGINE.explain_transfer(q, e, None, NET.time("08:00"))  # 07:59 has left
+    assert left.kind == "outside-window" and left.params is not None
+    assert (left.params["windowStart"], left.params["windowEnd"]) == (
+        NET.time("08:00"),
+        NET.time("09:10"),
     )
 
 
@@ -699,8 +754,8 @@ def test_reports_no_legal_path_when_the_models_have_none(monkeypatch: pytest.Mon
     none = engine_for(NET)
     plan = none.plan
 
-    def plan_then_lose_every_path(q: Query, overlay: Any = None) -> Any:
-        made = plan(q, overlay)
+    def plan_then_lose_every_path(q: Query, overlay: Any = None, now: Any = None) -> Any:
+        made = plan(q, overlay, now)
         monkeypatch.setattr(none, "personal", _Shifted(none.personal, None))
         monkeypatch.setattr(none, "conservative", _Shifted(none.conservative, None))
         return made

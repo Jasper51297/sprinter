@@ -25,10 +25,12 @@ from sprinter_engine.types import (
     PersonalCalibration,
     PlatformState,
     Query,
+    SearchResult,
+    TransferContext,
     TransferLeg,
 )
 
-from .helpers import close
+from .helpers import ALL_MODES, close
 
 SPRINT = DEFAULT_PROFILES["sprint"]
 RELAXED = DEFAULT_PROFILES["relaxed"]
@@ -327,6 +329,107 @@ def test_adds_10_s_for_the_gates_on_a_train_to_metro_transfer() -> None:
     assert close(leg.needed.seconds, 8 + 220 / 3.2 + 8 / 0.6 + 8 / 0.55 + 10 + 3, 9)
 
 
+# -- the rule horizon covers the relaxed floor (decision M18) -------------------------------
+
+
+def test_the_rule_horizon_keeps_a_designated_connection_beyond_the_old_300_s() -> None:
+    """Hub with two metro platforms 400 m apart: the floored default is about 373 s. M A 1 and
+    M B 1 leave the origin together; A reaches hub/1 at 08:00:00, B at 08:05:30 (330 s later:
+    more than 300 s, less than the floor). A designated connection (type 0) lets B's riders take
+    M C 1 at 08:06; A's riders, needing the floor, cannot, and wait for M D 1 at 08:10. A rule
+    horizon of 300 s would drop B's arrival for A's and lose the 08:20 arrival."""
+    m1, m2 = ("1", "metro"), ("2", "metro")
+    net = (
+        network()
+        .station("o", "Origin", [m1], mode="metro")
+        .station("x", "X", [m1], mode="metro")
+        .station("hub", "Hub", [m1, m2], mode="metro")
+        .station("d", "Destination", [m1], mode="metro")
+        .trip("M A 1", [("o", m1, "07:50"), ("hub", m1, "08:00:00")], mode="metro")
+        .trip(
+            "M B 1", [("o", m1, "07:50"), ("x", m1, "07:58"), ("hub", m1, "08:05:30")], mode="metro"
+        )
+        .trip("M C 1", [("hub", m2, "08:06:00"), ("d", m1, "08:20")], mode="metro")
+        .trip("M D 1", [("hub", m2, "08:10:00"), ("d", m1, "08:24")], mode="metro")
+        .walk("hub", m1, m2, horizontal_m=400, geometry="osm")
+        .rule("hub", m1, m2, 0, from_trip="M B 1", to_trip="M C 1")
+        .build()
+    )
+    snap = net.snapshot
+    models = create_transfer_models(snap, net.stations)
+    engine = SprinterEngine(snap, models, create_risk_model(snap))
+    hub1, hub2 = net.platform_idx("hub", m1), net.platform_idx("hub", m2)
+    floored = models.conservative.needed_seconds(  # type: ignore[attr-defined]
+        TransferContext(
+            snap.platforms[hub1].complex_idx, hub1, hub2, SPRINT, net.time("08:00"),
+            net.trip_idx("M A 1"), net.trip_idx("M D 1"),
+        )
+    )  # fmt: skip
+    assert 330 < floored < 600 and close(engine.rule_horizon_s, floored, 9)
+    query = q(net, "o", "d", "07:50", window_s=0, profile=RELAXED, max_transfers=2)
+    pass1 = engine.plan(query).pass1
+    assert [(j.arr, [snap.trips[r.trip].gtfs_trip_id for r in j.rides]) for j in pass1] == [
+        (net.time("08:20"), ["M B 1", "M C 1"])
+    ]
+    old = SprinterEngine(snap, models, create_risk_model(snap))
+    old.rule_horizon_s = 300  # the horizon without the floor loses it
+    assert [j.arr for j in old.plan(query).pass1] == [net.time("08:24")]
+
+
+# -- trams: ticket gates, the street heuristic and unknown risk (decisions M16, D31) --------
+
+TRAMS = (
+    network(modes=ALL_MODES)
+    .station("a", "A", ["1"])
+    .station("hub", "Hub", ["5", (None, "tram")])
+    .station("t", "T", [(None, "tram"), ("B", "tram")])
+    .station("u", "U", [(None, "tram")])
+    .trip("IC 1", [("a", "1", "07:59"), ("hub", "5", "08:03")])
+    .trip("IC 2", [("a", "1", "08:59"), ("hub", "5", "09:03")])
+    .trip("TRAM 2", [("hub", None, "08:06"), ("t", None, "08:20")], mode="tram")
+    .trip("TRAM 3", [("hub", None, "09:30"), ("t", None, "09:44")], mode="tram")
+    .trip("TRAM 4", [("t", None, "08:30"), ("hub", None, "08:44")], mode="tram")
+    .trip("IC 5", [("hub", "5", "08:47"), ("a", "1", "09:00")])
+    .trip("IC 6", [("hub", "5", "09:47"), ("a", "1", "10:00")])
+    .trip("TRAM 7", [("t", ("B", "tram"), "08:21"), ("u", None, "08:30")], mode="tram")
+    .trip("TRAM 8", [("t", ("B", "tram"), "08:52"), ("u", None, "09:00")], mode="tram")
+    .walk("hub", "5", (None, "tram"), horizontal_m=150, geometry="osm")
+    .walk("hub", (None, "tram"), "5", horizontal_m=150, geometry="osm")
+    .build()
+)
+
+
+def test_adds_the_gates_between_train_and_tram_and_keeps_rail_inbound_risk() -> None:
+    r = engine_for(TRAMS, PUNCTUAL).search(q(TRAMS, "a", "t", "07:59", window_s=0))
+    assert [len(transfers(b)) for b in r.baseline] == [1]
+    leg = transfers(r.aggressive[0])[0]
+    assert leg.tight and leg.needed.breakdown.gates == 10
+    assert leg.needed.breakdown.door_lead == 0
+    assert close(leg.needed.seconds, 8 + (20 + 150) / 3.2 + 10 + 3, 9)
+    # The inbound train is rail: its delay history gives the chance.
+    assert leg.risk.p_make is not None
+
+
+def test_a_change_from_a_tram_has_unknown_risk_with_the_tram_driver() -> None:
+    r = engine_for(TRAMS, PUNCTUAL).search(q(TRAMS, "t", "a", "08:30", window_s=0))
+    assert r.baseline and r.aggressive
+    leg = transfers(r.aggressive[0])[0]
+    assert leg.tight and leg.needed.breakdown.gates == 10
+    assert (leg.risk.p_make, leg.risk.band) == (None, "unknown")
+    assert leg.risk.drivers[0].code == "no-delay-history.tram"
+
+
+def test_a_change_between_tram_stops_walks_at_street_level_without_gates() -> None:
+    r = engine_for(TRAMS, PUNCTUAL).search(q(TRAMS, "hub", "u", "08:06", window_s=0))
+    leg = transfers(r.aggressive[0])[0]
+    assert leg.needed.breakdown.gates == 0
+    assert leg.needed.geometry == "heuristic"
+    assert (leg.needed.path.horizontal_m, leg.needed.path.stairs_up_rise_m) == (30, 0)
+    assert leg.needed.path.stairs_down_rise_m == 0
+    assert close(leg.needed.seconds, 8 + (20 + 30) / 3.2 + 3, 9)
+    assert (leg.risk.p_make, leg.risk.drivers[0].code) == (None, "no-delay-history.tram")
+
+
 # -- a change only the official rules allow has unknown risk -----------------------
 
 TWO_HUBS = (
@@ -511,6 +614,46 @@ def test_uses_the_realtime_delay_when_covered_and_history_when_stale() -> None:
     stale = _tight_leg(covering(HUB.time("07:59") - 61)).risk
     assert close(stale.p_make, history, 12)
     assert "realtime-stale" in [d.kind for d in stale.drivers]
+
+
+def test_measures_the_realtime_age_against_depart_after_or_a_later_clock() -> None:
+    """Decision M9 with M17: the earlier departures ``earlier_s`` adds do not make data fresher
+    (the same bet has the same chance whatever ``earlier_s``), and once the asked time has
+    passed the age counts from the caller's clock (``SearchResult.asked_at``)."""
+
+    def data(as_of: int) -> RealtimeOverlay:
+        return overlay_of(
+            [
+                {
+                    "trip_id": trip_id(HUB, "IC 1"),
+                    "cancelled": False,
+                    "stops": [stop(1, departure_delay_s=0)],
+                }
+            ],
+            as_of,
+        )
+
+    def kinds(result: SearchResult) -> list[str]:
+        return [d.kind for d in transfers(result.aggressive[0])[0].risk.drivers]
+
+    engine = engine_for(HUB, PUNCTUAL)
+    asked = q(HUB, "a", "b", "07:59", window_s=0)
+    # Searched at 07:29 with data from 07:28:30, for 07:59: the data is half an hour old then.
+    now, old = HUB.time("07:29"), data(HUB.time("07:29") - 30)
+    plain = engine.search(asked, old, now)
+    earlier = engine.search(replace(asked, earlier_s=1800), old, now)
+    assert earlier.window is not None and earlier.window.start == now
+    assert plain.asked_at == earlier.asked_at == HUB.time("07:59")
+    assert transfers(plain.aggressive[0])[0].risk == transfers(earlier.aggressive[0])[0].risk
+    assert "realtime-stale" in kinds(earlier)
+    # Asked for 07:59 at 07:59:20 with data from 07:58:30: fresh; at 08:01: stale.
+    recent = data(HUB.time("07:59") - 30)
+    fresh = engine.search(asked, recent, HUB.time("07:59") + 20)
+    assert fresh.asked_at == HUB.time("07:59") + 20
+    assert "realtime-stale" not in kinds(fresh)
+    late = engine.search(asked, recent, HUB.time("08:01"))
+    assert late.asked_at == HUB.time("08:01")
+    assert "realtime-stale" in kinds(late)
 
 
 def test_keeps_platform_not_confirmed_when_the_code_cannot_be_resolved() -> None:

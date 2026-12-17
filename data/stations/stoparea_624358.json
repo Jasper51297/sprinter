@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624358",
+ "name": "Heeswijkplein",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031247","code":null,"mode":"tram","length_m":36.1,"access_points":[{"id":"node/14460132585","position_m":36.1,"lat":52.051897,"lon":4.3031016,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0516837,"lon":4.3027015},"axis_end":{"lat":52.051899,"lon":4.3030989},"stop_boards":[]},
+  {"platform_id":"4031248","code":null,"mode":"tram","length_m":32.7,"access_points":[{"id":"node/14460132587","position_m":0.0,"lat":52.0521172,"lon":4.3033402,"level":null,"kind":"walk"}],"axis_start":{"lat":52.052118,"lon":4.3033389},"axis_end":{"lat":52.0523105,"lon":4.3037016},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031247: GTFS has no platform code for tram; matched by mode and proximity to way/413865501 (nearest tram platform (1 m)).",
+  "tram 4031248: GTFS has no platform code for tram; matched by mode and proximity to way/413734870 (nearest tram platform (1 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031247->tram 4031248, tram 4031248->tram 4031247."
+ ]
+}

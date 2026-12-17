@@ -69,6 +69,50 @@ def test_creates_complexes_and_platforms_with_string_codes_and_metro_without_cod
     assert SNAP.platforms[NET.platform_idx("asd", None)].mode == "metro"
 
 
+def test_names_stops_of_other_modes_and_takes_another_mode_config() -> None:
+    modes = TEST_MODE_CONFIG.model_copy(update={"cross_mode_change_s": 240})
+    net = (
+        network(modes=modes)
+        .station("hs", "Den Haag HS", ["1", None, ("1", "tram"), (None, "tram")])
+        .station("t", "Tram stop", ["A", None], mode="tram")
+        .trip("T 1", [("hs", None, "08:00"), ("t", None, "08:10")], mode="tram")
+        .trip("T 2", [("hs", "1", "08:20"), ("t", ("A", "tram"), "08:30")], mode="tram")
+        .walk("hs", "1", (None, "tram"), horizontal_m=200)
+        .build()
+    )
+    snap = net.snapshot
+    assert snap.modes is modes
+    assert [(p.id, p.code, p.mode) for p in snap.platforms] == [
+        ("hs-1", "1", "rail"),
+        ("hs-m", None, "metro"),
+        ("hs-tram-1", "1", "tram"),
+        ("hs-tram", None, "tram"),
+        ("t-tram-A", "A", "tram"),
+        ("t-tram", None, "tram"),
+    ]
+    assert net.platform_idx("hs", (None, "tram")) == 3
+    assert net.platform_idx("t", ("A", "tram")) == 4
+
+    def stops(label: str) -> list[str]:
+        t = snap.trips[net.trip_idx(label)]
+        return [
+            snap.platforms[int(snap.events.platform_idx[e])].id
+            for e in range(t.first_event, t.first_event + t.event_count)
+        ]
+
+    # A rail trip has no tram stop to look at first; it falls back to the plain name ...
+    with pytest.raises(KeyError, match="unknown platform 't-A'"):
+        network().station("t", "T", ["A"], mode="tram").trip(
+            "IC 1", [("t", "A", "08:00"), ("t", "A", "08:10")]
+        ).build()
+    # ... while a tram trip finds the tram stops by code first.
+    assert stops("T 1") == ["hs-tram", "t-tram"]
+    assert stops("T 2") == ["hs-tram-1", "t-tram-A"]
+    assert [t.train_number for t in snap.trips] == [None, None]
+    pair = net.stations["stoparea:hs"].pairs[0]
+    assert (pair.from_platform_id, pair.to_platform_id) == ("hs-1", "hs-tram")
+
+
 def test_builds_trips_with_train_numbers_routes_and_grouped_stop_events() -> None:
     assert [t.train_number for t in SNAP.trips] == ["3567", "3570", None]
     assert [r.id for r in SNAP.routes] == ["R_IC_rail", "R_M52_metro"]

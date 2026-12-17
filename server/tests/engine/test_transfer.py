@@ -9,6 +9,7 @@ import pytest
 
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.testing import TEST_MODE_CONFIG, network
+from sprinter_engine.testing.dsl import PlatformRef
 from sprinter_engine.transfer import (
     TransferInputError,
     create_transfer_models,
@@ -23,20 +24,24 @@ from sprinter_engine.transfer.calibration import (
     pair_calibration,
     pair_outcomes,
 )
+from sprinter_engine.transfer.conservative import FLOOR_PROFILE, ConservativeModel
 from sprinter_engine.transfer.constants import (
     ESCALATOR_BELT_MPS,
     ESCALATOR_ENTRY_S,
     GATE_S,
     GATES_ASSUMPTION,
     HEURISTIC_ASSUMPTION,
+    HEURISTIC_MAX_STRAIGHT_M,
     LIFT_ASSUMPTION,
     LIFT_COST_S,
 )
 from sprinter_engine.transfer.geometry import (
     base_number,
     distance_m,
+    has_position,
     heuristic_path,
     same_physical_platform,
+    straight_m,
 )
 from sprinter_engine.transfer.modes import (
     default_change_s,
@@ -46,6 +51,7 @@ from sprinter_engine.transfer.modes import (
     trip_mode,
 )
 from sprinter_engine.transfer.paths import PathCatalog, path_times
+from sprinter_engine.transfer.personal import PersonalModel
 from sprinter_engine.transfer.rules import ChangeRuleIndex, describe_rule
 from sprinter_engine.types import (
     Assumption,
@@ -55,11 +61,21 @@ from sprinter_engine.types import (
     LearnedCorrection,
     PairCalibrationEntry,
     PersonalCalibration,
+    Platform,
     TransferContext,
     TransferEstimate,
 )
 
-from .helpers import RUNNING, RUNNING_WITH_WHISTLE, artefact, close, ctx_for, path, rotterdam
+from .helpers import (
+    ALL_MODES,
+    RUNNING,
+    RUNNING_WITH_WHISTLE,
+    artefact,
+    close,
+    ctx_for,
+    path,
+    rotterdam,
+)
 
 
 def _sum(e: TransferEstimate) -> float:
@@ -118,6 +134,85 @@ def test_uses_the_heuristic_table() -> None:
     m2 = m1 + 1
     assert not same_physical_platform(m1, m2, at(m1), at(m2))
     assert heuristic_path(m1, m2, at(m1), at(m2)).horizontal_m == 200
+
+
+def test_caps_the_heuristic_distance_and_ignores_unusable_positions() -> None:
+    """A platform at 0, 0 (GTFS-NL gives some foreign platforms that) or with a non-finite
+    position counts as 0 m away, so the rule's minimum applies; any other straight line counts
+    at most ``HEURISTIC_MAX_STRAIGHT_M``. The conservative floor (M18) follows: an Osnabrück-like
+    pair keeps its 180 s default."""
+    net = (
+        network()
+        .station("os", "Osnabrück Hbf", ["12", "13", "14"], iff_code="osn")
+        .station("o", "O", ["1"])
+        .trip("IC 1", [("o", "1", "08:00"), ("os", "12", "08:30")])
+        .trip("IC 2", [("os", "13", "08:33"), ("o", "1", "09:00")])
+        .build()
+    )
+    twelve, thirteen, fourteen = (net.platform_idx("os", c) for c in ("12", "13", "14"))
+    platforms = list(net.snapshot.platforms)
+    platforms[thirteen] = replace(platforms[thirteen], lat=0.0, lon=0.0)
+    platforms[fourteen] = replace(platforms[fourteen], lat=platforms[twelve].lat + 0.1)  # 11 km
+    snapshot = replace(net.snapshot, platforms=tuple(platforms))
+    at = snapshot.platforms
+    assert not has_position(at[thirteen]) and has_position(at[twelve])
+    assert not has_position(replace(at[twelve], lat=math.nan))
+    assert not has_position(replace(at[twelve], lon=181.0))
+    assert straight_m(at[twelve], at[thirteen]) == 0
+    unknown = heuristic_path(twelve, thirteen, at[twelve], at[thirteen])
+    assert unknown.horizontal_m == 150  # the rail minimum
+    far = heuristic_path(twelve, fourteen, at[twelve], at[fourteen])
+    assert straight_m(at[twelve], at[fourteen]) == HEURISTIC_MAX_STRAIGHT_M == 1000
+    assert far.horizontal_m == 1.5 * HEURISTIC_MAX_STRAIGHT_M
+    models = create_transfer_models(snapshot)
+    ctx = ctx_for(snapshot, twelve, thirteen, 0, 1)
+    floor = 20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.25 + 6 / 0.3 + 20 + 10
+    assert close(models.conservative.needed_seconds(ctx), floor, 9)  # type: ignore[attr-defined]
+    assert floor < 230
+    capped = models.conservative.needed_seconds(ctx_for(snapshot, twelve, fourteen, 0, 1))  # type: ignore[attr-defined]
+    assert capped < 20 + 20 / 1.3 + 1500 / 1.3 + 6 / 0.25 + 6 / 0.3 + 20 + 10 + 1e-9
+
+
+def test_uses_the_street_heuristic_between_tram_stops_only() -> None:
+    """Decision M16: tram ↔ tram at street level; train or metro ↔ tram keeps the station
+    heuristic, also when a rail platform and a tram stop share a code."""
+    net = (
+        network(modes=ALL_MODES)
+        .station(
+            "hs",
+            "Den Haag HS",
+            ["1", None, ("1", "tram"), ("1a", "tram"), ("2", "tram"), ("A", "tram")],
+        )
+        .station("st", "Street", [(None, "tram"), ("B", "tram")])
+        .build()
+    )
+    snapshot = net.snapshot
+
+    def p(station: str, ref: PlatformRef) -> tuple[int, Platform]:
+        i = net.platform_idx(station, ref)
+        return i, snapshot.platforms[i]
+
+    def rule(a: tuple[int, Platform], b: tuple[int, Platform]) -> tuple[float, float, float]:
+        h = heuristic_path(a[0], b[0], a[1], b[1])
+        return (h.horizontal_m, h.stairs_up_rise_m, h.stairs_down_rise_m)
+
+    rail, metro = p("hs", "1"), p("hs", None)
+    t1, t1a = p("hs", ("1", "tram")), p("hs", ("1a", "tram"))
+    t2, ta = p("hs", ("2", "tram")), p("hs", ("A", "tram"))
+    assert [x[1].mode for x in (rail, metro, t1, t1a, t2, ta)] == [
+        "rail", "metro", "tram", "tram", "tram", "tram",
+    ]  # fmt: skip
+    assert rule(t1, t2) == (30, 0, 0)
+    assert rule(ta, t1) == (30, 0, 0)
+    assert rule(p("st", (None, "tram")), p("st", ("B", "tram"))) == (30, 0, 0)
+    assert rule(t1, t1a) == (10, 0, 0)  # one physical platform
+    assert rule(rail, t1) == (200, 8, 8)
+    assert rule(t1, rail) == (200, 8, 8)
+    assert not same_physical_platform(rail[0], t1[0], rail[1], t1[1])
+    assert rule(metro, ta) == (200, 8, 8)
+    far = (t2[0], replace(t2[1], lat=t2[1].lat + 0.001))
+    assert close(rule(t1, far)[0], 1.5 * distance_m(t1[1].lat, 5, far[1].lat, 5), 9)
+    assert rule(t1, far)[0] > 150
 
 
 # -- path times -------------------------------------------------------------------------------
@@ -257,10 +352,14 @@ def test_ns_style_defaults_and_where_they_come_from() -> None:
         {"seconds": 300, "fromMode": "rail", "toMode": "metro"},
     )
     assert "between rail and metro" in between.text
-    assert default_change_s(TEST_MODE_CONFIG, rtd, "tram", "tram") == 300
+    assert default_change_s(TEST_MODE_CONFIG, rtd, "tram", "tram") == 120
     tram = describe_default_change(TEST_MODE_CONFIG, rtd, "tram", "tram")
-    assert tram.code == "official.default-between-modes"
-    assert "between tram and tram" in tram.text
+    assert (tram.code, tram.params["mode"]) == ("official.default-for-mode", "tram")
+    # A mode the configuration does not list: the time between modes.
+    assert default_change_s(TEST_MODE_CONFIG, rtd, "bus", "bus") == 300
+    bus = describe_default_change(TEST_MODE_CONFIG, rtd, "bus", "bus")
+    assert bus.code == "official.default-between-modes"
+    assert "between bus and bus" in bus.text
 
 
 # -- calibration ------------------------------------------------------------------------------
@@ -617,7 +716,14 @@ def test_returns_none_for_platforms_in_different_complexes() -> None:
 
 
 def test_conservative_default_time_as_reserve_with_the_physical_path() -> None:
-    net, snapshot = rotterdam()
+    net, bare = rotterdam()
+    snapshot = replace(
+        bare,
+        complexes=tuple(
+            replace(c, standard_change_s=180) if c.id == "stoparea:rtd" else c
+            for c in bare.complexes
+        ),
+    )
     models = create_transfer_models(snapshot)
     ctx = ctx_for(
         snapshot,
@@ -633,6 +739,7 @@ def test_conservative_default_time_as_reserve_with_the_physical_path() -> None:
     assert (b.alight, b.on_platform, b.horizontal, b.vertical) == (0, 0, 0, 0)
     assert (b.gates, b.door_lead, b.reserve, b.calibration) == (0, 0, 180, 0)
     assert "official NS-style change time" in e.assumptions[0].text
+    assert e.assumptions[0].code == "official.station-time"
     assert (e.geometry, e.sigma_s) == ("heuristic", 30)
     assert e.path.horizontal_m == 150
     assert models.conservative.needed_seconds(ctx) == 180  # type: ignore[attr-defined]
@@ -644,7 +751,60 @@ def test_conservative_default_time_as_reserve_with_the_physical_path() -> None:
         net.trip_idx("SPR 5015"),
         net.trip_idx("MET 1"),
     )
+    # The relaxed profile needs about 288 s here, less than the 300 s between modes.
     assert models.conservative.needed_seconds(to_metro) == 300  # type: ignore[attr-defined]
+
+
+def test_a_default_change_time_is_never_less_than_the_relaxed_profile_needs() -> None:
+    """Decision M18: without a rule or an NS station time, the conservative time is at least
+    the default relaxed profile's full estimate (whistle counted, no calibration, best door);
+    a station time or an official rule is kept as it is."""
+    net, snapshot = rotterdam()  # no NS station time at rtd
+    calibrated = CalibrationState(
+        personal={"relaxed": PersonalCalibration(alpha=0.5, n=50)},
+    )
+    six, fourteen = net.platform_idx("rtd", "6"), net.platform_idx("rtd", "14")
+    relaxed_heuristic = 20 + 20 / 1.3 + 150 / 1.3 + 6 / 0.25 + 6 / 0.3 + 20 + 10
+    for models in (
+        create_transfer_models(snapshot),
+        create_transfer_models(snapshot, None, calibrated),
+    ):
+        ctx = ctx_for(snapshot, six, fourteen, net.trip_idx("SPR 5015"), net.trip_idx("SPR 28527"))
+        e = models.conservative.estimate(ctx)
+        assert e is not None and close(e.seconds, relaxed_heuristic, 9)
+        assert e.breakdown.reserve == e.seconds
+        assert e.assumptions[0].code == "official.relaxed-floor"
+        assert e.assumptions[0].params == {"seconds": 225, "defaultS": 180}
+        assert e.assumptions[0].text == (
+            "no official change time here: 225 s is Sprinter's walking estimate for a relaxed "
+            "walker, not an NS time (longer than the 180 s default)"
+        )
+        assert models.conservative.needed_seconds(ctx) == e.seconds  # type: ignore[attr-defined]
+    # The floor is the relaxed profile's own personal estimate with the whistle.
+    assert FLOOR_PROFILE == replace(DEFAULT_PROFILES["relaxed"], respect_door_close_lead=True)
+    relaxed = PersonalModel(snapshot, PathCatalog(snapshot, {}))
+    ctx = ctx_for(snapshot, six, fourteen, 0, 1, FLOOR_PROFILE)
+    assert relaxed.needed_seconds(ctx) == create_transfer_models(  # type: ignore[attr-defined]
+        snapshot
+    ).conservative.needed_seconds(ctx)
+    # A long walk between two metro platforms: far more than the 120 s metro default.
+    far = net.platform_idx("mt", None)
+    metro = ctx_for(snapshot, far, far + 1, net.trip_idx("MET 1"), net.trip_idx("MET 1"))
+    floor = 20 + 20 / 1.3 + 200 / 1.3 + 8 / 0.25 + 8 / 0.3 + 20 + 10
+    assert close(models.conservative.needed_seconds(metro), floor, 9)  # type: ignore[attr-defined]
+    # An official rule is kept, however short.
+    ruled = (
+        network()
+        .station("x", "X", ["1", "2"])
+        .station("y", "Y", ["1"])
+        .trip("A 1", [("y", "1", "08:00"), ("x", "1", "08:10")])
+        .trip("B 1", [("x", "2", "08:11"), ("y", "1", "08:30")])
+        .rule("x", "1", "2", 2, min_s=60)
+        .build()
+    )
+    rule_models = create_transfer_models(ruled.snapshot)
+    x1, x2 = ruled.platform_idx("x", "1"), ruled.platform_idx("x", "2")
+    assert rule_models.conservative.needed_seconds(ctx_for(ruled.snapshot, x1, x2, 0, 1)) == 60  # type: ignore[attr-defined]
 
 
 def test_conservative_follows_designated_and_forbidden_rules() -> None:
@@ -731,7 +891,7 @@ def test_calibration_shrinks_only_the_movement_never_below_zero() -> None:
     assert close(scaled.breakdown.calibration, 0.2 * MOVEMENT - 5, 9)
 
 
-def test_adds_the_ticket_gates_between_train_and_metro_only() -> None:
+def test_adds_the_ticket_gates_between_train_metro_and_tram_only() -> None:
     net, snapshot = rotterdam()
     models = create_transfer_models(snapshot)
     six, metro = net.platform_idx("rtd", "6"), net.platform_idx("rtd", None)
@@ -756,8 +916,46 @@ def test_adds_the_ticket_gates_between_train_and_metro_only() -> None:
     assert rail is not None and rail.breakdown.gates == 0
     assert gates_s("rail", "metro") == 10
     assert gates_s("metro", "metro") == 0
-    assert gates_s("rail", "tram") == 0
+    # Decision M16: tram ↔ train or metro too; never within one mode or with another mode.
+    for a, b in (("rail", "tram"), ("tram", "rail"), ("metro", "tram"), ("tram", "metro")):
+        assert gates_s(a, b) == GATE_S
+    for a, b in (("tram", "tram"), ("rail", "bus"), ("bus", "tram"), ("ferry", "metro")):
+        assert gates_s(a, b) == 0
     official = models.conservative.estimate(ctx_for(snapshot, six, metro, 0, net.trip_idx("MET 1")))
+    assert official is not None and official.breakdown.gates == 0
+
+
+def test_adds_the_ticket_gates_between_train_and_tram() -> None:
+    net = (
+        network(modes=ALL_MODES)
+        .station("ut", "Utrecht Centraal", ["5", (None, "tram")])
+        .station("o", "Origin", ["1"])
+        .station("d", "Destination", [(None, "tram")])
+        .trip("IC 1", [("o", "1", "08:00"), ("ut", "5", "08:20")])
+        .trip("TRAM 22", [("ut", None, "08:25"), ("d", None, "08:40")], mode="tram")
+        .trip("IC 2", [("ut", "5", "08:50"), ("o", "1", "09:10")])
+        .build()
+    )
+    snapshot = net.snapshot
+    models = create_transfer_models(snapshot)
+    five, tram = net.platform_idx("ut", "5"), net.platform_idx("ut", (None, "tram"))
+    assert snapshot.platforms[tram].mode == "tram"
+    in_ = net.trip_idx("IC 1")
+    to_tram = models.aggressive.estimate(
+        ctx_for(snapshot, five, tram, in_, net.trip_idx("TRAM 22"), RUNNING_WITH_WHISTLE)
+    )
+    assert to_tram is not None and to_tram.breakdown.gates == GATE_S
+    assert to_tram.breakdown.door_lead == 10  # the tram's lead
+    assert GATES_ASSUMPTION in to_tram.assumptions
+    assert "metro or tram" in GATES_ASSUMPTION.text
+    assert close(to_tram.seconds, _sum(to_tram), 9)
+    from_tram = models.aggressive.estimate(
+        ctx_for(snapshot, tram, five, net.trip_idx("TRAM 22"), net.trip_idx("IC 2"))
+    )
+    assert from_tram is not None and from_tram.breakdown.gates == GATE_S
+    official = models.conservative.estimate(
+        ctx_for(snapshot, five, tram, in_, net.trip_idx("TRAM 22"))
+    )
     assert official is not None and official.breakdown.gates == 0
 
 
@@ -947,12 +1145,13 @@ def test_calibrated_sigma_for_the_official_time_and_the_unknown_trip_mode() -> N
 
 
 def test_bounds_the_official_change_time_unless_a_generic_rule_forbids() -> None:
-    """The bound is the largest mode default, standard change time or rule minimum. It is
+    """The bound is the largest mode default, standard change time or rule minimum, and the
+    floored default (decision M18) of each platform pair a trip-specific rule names. It is
     infinite when a type-3 rule does not name the inbound trip (the ``generic`` rule here names
     only the onward trip), and for the personal model."""
     from sprinter_engine.transfer import official_change_bound_s
 
-    _net, snapshot = rotterdam()
+    net, snapshot = rotterdam()
     models = create_transfer_models(snapshot)
     assert official_change_bound_s(snapshot, models.conservative) == 300
     rich = replace(
@@ -966,3 +1165,48 @@ def test_bounds_the_official_change_time_unless_a_generic_rule_forbids() -> None
         official_change_bound_s(generic, create_transfer_models(generic).conservative) == math.inf
     )
     assert official_change_bound_s(snapshot, models.aggressive) == math.inf
+    # A metro platform 300 m from platform 6: the relaxed walk beats every default.
+    far = replace(
+        snapshot,
+        platforms=tuple(
+            replace(p, lat=p.lat + 0.0027) if p.id == "rtd-m" else p for p in snapshot.platforms
+        ),
+    )
+    six, metro = net.platform_idx("rtd", "6"), net.platform_idx("rtd", None)
+    spr, met = net.trip_idx("SPR 5015"), net.trip_idx("MET 1")
+    rtd = far.complexes[0]
+    named = replace(far, change_rules=(ChangeRule(six, metro, spr, met, 0, None),))
+    floored = create_transfer_models(named).conservative
+    assert isinstance(floored, ConservativeModel)
+    walk = floored.default_s(rtd, six, metro, "rail", "metro")
+    assert walk > 300
+    assert official_change_bound_s(named, floored) == walk
+    # Without an onward trip, every mode of the timetable's trips counts.
+    onward_any = replace(far, change_rules=(ChangeRule(six, metro, spr, None, 0, None),))
+    any_model = create_transfer_models(onward_any).conservative
+    assert isinstance(any_model, ConservativeModel)
+    assert official_change_bound_s(onward_any, any_model) == max(
+        any_model.default_s(rtd, six, metro, "rail", out) for out in ("rail", "metro")
+    )
+    # A rule between two complexes names no change the search makes; one for any inbound trip
+    # privileges none.
+    across = replace(
+        far, change_rules=(ChangeRule(six, net.platform_idx("sdm", "1"), spr, met, 0, None),)
+    )
+    assert official_change_bound_s(across, create_transfer_models(across).conservative) == 300
+    unnamed = replace(far, change_rules=(ChangeRule(six, metro, None, met, 0, None),))
+    assert official_change_bound_s(unnamed, create_transfer_models(unnamed).conservative) == 300
+    # A type-3 rule only ever hurts the trip it names: it privileges none.
+    forbidding = replace(far, change_rules=(ChangeRule(six, metro, spr, met, 3, None),))
+    assert (
+        official_change_bound_s(forbidding, create_transfer_models(forbidding).conservative) == 300
+    )
+    # Bad coordinates cannot blow the bound up: the heuristic caps the distance.
+    nowhere = replace(
+        far,
+        platforms=tuple(
+            replace(p, lat=0.0, lon=0.0) if p.id == "rtd-m" else p for p in far.platforms
+        ),
+        change_rules=(ChangeRule(six, metro, spr, met, 0, None),),
+    )
+    assert official_change_bound_s(nowhere, create_transfer_models(nowhere).conservative) == 300

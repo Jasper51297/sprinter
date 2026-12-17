@@ -1,6 +1,7 @@
 # Sprinter
 
-A Dutch train + metro journey planner for people who are willing to **run between platforms**.
+A Dutch train, metro and tram journey planner for people who are willing to **run between
+platforms**.
 
 Official planners drop any connection tighter than a per-station minimum change time sized
 for an average traveller. Sprinter models *your* transfer time between *these two platforms*

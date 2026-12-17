@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624441",
+ "name": "Brasserskade",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031415","code":null,"mode":"tram","length_m":21.1,"access_points":[{"id":"node/1579245733","position_m":0.0,"lat":52.0239663,"lon":4.3513813,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0239663,"lon":4.3513813},"axis_end":{"lat":52.0237944,"lon":4.3515155},"stop_boards":[]},
+  {"platform_id":"4031416","code":null,"mode":"tram","length_m":4.8,"access_points":[{"id":"node/1579245741","position_m":0.0,"lat":52.0240487,"lon":4.3514555,"level":null,"kind":"walk"},{"id":"node/1579245736","position_m":4.8,"lat":52.0240104,"lon":4.3514886,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0240487,"lon":4.3514555},"axis_end":{"lat":52.0240104,"lon":4.3514886},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031415","to_platform_id":"4031416","paths":[{"horizontal_m":30.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"platform","length_m":14.1,"rise_m":0.0,"label":"Brasserskade","safety_flags":[]},{"kind":"crossing","length_m":8.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"platform","length_m":8.2,"rise_m":0.0,"label":"Brasserskade","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4031416","to_platform_id":"4031415","paths":[{"horizontal_m":30.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"platform","length_m":8.2,"rise_m":0.0,"label":"Brasserskade","safety_flags":[]},{"kind":"crossing","length_m":8.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"platform","length_m":14.1,"rise_m":0.0,"label":"Brasserskade","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031415: GTFS has no platform code for tram; matched by mode and proximity to way/138274080 (nearest tram platform (3 m)).",
+  "tram 4031416: GTFS has no platform code for tram; matched by mode and proximity to way/144372377 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031415->tram 4031416, tram 4031416->tram 4031415."
+ ]
+}

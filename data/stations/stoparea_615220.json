@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615220",
+ "name": "Hugo de Vrieslaan",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980152","code":null,"mode":"tram","length_m":51.4,"access_points":[{"id":"node/13973177128","position_m":0.0,"lat":52.3513197,"lon":4.9343422,"level":null,"kind":"walk"},{"id":"node/13973177129","position_m":24.3,"lat":52.3511651,"lon":4.9345957,"level":null,"kind":"walk"},{"id":"node/4621705721","position_m":41.9,"lat":52.3510527,"lon":4.9347785,"level":null,"kind":"walk"},{"id":"node/13973177127","position_m":51.4,"lat":52.350992,"lon":4.9348772,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3513224,"lon":4.9343463},"axis_end":{"lat":52.3509944,"lon":4.9348816},"stop_boards":[]},
+  {"platform_id":"3980236","code":null,"mode":"tram","length_m":48.8,"access_points":[{"id":"node/13973182651","position_m":0.0,"lat":52.3507436,"lon":4.9354302,"level":null,"kind":"walk"},{"id":"node/13973182656","position_m":40.8,"lat":52.3504882,"lon":4.9358641,"level":null,"kind":"walk"},{"id":"node/7208316221","position_m":48.8,"lat":52.3504297,"lon":4.9359353,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3507432,"lon":4.9354294},"axis_end":{"lat":52.350432,"lon":4.9359392},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3980152","to_platform_id":"3980236","paths":[{"horizontal_m":72.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":6.9,"rise_m":0.0,"label":"Hugo de Vrieslaan (footway)","safety_flags":[]},{"kind":"walk","length_m":0.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":0.7,"rise_m":0.0,"label":"Hugo de Vrieslaan (footway)","safety_flags":[]},{"kind":"walk","length_m":27.6,"rise_m":0.0,"label":"Middenweg (street)","safety_flags":[]},{"kind":"walk","length_m":4.4,"rise_m":0.0,"label":"street","safety_flags":[]},{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"Middenweg (street)","safety_flags":[]},{"kind":"walk","length_m":6.0,"rise_m":0.0,"label":"Hugo de Vrieslaan (footway)","safety_flags":[]},{"kind":"crossing","length_m":7.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.0,"rise_m":0.0,"label":"Wethouder Frankeweg (footway)","safety_flags":[]},{"kind":"walk","length_m":6.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":51.4,"to_position_m":0.0}]},
+  {"from_platform_id":"3980236","to_platform_id":"3980152","paths":[{"horizontal_m":72.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":6.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":1.0,"rise_m":0.0,"label":"Wethouder Frankeweg (footway)","safety_flags":[]},{"kind":"crossing","length_m":7.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":6.0,"rise_m":0.0,"label":"Hugo de Vrieslaan (footway)","safety_flags":[]},{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"Middenweg (street)","safety_flags":[]},{"kind":"walk","length_m":4.4,"rise_m":0.0,"label":"street","safety_flags":[]},{"kind":"walk","length_m":27.6,"rise_m":0.0,"label":"Middenweg (street)","safety_flags":[]},{"kind":"walk","length_m":0.7,"rise_m":0.0,"label":"Hugo de Vrieslaan (footway)","safety_flags":[]},{"kind":"walk","length_m":0.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":6.9,"rise_m":0.0,"label":"Hugo de Vrieslaan (footway)","safety_flags":[]},{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":51.4}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980152: GTFS has no platform code for tram; matched by mode and proximity to way/191493921 (nearest tram platform (0 m)).",
+  "tram 3980236: GTFS has no platform code for tram; matched by mode and proximity to way/772137653 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980152->tram 3980236, tram 3980236->tram 3980152."
+ ]
+}

@@ -432,10 +432,11 @@ is found by "hertogenbosch" and "'s-hertogenbosch"). Matches come in tiers, best
    typo is an inserted, missing or changed letter, or two neighbouring letters swapped;
 7. the query (3 letters or more) appears anywhere in the name.
 
-A station option carries the other names it is known by (`aliases`, from the server's
-`config/station-aliases.yaml`, such as "Den Bosch" for 's-Hertogenbosch);
-a match on one counts half a tier below the same match on the name, and the list shows the alias
-in brackets. Within a tier, stations keep the server's order (by name).
+A station option carries the other names it is known by (`aliases`): those the server's
+`config/station-aliases.yaml` gives, such as "Den Bosch" for 's-Hertogenbosch, then the names
+of the tram and metro stop areas merged into the station, such as "Weena" for Stadhuis. A match
+on one counts half a tier below the same match on the name, and the list shows the name it
+matched in brackets ("Stadhuis (Weena)"). Within a tier, stations keep the server's order (by name).
 
 **When.** First **Leave at** or **Arrive by** (decision D24). Then a row of chips: **Now** (the
 default, only when leaving) searches from the exact current time; **Today**,
@@ -495,11 +496,11 @@ stops and says so. **Refresh** asks at once.
 Each option counts down to its departure: "departs in 7 min" (whole minutes, rounded down; "1 h
 04 min" from an hour), "departs now" in its last minute, "departed" afterwards.
 
-Below that come two clearly separate lists (for an arrive-by search, see "Arriving by a time"
-below):
+Below that come two clearly separate lists, the Sprinter bets first (for an arrive-by search,
+see "Arriving by a time" below). Leaving after a time, both lists also hold the departures from
+up to 30 minutes before that time that have not left yet (the server's `earlierS` default,
+decision M17):
 
-- **Official-style options**: the connections an official planner would show, using NS change
-  times. One line each: departure → arrival, duration, number of changes, trains.
 - **Sprinter bets**: the tighter connections an official planner leaves out. The server drops a
   bet that saves no time against an official option (decision M12). Every bet card shows:
   - the time saved if you make it;
@@ -521,6 +522,8 @@ below):
     already be closing.". This only appears on tight changes in bets; a change that meets NS's
     change time never carries it;
   - the label **"Sprinter estimate — not NS information"**.
+- **Official-style options**: the connections an official planner would show, using NS change
+  times. One line each: departure → arrival, duration, number of changes, trains.
 
 **Arriving by a time** (decision D24). The top line reads "Arrive by 14 Dec 09:00 · profile
 Running · searched departures 05:21–08:21" (the departures the server searched, `result.window`;
@@ -541,25 +544,28 @@ later than the latest official option and still arrives in time if you make its 
 An arrive-by answer can be empty for a reason the server names (`result.arriveByEmpty`); the
 screen then says it instead of showing the two lists: `past`, "Nothing leaving now or later
 arrives by 09:00. Choose a later time, or leave after a time instead." (also when the clock cut
-the window and nothing left in it arrives in time), or `unreachable`, "No trains or metros
+the window and nothing left in it arrives in time), or `unreachable`, "No trains, metros or trams
 connect these two stations." An empty answer without a reason shows the lists' own empty lines.
 An answer without options has nothing to keep current, so the refresh line says only how fresh
 it is.
 
-The bets appear in the order the server ranks them: by expected saving, and bets whose chance is
-unknown after all bets with a known chance, ranked among themselves by the time saved (decision
-M3). With a confidence floor in your profile, the server leaves out bets with a known chance
-below it. The official-style options appear in the server's order too, by departure.
+Both lists are in the server's order: by departure, then arrival, then fewer changes (decision
+M17), whatever the chance. With a confidence floor in your profile, the server leaves out bets
+with a known chance below it.
 
-Tapping an option opens it leg by leg: each train with times and platforms, and each change with
-its platforms, available time and slack. Every change has a "Transfer details" button. Tight
+Tapping an option opens it leg by leg: each ride with times and platforms, and each change with
+its platforms, available time and slack. A rail platform reads "platform 5a", a metro platform
+"metro platform", a tram stop "stop A" when GTFS-NL gives it a code and "tram stop" otherwise
+(Dutch: "spoor 5a", "metroperron", "perron A", "tramhalte"); a ride without a product name or
+number is named by its mode ("Tram"). Every change has a "Transfer details" button. Tight
 changes also show the chance (with the slack and risk icons) and a "Live mode" button, and a
 bottom button goes live for the tight change with the least slack. The option counts down to its
 departure and refreshes by itself like the results, while its departure is ahead.
 
 **Which coach to ride in** (decision D30, `web/app/src/live/coach.ts`). On opening, the option
 asks `POST /api/coach` once, with the itinerary as the search returned it, the search's
-`snapshotId`, profile id, deadline and window start. Each change with advice then shows its coach
+`snapshotId`, profile id, deadline and `result.askedAt` (the moment the search measured the age of
+live data against). Each change with advice then shows its coach
 in short ("coach 3/8"). When the server worked a bet out again from the trains' positions
 (`updated`), the option shows the changes, chances and bet of that answer, with the line
 "Updated with the train's position." under the estimate label. A change whose estimate uses a
@@ -603,7 +609,8 @@ One change, in full:
   from the stop boards (OpenStreetMap).";
 - **where the time goes**: getting off, along the platforms (noted "best door", or "from coach 3
   of 8" with coach advice), walking or
-  running, stairs/escalators/lifts, ticket gates (10 s between train and metro, decision M7),
+  running, stairs/escalators/lifts, checking out and in (10 s at the ticket gates or card readers
+  between two different modes of train, metro and tram, decisions M7 and M16),
   the operator's door-close lead (counted only when your profile respects the whistle, then
   marked "operator rule, never reduced"; otherwise 0 and marked "not counted"), your reserve and
   the learned correction, with the total and its uncertainty (1 σ). The learned correction's note
@@ -626,7 +633,8 @@ A full-screen view meant to be read at arm's length while running:
   background (all colour pairs have a contrast of at least 7:1; a test checks this);
 - a countdown to the moment the doors close (the departure minus the operator's door-close lead),
   shown whatever your whistle setting;
-- the currently assigned platform, marked "live", "planned" or "CHANGED";
+- the currently assigned platform, marked "live", "planned" or "CHANGED": a train's platform by
+  its code ("14"), a metro platform or tram stop as the itinerary names it ("stop A");
 - on NO-GO, a framed **Fallback**: the train to take instead and when you would arrive; on
   other verdicts the fallback is a single line;
 - below: arrival and departure with their delays, the slack, which coach to ride in (one line,
@@ -679,7 +687,8 @@ estimate: The timetable on your server was updated after this search. Search aga
 4. Otherwise: negative slack is **NO-GO**; slack under 30 seconds is **TIGHT**; more is **GO**.
    The slack is measured against **your own estimate** for the change (your profile, your
    whistle setting), also on an official option where the itinerary shows NS's change time.
-5. If one side has no live data at all (a metro has no train number), the answer is at most TIGHT.
+5. If one side has no live data at all (a tram or metro has no train number), the answer is at
+   most TIGHT.
 6. **Whistle warning** (decision M11): when your profile does not respect the whistle and the
    slack is shorter than the operator's door-close lead, or the whistle has already gone, the
    screen shows "You'd board after the whistle: NS doesn't allow this and the doors may already

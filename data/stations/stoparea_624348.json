@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624348",
+ "name": "Zuidwoldepad",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031227","code":null,"mode":"tram","length_m":57.8,"access_points":[{"id":"node/4012437812","position_m":0.2,"lat":52.0528753,"lon":4.2660438,"level":null,"kind":"walk"},{"id":"node/4012437807","position_m":0.3,"lat":52.0528466,"lon":4.2660754,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0528578,"lon":4.2660583},"axis_end":{"lat":52.0531476,"lon":4.2667619},"stop_boards":[]},
+  {"platform_id":"4031228","code":null,"mode":"tram","length_m":55.7,"access_points":[{"id":"node/4012421183","position_m":55.7,"lat":52.0527971,"lon":4.2661298,"level":null,"kind":"walk"},{"id":"node/4012437803","position_m":55.9,"lat":52.0527673,"lon":4.2661626,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0525102,"lon":4.2654595},"axis_end":{"lat":52.0527819,"lon":4.2661455},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031227","to_platform_id":"4031228","paths":[{"horizontal_m":6.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.3,"to_position_m":55.7}]},
+  {"from_platform_id":"4031228","to_platform_id":"4031227","paths":[{"horizontal_m":6.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":55.7,"to_position_m":0.3}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031227: GTFS has no platform code for tram; matched by mode and proximity to way/398492307 (nearest tram platform (1 m)).",
+  "tram 4031228: GTFS has no platform code for tram; matched by mode and proximity to way/398492306 (nearest tram platform (3 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031227->tram 4031228, tram 4031228->tram 4031227."
+ ]
+}

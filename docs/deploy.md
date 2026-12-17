@@ -347,7 +347,7 @@ survives updates.
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
 | Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
 | Learning | fits run in one background worker, one at a time for the server: an account's log is fitted again 2 s after its latest change, and no sooner than 10 s after its previous fit. Every fit is stored with the account's calibration view, which is served from there. After a restart an account whose stored fit is current plans with it and is not fitted again; one that changed since, and every account after a new timetable, plans with its stored fit at once while it is fitted again. One request per account waits up to 2 s, on the event loop, for an account's first fit, which goes ahead of fits queued less than 30 s earlier. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines (only searches keep them) and 64 calibration views are kept in memory | `HostOptions`, `SPRINTER_CALIBRATED_ENGINES` |
-| Search size | window at most 4 hours, at most 5 transfers | `sprinter_contracts/search.py` |
+| Search size | departures searched at most 4 hours (leaving after: `earlierS` and `windowS` together), at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
 | Outcome log | at most 20,000 records per account (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
 | Memory | `mem_limit: 1g` for the api container | `compose.yaml` |
@@ -367,7 +367,11 @@ survives updates.
   free. The image sets `MALLOC_ARENA_MAX=2`: with glibc's default of one malloc arena per busy
   thread, the same run left 752 MiB of anonymous memory instead of 566 MiB, with a 902 MiB
   peak. More service days (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again
-  before raising them.
+  before raising them. With trams enabled (decision D31; 1,231 complexes and 1.43 million stop
+  events over 5 days, against 679 and 0.53 million without), one engine measured outside the
+  container with the 1,061 station maps peaks about 100 MiB higher than without trams (609
+  against 510 MiB, loaded, warmed up and after 30 searches six at a time; median search 533
+  against 162 ms). The container scenario above has not been measured again with trams.
 - **Calibrated engines.** An account whose outcomes give a calibration plans with an engine of
   its own on the same timetable, which searches the timetables of the engine in service
   (shared, built once). Measured outside the container on the 5-day snapshot with Python's
@@ -398,9 +402,16 @@ survives updates.
   1–14). More days let you plan further ahead, and make each snapshot (and the api container's
   engine) larger. The day count is part of the snapshot id, so a changed setting takes
   effect at the next nightly run. A restart builds a snapshot only when there is no current one,
-  or when the current one was built by another version of the snapshot builder or with another
-  NS change-times file than the image holds (next item). The id ends with both: `-b` and the
-  builder's version, then `-ct` and the change-times file's first 8 hex digits.
+  or when the current one was built by another version of the snapshot builder, or with another
+  mode configuration or NS change-times file than the image holds (next items). The id ends with
+  all three: `-b` and the builder's version, `-m` and the first 8 hex digits of the sha256 of
+  `config/modes.yaml`, then `-ct` and the change-times file's first 8 hex digits
+  (`…-b7-m1a2b3c4d-ct1a2b3c4d`).
+- `config/modes.yaml` (part of the image at `/app/config`) says which modes the timetable holds
+  (train, metro and tram are enabled). The snapshot builder keeps only the routes of enabled
+  modes. Its sha256 is part of the snapshot id, so a new image with another mode configuration
+  builds today's snapshot again when the worker starts. When the file cannot be read, the worker
+  tries to build, and the build fails with the reason in the worker's log.
 - NS's standard change time per station (`data/official/ns-change-times.csv`, CC0 1.0, decision
   D28) is copied into the image at `/app/data/official/`, and the worker's snapshot build reads
   it from there. Self-hosting needs no NDOV account or agreement: neither container contacts

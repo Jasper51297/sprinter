@@ -5,7 +5,8 @@ Steps:
 2. Expand every trip into *instances*, one per service date it runs on.
 3. Convert every stop time to absolute UTC epoch seconds (GTFS noon-minus-12h rule).
 4. Group platform stops into station complexes (their GTFS parent stop area), then merge nearby
-   stop areas into one interchange complex (``merge_interchanges``, decision D11).
+   stop areas of train, metro and tram into one interchange complex (``merge_interchanges``,
+   decisions D11 and D31).
 5. Give each complex with an NS/IFF code NS's standard change time from the official
    change-times file (``data/official/ns-change-times.csv``, decision D28), when the caller passes
    it in; every other complex gets -1 (unknown).
@@ -27,11 +28,14 @@ import tempfile
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 import polars as pl
+from pydantic import TypeAdapter, ValidationError
 
+from sprinter_contracts.aliases import MAX_ALIASES, AliasName
 from sprinter_contracts.common import Mode
 from sprinter_contracts.modes import ModeConfig, load_mode_config
 from sprinter_contracts.snapshot import SnapshotManifest, SnapshotSource
@@ -44,12 +48,34 @@ from sprinter_data.settings import CHANGE_TIMES_FILE
 from .arrow_io import MANIFEST_NAME, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "5"
+BUILDER_VERSION = "8"
 MAX_DEFAULT_DAYS = 14
-# A non-rail stop area joins the nearest rail area within this distance, and areas with the same
-# normalised name within it join each other. The value must keep separating real train/metro
-# interchanges from separate stations in GTFS-NL (measurements in decision D11).
-MERGE_RADIUS_M = 250.0
+# Interchange radii (decisions D11 and D31). Each must keep separating real interchanges from
+# separate stops in GTFS-NL; the distances below were measured on the feed of 2026-12-11 for
+# Monday 2026-12-14.
+METRO_TO_RAIL_M = 250.0
+"""A metro stop area joins the nearest rail stop area within this distance. Train/metro
+interchanges are split up to 165 m apart (Den Haag Centraal); the nearest metro stop that is no
+interchange lies 446 m from a station."""
+TRAM_TO_RAIL_M = 320.0
+"""A tram stop area joins the nearest rail stop area within this distance. Tram stops that serve
+a station lie up to 310 m from it (Rotterdam Noord Kootsekade, Rotterdam Zuid
+Varkenoordseviaduct); the next tram stops lie 349 m or more from a station."""
+TRAM_TO_METRO_M = 200.0
+"""A tram stop area within ``TRAM_TO_RAIL_M`` of no rail area joins the nearest metro stop area
+within this distance. Tram/metro interchanges with different names lie 28-197 m apart
+(Keizerstraat / Beurs); the next pair lies 217 m apart."""
+SAME_NAME_M = 250.0
+"""Stop areas with the same normalised name within this distance join each other."""
+GRID_CELL_M = max(METRO_TO_RAIL_M, TRAM_TO_RAIL_M, TRAM_TO_METRO_M, SAME_NAME_M)
+"""Stop areas are compared only with those in the same or a neighbouring cell of this size."""
+MAX_AREAS_NEAR = 1_000
+"""At most this many stop areas in one cell and the eight around it; more fails the build, so a
+hostile feed cannot make the merge quadratic. GTFS-NL of 2026-12-11 has at most 120 (the
+stations abroad it places at 0, 0), elsewhere at most 12."""
+MAX_OTHER_NAMES = MAX_ALIASES
+"""Other names per complex at most, as for the curated aliases of a station."""
+_ALIAS_NAME: TypeAdapter[str] = TypeAdapter(AliasName)
 ATTRIBUTION = ["Timetable: GTFS-NL by OVapi, from NDOV Loket data, CC0 1.0."]
 CHANGE_TIMES_ATTRIBUTION = "Change times: NS IFF via NDOV Loket, CC0 1.0."
 _MODE_PRIORITY = [Mode.RAIL, Mode.METRO, Mode.TRAM, Mode.BUS, Mode.FERRY]
@@ -59,13 +85,48 @@ PLACEHOLDER_NAMES = frozenset({"onbekend"})
 areas 'Onbekend' ('unknown')."""
 
 
+class JoinRule(StrEnum):
+    """Why one stop area joined another's complex (``merge_interchanges``)."""
+
+    METRO_RAIL = "metro-rail"
+    TRAM_RAIL = "tram-rail"
+    TRAM_METRO = "tram-metro"
+    SAME_NAME = "same-name"
+
+
+@dataclass(frozen=True)
+class AreaJoin:
+    """One stop area joining another (``interchange_joins``); joins are transitive."""
+
+    area: str
+    joins: str
+    rule: JoinRule
+    distance_m: float
+    area_name: str | None = None
+    joins_name: str | None = None
+
+    def describe(self) -> str:
+        """One line for the build summary."""
+        return (
+            f"{self.area} ({self.area_name}) -> {self.joins} ({self.joins_name}): "
+            f"{self.rule.value}, {self.distance_m:.0f} m"
+        )
+
+
 @dataclass(frozen=True)
 class BuildReport:
     manifest: SnapshotManifest
     dropped_short_trips: int = 0
     merged_stop_areas: dict[str, list[str]] = field(default_factory=dict)
+    """Complex id -> its stop areas (sorted, the complex's own included), for merged complexes."""
+    area_joins: list[AreaJoin] = field(default_factory=list)
+    """Every join that merged stop areas, sorted by area and the area it joins."""
     renamed_stop_areas: dict[str, str] = field(default_factory=dict)
     """Stop areas with a placeholder name, and the name their stops gave them."""
+    unnamed_stop_areas: list[str] = field(default_factory=list)
+    """Stop areas without a usable name (``usable_name``), sorted."""
+    dropped_other_names: int = 0
+    """Other names left out beyond ``MAX_OTHER_NAMES`` per complex."""
     skipped_transfer_rows: dict[str, int] = field(default_factory=dict)
     with_change_time: int = 0
     """Complexes that got NS's standard change time from the change-times file."""
@@ -111,6 +172,18 @@ def _distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return math.hypot(dx, dy)
 
 
+def usable_name(name: str) -> bool:
+    """Whether a feed name may stand in the station picker, as a complex's name or another name:
+    the rules of the curated station aliases (``sprinter_contracts.aliases.AliasName``), plain
+    text (``plain_text``: no control, format or invisible characters, no surrounding spaces) of
+    1-60 characters."""
+    try:
+        _ALIAS_NAME.validate_python(name)
+    except ValidationError:
+        return False
+    return True
+
+
 def is_placeholder_name(name: str | None) -> bool:
     return name is None or name.strip().casefold() in PLACEHOLDER_NAMES or not name.strip()
 
@@ -135,13 +208,132 @@ def name_from_stops(stop_names: list[str | None]) -> str | None:
     return None if is_placeholder_name(name) else name
 
 
-def merge_interchanges(areas: list[dict[str, Any]]) -> dict[str, str]:
+def _mode_rank(mode: str) -> int:
+    """Position of a mode in ``_MODE_PRIORITY`` (rail first); unknown modes come last."""
+    for i, m in enumerate(_MODE_PRIORITY):
+        if m.value == mode:
+            return i
+    return len(_MODE_PRIORITY)
+
+
+def area_mode(platform_modes: list[str]) -> str:
+    """A stop area's mode from its platforms' modes: rail if any platform is rail, else metro
+    if any is metro, else tram (and so on along ``_MODE_PRIORITY``)."""
+    if not platform_modes:
+        raise SnapshotError("a stop area without platforms has no mode")
+    return min(platform_modes, key=_mode_rank)
+
+
+class _Grid:
+    """Stop areas in cells at least ``GRID_CELL_M`` wide, so every area within that distance of
+    an area lies in its own cell or one of the eight around it (``_distance_m``: the north-south
+    distance never exceeds it, nor does the east-west one at the cosine of the largest latitude)."""
+
+    def __init__(self, areas: list[dict[str, Any]]) -> None:
+        for a in areas:
+            if not all(
+                isinstance(a[k], float | int) and math.isfinite(a[k]) for k in ("lat", "lon")
+            ):
+                raise SnapshotError(f"stop area {a['stop_id']!r} has no valid position")
+        top = max((abs(a["lat"]) for a in areas), default=0.0)
+        size = GRID_CELL_M * 1.01  # a margin for rounding at the cell edges
+        self._dlat = size / 110_540.0
+        self._dlon = size / (111_320.0 * math.cos(math.radians(min(top, 89.0))))
+        self.cells: dict[tuple[int, int], list[int]] = {}
+        for i, a in enumerate(areas):
+            self.cells.setdefault(self.cell(a), []).append(i)
+
+    def cell(self, a: dict[str, Any]) -> tuple[int, int]:
+        return math.floor(a["lat"] / self._dlat), math.floor(a["lon"] / self._dlon)
+
+    def near(self, a: dict[str, Any]) -> list[int]:
+        """Indices of the areas in ``a``'s cell and the eight around it, in input order."""
+        i, j = self.cell(a)
+        found = [
+            k
+            for di in (-1, 0, 1)
+            for dj in (-1, 0, 1)
+            for k in self.cells.get((i + di, j + dj), ())
+        ]
+        return sorted(found)
+
+
+def interchange_joins(areas: list[dict[str, Any]]) -> list[AreaJoin]:
+    """Which stop areas join which (decisions D11 and D31). ``areas`` rows need: stop_id,
+    stop_name, lat, lon, mode (``area_mode``).
+
+    - A metro area joins the nearest rail area within ``METRO_TO_RAIL_M``.
+    - A tram area joins the nearest rail area within ``TRAM_TO_RAIL_M``; one that joins no rail
+      area joins the nearest metro area within ``TRAM_TO_METRO_M``.
+    - Areas with the same normalised name within ``SAME_NAME_M`` join each other; an area
+      without a name, or with a placeholder name, joins none by name.
+
+    Areas of other modes join only by name. The nearest area is the one with the smallest
+    distance, then the smallest id. Sorted by area, then the area it joins.
+
+    Areas are compared only with those in the same or a neighbouring grid cell (``_Grid``), so
+    the work grows with the number of areas, not its square. Raises SnapshotError when an area
+    has more than ``MAX_AREAS_NEAR`` areas in those cells, or no valid position."""
+    grid = _Grid(areas)
+    for (i, j), _ in grid.cells.items():
+        crowd = sum(
+            len(grid.cells.get((i + di, j + dj), ())) for di in (-1, 0, 1) for dj in (-1, 0, 1)
+        )
+        if crowd > MAX_AREAS_NEAR:
+            raise SnapshotError(
+                f"{crowd} stop areas lie within about {GRID_CELL_M:.0f} m of each other "
+                f"(at most {MAX_AREAS_NEAR}); the feed is not a plausible timetable"
+            )
+
+    def dist(a: dict[str, Any], b: dict[str, Any]) -> float:
+        return _distance_m(a["lat"], a["lon"], b["lat"], b["lon"])
+
+    def join(a: dict[str, Any], b: dict[str, Any], rule: JoinRule, d: float) -> AreaJoin:
+        return AreaJoin(a["stop_id"], b["stop_id"], rule, d, a["stop_name"], b["stop_name"])
+
+    # (mode of the joining area, mode of the areas it may join, radius, rule); the first that
+    # applies wins, so a tram area joins a metro area only when no rail area is near enough.
+    rules = [
+        (Mode.METRO.value, Mode.RAIL.value, METRO_TO_RAIL_M, JoinRule.METRO_RAIL),
+        (Mode.TRAM.value, Mode.RAIL.value, TRAM_TO_RAIL_M, JoinRule.TRAM_RAIL),
+        (Mode.TRAM.value, Mode.METRO.value, TRAM_TO_METRO_M, JoinRule.TRAM_METRO),
+    ]
+    joins: list[AreaJoin] = []
+    for a in areas:
+        nearby = [areas[k] for k in grid.near(a)]
+        for mode, target, radius, rule in rules:
+            if a["mode"] != mode:
+                continue
+            within = [(dist(a, b), b["stop_id"], b) for b in nearby if b["mode"] == target]
+            within = [x for x in within if x[0] <= radius]
+            if within:
+                d, _, b = min(within, key=lambda x: (x[0], x[1]))
+                joins.append(join(a, b, rule, d))
+                break
+    keys = [
+        None if is_placeholder_name(a["stop_name"]) else normalise(a["stop_name"]) for a in areas
+    ]
+    for i, a in enumerate(areas):
+        if keys[i] is None:
+            continue
+        for k in grid.near(a):
+            if k > i and keys[k] == keys[i]:
+                d = dist(a, areas[k])
+                if d <= SAME_NAME_M:
+                    joins.append(join(a, areas[k], JoinRule.SAME_NAME, d))
+    return sorted(joins, key=lambda j: (j.area, j.joins, j.rule))
+
+
+def merge_interchanges(
+    areas: list[dict[str, Any]], joins: list[AreaJoin] | None = None
+) -> dict[str, str]:
     """Map each stop area id to the id of the interchange complex it belongs to.
 
-    ``areas`` rows need: stop_id, stop_name, lat, lon, rail (bool), iff (str | None).
-    A metro-only area joins the nearest rail area within MERGE_RADIUS_M; areas with the same
-    normalised name within MERGE_RADIUS_M join each other. The representative is the area with
-    an NS code, else a rail area, else the smallest id.
+    ``areas`` rows need: stop_id, stop_name, lat, lon, mode (``area_mode``), iff (str | None).
+    Areas join by ``joins`` (default: ``interchange_joins(areas)``), transitively. The
+    representative, whose id and name the complex takes, is the area with an NS code, else the
+    first by mode (rail, metro, tram), each time the one with the smallest id, so an area of a
+    later mode never takes over a complex.
     """
     parent = {a["stop_id"]: a["stop_id"] for a in areas}
 
@@ -151,34 +343,15 @@ def merge_interchanges(areas: list[dict[str, Any]]) -> dict[str, str]:
             x = parent[x]
         return x
 
-    def union(a: str, b: str) -> None:
-        parent[find(a)] = find(b)
-
-    def near(a: dict[str, Any], b: dict[str, Any]) -> bool:
-        return _distance_m(a["lat"], a["lon"], b["lat"], b["lon"]) <= MERGE_RADIUS_M
-
-    rail = [a for a in areas if a["rail"]]
-    for a in areas:
-        if a["rail"] or not rail:
-            continue
-        nearest = min(rail, key=lambda r: _distance_m(a["lat"], a["lon"], r["lat"], r["lon"]))
-        if near(a, nearest):
-            union(a["stop_id"], nearest["stop_id"])
-    by_name: dict[str, list[dict[str, Any]]] = {}
-    for a in areas:
-        by_name.setdefault(normalise(a["stop_name"]), []).append(a)
-    for group in by_name.values():
-        for i, a in enumerate(group):
-            for b in group[i + 1 :]:
-                if near(a, b):
-                    union(a["stop_id"], b["stop_id"])
+    for j in interchange_joins(areas) if joins is None else joins:
+        parent[find(j.area)] = find(j.joins)
 
     members: dict[str, list[dict[str, Any]]] = {}
     for a in areas:
         members.setdefault(find(a["stop_id"]), []).append(a)
     result: dict[str, str] = {}
     for group in members.values():
-        rep = min(group, key=lambda a: (a["iff"] is None, not a["rail"], a["stop_id"]))
+        rep = min(group, key=lambda a: (a["iff"] is None, _mode_rank(a["mode"]), a["stop_id"]))
         for a in group:
             result[a["stop_id"]] = rep["stop_id"]
     return result
@@ -302,8 +475,10 @@ def build_snapshot(
     area_rows = (
         stops.filter(pl.col("stop_id").is_in(area_ids.implode()))
         .join(
-            platform_stops.group_by("complex_id").agg(
-                (pl.col("mode") == "rail").any().alias("rail")
+            platform_stops.group_by("complex_id")
+            .agg(pl.col("mode").unique())
+            .with_columns(
+                pl.col("mode").map_elements(lambda ms: area_mode(list(ms)), return_dtype=pl.String)
             ),
             left_on="stop_id",
             right_on="complex_id",
@@ -311,7 +486,10 @@ def build_snapshot(
         .with_columns(
             pl.col("stop_lat").cast(pl.Float64).alias("lat"),
             pl.col("stop_lon").cast(pl.Float64).alias("lon"),
-            pl.when(pl.col("rail") & pl.col("stop_code").str.contains(IFF_CODE.pattern))
+            pl.when(
+                (pl.col("mode") == Mode.RAIL.value)
+                & pl.col("stop_code").str.contains(IFF_CODE.pattern)
+            )
             .then(pl.col("stop_code"))
             .otherwise(None)
             .alias("iff"),
@@ -328,18 +506,22 @@ def build_snapshot(
             better = name_from_stops(stop_names.get(stop_id, []))
             if better is not None:
                 renamed[stop_id] = better
-    if renamed:
-        area_rows = area_rows.with_columns(
-            pl.Series(
-                "stop_name",
-                [
-                    renamed.get(stop_id, name)
-                    for stop_id, name in area_rows.select("stop_id", "stop_name").iter_rows()
-                ],
-                dtype=pl.String,
-            )
-        )
-    area_to_complex = merge_interchanges(area_rows.to_dicts())
+    # Feed names reach the station picker (complex names and other names), so each stop area's
+    # name must pass ``usable_name``; one that does not, or a missing one, leaves the area
+    # without a name: it joins no area by name, and a complex it represents takes its id.
+    unnamed: list[str] = []
+    usable: list[str | None] = []
+    for stop_id, area_name in area_rows.select("stop_id", "stop_name").iter_rows():
+        text = renamed.get(stop_id, area_name)
+        text = text.strip() if text is not None else None
+        if text is None or not usable_name(text):
+            unnamed.append(stop_id)
+            text = None
+        usable.append(text)
+    area_rows = area_rows.with_columns(pl.Series("stop_name", usable, dtype=pl.String))
+    area_dicts = area_rows.to_dicts()
+    joins = interchange_joins(area_dicts)
+    area_to_complex = merge_interchanges(area_dicts, joins)
     merged: dict[str, list[str]] = {}
     for area, rep in area_to_complex.items():
         if area != rep:
@@ -350,7 +532,28 @@ def build_snapshot(
     complex_rows = area_rows.filter(
         pl.col("stop_id").is_in(sorted(set(area_to_complex.values())))
     ).sort("stop_id")
+    complex_rows = complex_rows.with_columns(pl.coalesce("stop_name", "stop_id").alias("stop_name"))
     complex_idx = {cid: i for i, cid in enumerate(complex_rows["stop_id"].to_list())}
+    # Other names: the merged stop areas whose name differs from their complex's name, one per
+    # normalised name, at most ``MAX_OTHER_NAMES`` per complex (the first by name).
+    area_names: dict[str, str | None] = dict(area_rows.select("stop_id", "stop_name").iter_rows())
+    candidates: dict[int, dict[str, str]] = {}
+    for area, rep in area_to_complex.items():
+        name = area_names.get(area)
+        own = area_names.get(rep) or rep
+        if area == rep or name is None or is_placeholder_name(name):
+            continue
+        if normalise(name) == normalise(own):
+            continue
+        by_key = candidates.setdefault(complex_idx[rep], {})
+        key = normalise(name)
+        by_key[key] = min(name, by_key.get(key, name))
+    other_names: list[tuple[int, str]] = []
+    dropped_other_names = 0
+    for idx, by_key in sorted(candidates.items()):
+        kept = sorted(by_key.values())
+        other_names += [(idx, name) for name in kept[:MAX_OTHER_NAMES]]
+        dropped_other_names += max(0, len(kept) - MAX_OTHER_NAMES)
     iff_codes: list[str | None] = complex_rows["iff"].to_list()
     official = change_times.seconds_by_code() if change_times is not None else {}
     standard_change_s = [official.get(code, -1) if code else -1 for code in iff_codes]
@@ -391,6 +594,10 @@ def build_snapshot(
             "lon": complex_rows["lon"].to_list(),
             "iff_code": iff_codes,
             "standard_change_s": standard_change_s,
+        },
+        "complex_names": {
+            "complex_idx": [i for i, _ in other_names],
+            "name": [n for _, n in other_names],
         },
         "platforms": {
             "platform_id": platform_stops["stop_id"].to_list(),
@@ -455,7 +662,10 @@ def build_snapshot(
         manifest=manifest,
         dropped_short_trips=short.len(),
         merged_stop_areas={k: sorted(v) for k, v in sorted(merged.items())},
+        area_joins=joins,
         renamed_stop_areas=dict(sorted(renamed.items())),
+        unnamed_stop_areas=sorted(unnamed),
+        dropped_other_names=dropped_other_names,
         skipped_transfer_rows=skipped,
         with_change_time=sum(1 for s in standard_change_s if s >= 0),
         without_change_time=sorted(
@@ -599,7 +809,10 @@ def main(argv: list[str] | None = None) -> int:
         "rows": rows,
         "dropped_short_trips": report.dropped_short_trips,
         "merged_stop_areas": len(report.merged_stop_areas),
+        "area_joins": [j.describe() for j in report.area_joins],
         "renamed_stop_areas": report.renamed_stop_areas,
+        "unnamed_stop_areas": report.unnamed_stop_areas,
+        "dropped_other_names": report.dropped_other_names,
         "skipped_transfer_rows": report.skipped_transfer_rows,
         "complexes_with_change_time": report.with_change_time,
         "iff_codes_without_change_time": report.without_change_time,

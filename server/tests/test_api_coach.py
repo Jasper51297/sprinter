@@ -72,14 +72,14 @@ def fixture_snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def rotterdam_with_positions(target: Path) -> None:
-    """Rotterdam Centraal's map with what the coach advice needs (synthetic): each platform's
-    axis through its first and last access point, stop boards for both directions in the
-    middle, and every path's positions at its platforms' first access points."""
+    """Rotterdam Centraal's map with what the coach advice needs (synthetic): each rail
+    platform's axis through its first and last access point, stop boards for both directions in
+    the middle, and every path's positions at its platforms' first access points."""
     artefact = json.loads((STATIONS / ROTTERDAM).read_text(encoding="utf-8"))
     first: dict[str, float] = {}
     for p in artefact["platforms"]:
         aps = sorted(p["access_points"], key=lambda a: a["position_m"])
-        if len(aps) < 2:
+        if p["mode"] != "rail" or len(aps) < 2:
             continue
         p["axis_start"] = {"lat": aps[0]["lat"], "lon": aps[0]["lon"]}
         p["axis_end"] = {"lat": aps[-1]["lat"], "lon": aps[-1]["lon"]}
@@ -142,7 +142,7 @@ def coach_body(view: dict[str, Any], it: dict[str, Any], **over: Any) -> dict[st
         "profileId": "running",
         "itinerary": it,
         "deadline": view["deadline"],
-        "windowStart": view["result"]["window"]["start"],
+        "askedAt": view["result"]["askedAt"],
     }
     body.update(over)
     return body
@@ -304,8 +304,8 @@ def test_coach_refuses(app: TestClient, fixture_snapshot: Path) -> None:
     r = post(coach_body(view, it, snapshotId="another"))
     assert (r.status_code, r.json()["code"]) == (409, "snapshot-changed")
     # Numbers as text, and an itinerary that is not one.
-    r = post(coach_body(view, it, windowStart=str(view["result"]["window"]["start"])))
-    assert (r.status_code, r.json()["fields"]) == (422, ["body.windowStart"])
+    r = post(coach_body(view, it, askedAt=str(view["result"]["askedAt"])))
+    assert (r.status_code, r.json()["fields"]) == (422, ["body.askedAt"])
     r = post(coach_body(view, {**it, "legs": it["legs"][:2]}))
     assert r.status_code == 422
     r = post(coach_body(view, {**it, "savingS": None, "legs": [it["legs"][1]] * 3}))

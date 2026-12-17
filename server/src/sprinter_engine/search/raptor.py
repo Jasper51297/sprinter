@@ -47,7 +47,6 @@ from ..time_ams import (
     PEAK_MORNING_END,
     PEAK_MORNING_START,
 )
-from ..transfer.constants import GATE_S
 from ..types import F64, I32, I64, U8
 from .needed import NeedArrays
 from .timetable import RULE_FAV, RULE_UNFAV, TTArrays
@@ -358,11 +357,14 @@ def _kernel(
     trip_mode = n.trip_mode
     platform_mode = n.platform_mode
     is_rail = n.is_rail
-    is_metro = n.is_metro
+    gate_s = n.gates
     door_lead = n.door_lead
     conservative_change = n.conservative_change
     cross_mode_change = n.cross_mode_change
     standard_change = n.standard_change
+    floor_movement = n.floor_movement
+    f_alight = n.floor_alight
+    f_reserve = n.floor_reserve
     rule_start = n.rule_start
     any_lo = n.any_lo
     rule_from = n.rule_from
@@ -896,15 +898,35 @@ def _kernel(
                                                         break
                                             if not decided:
                                                 cons = cross_mode_change
+                                                station = False
                                                 if in_mode == out_mode:
                                                     if is_rail[in_mode] == 1 and not math.isnan(
                                                         standard_change[cf]
                                                     ):
                                                         cons = standard_change[cf]
+                                                        station = True
                                                     elif not math.isnan(
                                                         conservative_change[in_mode]
                                                     ):
                                                         cons = conservative_change[in_mode]
+                                                if not station:
+                                                    # Decision M18: never less than the relaxed
+                                                    # profile needs (ConservativeModel.floor_s).
+                                                    fsize = complex_size[cf]
+                                                    fpair = (
+                                                        pair_base[cf]
+                                                        + local_idx[frm] * fsize
+                                                        + local_idx[q]
+                                                    )
+                                                    floor = (
+                                                        f_alight
+                                                        + gate_s[in_mode, out_mode]
+                                                        + door_lead[out_mode]
+                                                        + f_reserve
+                                                        + floor_movement[fpair]
+                                                    )
+                                                    if floor > cons:
+                                                        cons = floor
                                         needed = cons
                                         if kind != 0 and cf == platform_complex[q]:
                                             # personal (FIFO-consistent calibration)
@@ -913,13 +935,7 @@ def _kernel(
                                                 pair_base[cf] + local_idx[frm] * size + local_idx[q]
                                             )
                                             mv = movement[pair]
-                                            gates = 0.0
-                                            if (
-                                                is_rail[in_mode] == 1 and is_metro[out_mode] == 1
-                                            ) or (
-                                                is_metro[in_mode] == 1 and is_rail[out_mode] == 1
-                                            ):
-                                                gates = float(GATE_S)
+                                            gates = gate_s[in_mode, out_mode]
                                             door = door_lead[out_mode] if respect else 0.0
                                             fixed = p_alight + gates + door + p_reserve
                                             if not has_calibration:

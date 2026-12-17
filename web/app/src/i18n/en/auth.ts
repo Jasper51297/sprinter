@@ -26,7 +26,7 @@ export const auth = {
   'auth.signIn.noAdmin':
     'This Sprinter server has no admin account yet, and no device token is set up to create one (SPRINTER_DEVICE_TOKEN_SHA256 on the server). Nobody can sign up until then.',
   'auth.signIn.intro':
-    'Sprinter plans tight train and metro connections, shown as bets. Sign in with the passkey you made when you created your account (Face ID, fingerprint or your screen lock).',
+    'Sprinter plans tight train, metro and tram connections, shown as bets. Sign in with the passkey you made when you created your account (Face ID, fingerprint or your screen lock).',
   'auth.signIn.button': 'Sign in with a passkey',
   'auth.signIn.createAccount': 'Create an account',
   'auth.signIn.createAccountInvite': 'Create an account (with an invite link)',

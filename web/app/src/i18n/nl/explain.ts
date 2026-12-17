@@ -27,6 +27,9 @@ export const explain = {
     'geschatte indeling van het station en minder dan één vastgelegde uitkomst voor deze twee sporen, als oudere uitkomsten minder meetellen',
   'explain.driver.noDelayModel': 'geen vertragingsmodel geladen',
   'explain.driver.noDelayMetro': 'nog geen vertragingshistorie voor de metro',
+  'explain.driver.noDelayTram': 'nog geen vertragingshistorie voor de tram',
+  'explain.driver.noDelayOtherMode':
+    'nog geen vertragingshistorie voor deze vervoerssoort ({mode})',
   'explain.driver.noDelayEntry':
     'geen bruikbare vertragingshistorie voor deze trein op dit station',
   'explain.driver.platformNotConfirmed': 'sporen nog niet bevestigd door live-gegevens',
@@ -72,7 +75,7 @@ export const explain = {
     'geschatte indeling van het station: geen stationskaart voor deze twee sporen',
   'explain.assumption.lift': 'gaat met een lift: er is geen route met trappen of roltrappen',
   'explain.assumption.gates':
-    'inclusief {seconds} om uit en in te checken bij de poortjes (trein ↔ metro)',
+    'inclusief {seconds} om uit en in te checken bij de poortjes of incheckpalen (een overstap tussen trein, metro of tram)',
   'explain.assumption.learnedSpeed':
     'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×{factor} (uit {outcomes})',
   'explain.assumption.learnedSpeedAndPair':
@@ -91,4 +94,6 @@ export const explain = {
     'officiële overstaptijd zoals NS die rekent: {seconds} (standaard voor de {mode} zonder officiële stationstijd)',
   'explain.assumption.officialDefaultBetweenModes':
     'officiële overstaptijd zoals NS die rekent: {seconds} (overstap tussen {fromMode} en {toMode})',
+  'explain.assumption.officialRelaxedFloor':
+    'geen officiële overstaptijd hier: {seconds} is de loopschatting van Sprinter voor iemand die rustig loopt, geen tijd van NS (langer dan de standaard van {default})',
 } as const satisfies Translation<typeof en>;

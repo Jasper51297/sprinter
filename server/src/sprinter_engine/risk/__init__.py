@@ -1,7 +1,8 @@
 """Risk: the chance of making a transfer (docs/risk-model.md, decisions R1–R4 and M4).
 
 Unknown (``p_make = None``, never a guess), with every reason that applies as a driver:
-- no delay model, or a metro inbound trip (``no-delay-history``);
+- no delay model, or an inbound trip of any mode but rail: the delay model covers rail only
+  (``no-delay-history``, variant ``metro``, ``tram`` or ``other-mode``; decisions R2 and D31);
 - heuristic geometry and fewer than ``KNOWN_GEOMETRY_OUTCOMES`` logged outcomes for the pair,
   counted with their age weights (``heuristic-geometry``);
 - a path that needs a lift (``lift-required``, decision M4);
@@ -78,10 +79,17 @@ class RiskModel:
         self.rules = ChangeRuleIndex(snapshot)
         self.calibration = calibration
 
-    def _context_drivers(self, inp: RiskInput, key: DelayKey) -> list[RiskDriver]:
-        """Drivers that describe the situation, whatever the probability."""
+    def _context_drivers(
+        self, inp: RiskInput, key: DelayKey, inbound_mode: str | None
+    ) -> list[RiskDriver]:
+        """Drivers that describe the situation, whatever the probability. The platform-change
+        share comes from NS train statistics, so only a train (or an unknown trip) has one."""
         drivers: list[RiskDriver] = []
-        p_change = None if self.delays is None else self.delays.platform_change(key)
+        p_change = (
+            None
+            if self.delays is None or inbound_mode not in (None, "rail")
+            else self.delays.platform_change(key)
+        )
         if p_change is not None and p_change >= PLATFORM_CHANGE_LIKELY:
             percent = js_round(p_change * 100)
             drivers.append(
@@ -153,17 +161,15 @@ class RiskModel:
             station=None if iff is None else iff.lower(),
             bucket=time_bucket(inp.at),
         )
-        context = self._context_drivers(inp, key)
+        context = self._context_drivers(inp, key, inbound_mode)
 
         unknown: list[RiskDriver] = []
         if self.delays is None:
             unknown.append(
                 _driver("no-delay-history", {}, "no delay model loaded", variant="no-model")
             )
-        elif inbound_mode == "metro":
-            unknown.append(
-                _driver("no-delay-history", {}, "no delay history for metro yet", variant="metro")
-            )
+        elif inbound_mode is not None and inbound_mode != "rail":
+            unknown.append(_no_history_for(inbound_mode))
         logged = self._logged_outcomes(inp)
         if inp.needed.geometry == "heuristic" and logged < KNOWN_GEOMETRY_OUTCOMES:
             unknown.append(
@@ -257,6 +263,17 @@ class RiskModel:
             else (model_driver, delay_driver)
         )
         return Risk(p_make=p_make, band=band_of(p_make), drivers=(*primary, *context))
+
+
+def _no_history_for(mode: str) -> RiskDriver:
+    """``no-delay-history`` for an inbound trip of a mode the delay model does not cover (every
+    mode but rail): variant ``metro`` or ``tram``, else ``other-mode`` naming the mode."""
+    detail = f"no delay history for {mode} yet"
+    if mode == "metro":
+        return _driver("no-delay-history", {}, detail, variant="metro")
+    if mode == "tram":
+        return _driver("no-delay-history", {}, detail, variant="tram")
+    return _driver("no-delay-history", {"mode": mode}, detail, variant="other-mode")
 
 
 def _driver(

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595624",
+ "name": "Nieuwegein, Wijkersloot",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3924527","code":null,"mode":"tram","length_m":82.6,"access_points":[{"id":"node/359708128","position_m":0.0,"lat":52.0354878,"lon":5.0778695,"level":null,"kind":"walk"},{"id":"node/359708114","position_m":82.6,"lat":52.0362251,"lon":5.0780636,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0354878,"lon":5.0778695},"axis_end":{"lat":52.0362251,"lon":5.0780636},"stop_boards":[]},
+  {"platform_id":"3924528","code":null,"mode":"tram","length_m":82.7,"access_points":[{"id":"node/359708134","position_m":0.0,"lat":52.0354756,"lon":5.0779842,"level":null,"kind":"walk"},{"id":"node/359708088","position_m":3.5,"lat":52.0355065,"lon":5.077993,"level":null,"kind":"walk"},{"id":"node/359708091","position_m":21.9,"lat":52.0356708,"lon":5.0780376,"level":null,"kind":"walk"},{"id":"node/359708095","position_m":65.6,"lat":52.0360603,"lon":5.0781438,"level":null,"kind":"walk"},{"id":"node/359708098","position_m":82.7,"lat":52.0362131,"lon":5.078183,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0354756,"lon":5.0779846},"axis_end":{"lat":52.036213,"lon":5.0781839},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3924527","to_platform_id":"3924528","paths":[{"horizontal_m":25.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":8.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":8.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":28.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":82.6,"to_position_m":82.7}]},
+  {"from_platform_id":"3924528","to_platform_id":"3924527","paths":[{"horizontal_m":25.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":8.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":8.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":28.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":82.7,"to_position_m":82.6}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3924527: GTFS has no platform code for tram; matched by mode and proximity to way/32045789 (nearest tram platform (0 m)).",
+  "tram 3924528: GTFS has no platform code for tram; matched by mode and proximity to way/32045791 (nearest tram platform (1 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3924527->tram 3924528, tram 3924528->tram 3924527."
+ ]
+}

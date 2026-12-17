@@ -486,6 +486,7 @@
           "official.default-for-mode": "#/$defs/AssumptionOfficialDefaultForMode",
           "official.designated": "#/$defs/AssumptionOfficialDesignated",
           "official.minimum": "#/$defs/AssumptionOfficialMinimum",
+          "official.relaxed-floor": "#/$defs/AssumptionOfficialRelaxedFloor",
           "official.station-time": "#/$defs/AssumptionOfficialStationTime",
           "official.timed": "#/$defs/AssumptionOfficialTimed",
           "onward-door": "#/$defs/AssumptionOnwardDoor"
@@ -537,6 +538,9 @@
         },
         {
           "$ref": "#/$defs/AssumptionOfficialDefaultBetweenModes"
+        },
+        {
+          "$ref": "#/$defs/AssumptionOfficialRelaxedFloor"
         }
       ],
       "title": "Assumption"
@@ -990,6 +994,46 @@
         "seconds"
       ],
       "title": "AssumptionOfficialMinimumParams",
+      "type": "object"
+    },
+    "AssumptionOfficialRelaxedFloor": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "official.relaxed-floor",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AssumptionOfficialRelaxedFloorParams"
+        },
+        "text": {
+          "description": "The English sentence.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "params",
+        "text"
+      ],
+      "title": "AssumptionOfficialRelaxedFloor",
+      "type": "object"
+    },
+    "AssumptionOfficialRelaxedFloorParams": {
+      "additionalProperties": false,
+      "properties": {
+        "defaultS": {
+          "type": "number"
+        },
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "seconds",
+        "defaultS"
+      ],
+      "title": "AssumptionOfficialRelaxedFloorParams",
       "type": "object"
     },
     "AssumptionOfficialStationTime": {
@@ -1879,6 +1923,12 @@
       "additionalProperties": false,
       "description": "``POST /api/coach``: which coach to ride in on ``itinerary`` (one itinerary of the\nsearch, as it was returned), with the signed-in account's stored profile ``profileId``.\n``snapshotId`` is the search's: the server refuses (409) when its timetable has changed\nsince.",
       "properties": {
+        "askedAt": {
+          "description": "The search's result.askedAt: realtime data is as old as at that moment, as in the search.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
         "deadline": {
           "anyOf": [
             {
@@ -1902,12 +1952,6 @@
           "maxLength": 100,
           "minLength": 1,
           "type": "string"
-        },
-        "windowStart": {
-          "description": "The search's result.window.start: realtime data is as old as at that moment, as in the search.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
         }
       },
       "required": [
@@ -1915,7 +1959,7 @@
         "profileId",
         "itinerary",
         "deadline",
-        "windowStart"
+        "askedAt"
       ],
       "title": "CoachRequest",
       "type": "object"
@@ -3917,7 +3961,7 @@
               "type": "null"
             }
           ],
-          "description": "Platform code ('5a'); null for metro platforms."
+          "description": "Platform code ('5a', tram 'A'); null for metro platforms and most tram stops."
         },
         "id": {
           "type": "string"
@@ -4135,6 +4179,12 @@
           ],
           "description": "Leave at or after; null when arriving by."
         },
+        "earlierS": {
+          "default": 0,
+          "description": "Leaving after: departures also considered before departAfter, never before the server's clock (decision M17); 0 when arriving by.",
+          "minimum": 0,
+          "type": "integer"
+        },
         "from": {
           "description": "Complex id of the origin.",
           "type": "string"
@@ -4162,7 +4212,8 @@
         "windowS",
         "profile",
         "maxTransfers",
-        "arriveBy"
+        "arriveBy",
+        "earlierS"
       ],
       "title": "Query",
       "type": "object"
@@ -4717,6 +4768,8 @@
           "no-delay-history.metro": "#/$defs/RiskDriverNoDelayHistoryMetro",
           "no-delay-history.no-entry": "#/$defs/RiskDriverNoDelayHistoryNoEntry",
           "no-delay-history.no-model": "#/$defs/RiskDriverNoDelayHistoryNoModel",
+          "no-delay-history.other-mode": "#/$defs/RiskDriverNoDelayHistoryOtherMode",
+          "no-delay-history.tram": "#/$defs/RiskDriverNoDelayHistoryTram",
           "official-change-not-allowed": "#/$defs/RiskDriverOfficialChangeNotAllowed",
           "official-only.change-time": "#/$defs/RiskDriverOfficialOnlyChangeTime",
           "official-only.change-time-no-path": "#/$defs/RiskDriverOfficialOnlyChangeTimeNoPath",
@@ -4751,6 +4804,12 @@
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryMetro"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryTram"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryOtherMode"
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryNoEntry"
@@ -5196,6 +5255,75 @@
         "params"
       ],
       "title": "RiskDriverNoDelayHistoryNoModel",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryOtherMode": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.other-mode",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryOtherModeParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryOtherMode",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryOtherModeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "RiskDriverNoDelayHistoryOtherModeParams",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryTram": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.tram",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryTram",
       "type": "object"
     },
     "RiskDriverOfficialChangeNotAllowed": {
@@ -5677,7 +5805,7 @@
     },
     "SearchRequest": {
       "additionalProperties": false,
-      "description": "``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``\n(decision D24); exactly one of the two, and two different stations (422 otherwise).\n``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and\n``maxTransfers`` default to the app's values. The server plans with the signed-in\naccount's stored profile ``profileId``.",
+      "description": "``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``\n(decision D24); exactly one of the two, and two different stations (422 otherwise).\n``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and\n``maxTransfers`` default to the app's values. The departures searched span at most\n``MAX_WINDOW_S`` (4 h): leaving after, ``earlierS`` and ``windowS`` together (422\notherwise). The server plans with the signed-in account's stored profile ``profileId``.",
       "properties": {
         "arriveBy": {
           "anyOf": [
@@ -5704,6 +5832,20 @@
             }
           ],
           "default": null
+        },
+        "earlierS": {
+          "anyOf": [
+            {
+              "maximum": 7200,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Leaving after: also show departures up to this many seconds before departAfter, never ones that have left (decision M17). Null or absent: 30 min. Ignored when arriving by."
         },
         "from": {
           "maxLength": 100,
@@ -5772,6 +5914,12 @@
           ],
           "description": "Arriving by, when nothing is found: 'past', nothing leaving now or later arrives by the deadline (no train you can still take arrives by then; the window is null when it would end before now, or set when now cut its start); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when a window the clock did not cut holds no journey (decision D24)."
         },
+        "askedAt": {
+          "description": "The moment the realtime data's age is measured against (decision M9). Leaving after: departAfter, or the server's clock when that is later (never the earlier departures earlierS adds). Arriving by: the window's start.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
         "baseline": {
           "items": {
             "$ref": "#/$defs/Itinerary"
@@ -5790,13 +5938,14 @@
               "type": "null"
             }
           ],
-          "description": "Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself."
+          "description": "Leaving after: from earlierS before departAfter, but not before the server's clock (and never later than departAfter), to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself."
         }
       },
       "required": [
         "baseline",
         "aggressive",
         "diagnostics",
+        "askedAt",
         "window",
         "arriveByEmpty"
       ],
@@ -6400,7 +6549,7 @@
       "description": "A station picker entry (``GET /api/station-options``).",
       "properties": {
         "aliases": {
-          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names.",
+          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).",
           "items": {
             "type": "string"
           },

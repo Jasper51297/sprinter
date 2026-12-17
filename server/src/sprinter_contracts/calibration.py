@@ -67,7 +67,9 @@ class PairCorrection(ApiContract):
 
 class PlatformName(ApiContract):
     id: str
-    code: str | None = Field(description="Platform code ('5a'); null for metro platforms.")
+    code: str | None = Field(
+        description="Platform code ('5a', tram 'A'); null for metro platforms and most tram stops."
+    )
     mode: Mode | None = Field(description="null: the current timetable does not know it.")
 
 

@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624430",
+ "name": "Buytenwegh",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031392","code":null,"mode":"tram","length_m":129.1,"access_points":[{"id":"node/3520053793","position_m":0.1,"lat":52.0665261,"lon":4.4775902,"level":null,"kind":"walk"},{"id":"node/2313285100","position_m":51.1,"lat":52.066718,"lon":4.4782675,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0665221,"lon":4.4775914},"axis_end":{"lat":52.0670011,"lon":4.4793121},"stop_boards":[]},
+  {"platform_id":"4031393","code":null,"mode":"tram","length_m":129.1,"access_points":[{"id":"node/2313285089","position_m":0.0,"lat":52.0664347,"lon":4.4776559,"level":null,"kind":"walk"},{"id":"node/2313285098","position_m":53.1,"lat":52.0666115,"lon":4.4783776,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0664373,"lon":4.477654},"axis_end":{"lat":52.0668857,"lon":4.4793967},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031392","to_platform_id":"4031393","paths":[{"horizontal_m":124.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":57.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":15.3,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":51.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.0}]},
+  {"from_platform_id":"4031393","to_platform_id":"4031392","paths":[{"horizontal_m":124.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":51.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":15.3,"rise_m":0.0,"label":"footway (tunnel)","safety_flags":[]},{"kind":"walk","length_m":57.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.1}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031392: GTFS has no platform code for tram; matched by mode and proximity to way/345321793 (nearest tram platform (0 m)).",
+  "tram 4031393: GTFS has no platform code for tram; matched by mode and proximity to way/345321795 (nearest tram platform (1 m))."
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624353",
+ "name": "Zuiderpark",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031237","code":null,"mode":"tram","length_m":29.6,"access_points":[{"id":"node/9506783262","position_m":0.4,"lat":52.0526233,"lon":4.2913981,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0526176,"lon":4.2913979},"axis_end":{"lat":52.0527954,"lon":4.2917219},"stop_boards":[]},
+  {"platform_id":"4031238","code":null,"mode":"tram","length_m":32.9,"access_points":[{"id":"node/4111375685","position_m":0.0,"lat":52.0526589,"lon":4.2912726,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0526616,"lon":4.2912686},"axis_end":{"lat":52.0528551,"lon":4.2916335},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031237","to_platform_id":"4031238","paths":[{"horizontal_m":19.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":4.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":5.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.4,"to_position_m":0.0}]},
+  {"from_platform_id":"4031238","to_platform_id":"4031237","paths":[{"horizontal_m":19.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.4}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031237: GTFS has no platform code for tram; matched by mode and proximity to way/409238624 (nearest tram platform (18 m)).",
+  "tram 4031238: GTFS has no platform code for tram; matched by mode and proximity to way/409238623 (nearest tram platform (1 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031237->tram 4031238, tram 4031238->tram 4031237."
+ ]
+}

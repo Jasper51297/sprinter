@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS } from '../test/fixtures.ts';
+import { BEST_BET, SAMPLE, SAMPLE_NOW, SAMPLE_STATUS, STATIONS } from '../test/fixtures.ts';
 import type { AppEngine } from './api.ts';
 import { ApiFailure, createHttp, failureText } from './http.ts';
 import { createRemoteEngine } from './remote-engine.ts';
@@ -116,7 +116,7 @@ describe('remote engine: requests', () => {
   });
 
   it("re-estimates with the search's snapshot id; null means no estimate", async () => {
-    const estimate = SAMPLE.result.aggressive[0]!.legs.find((l) => l.kind === 'transfer');
+    const estimate = SAMPLE.result.aggressive[BEST_BET]!.legs.find((l) => l.kind === 'transfer');
     const needed = estimate?.kind === 'transfer' ? estimate.needed : null;
     const { engine, calls } = engineWith([json(needed), json(null)]);
     expect(await engine.reestimate(REESTIMATE)).toEqual(needed);

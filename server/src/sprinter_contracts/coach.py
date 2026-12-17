@@ -39,7 +39,7 @@ CoachUnavailable = Literal[
     "no-path-position",
 ]
 """Why a change has no coach advice: the realtime data cancels the inbound or onward train or
-skips its stop; a train without an NS train number (metro); a train not
+skips its stop; a ride without an NS train number (metro, tram); a train not
 running today (NS gives compositions with a length for today's trains only); NS gave no usable
 composition (or none in time); the station or platform has no map; neither NS nor the stop
 boards place the arriving train; the walking path has no position along the platform
@@ -59,9 +59,9 @@ class CoachRequest(ApiContract):
         description="Arriving by: the search's deadline (SearchView.deadline); null when leaving "
         "after."
     )
-    window_start: StrictEpoch = Field(
-        description="The search's result.window.start: realtime data is as old as at that "
-        "moment, as in the search."
+    asked_at: StrictEpoch = Field(
+        description="The search's result.askedAt: realtime data is as old as at that moment, "
+        "as in the search."
     )
 
     @model_validator(mode="after")

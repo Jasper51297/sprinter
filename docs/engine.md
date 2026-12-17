@@ -21,8 +21,8 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Delay model (optional) | `data/models/delay-model.json` |
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
-| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), mobility profile, max transfers |
-| Clock (optional) | Per search, `now`: the caller's time, for an arrive-by query only: no departure before it is searched, and realtime data is as old as its distance to the window's start (see "Arrive by") |
+| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers |
+| Clock (optional) | Per search, `now`: the caller's time. No departure before it is searched in an arrive-by query, nor before `depart_after` − `earlier_s` in a depart-after query. Realtime data is as old as its distance to `SearchResult.asked_at`: `depart_after`, or `now` when that is later, in a depart-after query; the window's start in an arrive-by query |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
 **aggressive** options (only the ones the official planner would *not* show). Every aggressive
@@ -95,11 +95,14 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
 `docs/transfer-model.md` is the specification; the code follows it term by term.
 
 - **Personal model (pass 2):** alight + walking on the platforms ("best door") + the fastest path
-  for your profile + ticket gates (10 s between train and metro, decision M7) + the operator's
-  door-close lead of the *onward* train (only if your profile respects the whistle; see below) +
-  your reserve. Paths come from the station artefact; a pair missing from it (or no artefact)
-  uses the heuristic table. A search never knows where the trains stand; an opened itinerary
-  can (below, "Refining an opened itinerary").
+  for your profile + ticket gates (10 s between two different modes of train, metro and tram,
+  decisions M7 and M16) + the operator's door-close lead of the *onward* train (only if your
+  profile respects the whistle; see below) + your reserve. Paths come from the station
+  artefact; a pair missing from it (or no artefact) uses the heuristic table, which walks
+  between two tram stops at street level (decision M16). The compiled search reads the gates
+  from a table of every pair of modes built with the models' own function (`gates_s`). A search
+  never knows where the trains stand; an opened itinerary can (below, "Refining an opened
+  itinerary").
   - **Calibration** only rescales the movement (platform walk + path):
     max(0, α × movement + β). It can make the walk shorter or longer but never negative, so it
     can never eat into getting off, the gates, the door lead or your reserve.
@@ -121,7 +124,7 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
   - Off: your personal plans do not count the 20 s door-close lead. A transfer with less slack
     than that lead only works by boarding after the whistle, and always carries the risk driver
     `boards-after-whistle` ("boarding N s into the last 20 s before departure…"). Its chance is
-    kept, so it stays ranked by expected saving.
+    kept, and it stays in the list in departure order (decision M17).
   - On: the lead is counted, and nothing reduces it.
   - Either way, pass 1 (the official-style baseline) and every fallback respect the whistle:
     they use the conservative model, which does not depend on this option. Their *risk* does not
@@ -135,8 +138,12 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
   means "not allowed". Type 0 or 1 naming a trip means "allowed as long as the onward train has
   not left". Type 2 gives a minimum. A rule that carries no time (type 0 or 1 naming no trip,
   type 2 without a minimum) is skipped. Of several rules at one level, any type 3 forbids the
-  change; otherwise the largest time wins. Without a rule: the NS standard change time of the
-  station, or the ModeConfig defaults (rail 180 s, metro 120 s, between modes 300 s).
+  change; otherwise the largest time wins. Without a rule: the NS standard change time of a
+  rail → rail change at the station, or else the ModeConfig defaults (rail 180 s, metro and tram
+  120 s, between modes 300 s), but never less than the default relaxed profile needs for that
+  platform pair, door-close lead included, without calibration (decision M18). The compiled
+  search adds the same floor from a table of that profile's movement time per platform pair
+  (`NeededTables.floor_movement`), with the same terms in the same order.
 
 In both fixture timetables every official change rule names both trips: `tt2027_20261214` has
 type 0 (designated connection) and type 3 (forbidden) rules, `tt2026_20261211` also type 1
@@ -180,10 +187,12 @@ arriving later on another. Not always:
   change.
 
   This protection is needed only briefly. An arrival at least the largest official change time
-  earlier (the largest of the ModeConfig change times, the NS station times and the type 2
-  minimums; 300 s with the fixture snapshots) can make every change a designated connection
-  allows, with at least as much slack. So a privileged arrival is only kept next to arrivals
-  less than that much earlier. The engine assumes this bound only for the conservative model of
+  earlier (the largest of the ModeConfig change times, the NS station times, the type 2
+  minimums, and the default change time with the M18 floor of each platform pair a
+  trip-specific rule of types 0–2 names) can make every change a designated connection allows,
+  with at least as much slack. The bound depends on the data: 300 s on both fixture snapshots,
+  more where such a rule names a pair whose relaxed walk is longer. So a privileged arrival is only
+  kept next to arrivals less than that much earlier. The engine assumes this bound only for the conservative model of
   `create_transfer_models`, and only when no rule forbids changes without naming the inbound
   train; otherwise the protection has no time limit.
 - **Mode.** Default change times and the ticket gates depend on the mode you arrive by, so
@@ -285,9 +294,9 @@ only way on leaves more than 24 hours after the window gets no journey.
 
    It is computed as differences from the baseline arrival, because epoch seconds are large
    numbers and subtracting two large sums would lose precision.
-7. **Ranking (M3).** First the options whose risk is known, by expected saving. Then the unknown
-   ones, by saving if made. A profile's confidence floor hides known options below it; unknown
-   options are never hidden by it, only listed last.
+7. **Order (M17).** By departure, then arrival, then fewer transfers, whatever the risk. A
+   profile's confidence floor hides options whose known chance is below it; options with
+   unknown risk are never hidden by it.
 
 Every transfer in every itinerary carries:
 - the time **needed** and its breakdown. For baseline transfers that is the official time. For
@@ -346,7 +355,8 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
    deadline (0 or less: still in time; null when a fallback is missing). `freeBet` means every
    fallback arrives by the deadline; `costIfMissedVsBaselineS` compares the latest fallback with
    the official option's arrival. The expected saving is the later departure minus the expected
-   lateness past the deadline (`docs/risk-model.md`), and ranking is as for depart-after (M3).
+   lateness past the deadline (`docs/risk-model.md`), and the order is as for depart-after
+   (M17).
    Without an official option in time there is no saving: `savingS`, `savingIfMadeS`,
    `expectedSavingS` and the cost are null, and the bet still gives the chance, `lateIfMissedS`
    and `freeBet`.
@@ -356,10 +366,14 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
    when that journey is not an official option within the query's limits: it needs more
    transfers than the query allows, or the bet has more than one tight change.
 7. **Realtime age.** The engine reads no clock. A depart-after query measures the age of
-   realtime data against `depart_after`; an arrive-by query against the window's start, which is
-   no earlier than `now` when the caller passes it (the API does).
+   realtime data against `depart_after`, or against `now` when the caller passes a later one;
+   the earlier departures `earlier_s` adds do not change it. An arrive-by query measures it
+   against the window's start, which is no earlier than `now` when the caller passes it (the
+   API does). The result gives that moment as `asked_at`; coach advice builds an itinerary again
+   with it.
 
-`explain_transfer` takes depart-after queries only (`ValueError` otherwise).
+`explain_transfer` takes depart-after queries only (`ValueError` otherwise), and `now` like
+`search`. It explains against the search's own window, the earlier departures included.
 
 ## Risk (`risk/`)
 
@@ -367,7 +381,9 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 
 - Risk is **unknown** (`pMake = null`) in these cases:
   - no delay model is loaded;
-  - the inbound train is a metro;
+  - the inbound ride is not a train (metro, tram): the delay model covers rail only, so this
+    holds in live mode too (driver `no-delay-history.metro`, `.tram`, or `.other-mode` for any
+    other mode);
   - the geometry is heuristic and that platform pair has fewer than one logged outcome, counted
     with their age weights over all time buckets (rule R3);
   - the only path needs a lift (decision M4);
@@ -527,7 +543,12 @@ searches with the same pass-2 rules:
   08:00, Running profile) and five arrive-by queries (arrive by 10:00 that day, three-hour window,
   four transfers) and two long arrive-by journeys (Maastricht → Groningen and Vlissingen →
   Delfzijl, arrive by 18:00, Sprint profile, five transfers) on the fixture snapshot
-  `tt2027_20261214` with `data/stations` and the delay model, five runs each. It prints the
+  `tt2027_20261214` with `data/stations` and the delay model, five runs each. Then, on the
+  tram fixture `tt2027_20261214_tram` (rail, metro and tram; its snapshot is built when missing
+  or out of date), the same ten queries and five tram queries: Utrecht Centraal → Nieuwegein
+  City and Den Haag Centraal → Kurhaus (tram only), Amsterdam Centraal → Museumplein (tram with
+  a change), Amsterdam Centraal → IJsselstein Binnenstad (train, then tram from Utrecht CS
+  Jaarbeursplein) and Rotterdam Centraal → Kurhaus (train, then tram in Den Haag). It prints the
   times and enforces no limit.
 
 ## Refining an opened itinerary (decision D30)
@@ -654,7 +675,9 @@ outcome log (decision D19).
   the phone (decision D26). The list is gzipped once per timetable as well and sent that way to
   a client that accepts gzip (`Vary: Accept-Encoding`); it counts against the account's reads. `POST
   /api/reestimate` answers the personal model's `TransferEstimate` for one transfer to a newly
-  assigned platform code (or `null`); it carries the `snapshotId` of the search its indices
+  assigned platform code (or `null`). The code names a rail platform of the change's complex
+  (NS's live data names no other; a metro and a tram stop of one complex may share a code); it
+  carries the `snapshotId` of the search its indices
   come from, and the API answers 409 when the engine in service has another. A request names a
   profile id; the API plans with the account's stored profile of that id (`GET`/`PUT
   /api/profiles`): the contract bounds every number (`MobilityProfile`), `profile_from_json`
@@ -664,12 +687,13 @@ outcome log (decision D19).
   already holds for coach advice (never a new NS call).
 - **Coach advice** (`sprinter_api/coach.py`, decision D30). `POST /api/coach` takes one
   itinerary of a search as the search returned it, the search's snapshot id, deadline and
-  window start. The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
+  `askedAt` (the moment its realtime age was measured against). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
   422 for rides or changes that do not belong to it) on the timetable with the overlay a search
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary
   built again by `refine` (as a bet or as an official itinerary), and per change the coach to
-  ride in, or why there is none. When no position was used, or the overlay cancels a ride or
+  ride in, or why there is none (a metro or tram side has no NS train number:
+  `no-train-number`). When no position was used, or the overlay cancels a ride or
   skips one of its stops (those changes: `cancelled`), the itinerary is answered as it was
   sent. `docs/security.md` describes its NS budget and cache.
 - **Reloads.** Every 30 s the API compares the snapshot pointer, the manifest's modification
@@ -682,7 +706,7 @@ outcome log (decision D19).
 - **Calibration per account** (`sprinter_api/calibration.py`). An account's *planner* is the
   engine in service plus the account's fit of its outcome log (`docs/transfer-model.md`, "How
   calibration is fitted"): all its stored outcomes, the server's clock, its setting, and the
-  timetable's platforms (to read a live platform code). When learning is on and a state was
+  timetable's platforms (to read a live platform code, which names a rail platform). When learning is on and a state was
   fitted, the account plans with an engine whose transfer and risk models get that
   `CalibrationState`; otherwise with the engine in service, exactly as `make verify` builds it.
   - **Fits run in one background worker only**, one at a time for the whole server, and at most
@@ -786,3 +810,7 @@ outcome log (decision D19).
   Eindhoven Centraal), each searching three hours of departures that can still arrive in time;
   the two long ones (Maastricht → Groningen, Vlissingen → Delfzijl, Sprint profile, five
   transfers): 39 and 40 ms. On five days: median 50 ms, slowest 59 ms; long ones 40 and 37 ms.
+  On the tram fixture (2 days, with trams), measured with other work running on the machine:
+  the same ten queries median 117–120 ms, slowest about 235 ms (Den Haag Centraal → Groningen,
+  82,426 labels against 23,657 without trams); the five tram queries median 41 ms, slowest
+  125–131 ms (Amsterdam Centraal → IJsselstein Binnenstad).

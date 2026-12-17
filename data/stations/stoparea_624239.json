@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624239",
+ "name": "Zonnebloemstraat",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031021","code":null,"mode":"tram","length_m":43.8,"access_points":[{"id":"node/11288308713","position_m":0.0,"lat":52.0712276,"lon":4.2565311,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0712284,"lon":4.25653},"axis_end":{"lat":52.0714401,"lon":4.2570715},"stop_boards":[]},
+  {"platform_id":"4031022","code":null,"mode":"tram","length_m":47.9,"access_points":[{"id":"node/11288308714","position_m":47.9,"lat":52.071204,"lon":4.2561521,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0709812,"lon":4.2555518},"axis_end":{"lat":52.0712056,"lon":4.256151},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031021","to_platform_id":"4031022","paths":[{"horizontal_m":49.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":12.0,"rise_m":0.0,"label":"Laan van Meerdervoort (street)","safety_flags":[]},{"kind":"walk","length_m":14.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":47.9}]},
+  {"from_platform_id":"4031022","to_platform_id":"4031021","paths":[{"horizontal_m":49.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":14.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":12.0,"rise_m":0.0,"label":"Laan van Meerdervoort (street)","safety_flags":[]},{"kind":"walk","length_m":11.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":47.9,"to_position_m":0.0}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031021: GTFS has no platform code for tram; matched by mode and proximity to way/510587600 (nearest tram platform (2 m)).",
+  "tram 4031022: GTFS has no platform code for tram; matched by mode and proximity to way/510587599 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031021->tram 4031022, tram 4031022->tram 4031021."
+ ]
+}

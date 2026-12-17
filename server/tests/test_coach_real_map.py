@@ -62,6 +62,11 @@ def test_trains_placed_by_the_rotterdam_map(snapshot_dir: Path) -> None:
         if any(
             isinstance(leg, TransferLeg)
             and snap.complexes[leg.complex_idx].id == artefact.complex_id
+            and (
+                snap.platforms[leg.from_.planned_idx].code,
+                snap.platforms[leg.to.planned_idx].code,
+            )
+            == ("6", "14")
             for leg in it.legs
         )
     )

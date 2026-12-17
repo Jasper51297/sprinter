@@ -1,0 +1,26 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624426",
+ "name": "Palenstein",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031383","code":null,"mode":"tram","length_m":74.8,"access_points":[{"id":"node/3520739920","position_m":0.9,"lat":52.0596129,"lon":4.5058863,"level":null,"kind":"walk"},{"id":"node/13835525649","position_m":61.7,"lat":52.0595997,"lon":4.5067743,"level":null,"kind":"walk"},{"id":"node/2313294723","position_m":66.1,"lat":52.0596259,"lon":4.5068378,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.0596239,"lon":4.5058725},"axis_end":{"lat":52.0596276,"lon":4.5069656},"stop_boards":[]},
+  {"platform_id":"4031384","code":null,"mode":"tram","length_m":74.9,"access_points":[{"id":"node/2313294726","position_m":65.5,"lat":52.0597482,"lon":4.506827,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.0597263,"lon":4.5058702},"axis_end":{"lat":52.0597439,"lon":4.5069645},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031383","to_platform_id":"4031384","paths":[{"horizontal_m":19.5,"stairs_up_rise_m":2.32,"stairs_down_rise_m":3.18,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":6.4,"rise_m":-3.18,"label":"stairs down (direction unknown, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":19.5,"rise_m":0.0,"label":"path (bridge)","safety_flags":[]},{"kind":"stairs","length_m":4.6,"rise_m":2.32,"label":"stairs up (direction unknown, rise estimated from length)","safety_flags":[]}],"from_position_m":66.1,"to_position_m":65.5}]},
+  {"from_platform_id":"4031384","to_platform_id":"4031383","paths":[{"horizontal_m":19.5,"stairs_up_rise_m":3.18,"stairs_down_rise_m":2.32,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":4.6,"rise_m":-2.32,"label":"stairs down (direction unknown, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":19.5,"rise_m":0.0,"label":"path (bridge)","safety_flags":[]},{"kind":"stairs","length_m":6.4,"rise_m":3.18,"label":"stairs up (direction unknown, rise estimated from length)","safety_flags":[]}],"from_position_m":65.5,"to_position_m":66.1}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031383: GTFS has no platform code for tram; matched by mode and proximity to way/345387150 (nearest tram platform (1 m)).",
+  "tram 4031384: GTFS has no platform code for tram; matched by mode and proximity to way/345387148 (nearest tram platform (0 m)).",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: tram 4031383->tram 4031384, tram 4031384->tram 4031383.",
+  "2 pairs' best running path has stairs or an escalator whose direction OSM does not give; see segment labels: tram 4031383->tram 4031384, tram 4031384->tram 4031383."
+ ]
+}

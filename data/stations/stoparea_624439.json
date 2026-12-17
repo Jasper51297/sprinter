@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624439",
+ "name": "Van Tuyllpark",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031412","code":null,"mode":"tram","length_m":58.9,"access_points":[{"id":"node/9814362800","position_m":42.1,"lat":52.0470448,"lon":4.5290749,"level":null,"kind":"stairs"},{"id":"node/7609023584","position_m":58.9,"lat":52.0471332,"lon":4.5292751,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0468237,"lon":4.5285744},"axis_end":{"lat":52.0471332,"lon":4.5292751},"stop_boards":[]},
+  {"platform_id":"4150196","code":null,"mode":"tram","length_m":58.7,"access_points":[{"id":"node/9814362801","position_m":42.8,"lat":52.0471119,"lon":4.5289723,"level":null,"kind":"stairs"},{"id":"node/7609023583","position_m":58.7,"lat":52.0471964,"lon":4.5291607,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0468849,"lon":4.5284664},"axis_end":{"lat":52.0471964,"lon":4.5291607},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031412","to_platform_id":"4150196","paths":[{"horizontal_m":53.5,"stairs_up_rise_m":6.29,"stairs_down_rise_m":9.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":20.8,"rise_m":-9.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":53.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":19.9,"rise_m":6.29,"label":"stairs up (37 steps)","safety_flags":[]}],"from_position_m":42.1,"to_position_m":42.8}]},
+  {"from_platform_id":"4150196","to_platform_id":"4031412","paths":[{"horizontal_m":53.5,"stairs_up_rise_m":9.0,"stairs_down_rise_m":6.29,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":19.9,"rise_m":-6.29,"label":"stairs down (37 steps)","safety_flags":[]},{"kind":"walk","length_m":53.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":20.8,"rise_m":9.0,"label":"stairs up (rise estimated from length)","safety_flags":[]}],"from_position_m":42.8,"to_position_m":42.1}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031412: GTFS has no platform code for tram; matched by mode and proximity to way/814581255 (nearest tram platform (6 m)).",
+  "tram 4150196: GTFS has no platform code for tram; matched by mode and proximity to way/814581254 (nearest tram platform (9 m)).",
+  "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: tram 4031412->tram 4150196, tram 4150196->tram 4031412."
+ ]
+}

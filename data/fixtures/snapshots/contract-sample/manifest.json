@@ -12,6 +12,13 @@
       "table": "change_rules"
     },
     {
+      "bytes": 666,
+      "file": "complex_names.arrow",
+      "rows": 1,
+      "sha256": "a255478f921d3b4d6d8667c3778e135384622747469932be6aa3a6ca6e05d3f1",
+      "table": "complex_names"
+    },
+    {
       "bytes": 1506,
       "file": "complexes.arrow",
       "rows": 3,
@@ -78,7 +85,7 @@
         "conservative_change_s": 120,
         "door_close_lead_s": 10,
         "door_close_lead_verified": false,
-        "enabled": false,
+        "enabled": true,
         "gtfs_route_types": [
           0
         ],

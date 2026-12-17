@@ -3,7 +3,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { setLanguageChoice } from '../i18n/index.ts';
-import { freshStore, renderApp, saveSearch } from '../test/helpers.tsx';
+import { BEST_BET, freshStore, renderApp, saveSearch } from '../test/helpers.tsx';
 
 describe('results in Dutch', () => {
   it('lists the official options and the bets with Dutch labels and numbers', async () => {
@@ -24,11 +24,13 @@ describe('results in Dutch', () => {
         within(card).getByText('Schatting van Sprinter — geen NS-informatie'),
       ).toBeInTheDocument();
     }
-    expect(within(cards[0]!).getByText('15 min sneller als je hem haalt')).toBeInTheDocument();
-    expect(within(cards[0]!).getByText(/^Gratis gok/)).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('79% kans (redelijk)')).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('61 s (1–2 min)')).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('Speling')).toBeInTheDocument();
+    expect(
+      within(cards[BEST_BET]!).getByText('15 min sneller als je hem haalt'),
+    ).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText(/^Gratis gok/)).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText('79% kans (redelijk)')).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText('61 s (1–2 min)')).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText('Speling')).toBeInTheDocument();
     expect(screen.queryByText(/Sprinter estimate/)).toBeNull();
   });
 
@@ -36,7 +38,7 @@ describe('results in Dutch', () => {
     setLanguageChoice('nl');
     const store = await freshStore();
     await saveSearch(store);
-    await renderApp({ store, hash: '#/bet/0/transfer/1' });
+    await renderApp({ store, hash: `#/bet/${BEST_BET}/transfer/1` });
 
     expect(
       await screen.findByRole('heading', { name: 'Overstap in Rotterdam Centraal' }),
@@ -59,7 +61,7 @@ describe('results in Dutch', () => {
     setLanguageChoice('nl');
     const store = await freshStore();
     await saveSearch(store);
-    await renderApp({ store, hash: '#/bet/0/live/1' });
+    await renderApp({ store, hash: `#/bet/${BEST_BET}/live/1` });
 
     expect(
       await screen.findByRole('heading', { name: 'Live: overstap in Rotterdam Centraal' }),

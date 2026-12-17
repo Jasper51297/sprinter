@@ -51,6 +51,8 @@ class Complex:
     iff_code: str | None
     standard_change_s: int | None
     """NS's official standard change time (IFF), or None when unknown."""
+    other_names: tuple[str, ...] = ()
+    """Names of the stop areas merged into the complex that differ from ``name``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +60,8 @@ class Platform:
     id: str
     complex_idx: int
     code: str | None
-    """'5a', '11b'; None for metro stops, which have no platform code in GTFS-NL."""
+    """'5a', '11b', tram 'A'; None for metro stops and most tram stops, which have no platform
+    code in GTFS-NL."""
     mode: Mode
     lat: float
     lon: float
@@ -440,10 +443,15 @@ class Query:
     max_transfers: int
     arrive_by: Epoch | None = None
     """Arrive at or before this time (the deadline); None in a depart-after query."""
+    earlier_s: int = 0
+    """Leaving after: also consider departures up to this many seconds before ``depart_after``,
+    but none before the caller's clock (decision M17). Ignored when arriving by."""
 
     def __post_init__(self) -> None:
         if (self.depart_after is None) == (self.arrive_by is None):
             raise ValueError("a query has either depart_after or arrive_by, not both or neither")
+        if self.earlier_s < 0:
+            raise ValueError("earlier_s must not be negative")
 
 
 @dataclass(frozen=True, slots=True)
@@ -562,6 +570,10 @@ class SearchResult:
     baseline: tuple[Itinerary, ...]
     aggressive: tuple[Itinerary, ...]
     diagnostics: SearchDiagnostics
+    asked_at: Epoch
+    """The moment the realtime data's age is measured against (decision M9): depart after,
+    ``depart_after``, or the caller's ``now`` when that is later; arrive by, the window's start
+    (no earlier than ``now``)."""
     window: DepartureWindow | None = None
     """Depart after: ``depart_after`` to ``depart_after + window_s``. Arrive by: ``window_s``
     seconds ending at the deadline minus the shortest travel time the timetable allows, and

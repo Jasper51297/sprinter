@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615128",
+ "name": "Meent",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979682","code":null,"mode":"tram","length_m":72.1,"access_points":[{"id":"node/1923365028","position_m":0.0,"lat":52.2808104,"lon":4.8569392,"level":null,"kind":"walk"},{"id":"node/1923365005","position_m":3.4,"lat":52.2808236,"lon":4.8570024,"level":null,"kind":"stairs"},{"id":"node/12214018130","position_m":71.9,"lat":52.2813767,"lon":4.8574593,"level":null,"kind":"walk"}],"axis_start":{"lat":52.2808069,"lon":4.856949},"axis_end":{"lat":52.2813727,"lon":4.857477},"stop_boards":[]},
+  {"platform_id":"3980330","code":null,"mode":"tram","length_m":72.1,"access_points":[{"id":"node/1923365028","position_m":0.0,"lat":52.2808104,"lon":4.8569392,"level":null,"kind":"walk"},{"id":"node/1923365005","position_m":3.4,"lat":52.2808236,"lon":4.8570024,"level":null,"kind":"stairs"},{"id":"node/12214018130","position_m":71.9,"lat":52.2813767,"lon":4.8574593,"level":null,"kind":"walk"}],"axis_start":{"lat":52.2808069,"lon":4.856949},"axis_end":{"lat":52.2813727,"lon":4.857477},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979682","to_platform_id":"3980330","paths":[{"horizontal_m":64.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":64.5,"rise_m":0.0,"label":"same platform (Meent): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3980330","to_platform_id":"3979682","paths":[{"horizontal_m":64.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":64.5,"rise_m":0.0,"label":"same platform (Meent): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3979682: GTFS has no platform code for tram; matched by mode and proximity to way/181985411 (nearest tram platform (0 m)).",
+  "tram 3980330: GTFS has no platform code for tram; matched by mode and proximity to way/181985411 (nearest tram platform (0 m))."
+ ]
+}

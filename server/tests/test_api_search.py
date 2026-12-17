@@ -44,8 +44,14 @@ from sprinter_api.overlay import MAX_AGE_S, OverlaySource
 from sprinter_api.views import collation_key
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.realtime import FeedSource, RealtimeOverlay, StopUpdate, TripUpdate
+from sprinter_contracts.search import (
+    DEFAULT_EARLIER_S,
+    SearchView,
+    StationOption,
+    StatusView,
+    TransferEstimate,
+)
 from sprinter_contracts.search import MobilityProfile as MobilityProfileContract
-from sprinter_contracts.search import SearchView, StationOption, StatusView, TransferEstimate
 from sprinter_data.settings import DataPaths
 from sprinter_data.snapshot.build import ensure_snapshot
 from sprinter_data.verify.load import load_delay_model, load_snapshot, load_station_artefacts
@@ -101,8 +107,11 @@ def test_search_equals_a_direct_engine_call(fixture_dir: Path, fixture_snapshot:
         snap = load_snapshot(fixture_snapshot)
         models = create_transfer_models(snap, load_station_artefacts(STATIONS))
         risk = create_risk_model(snap, load_delay_model(fixture_dir / "models/delay-model.json"))
-        query = Query(ids["sdm"], ids["ut"], MONDAY_0800, 3600, DEFAULT_PROFILES["running"], 3)
-        direct = to_json(create_engine(snap, models, risk).search(query))
+        query = Query(
+            ids["sdm"], ids["ut"], MONDAY_0800, 3600, DEFAULT_PROFILES["running"], 3,
+            earlier_s=DEFAULT_EARLIER_S,
+        )  # fmt: skip
+        direct = to_json(create_engine(snap, models, risk).search(query, None, NOW))
         assert view["result"] == direct
         assert view["query"] == to_json(query)
         assert view["realtime"] == {"kind": "planned", "reason": "unavailable"}
@@ -171,12 +180,24 @@ def test_search_requests_are_validated(fixture_dir: Path, fixture_snapshot: Path
 
         for extra in (
             {"windowS": 99_999}, {"maxTransfers": 9}, {"departAfter": -1}, {"x": 1},
+            {"earlierS": 7201}, {"earlierS": -1}, {"earlierS": 60.5},
             {"profileId": "ninja"}, {"profile": RUNNING},
+            # At most 4 h of departures: the earlier ones and the window together.
+            {"windowS": 4 * 3600}, {"windowS": 3 * 3600, "earlierS": 3601},
         ):  # fmt: skip
             r = client.post(
                 "/api/search", json={**search_body(ids["sdm"], ids["ut"]), **extra}, headers=AUTH
             )
             assert r.status_code == 422, extra
+        for fits in ({"windowS": 4 * 3600, "earlierS": 0}, {"windowS": 3 * 3600, "earlierS": 3600}):
+            r = client.post(
+                "/api/search", json={**search_body(ids["sdm"], ids["ut"]), **fits}, headers=AUTH
+            )
+            assert r.status_code == 200, fits
+        arrive = {"arriveBy": MONDAY_0800 + 4 * 3600, "windowS": 4 * 3600, "earlierS": 3600}
+        body = {k: v for k, v in search_body(ids["sdm"], ids["ut"]).items() if k != "departAfter"}
+        r = client.post("/api/search", json={**body, **arrive}, headers=AUTH)
+        assert r.status_code == 200  # arriving by: earlierS is ignored
 
         r = client.post(
             "/api/search", json=search_body("stoparea:nope-secret", ids["ut"]), headers=AUTH
@@ -268,7 +289,7 @@ def test_status_and_station_options(fixture_dir: Path, fixture_snapshot: Path) -
         assert status.timetable.age_s == max(0, NOW - status.timetable.built_at)
         assert status.delays.source == "network"
         assert status.stations.source == "network"
-        assert status.door_close_lead_s == {"rail": 20, "metro": 20}
+        assert status.door_close_lead_s == {"rail": 20, "metro": 20, "tram": 10}
         assert any("OpenStreetMap" in a for a in status.attribution)
         # The app's Settings screen lists these; the change times are CC0 (decision D28).
         assert "Change times: NS IFF via NDOV Loket, CC0 1.0." in status.attribution
@@ -525,7 +546,10 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
-    body = search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400)  # 2026-12-11 14:00
+    body = {  # 2026-12-11 14:00; only departures from then on (decision M17)
+        **search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400),
+        "earlierS": 0,
+    }
     with running_app(tmp_path) as (client, host):
         planned = client.post("/api/search", json=body, headers=AUTH).json()
         assert planned["realtime"] == {"kind": "planned", "reason": "unavailable"}
@@ -553,7 +577,7 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         ) -> Any:
             if overlay is not None:
                 raise RuntimeError("bad live data")
-            return original(query)
+            return original(query, None, now)
 
         monkeypatch.setattr(loaded.engine, "search", fails_with_overlay)
         r = client.post("/api/search", json=body, headers=AUTH)

@@ -3,14 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PROFILES } from './domain/profiles.ts';
 import { ApiFailure } from './engine/http.ts';
-import { renderApp, SAMPLE_NOW, searchSample } from './test/helpers.tsx';
+import { BEST_BET, renderApp, SAMPLE_NOW, searchSample } from './test/helpers.tsx';
 import { fixtureEngine, memoryAccounts, memoryOutcomes, sampleFor } from './test/server.ts';
 
 type User = ReturnType<typeof userEvent.setup>;
 
+/** Opens the transfer of the sample's best bet (`BEST_BET`). */
 async function openFirstBetTransfer(user: User): Promise<void> {
   const bets = await screen.findByRole('region', { name: 'Sprinter bets' });
-  await user.click(within(bets).getAllByRole('link')[0]!);
+  await user.click(within(bets).getAllByRole('link')[BEST_BET]!);
   await user.click(await screen.findByRole('link', { name: 'Transfer details' }));
 }
 
@@ -48,17 +49,26 @@ describe('search → results → transfer → outcome, on the server', () => {
     const bets = screen.getByRole('region', { name: 'Sprinter bets' });
     const cards = within(bets).getAllByRole('article');
     expect(cards).toHaveLength(4);
-    // Every bet carries the label; ranked by expected saving (M3).
+    // The bets come first, then the official-style options (decision M17).
+    expect(bets.compareDocumentPosition(official) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      cards.map((c) =>
+        within(c)
+          .getByText(/^\d\d:\d\d → /)
+          .textContent?.slice(0, 13),
+      ),
+    ).toEqual(['08:14 → 08:57', '08:30 → 09:12', '08:44 → 09:27', '08:59 → 09:42']);
+    // Every bet carries the label; in departure order (M17).
     for (const card of cards) {
       expect(within(card).getByText('Sprinter estimate — not NS information')).toBeInTheDocument();
     }
-    expect(within(cards[0]!).getByText('08:59 → 09:42')).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('Saves 15 min if you make it')).toBeInTheDocument();
-    expect(within(cards[0]!).getByText(/^Free bet/)).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('79 % chance (medium)')).toBeInTheDocument();
-    expect(within(cards[0]!).getByText('61 s (1–2 min)')).toBeInTheDocument();
-    expect(within(cards[1]!).getByText('64 % chance (low)')).toBeInTheDocument();
-    expect(within(cards[3]!).getByText('34 % chance (low)')).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText('08:59 → 09:42')).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText('Saves 15 min if you make it')).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText(/^Free bet/)).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText('79 % chance (medium)')).toBeInTheDocument();
+    expect(within(cards[BEST_BET]!).getByText('61 s (1–2 min)')).toBeInTheDocument();
+    expect(within(cards[0]!).getByText('64 % chance (low)')).toBeInTheDocument();
+    expect(within(cards[1]!).getByText('34 % chance (low)')).toBeInTheDocument();
   });
 
   it('opens the transfer detail with the breakdown, the path and the official change time', async () => {
@@ -79,7 +89,7 @@ describe('search → results → transfer → outcome, on the server', () => {
       'Along the platforms',
       'Walking/running',
       'Stairs, escalators, lifts',
-      'Ticket gates (train ↔ metro)',
+      'Checking out and in',
       'Doors close before departure',
       'Your reserve',
       'Learned correction',

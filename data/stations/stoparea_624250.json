@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624250",
+ "name": "Kapelaan Meereboerweg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031041","code":null,"mode":"tram","length_m":38.4,"access_points":[{"id":"node/1551055716","position_m":0.0,"lat":52.0507381,"lon":4.2382613,"level":null,"kind":"walk"},{"id":"node/1551055681","position_m":38.4,"lat":52.0503932,"lon":4.2383242,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0507381,"lon":4.2382613},"axis_end":{"lat":52.0503932,"lon":4.2383242},"stop_boards":[]},
+  {"platform_id":"4031042","code":null,"mode":"tram","length_m":37.3,"access_points":[{"id":"node/3842298270","position_m":0.0,"lat":52.0507388,"lon":4.2383832,"level":null,"kind":"walk"},{"id":"node/3842298268","position_m":37.3,"lat":52.0504048,"lon":4.238457,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0507388,"lon":4.2383832},"axis_end":{"lat":52.0504048,"lon":4.238457},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"4031041","to_platform_id":"4031042","paths":[{"horizontal_m":8.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":9.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":38.4,"to_position_m":37.3}]},
+  {"from_platform_id":"4031042","to_platform_id":"4031041","paths":[{"horizontal_m":8.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":9.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":9.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":37.3,"to_position_m":38.4}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031041: GTFS has no platform code for tram; matched by mode and proximity to way/141698787 (nearest tram platform (1 m)).",
+  "tram 4031042: GTFS has no platform code for tram; matched by mode and proximity to way/141698788 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031041->tram 4031042, tram 4031042->tram 4031041."
+ ]
+}

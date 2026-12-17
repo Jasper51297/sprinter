@@ -13,8 +13,9 @@ platform or ordered pair, in a format that ``parse_gate_note`` reads back for th
   ``MAX_LIFTS`` lift rides, or is shorter than the straight line between its end points;
 - ``detour``: every remaining candidate is longer than ``GATE_DETOUR_FACTOR`` × the straight
   line between its end points + ``GATE_DETOUR_SLACK_M``;
-- ``slow``: the running profile's best path takes longer than ``GATE_RUNNING_S``, lift rides
-  excluded.
+- ``slow``: the running profile's best path takes longer than ``running_limit_s``, lift rides
+  excluded: ``GATE_RUNNING_S``, or ``GATE_RUNNING_TRAM_S`` when either platform is a tram
+  stop.
 
 The thresholds are explained in docs/station-coverage.md, "Plausibility gates".
 
@@ -29,6 +30,7 @@ import re
 from collections.abc import Sequence
 from enum import StrEnum
 
+from sprinter_contracts.common import Mode
 from sprinter_contracts.station import PathFeatures
 from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
 from sprinter_engine.transfer.constants import LIFT_COST_S
@@ -47,7 +49,12 @@ GATE_DETOUR_FACTOR = 3.0
 GATE_DETOUR_SLACK_M = 150.0
 """A path may be at most factor × the straight line between its end points + slack long."""
 GATE_RUNNING_S = 120.0
-"""The running profile's best path may take at most this long, lift rides excluded."""
+"""The running profile's best path between two train or metro platforms may take at most this
+long, lift rides excluded."""
+GATE_RUNNING_TRAM_S = 240.0
+"""The same limit when either platform is a tram stop. Tram stops join a station up to 320 m
+from it (decision D31), outside the station building; on OSM of 2026-12-14 the running profile's
+best path to them takes up to 229 s (Rotterdam Noord to Kootsekade, 308 m from the station)."""
 
 PROFILES: tuple[MobilityProfile, ...] = tuple(DEFAULT_PROFILES[p] for p in PROFILE_ORDER)
 RUNNING = DEFAULT_PROFILES["running"]
@@ -117,6 +124,11 @@ def walking_s(path: PathFeatures, profile: MobilityProfile, on_platform_m: float
     horizontal_s, vertical_s = path_times(path, profile)
     on_platform_s = 0.0 if on_platform_m == 0 else on_platform_m / profile.flat_pace_mps
     return on_platform_s + horizontal_s + vertical_s
+
+
+def running_limit_s(a: Mode, b: Mode) -> float:
+    """The ``slow`` gate's limit for a pair of platforms of modes ``a`` and ``b``."""
+    return GATE_RUNNING_TRAM_S if Mode.TRAM in (a, b) else GATE_RUNNING_S
 
 
 def running_s_without_lifts(path: PathFeatures) -> float:

@@ -15,7 +15,14 @@ import {
   versusText,
 } from '../domain/calibration.ts';
 import { ApiFailure } from '../engine/http.ts';
-import { freshStore, renderApp, SAMPLE, SAMPLE_NOW, saveSearch } from '../test/helpers.tsx';
+import {
+  BEST_BET,
+  freshStore,
+  renderApp,
+  SAMPLE,
+  SAMPLE_NOW,
+  saveSearch,
+} from '../test/helpers.tsx';
 import { EMPTY_CALIBRATION, LEARNED_CALIBRATION, memoryOutcomes } from '../test/server.ts';
 
 describe('calibration wording', () => {
@@ -52,6 +59,8 @@ describe('calibration wording', () => {
     );
     expect(platformNameText({ id: 'x', code: '5a', mode: 'rail' })).toBe('platform 5a');
     expect(platformNameText({ id: 'm', code: null, mode: 'metro' })).toBe('metro platform');
+    expect(platformNameText({ id: 't', code: null, mode: 'tram' })).toBe('tram stop');
+    expect(platformNameText({ id: 'ta', code: 'A', mode: 'tram' })).toBe('stop A');
     expect(platformNameText({ id: 'r', code: null, mode: 'rail' })).toBe('platform ?');
     expect(platformNameText({ id: 'gone', code: null, mode: null })).toBe('platform ? (gone)');
     expect(learnedNote(null)).toBe('none for this transfer');
@@ -257,12 +266,13 @@ describe('settings: learning from your outcomes', () => {
 });
 
 describe('transfer detail: the learned correction', () => {
-  const at = (view: SearchView): TransferLeg => view.result.aggressive[0]!.legs[1] as TransferLeg;
+  const at = (view: SearchView): TransferLeg =>
+    view.result.aggressive[BEST_BET]!.legs[1] as TransferLeg;
 
   it('says what the learned correction rests on, or that there is none', async () => {
     const store = await freshStore();
     await saveSearch(store);
-    const { unmount } = await renderApp({ store, hash: '#/bet/0/transfer/1' });
+    const { unmount } = await renderApp({ store, hash: `#/bet/${BEST_BET}/transfer/1` });
     const row = (await screen.findByText('Learned correction')).closest('tr')!;
     expect(row).toHaveTextContent('(none for this transfer)');
     unmount();
@@ -279,29 +289,30 @@ describe('transfer detail: the learned correction', () => {
       calibration: { used: true, outcomes: 24 },
       result: {
         ...SAMPLE.result,
-        aggressive: [
-          {
-            ...SAMPLE.result.aggressive[0]!,
-            legs: SAMPLE.result.aggressive[0]!.legs.map((l, i) =>
-              i === 1
-                ? {
-                    ...leg,
-                    needed: {
-                      ...leg.needed,
-                      learned,
-                      breakdown: { ...leg.needed.breakdown, calibration: -8 },
-                    },
-                  }
-                : l,
-            ),
-          },
-          ...SAMPLE.result.aggressive.slice(1),
-        ],
+        aggressive: SAMPLE.result.aggressive.map((it, b) =>
+          b !== BEST_BET
+            ? it
+            : {
+                ...SAMPLE.result.aggressive[BEST_BET]!,
+                legs: SAMPLE.result.aggressive[BEST_BET]!.legs.map((l, i) =>
+                  i === 1
+                    ? {
+                        ...leg,
+                        needed: {
+                          ...leg.needed,
+                          learned,
+                          breakdown: { ...leg.needed.breakdown, calibration: -8 },
+                        },
+                      }
+                    : l,
+                ),
+              },
+        ),
       },
     };
     const store2 = await freshStore();
     await saveSearch(store2, calibrated);
-    await renderApp({ store: store2, hash: '#/bet/0/transfer/1' });
+    await renderApp({ store: store2, hash: `#/bet/${BEST_BET}/transfer/1` });
     const learnedRow = (await screen.findByText('Learned correction')).closest('tr')!;
     expect(learnedRow).toHaveTextContent(
       'learned from your outcomes: speed ×0.93 from 24 outcomes; this pair −5 s from 6 outcomes',
@@ -313,12 +324,12 @@ describe('transfer detail: the learned correction', () => {
     const user = userEvent.setup();
     const store = await freshStore();
     await saveSearch(store);
-    const { outcomes } = await renderApp({ store, hash: '#/bet/0/transfer/1' });
+    const { outcomes } = await renderApp({ store, hash: `#/bet/${BEST_BET}/transfer/1` });
     await user.click(await screen.findByRole('button', { name: 'Log outcome' }));
     await user.click(screen.getByRole('button', { name: 'Room to spare' }));
     await screen.findByText('Logged: Room to spare.');
     const [stored] = [...outcomes.items.values()];
-    const ride = SAMPLE.result.aggressive[0]!.legs[0]!;
+    const ride = SAMPLE.result.aggressive[BEST_BET]!.legs[0]!;
     expect(ride.kind).toBe('ride');
     expect(stored?.record.transfer.inbound_arrival).toBe(ride.kind === 'ride' ? ride.arrival : -1);
   });

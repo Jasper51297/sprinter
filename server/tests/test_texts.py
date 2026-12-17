@@ -190,7 +190,8 @@ def test_every_explanation_of_many_searches_matches_the_contract(fixture: Any) -
     assert {
         "best-door",
         "learned.speed",
-        "official.default-for-mode",
+        "official.relaxed-floor",
+        "official.station-time",
         "official.designated",
         "model-uncertainty",
         "inbound-delay.history",

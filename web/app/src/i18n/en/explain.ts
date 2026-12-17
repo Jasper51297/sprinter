@@ -30,6 +30,8 @@ export const explain = {
     'estimated station layout and fewer than one logged outcome for this platform pair once older ones count less',
   'explain.driver.noDelayModel': 'no delay model loaded',
   'explain.driver.noDelayMetro': 'no delay history for metro yet',
+  'explain.driver.noDelayTram': 'no delay history for tram yet',
+  'explain.driver.noDelayOtherMode': 'no delay history for {mode} yet',
   'explain.driver.noDelayEntry': 'no usable delay history for this train and station',
   'explain.driver.platformNotConfirmed': 'platforms not yet confirmed by live data',
   'explain.driver.platformChangeLikely':
@@ -72,7 +74,7 @@ export const explain = {
     'estimated station layout: no station map for this platform pair',
   'explain.assumption.lift': 'uses a lift: no path with stairs or escalators exists',
   'explain.assumption.gates':
-    'includes {seconds} to check out and in at the ticket gates (train ↔ metro)',
+    'includes {seconds} to check out and in at the ticket gates or card readers (a change between train, metro or tram)',
   'explain.assumption.learnedSpeed':
     'includes a correction learned from your logged outcomes: speed ×{factor} (from {outcomes})',
   'explain.assumption.learnedSpeedAndPair':
@@ -91,4 +93,6 @@ export const explain = {
     'official NS-style change time: {seconds} (the default for {mode} without an official station time)',
   'explain.assumption.officialDefaultBetweenModes':
     'official NS-style change time: {seconds} (a change between {fromMode} and {toMode})',
+  'explain.assumption.officialRelaxedFloor':
+    "no official change time here: {seconds} is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the {default} default)",
 } as const;

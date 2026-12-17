@@ -17,8 +17,8 @@ t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
 | `alight` | `profile.alightS` |
 | `onPlatform` | The walk along the platforms at `profile.flatPaceMps`: door → where the path leaves platform A, plus where it reaches platform B → door. Without the trains' positions (every search) it is `artefact.on_platform_default_m`, the "best door" assumption; with no artefact for the station, 20 m. With them (an opened itinerary, decision D30) it is the walk from the trains' doors (below, "Trains on the platform"). |
 | `path` | the minimum over the candidate paths P of `pathTime(P)` (below) |
-| `gates` | `GATE_S` (10 s) when the transfer is between rail and metro: check-out plus check-in at the ticket gates (decision M7). 0 otherwise. |
-| `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
+| `gates` | `GATE_S` (10 s) when the inbound and onward modes differ and both belong to `GATED_MODES` (rail, metro, tram): check-out plus check-in at the ticket gates or card readers (rail ↔ metro: decision M7; tram ↔ rail or metro: decision M16). 0 within one mode, and for any change to or from another mode. The search reads the same values from a table built with `gates_s` (`NeededTables.gates`, by inbound and onward mode). |
+| `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s; tram: 10 s, not verified, decision M16) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
 | `reserve` | `profile.personalReserveS` |
 | `calibration` | `wait + max(0, α × (onPlatform + path) + β(pair, bucket at the start of the walk)) − (onPlatform + path)`. Zero without calibration. It rescales only the movement and never makes it negative, so it can never eat into `alight`, `gates`, `doorLead` or `reserve`. `wait` is explained below; it is 0 unless the pair's calibration depends on the time of day. |
 
@@ -75,7 +75,10 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 | `ESCALATOR_ENTRY_S` | 3 | stepping on/off, short queue |
 | `LIFT_COST_S` | 90 | wait + travel; deliberately pessimistic |
 | `HEURISTIC_ON_PLATFORM_M` | 20 | when no artefact |
-| `GATE_S` | 10 | rail ↔ metro check-out + check-in (M7) |
+| `GATE_S` | 10 | check-out + check-in between two different `GATED_MODES` (M7, M16) |
+| `GATED_MODES` | rail, metro, tram | modes whose changes with each other include `GATE_S` |
+| `HEURISTIC_STREET` | min 30 m, 1.5 × straight line, no stairs | tram ↔ tram without a station map (M16); below, "Heuristic fallback" |
+| `HEURISTIC_MAX_STRAIGHT_M` | 1000 | the most straight-line distance the heuristic counts between two platforms of one complex, m |
 | `DOOR_FRACTIONS` | ¼, ¾ | a coach's doors, as fractions of its length from its front end (D30) |
 | `STOP_BOARD_SIGMA_M` | 10 m | uncertainty of a stop-board position, per side (D30) |
 | `STOP_BOARD_SPREAD_M` | 10 m | boards for the chosen count farther apart leave the position unknown |
@@ -390,9 +393,17 @@ finite and within its bounds.
 
 | Situation | horizontal_m | stairs | Note |
 |---|---|---|---|
-| Same platform stop, or codes with the same base number (`5`, `5a`, `5b`) | max(10, straight-line distance between the platform coordinates) | none | same physical platform |
+| Same platform stop, or stops of one mode whose codes have the same base number (`5`, `5a`, `5b`) | max(10, straight-line distance between the platform coordinates) | none | same physical platform |
 | Different platforms, both rail | max(150, 1.5 × straight-line) | 6 m down + 6 m up | tunnel or bridge assumed |
-| Rail ↔ metro (or metro ↔ metro, different platform) | max(200, 1.5 × straight-line) | 8 m down + 8 m up | metro usually deeper |
+| Different stops, both tram (`HEURISTIC_STREET`, decision M16) | max(30, 1.5 × straight-line) | none | street level |
+| Any other pair: rail ↔ metro, metro ↔ metro, rail or metro ↔ tram | max(200, 1.5 × straight-line) | 8 m down + 8 m up | metro usually deeper |
+
+Stops of different modes never count as one physical platform, even with the same code (rail
+platform 1 and tram stop 1 of one complex).
+
+The straight-line distance is at most `HEURISTIC_MAX_STRAIGHT_M` (1,000 m). A platform without a
+usable position (coordinates that are not finite, outside WGS84, or 0, 0, which GTFS-NL gives
+some foreign platforms) counts as 0 m away, so the row's minimum applies.
 
 `geometry = 'heuristic'`, σ = 30 s. The assumptions list includes "estimated geometry: no
 station map for this platform pair".
@@ -410,12 +421,33 @@ baseline pass and for every fallback.
    - a rule that carries no time (type 0 or 1 naming no trip, type 2 without a minimum) is
      skipped; of several rules at one level, any type 3 forbids the change, otherwise the
      largest time wins.
-2. Otherwise, **rail → rail**: the complex's `standard_change_s`, NS's standard change time for
-   the station, when known, else ModeConfig `rail.conservative_change_s` (180 s). The snapshot
-   builder takes `standard_change_s` from `data/official/ns-change-times.csv` (NS IFF
-   `stations.dat`, decision D28) by the complex's IFF code; complexes the file does not list,
-   and complexes without an IFF code, get `-1` (unknown) and use the ModeConfig time.
-3. **metro → metro**: ModeConfig `metro.conservative_change_s`. Across modes: `cross_mode_change_s`.
+2. Otherwise, **rail → rail** at a station with a known `standard_change_s` (NS's standard
+   change time): that time. The snapshot builder takes `standard_change_s` from
+   `data/official/ns-change-times.csv` (NS IFF `stations.dat`, decision D28) by the complex's
+   IFF code; complexes the file does not list, and complexes without an IFF code, get `-1`
+   (unknown) and go to step 3.
+3. Otherwise the **default**: the mode's ModeConfig `conservative_change_s` within one mode
+   (rail 180 s, metro and tram 120 s), `cross_mode_change_s` across modes or for a mode the
+   configuration does not list; but **never less than the relaxed walk** (decision M18):
+   `FLOOR_PROFILE`'s full personal `t_needed` for this platform pair, where `FLOOR_PROFILE` is
+   the default relaxed profile counting the onward mode's door-close lead. That is
+   `alight + onPlatform + path + gates + doorLead + reserve` of the personal model, with the
+   best door, the fastest path for that profile and no calibration. The time does not depend on
+   the time of day.
+
+   Steps 1 and 2 never use the floor. It raises a default wherever the relaxed walk is longer;
+   on the tram fixture's timetable (`tt2027_20261214_tram`), counting the pairs of two
+   platforms of one mode in one complex:
+   - **rail ↔ rail without an NS station time** (stations abroad): all 376 such pairs have
+     heuristic geometry and go from 180 s to 225–441 s;
+   - **metro ↔ metro without a station map**: all 118 heuristic pairs go from 120 s to
+     278–362 s (Beurs, for example); 76 of the 188 mapped pairs go up as well, to at most 191 s;
+   - **tram ↔ tram**, where a complex joins stop areas far apart (decision D31): 248 of 464
+     heuristic and 220 of 1,262 mapped pairs, up to 704 s at Amsterdam Zuid, whose tram stops
+     4251308 and 4234962 lie 481 m apart.
+
+   A floored time is not an official one: its assumption (`official.relaxed-floor`) says it is
+   Sprinter's walking estimate for a relaxed walker.
 
 The NS change time already includes boarding, so no separate door lead is added. The returned
 `TransferEstimate` puts the whole value in `breakdown.reserve`, with the assumption "official
@@ -433,7 +465,7 @@ Each assumption of an estimate is an object: a stable `code`, its `params` and t
 | `onward-door` | `source`, `unit` (null when no unit is needed or known), `units`, `coach` (the coach the next change advises when the units cannot be told apart; null otherwise) | assumes you board the onward train at its door nearest the path (of unit 2 of 2, which your next change needs); … |
 | `heuristic-geometry` | none | estimated geometry: no station map for this platform pair |
 | `lift` | none | uses a lift: no path with stairs or escalators exists |
-| `gates` | `seconds` | includes 10 s to check out and in at the ticket gates (train ↔ metro) |
+| `gates` | `seconds` | includes 10 s to check out and in at the ticket gates or card readers (a change between train, metro or tram) |
 | `learned.speed` | `speedFactor` (2 decimals), `speedOutcomes` | includes a correction learned from your logged outcomes: speed ×… |
 | `learned.speed-and-pair` | as above, `pairCorrectionS` (signed), `pairOutcomes`, `bucket` (the time bucket of the pair's correction) | … ; this platform pair at this time of day ±N s … |
 | `calibration-wait` | `waitS`, `until` (epoch) | includes N s waiting until HH:MM … |
@@ -443,6 +475,7 @@ Each assumption of an estimate is an object: a stable `code`, its `params` and t
 | `official.station-time` | `seconds`, `complexId`, `stationName` | official NS-style change time: N s (NS standard change time at …) |
 | `official.default-for-mode` | `seconds`, `mode` | … (default for rail without an official station time) |
 | `official.default-between-modes` | `seconds`, `fromMode`, `toMode` | … (change between rail and metro) |
+| `official.relaxed-floor` | `seconds` (rounded), `defaultS` (the default it replaces) | no official change time here: 281 s is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the 120 s default) |
 
 Outcome counts are rounded as the sentence shows them: one decimal below 10, whole numbers from
 there.

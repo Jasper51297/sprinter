@@ -78,13 +78,28 @@ SNAPSHOT_TABLES: tuple[ArrowTableSpec, ...] = (
         ],
     ),
     ArrowTableSpec(
+        name="complex_names",
+        description="Other names of a complex: the names of the stop areas merged into it that "
+        "differ from its own name. A snapshot written without this table has none.",
+        sort_key=["complex_idx", "name"],
+        columns=[
+            _c("complex_idx", "int32", "Row index into complexes."),
+            _c("name", "utf8", "Another name the complex is known by."),
+        ],
+    ),
+    ArrowTableSpec(
         name="platforms",
         description="Boarding points: GTFS platform stops. '5', '5a', '5b' are separate rows.",
         sort_key=["platform_id"],
         columns=[
             _c("platform_id", "utf8", "GTFS stop_id of the platform stop."),
             _c("complex_idx", "int32", "Row index into complexes."),
-            _c("code", "utf8", "Platform code ('5a'); null for metro stops.", nullable=True),
+            _c(
+                "code",
+                "utf8",
+                "Platform code ('5a', tram 'A'); null for metro stops and most tram stops.",
+                nullable=True,
+            ),
             _c("mode", "utf8", "Mode of the services using this platform."),
             _c("lat", "float64", "WGS84 latitude."),
             _c("lon", "float64", "WGS84 longitude."),
@@ -160,6 +175,10 @@ SNAPSHOT_TABLES: tuple[ArrowTableSpec, ...] = (
 )
 
 
+OPTIONAL_TABLES: frozenset[str] = frozenset({"complex_names"})
+"""Tables a snapshot written before they existed lacks; the writer always writes them."""
+
+
 class SnapshotFile(Contract):
     table: NonEmpty
     file: NonEmpty
@@ -193,6 +212,11 @@ class SnapshotManifest(Contract):
             raise ValueError("valid_to is before valid_from")
         expected = {t.name for t in SNAPSHOT_TABLES}
         present = [f.table for f in self.files]
-        if sorted(present) != sorted(expected):
-            raise ValueError(f"files must cover exactly the tables {sorted(expected)}")
+        if len(set(present)) != len(present) or not (
+            expected - OPTIONAL_TABLES <= set(present) <= expected
+        ):
+            raise ValueError(
+                f"files must cover exactly the tables {sorted(expected)} "
+                f"({', '.join(sorted(OPTIONAL_TABLES))} may be absent)"
+            )
         return self

@@ -8,9 +8,10 @@
   Treinen months.
 
 On start, the nightly job runs at once when there is no current snapshot or the current one was
-built by another snapshot builder version or with another official change-times file than the
-image holds (``jobs.needs_snapshot``), and
-the monthly job when there is no delay model. Blocking jobs run in a thread so polling never stalls.
+built by another snapshot builder version, or with another mode configuration
+(``config/modes.yaml``) or official change-times file than the image holds
+(``jobs.needs_snapshot``), and the monthly job when there is no delay model. Blocking jobs run
+in a thread so polling never stalls.
 Run: ``python -m sprinter_worker.main``.
 """
 
@@ -124,7 +125,7 @@ class Worker:
     async def run(self, *, bootstrap: bool = True) -> None:
         if bootstrap and await asyncio.to_thread(jobs.needs_snapshot, self.paths):
             try:
-                await asyncio.to_thread(self.nightly)  # first start or new change times: build now
+                await asyncio.to_thread(self.nightly)  # first start or new inputs: build now
             except Exception:
                 log.exception("initial snapshot build failed; retrying tonight")
         if bootstrap and not self.paths.delay_model.is_file():

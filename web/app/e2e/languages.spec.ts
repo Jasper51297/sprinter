@@ -1,7 +1,14 @@
 // The app in the phone's language: Dutch on a Dutch phone, English otherwise, and the choice in
 // Settings applied at once and kept on the phone across a reload.
 import { expect, test, type Page } from '@playwright/test';
-import { appReady, expectCleanRequests, fakeServer, SAMPLE_NOW, watchCsp } from './helpers.ts';
+import {
+  BEST_BET,
+  appReady,
+  expectCleanRequests,
+  fakeServer,
+  SAMPLE_NOW,
+  watchCsp,
+} from './helpers.ts';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -44,7 +51,7 @@ test.describe('a Dutch phone', () => {
     await page.getByRole('button', { name: 'Zoeken' }).click();
     await expect(page.getByRole('heading', { name: 'Sprinter-gokken' })).toBeVisible();
     const bets = page.getByRole('region', { name: 'Sprinter-gokken' });
-    await expect(bets.getByRole('article').first()).toContainText('79% kans');
+    await expect(bets.getByRole('article').nth(BEST_BET)).toContainText('79% kans');
     await expect(
       bets.getByRole('article').getByText('Schatting van Sprinter — geen NS-informatie'),
     ).toHaveCount(4);

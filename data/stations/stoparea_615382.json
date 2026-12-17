@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615382",
+ "name": "Willem Schoutenstraat",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3980060","code":null,"mode":"tram","length_m":60.3,"access_points":[],"axis_start":{"lat":52.367122,"lon":4.8525757},"axis_end":{"lat":52.3665958,"lon":4.8528109},"stop_boards":[]},
+  {"platform_id":"3980854","code":null,"mode":"tram","length_m":68.8,"access_points":[],"axis_start":{"lat":52.3678445,"lon":4.8521195},"axis_end":{"lat":52.3672463,"lon":4.8523964},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3980060: GTFS has no platform code for tram; matched by mode and proximity to way/730261346 (nearest tram platform (2 m)).",
+  "tram 3980854: GTFS has no platform code for tram; matched by mode and proximity to way/730261345 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3980060->tram 3980854, tram 3980854->tram 3980060."
+ ]
+}

@@ -13,10 +13,9 @@ export const results = {
   'results.refreshing': 'Refreshing…',
   'results.baselineTitle': 'Official-style options',
   'results.baselineIntro': 'With NS change times: what an official planner would show.',
-  'results.noBaseline': 'No official-style options in the next hour.',
+  'results.noBaseline': 'No official-style options around this time.',
   'results.betsTitle': 'Sprinter bets',
-  'results.betsIntro':
-    'Tighter connections an official planner leaves out, best expected saving first. Options whose chance is unknown are listed last.',
+  'results.betsIntro': 'Tighter connections an official planner leaves out, by departure time.',
   'results.departsIn': 'departs in {time}',
   'results.departsNow': 'departs now',
   'results.departed': 'departed',
@@ -34,7 +33,7 @@ export const results = {
     other: 'No official option arrives in time in the {count} hours before.',
   },
   'results.betsIntroArriveBy':
-    'Leave later and still arrive in time, if you make a tighter change. Best expected first; options whose chance is unknown are listed last.',
+    'Leave later and still arrive in time, if you make a tighter change. By departure time.',
   'results.noBetsArriveBy': 'No later departure with a tighter change for this profile.',
   'results.leaveLater': 'Leave {time} later if you make it',
   'results.leaveLaterLabel': 'Leave later',
@@ -50,7 +49,7 @@ export const results = {
   'results.window': 'searched departures {from}–{to}',
   'results.emptyPast':
     'Nothing leaving now or later arrives by {time}. Choose a later time, or leave after a time instead.',
-  'results.emptyUnreachable': 'No trains or metros connect these two stations.',
+  'results.emptyUnreachable': 'No trains, metros or trams connect these two stations.',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).
@@ -171,7 +170,7 @@ export const results = {
   'results.coach.updated': "Updated with the train's position.",
   'results.row.horizontal': 'Walking/running',
   'results.row.vertical': 'Stairs, escalators, lifts',
-  'results.row.gates': 'Ticket gates (train ↔ metro)',
+  'results.row.gates': 'Checking out and in',
   'results.row.doorLead': 'Doors close before departure',
   'results.row.doorLeadOff': 'not counted: this profile does not respect the whistle',
   'results.row.doorLeadOn': 'operator rule, never reduced',
@@ -182,6 +181,8 @@ export const results = {
   'results.platform': 'platform {code}',
   'results.platformUnknown': 'platform ?',
   'results.metroPlatform': 'metro platform',
+  'results.tramStop': 'tram stop',
+  'results.tramStopCode': 'stop {code}',
 
   // Realtime (domain/realtime.ts).
   'results.realtime.unavailable': 'live data unavailable',

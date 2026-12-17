@@ -109,7 +109,8 @@ class TransferInterpreter(Protocol):
     """What the fit needs from the timetable in service (the server provides it)."""
 
     def platform_id(self, complex_id: str, code: str) -> str | None:
-        """The platform of ``complex_id`` with this code (case-insensitive), or None."""
+        """The rail platform of ``complex_id`` with this code (case-insensitive; live data
+        names rail platforms only), or None."""
         ...
 
 

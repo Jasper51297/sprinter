@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:595894",
+ "name": "IJsselstein, Hooghe Waerd",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3924652","code":null,"mode":"tram","length_m":77.5,"access_points":[{"id":"node/2273010927","position_m":0.0,"lat":52.0253239,"lon":5.0515858,"level":null,"kind":"walk"},{"id":"node/9340877176","position_m":77.5,"lat":52.0251232,"lon":5.0526705,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0253211,"lon":5.0515845},"axis_end":{"lat":52.0251226,"lon":5.0526702},"stop_boards":[]},
+  {"platform_id":"3924653","code":null,"mode":"tram","length_m":77.8,"access_points":[{"id":"node/2273010926","position_m":0.0,"lat":52.0252427,"lon":5.0515616,"level":null,"kind":"walk"},{"id":"node/11299976057","position_m":14.4,"lat":52.0251999,"lon":5.0517602,"level":null,"kind":"walk"},{"id":"node/11299976060","position_m":63.2,"lat":52.0250706,"lon":5.0524417,"level":null,"kind":"walk"},{"id":"node/2273010936","position_m":77.8,"lat":52.0250381,"lon":5.0526486,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0252384,"lon":5.0515595},"axis_end":{"lat":52.0250326,"lon":5.0526459},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3924652","to_platform_id":"3924653","paths":[{"horizontal_m":16.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":17.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":77.5,"to_position_m":77.8}]},
+  {"from_platform_id":"3924653","to_platform_id":"3924652","paths":[{"horizontal_m":16.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":17.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":77.8,"to_position_m":77.5}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 3924652: GTFS has no platform code for tram; matched by mode and proximity to way/217991229 (nearest tram platform (1 m)).",
+  "tram 3924653: GTFS has no platform code for tram; matched by mode and proximity to way/217991227 (nearest tram platform (1 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3924652->tram 3924653, tram 3924653->tram 3924652."
+ ]
+}

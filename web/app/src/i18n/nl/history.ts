@@ -46,6 +46,8 @@ export const history = {
   'history.correction': '{signed} s in {bucket} (uit {outcomes})',
   'history.platform.code': 'spoor {code}',
   'history.platform.metro': 'metroperron',
+  'history.platform.tram': 'tramhalte',
+  'history.platform.tramCode': 'perron {code}',
   'history.platform.unknown': 'spoor ?',
   'history.platform.gone': 'spoor ? ({id})',
   'history.learned.none': 'niets voor deze overstap',

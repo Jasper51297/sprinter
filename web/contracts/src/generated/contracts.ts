@@ -44,7 +44,8 @@ export type Assumption =
   | AssumptionOfficialMinimum
   | AssumptionOfficialStationTime
   | AssumptionOfficialDefaultForMode
-  | AssumptionOfficialDefaultBetweenModes;
+  | AssumptionOfficialDefaultBetweenModes
+  | AssumptionOfficialRelaxedFloor;
 /**
  * Transport modes. config/modes.yaml decides which of them are enabled.
  *
@@ -89,6 +90,8 @@ export type RiskDriver =
   | RiskDriverHeuristicGeometryFewOutcomes
   | RiskDriverNoDelayHistoryNoModel
   | RiskDriverNoDelayHistoryMetro
+  | RiskDriverNoDelayHistoryTram
+  | RiskDriverNoDelayHistoryOtherMode
   | RiskDriverNoDelayHistoryNoEntry
   | RiskDriverPlatformNotConfirmed
   | RiskDriverPlatformChangeLikely
@@ -948,6 +951,26 @@ export interface AssumptionOfficialDefaultBetweenModesParams {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialRelaxedFloor".
+ */
+export interface AssumptionOfficialRelaxedFloor {
+  code: 'official.relaxed-floor';
+  params: AssumptionOfficialRelaxedFloorParams;
+  /**
+   * The English sentence.
+   */
+  text: string;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AssumptionOfficialRelaxedFloorParams".
+ */
+export interface AssumptionOfficialRelaxedFloorParams {
+  defaultS: number;
+  seconds: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "AuditPage".
  */
 export interface AuditPage {
@@ -1260,7 +1283,7 @@ export interface PairCorrection {
  */
 export interface PlatformName {
   /**
-   * Platform code ('5a'); null for metro platforms.
+   * Platform code ('5a', tram 'A'); null for metro platforms and most tram stops.
    */
   code: string | null;
   id: string;
@@ -1378,16 +1401,16 @@ export interface CoachChange {
  */
 export interface CoachRequest {
   /**
+   * The search's result.askedAt: realtime data is as old as at that moment, as in the search.
+   */
+  askedAt: number;
+  /**
    * Arriving by: the search's deadline (SearchView.deadline); null when leaving after.
    */
   deadline: number | null;
   itinerary: Itinerary;
   profileId: ProfileId;
   snapshotId: string;
-  /**
-   * The search's result.window.start: realtime data is as old as at that moment, as in the search.
-   */
-  windowStart: number;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1729,6 +1752,39 @@ export interface RiskDriverNoDelayHistoryMetro {
   detail: string;
   kind: 'no-delay-history';
   params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryTram".
+ */
+export interface RiskDriverNoDelayHistoryTram {
+  code: 'no-delay-history.tram';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryOtherMode".
+ */
+export interface RiskDriverNoDelayHistoryOtherMode {
+  code: 'no-delay-history.other-mode';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: RiskDriverNoDelayHistoryOtherModeParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryOtherModeParams".
+ */
+export interface RiskDriverNoDelayHistoryOtherModeParams {
+  mode: Mode;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2631,6 +2687,10 @@ export interface Query {
    */
   departAfter: number | null;
   /**
+   * Leaving after: departures also considered before departAfter, never before the server's clock (decision M17); 0 when arriving by.
+   */
+  earlierS: number;
+  /**
    * Complex id of the origin.
    */
   from: string;
@@ -2904,8 +2964,9 @@ export interface TripInfo {
  * ``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``
  * (decision D24); exactly one of the two, and two different stations (422 otherwise).
  * ``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and
- * ``maxTransfers`` default to the app's values. The server plans with the signed-in
- * account's stored profile ``profileId``.
+ * ``maxTransfers`` default to the app's values. The departures searched span at most
+ * ``MAX_WINDOW_S`` (4 h): leaving after, ``earlierS`` and ``windowS`` together (422
+ * otherwise). The server plans with the signed-in account's stored profile ``profileId``.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SearchRequest".
@@ -2913,6 +2974,10 @@ export interface TripInfo {
 export interface SearchRequest {
   arriveBy?: number | null;
   departAfter?: number | null;
+  /**
+   * Leaving after: also show departures up to this many seconds before departAfter, never ones that have left (decision M17). Null or absent: 30 min. Ignored when arriving by.
+   */
+  earlierS?: number | null;
   from: string;
   maxTransfers?: number;
   profileId: ProfileId;
@@ -2935,10 +3000,14 @@ export interface SearchResult {
    * Arriving by, when nothing is found: 'past', nothing leaving now or later arrives by the deadline (no train you can still take arrives by then; the window is null when it would end before now, or set when now cut its start); 'unreachable', no rides in the timetable connect the two stations. Null otherwise, also when a window the clock did not cut holds no journey (decision D24).
    */
   arriveByEmpty: ('past' | 'unreachable') | null;
+  /**
+   * The moment the realtime data's age is measured against (decision M9). Leaving after: departAfter, or the server's clock when that is later (never the earlier departures earlierS adds). Arriving by: the window's start.
+   */
+  askedAt: number;
   baseline: Itinerary[];
   diagnostics: SearchDiagnostics;
   /**
-   * Leaving after: departAfter to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself.
+   * Leaving after: from earlierS before departAfter, but not before the server's clock (and never later than departAfter), to departAfter + windowS. Arriving by: windowS seconds ending at the deadline minus the shortest travel time the timetable allows, starting no earlier than the server's clock. Null when no departure can arrive in time (arriveByEmpty: the window would end before now, or unreachable) and from a station to itself.
    */
   window: DepartureWindow | null;
 }
@@ -3181,7 +3250,7 @@ export interface StopBoard {
  */
 export interface StationOption {
   /**
-   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names.
+   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).
    */
   aliases: string[];
   /**

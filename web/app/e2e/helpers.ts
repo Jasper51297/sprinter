@@ -23,6 +23,7 @@ import {
   type Favourite,
   type FavouriteView,
   type CalibrationSettings,
+  type Itinerary,
   type CalibrationView,
   type MobilityProfile,
   type OutcomeExport,
@@ -65,6 +66,16 @@ export const SAMPLE_NOW = (SAMPLE.query.departAfter ?? 0) - 300;
 /** Stations with their positions, other names and the nearest-station flag. */
 export const STATIONS: StationOption[] = stationOptions(
   Object.values(SAMPLE.lookup.complexes).filter((c) => c !== undefined),
+);
+
+/**
+ * The sample's bet most tests open: the one with the best chance (08:59 → 09:42, a free bet,
+ * 79 %). Bets come in departure order (decision M17), so it is the last of the four.
+ */
+export const BEST_BET: number = (SAMPLE as SearchView).result.aggressive.reduce(
+  (best: number, it: Itinerary, i: number, all: Itinerary[]) =>
+    (it.bet?.pMake ?? -1) > (all[best]?.bet?.pMake ?? -1) ? i : best,
+  0,
 );
 
 export function status(now: number): StatusView {

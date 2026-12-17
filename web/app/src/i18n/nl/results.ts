@@ -11,10 +11,9 @@ export const results = {
   'results.refreshing': 'Vernieuwen…',
   'results.baselineTitle': 'Opties zoals de officiële planner',
   'results.baselineIntro': 'Met de overstaptijden van NS: wat een officiële planner laat zien.',
-  'results.noBaseline': 'Geen officiële opties in het komende uur.',
+  'results.noBaseline': 'Geen officiële opties rond deze tijd.',
   'results.betsTitle': 'Sprinter-gokken',
-  'results.betsIntro':
-    'Krappere overstappen die een officiële planner weglaat, met de grootste verwachte winst bovenaan. Opties waarvan de kans onbekend is, staan onderaan.',
+  'results.betsIntro': 'Krappere overstappen die een officiële planner weglaat, op vertrektijd.',
   'results.departsIn': 'vertrekt over {time}',
   'results.departsNow': 'vertrekt nu',
   'results.departed': 'vertrokken',
@@ -32,7 +31,7 @@ export const results = {
     other: 'Geen officiële optie komt op tijd aan in de {count} uur ervoor.',
   },
   'results.betsIntroArriveBy':
-    'Later vertrekken en toch op tijd aankomen, als je een krappere overstap haalt. De grootste verwachte winst bovenaan; opties waarvan de kans onbekend is, staan onderaan.',
+    'Later vertrekken en toch op tijd aankomen, als je een krappere overstap haalt. Op vertrektijd.',
   'results.noBetsArriveBy': 'Geen later vertrek met een krappere overstap voor dit profiel.',
   'results.leaveLater': '{time} later vertrekken als je hem haalt',
   'results.leaveLaterLabel': 'Later vertrekken',
@@ -48,7 +47,7 @@ export const results = {
   'results.window': 'gezocht in vertrekken {from}–{to}',
   'results.emptyPast':
     'Niets dat nu of later vertrekt, komt uiterlijk {time} aan. Kies een latere tijd, of zoek op vertrek.',
-  'results.emptyUnreachable': 'Geen treinen of metro’s verbinden deze twee stations.',
+  'results.emptyUnreachable': 'Geen treinen, metro’s of trams verbinden deze twee stations.',
   'results.noBets': 'Geen krappere overstappen voor dit profiel.',
 
   'results.direct': 'direct',
@@ -168,7 +167,7 @@ export const results = {
   'results.coach.updated': 'Bijgewerkt met de positie van de trein.',
   'results.row.horizontal': 'Lopen/rennen',
   'results.row.vertical': 'Trappen, roltrappen, liften',
-  'results.row.gates': 'Poortjes (trein ↔ metro)',
+  'results.row.gates': 'Uit- en inchecken',
   'results.row.doorLead': 'Deuren sluiten vóór vertrek',
   'results.row.doorLeadOff': 'niet meegeteld: dit profiel negeert het fluitsignaal',
   'results.row.doorLeadOn': 'regel van de vervoerder, nooit korter',
@@ -179,6 +178,8 @@ export const results = {
   'results.platform': 'spoor {code}',
   'results.platformUnknown': 'spoor ?',
   'results.metroPlatform': 'metroperron',
+  'results.tramStop': 'tramhalte',
+  'results.tramStopCode': 'perron {code}',
 
   'results.realtime.unavailable': 'live-gegevens niet beschikbaar',
   'results.realtime.mismatch': 'live-gegevens horen bij een andere dienstregeling',

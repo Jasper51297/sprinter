@@ -118,6 +118,9 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
   'heuristic-geometry.few-outcomes': () => t('explain.driver.heuristicFewOutcomes'),
   'no-delay-history.no-model': () => t('explain.driver.noDelayModel'),
   'no-delay-history.metro': () => t('explain.driver.noDelayMetro'),
+  'no-delay-history.tram': () => t('explain.driver.noDelayTram'),
+  'no-delay-history.other-mode': (p) =>
+    t('explain.driver.noDelayOtherMode', { mode: mode(p.mode) }),
   'no-delay-history.no-entry': () => t('explain.driver.noDelayEntry'),
   'platform-not-confirmed': () => t('explain.driver.platformNotConfirmed'),
   'platform-change-likely': (p) =>
@@ -214,6 +217,11 @@ const ASSUMPTION: { readonly [C in AssumptionCode]: (p: AssumptionParams<C>) => 
       seconds: seconds(p.seconds),
       fromMode: mode(p.fromMode),
       toMode: mode(p.toMode),
+    }),
+  'official.relaxed-floor': (p) =>
+    t('explain.assumption.officialRelaxedFloor', {
+      seconds: seconds(p.seconds),
+      default: seconds(p.defaultS),
     }),
 };
 

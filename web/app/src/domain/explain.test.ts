@@ -10,7 +10,7 @@ import {
 } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { setLanguageChoice, t, type Key, type Locale } from '../i18n/index.ts';
-import { renderApp, SAMPLE, saveSearch, freshStore } from '../test/helpers.tsx';
+import { BEST_BET, renderApp, SAMPLE, saveSearch, freshStore } from '../test/helpers.tsx';
 import { assumptionText, riskDriverText } from './explain.ts';
 import { driverText, whistleWarning } from './present.ts';
 
@@ -47,6 +47,7 @@ const SAMPLE_PARAMS: Readonly<Record<string, unknown>> = {
   units: 2,
   source: 'stop-board',
   shortS: 7,
+  defaultS: 120,
 };
 
 const params = (names: readonly string[]): Record<string, unknown> =>
@@ -103,6 +104,9 @@ describe('writing explanations', () => {
     expect(assumptionText(assumption('official.default-between-modes'))).toBe(
       'official NS-style change time: 10 s (a change between train and metro)',
     );
+    expect(assumptionText(assumption('official.relaxed-floor'))).toBe(
+      "no official change time here: 10 s is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the 120 s default)",
+    );
     setLanguageChoice('nl');
     expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(
       'je trein heeft 4 min vertraging (live-gegevens)',
@@ -112,6 +116,31 @@ describe('writing explanations', () => {
     );
     expect(assumptionText(assumption('calibration-wait'))).toBe(
       'inclusief 45 s wachten tot 08:12: vanaf dan loop je hier volgens je vastgelegde uitkomsten sneller (meegeteld in de correctie)',
+    );
+  });
+
+  it('says why a change from a tram, metro or other non-rail ride has no chance', () => {
+    const otherMode = (mode: unknown) =>
+      riskDriverText({
+        ...driver('no-delay-history.other-mode'),
+        params: { mode },
+      } as unknown as RiskDriver);
+    expect(riskDriverText(driver('no-delay-history.tram'))).toBe('no delay history for tram yet');
+    expect(otherMode('bus')).toBe('no delay history for bus yet');
+    // A mode the app has no word for: the server's sentence.
+    expect(otherMode('cable-car')).toBe('the server sentence');
+    expect(assumptionText(assumption('gates'))).toBe(
+      'includes 10 s to check out and in at the ticket gates or card readers (a change between train, metro or tram)',
+    );
+    setLanguageChoice('nl');
+    expect(riskDriverText(driver('no-delay-history.tram'))).toBe(
+      'nog geen vertragingshistorie voor de tram',
+    );
+    expect(otherMode('ferry')).toBe(
+      'nog geen vertragingshistorie voor deze vervoerssoort (veerboot)',
+    );
+    expect(assumptionText(assumption('gates'))).toBe(
+      'inclusief 10 s om uit en in te checken bij de poortjes of incheckpalen (een overstap tussen trein, metro of tram)',
     );
   });
 
@@ -163,10 +192,10 @@ describe('the transfer detail', () => {
     setLanguageChoice('nl');
     const store = await freshStore();
     await saveSearch(store);
-    const bet = SAMPLE.result.aggressive[0];
+    const bet = SAMPLE.result.aggressive[BEST_BET];
     const leg = bet?.legs.findIndex((l) => l.kind === 'transfer' && l.tight) ?? -1;
     expect(leg).toBeGreaterThan(0);
-    await renderApp({ store, hash: `#/bet/0/transfer/${leg}` });
+    await renderApp({ store, hash: `#/bet/${BEST_BET}/transfer/${leg}` });
     const drivers = await screen.findByRole('region', { name: 'Waar de kans van afhangt' });
     const items = within(drivers)
       .getAllByRole('listitem')

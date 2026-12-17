@@ -36,6 +36,10 @@ DEFAULT_WINDOW_S = 3600
 DEFAULT_ARRIVE_BY_WINDOW_S = 3 * 3600
 """Departures considered before ``arriveBy`` when a request names no window (decision D24)."""
 DEFAULT_MAX_TRANSFERS = 3
+MAX_EARLIER_S = 2 * 3600
+DEFAULT_EARLIER_S = 1800
+"""Leaving after: departures also considered before ``departAfter`` (never before the server's
+clock) when a request names none (decision M17)."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -100,6 +104,12 @@ class Query(ApiContract):
     max_transfers: int = Field(ge=0)
     arrive_by: Epoch | None = Field(
         description="The deadline: arrive at or before (decision D24); null when leaving after."
+    )
+    earlier_s: int = Field(
+        default=0,
+        ge=0,
+        description="Leaving after: departures also considered before departAfter, never "
+        "before the server's clock (decision M17); 0 when arriving by.",
     )
 
 
@@ -272,8 +282,15 @@ class SearchResult(ApiContract):
         description="Only the options an official planner would not show."
     )
     diagnostics: SearchDiagnostics
+    asked_at: Epoch = Field(
+        description="The moment the realtime data's age is measured against (decision M9). "
+        "Leaving after: departAfter, or the server's clock when that is later (never the "
+        "earlier departures earlierS adds). Arriving by: the window's start."
+    )
     window: DepartureWindow | None = Field(
-        description="Leaving after: departAfter to departAfter + windowS. Arriving by: windowS "
+        description="Leaving after: from earlierS before departAfter, but not before the "
+        "server's clock (and never later than departAfter), to departAfter + windowS. "
+        "Arriving by: windowS "
         "seconds ending at the deadline minus the shortest travel time the timetable allows, "
         "starting no earlier than the server's clock. Null when no departure can arrive in "
         "time (arriveByEmpty: the window would end before now, or unreachable) and from a "
@@ -359,8 +376,9 @@ class SearchRequest(ApiContract):
     """``POST /api/search``: leave at or after ``departAfter``, or arrive by ``arriveBy``
     (decision D24); exactly one of the two, and two different stations (422 otherwise).
     ``windowS`` (departures considered: after ``departAfter``, or before ``arriveBy``) and
-    ``maxTransfers`` default to the app's values. The server plans with the signed-in
-    account's stored profile ``profileId``."""
+    ``maxTransfers`` default to the app's values. The departures searched span at most
+    ``MAX_WINDOW_S`` (4 h): leaving after, ``earlierS`` and ``windowS`` together (422
+    otherwise). The server plans with the signed-in account's stored profile ``profileId``."""
 
     from_: StationId = Field(alias="from")
     to: StationId
@@ -374,6 +392,12 @@ class SearchRequest(ApiContract):
     max_transfers: Annotated[int, Field(strict=True, ge=0, le=MAX_TRANSFERS)] = (
         DEFAULT_MAX_TRANSFERS
     )
+    earlier_s: Annotated[int, Field(strict=True, ge=0, le=MAX_EARLIER_S)] | None = Field(
+        default=None,
+        description="Leaving after: also show departures up to this many seconds before "
+        "departAfter, never ones that have left (decision M17). Null or absent: 30 min. "
+        "Ignored when arriving by.",
+    )
 
     @model_validator(mode="after")
     def _one_question(self) -> Self:
@@ -381,6 +405,8 @@ class SearchRequest(ApiContract):
             raise ValueError("give either departAfter or arriveBy")
         if self.from_ == self.to:
             raise ValueError("from and to are the same station")
+        if self.earlier() + self.window() > MAX_WINDOW_S:
+            raise ValueError("earlierS and windowS together may span at most 4 hours")
         return self
 
     def window(self) -> int:
@@ -388,6 +414,12 @@ class SearchRequest(ApiContract):
         if self.window_s is not None:
             return self.window_s
         return DEFAULT_WINDOW_S if self.arrive_by is None else DEFAULT_ARRIVE_BY_WINDOW_S
+
+    def earlier(self) -> int:
+        """``earlier_s``, or the default; 0 when arriving by."""
+        if self.arrive_by is not None:
+            return 0
+        return DEFAULT_EARLIER_S if self.earlier_s is None else self.earlier_s
 
 
 class SearchCalibration(ApiContract):
@@ -465,7 +497,8 @@ class StationOption(ApiContract):
     lon: float | None = Field(description="Longitude (WGS84, 5 decimals); null likewise.")
     aliases: list[str] = Field(
         description="Other names people use (config/station-aliases.yaml): nicknames, short "
-        "forms, former names."
+        "forms, former names; then the names of the stop areas merged into the station (a "
+        "tram or metro stop's own name)."
     )
     nearest_excluded: bool = Field(
         description="True when the app must never offer this station as the nearest one: it "

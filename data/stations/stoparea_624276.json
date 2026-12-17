@@ -1,0 +1,22 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624276",
+ "name": "Dr. Kuyperstraat",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-5",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"4031093","code":null,"mode":"tram","length_m":39.0,"access_points":[{"id":"node/1554770793","position_m":38.9,"lat":52.0874499,"lon":4.3140313,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0877642,"lon":4.3137762},"axis_end":{"lat":52.0874481,"lon":4.3140297},"stop_boards":[]},
+  {"platform_id":"4031094","code":null,"mode":"tram","length_m":39.4,"access_points":[{"id":"node/9496445696","position_m":0.0,"lat":52.087208,"lon":4.3140865,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0872078,"lon":4.3140852},"axis_end":{"lat":52.086889,"lon":4.3143442},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "tram 4031093: GTFS has no platform code for tram; matched by mode and proximity to way/1030184724 (nearest tram platform (1 m)).",
+  "tram 4031094: GTFS has no platform code for tram; matched by mode and proximity to way/313319348 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031093->tram 4031094, tram 4031094->tram 4031093."
+ ]
+}

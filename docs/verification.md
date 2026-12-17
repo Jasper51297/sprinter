@@ -96,7 +96,8 @@ How the engine works is in `docs/engine.md`.
   `sprinter_engine/transfer`, 90 % of `sprinter_engine` and 85 % of `server/src`.
 - Property tests (hypothesis in `server/tests/engine`; random networks): no emitted transfer
   needs more time than is available, and pass 2 is never worse than pass 1.
-- Performance: `make bench` times ten typical queries and prints the times; no time fails it.
+- Performance: `make bench` times ten typical queries, on the fixture and on the tram fixture,
+  and five tram queries, and prints the times; no time fails it.
 
 ## Train positions (`make coach-check`, decision D30)
 

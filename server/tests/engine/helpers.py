@@ -6,12 +6,13 @@ import math
 from dataclasses import replace
 from typing import Any
 
+from sprinter_contracts.modes import ModeSettings
 from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.station import Coverage, PathFeatures, StationArtefact
 from sprinter_engine.engine import SprinterEngine
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.realtime.overlay import apply_overlay, planned_events
-from sprinter_engine.testing import network
+from sprinter_engine.testing import TEST_MODE_CONFIG, network
 from sprinter_engine.testing.dsl import BuiltNetwork
 from sprinter_engine.testing.reference import deadline_points, reference_front
 from sprinter_engine.transfer import TransferModels
@@ -26,6 +27,32 @@ from sprinter_engine.types import (
 
 RUNNING = DEFAULT_PROFILES["running"]
 RUNNING_WITH_WHISTLE = replace(RUNNING, respect_door_close_lead=True)
+
+
+def _mode(mode: str, route_type: int, change_s: int, lead_s: int) -> dict[str, Any]:
+    return {
+        "mode": mode,
+        "enabled": True,
+        "gtfs_route_types": [route_type],
+        "conservative_change_s": change_s,
+        "door_close_lead_s": lead_s,
+        "door_close_lead_verified": False,
+        "source_note": "test copy of config/modes.yaml",
+    }
+
+
+ALL_MODES = TEST_MODE_CONFIG.model_copy(
+    update={
+        "modes": [
+            *TEST_MODE_CONFIG.modes,
+            *(
+                ModeSettings.model_validate(_mode(*m))
+                for m in (("bus", 3, 180, 10), ("ferry", 4, 300, 60))
+            ),
+        ]
+    }
+)
+"""``TEST_MODE_CONFIG`` with bus and ferry as config/modes.yaml lists them, all enabled."""
 
 
 def rotterdam() -> tuple[BuiltNetwork, TimetableSnapshot]:
