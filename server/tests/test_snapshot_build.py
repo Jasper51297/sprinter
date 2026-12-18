@@ -131,6 +131,38 @@ def test_rejects_stop_times_without_times(tmp_path: Path) -> None:
         build.build_snapshot(feed, tmp_path / "s", modes=MODES)
 
 
+def _with_timepoints(values: list[str]) -> dict[str, str]:
+    """NETWORK with a timepoint column: the n-th stop time row gets values[n] (or empty)."""
+    files = dict(NETWORK)
+    lines = NETWORK["stop_times.txt"].strip().splitlines()
+    rows = [lines[0] + ",timepoint"]
+    for i, line in enumerate(lines[1:]):
+        rows.append(f"{line},{values[i] if i < len(values) else ''}")
+    files["stop_times.txt"] = "\n".join(rows) + "\n"
+    return files
+
+
+def test_timepoints_are_kept_and_an_empty_one_means_exact(tmp_path: Path) -> None:
+    feed = write_feed(tmp_path / "feed.zip", _with_timepoints(["1", "0", "", " 0 "]))
+    build.build_snapshot(feed, tmp_path / "s", modes=MODES, dates=[date(2026, 12, 14)])
+    snap = load_snapshot(tmp_path / "s")
+    trip = next(t for t in snap.trips if t.gtfs_trip_id == "T5015")
+    first = trip.first_event
+    assert snap.events.timepoint[first : first + 3].tolist() == [1, 0, 1]
+    other = next(t for t in snap.trips if t.gtfs_trip_id == "T28527")
+    assert snap.events.timepoint[other.first_event] == 0
+    # Without the column every stop time is exact.
+    plain = write_feed(tmp_path / "plain.zip", NETWORK)
+    build.build_snapshot(plain, tmp_path / "p", modes=MODES, dates=[date(2026, 12, 14)])
+    assert set(load_snapshot(tmp_path / "p").events.timepoint.tolist()) == {1}
+
+
+def test_rejects_a_timepoint_other_than_0_1_or_empty(tmp_path: Path) -> None:
+    feed = write_feed(tmp_path / "feed.zip", _with_timepoints(["1", "2"]))
+    with pytest.raises(SnapshotError, match="timepoint '2'"):
+        build.build_snapshot(feed, tmp_path / "s", modes=MODES, dates=[date(2026, 12, 14)])
+
+
 def test_long_feeds_need_explicit_dates(tmp_path: Path) -> None:
     files = dict(NETWORK)
     files["calendar.txt"] = """

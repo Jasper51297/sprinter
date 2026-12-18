@@ -31,6 +31,7 @@ export const explain = {
   'explain.driver.noDelayModel': 'no delay model loaded',
   'explain.driver.noDelayMetro': 'no delay history for metro yet',
   'explain.driver.noDelayTram': 'no delay history for tram yet',
+  'explain.driver.noDelayBus': 'no delay history for bus yet',
   'explain.driver.noDelayOtherMode': 'no delay history for {mode} yet',
   'explain.driver.noDelayEntry': 'no usable delay history for this train and station',
   'explain.driver.platformNotConfirmed': 'platforms not yet confirmed by live data',

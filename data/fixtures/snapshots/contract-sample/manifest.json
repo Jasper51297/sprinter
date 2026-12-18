@@ -40,10 +40,10 @@
       "table": "routes"
     },
     {
-      "bytes": 1538,
+      "bytes": 1690,
       "file": "stop_events.arrow",
       "rows": 6,
-      "sha256": "383248319426c8447d977fc4cc38ae456f77509d753e456e106eb3484f3dda78",
+      "sha256": "360df33c9b852c7c2e48d8260ef8df35ae65b6c63a8d57870c705ad355e7e663",
       "table": "stop_events"
     },
     {

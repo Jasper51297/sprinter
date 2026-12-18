@@ -20,6 +20,7 @@ export const RISK_DRIVER_PARAMS = {
   "no-delay-history.no-model": [],
   "no-delay-history.metro": [],
   "no-delay-history.tram": [],
+  "no-delay-history.bus": [],
   "no-delay-history.other-mode": [
     "mode"
   ],

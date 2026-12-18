@@ -106,6 +106,9 @@ class StopEvents:
     """GTFS pickup_type: 0 = can board."""
     drop_off: U8
     """GTFS drop_off_type: 0 = can alight."""
+    timepoint: U8
+    """GTFS timepoint: 1 = the published times are exact, 0 = they are an estimate (decision
+    D32: a bus may leave such a stop early)."""
 
     @property
     def length(self) -> int:

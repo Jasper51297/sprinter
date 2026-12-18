@@ -355,6 +355,7 @@ class NetworkBuilder:
             departure=np.array(cols["departure"], dtype=np.int64),
             pickup=np.array(cols["pickup"], dtype=np.uint8),
             drop_off=np.array(cols["drop"], dtype=np.uint8),
+            timepoint=np.ones(len(cols["drop"]), dtype=np.uint8),
         )
         labels: dict[str, int] = {}
         for i, pending in enumerate(self._trips):

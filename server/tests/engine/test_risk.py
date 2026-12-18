@@ -78,6 +78,7 @@ NET = (
     .trip("MET 7", [("sdm", "1", "07:50"), ("rtd", None, "08:00")], mode="metro")
     .trip("TRAM 4", [("sdm", "1", "07:51"), ("rtd", None, "08:01")], mode="tram")
     .trip("BUS 9", [("sdm", "1", "07:52"), ("rtd", None, "08:02")], mode="bus")
+    .trip("FERRY 2", [("sdm", "1", "07:53"), ("rtd", None, "08:03")], mode="ferry")
     .trip("X", [("rtd", "6", "08:10"), ("ut", "5", "08:50")])
     .rule("rtd", "6", "14", 3, from_trip="SPR 5015", to_trip="SPR 28527")
     .rule("rtd", "6", "14", 1, from_trip="SPR 5015", to_trip="X")
@@ -250,13 +251,18 @@ def test_unknown_for_a_metro_inbound_trip() -> None:
 
 
 def test_unknown_for_every_inbound_mode_but_rail_with_or_without_live_data() -> None:
-    """Decisions R2 and D31: the delay model covers rail only, so a metro, tram (or any other)
-    inbound trip never has a known chance, not even with live data or a lot of slack."""
+    """Decisions R2, D31 and D32: the delay model covers rail only, so a metro, tram, bus (or any
+    other) inbound trip never has a known chance, not even with live data or a lot of slack."""
     rm = create_risk_model(SNAP, ON_TIME)
     expected = {
         "MET 7": ("no-delay-history.metro", {}, "no delay history for metro yet"),
         "TRAM 4": ("no-delay-history.tram", {}, "no delay history for tram yet"),
-        "BUS 9": ("no-delay-history.other-mode", {"mode": "bus"}, "no delay history for bus yet"),
+        "BUS 9": ("no-delay-history.bus", {}, "no delay history for bus yet"),
+        "FERRY 2": (
+            "no-delay-history.other-mode",
+            {"mode": "ferry"},
+            "no delay history for ferry yet",
+        ),
     }
     for label, (code, params, detail) in expected.items():
         for live in (
@@ -447,7 +453,9 @@ def test_every_driver_carries_a_code_and_the_numbers_of_its_text() -> None:
     tram = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("TRAM 4"))))
     assert tram["no-delay-history.tram"] == ({}, "no delay history for tram yet")
     bus = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("BUS 9"))))
-    assert bus["no-delay-history.other-mode"][0] == {"mode": "bus"}
+    assert bus["no-delay-history.bus"] == ({}, "no delay history for bus yet")
+    ferry = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("FERRY 2"))))
+    assert ferry["no-delay-history.other-mode"][0] == {"mode": "ferry"}
     assert "no-delay-history.no-entry" in codes(create_risk_model(SNAP, model([])).assess(inp()))
     heuristic = inp(needed=estimate(geometry="heuristic", sigma_s=30), **pair)
     assert "heuristic-geometry.no-outcomes" in codes(rm.assess(heuristic))

@@ -42,6 +42,10 @@ The Arrow IPC files are uncompressed.
   columns may be nullable.
 - **Trip instances:** `trip_id = "<gtfs_trip_id>@<YYYYMMDD>"`. The engine needs no calendar logic.
 - **Grouping:** trip *t* owns `stop_events` rows `first_event .. first_event + event_count − 1`.
+- **Stop types:** `pickup` and `drop_off` are the GTFS types 0–3 (anything else is refused).
+  `timepoint` is 1 when the published times are exact and 0 when they are an estimate (GTFS
+  `timepoint`); an empty value, or a feed without the column, counts as 1, and any value other
+  than 0, 1 or empty fails the build. In GTFS-NL most bus stop times are estimates.
 
 ## Complexes (interchanges)
 

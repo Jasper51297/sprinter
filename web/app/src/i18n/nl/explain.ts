@@ -28,6 +28,7 @@ export const explain = {
   'explain.driver.noDelayModel': 'geen vertragingsmodel geladen',
   'explain.driver.noDelayMetro': 'nog geen vertragingshistorie voor de metro',
   'explain.driver.noDelayTram': 'nog geen vertragingshistorie voor de tram',
+  'explain.driver.noDelayBus': 'nog geen vertragingshistorie voor de bus',
   'explain.driver.noDelayOtherMode':
     'nog geen vertragingshistorie voor deze vervoerssoort ({mode})',
   'explain.driver.noDelayEntry':

@@ -4765,6 +4765,7 @@
           "inbound-delay.realtime": "#/$defs/RiskDriverInboundDelayRealtime",
           "lift-required": "#/$defs/RiskDriverLiftRequired",
           "model-uncertainty": "#/$defs/RiskDriverModelUncertainty",
+          "no-delay-history.bus": "#/$defs/RiskDriverNoDelayHistoryBus",
           "no-delay-history.metro": "#/$defs/RiskDriverNoDelayHistoryMetro",
           "no-delay-history.no-entry": "#/$defs/RiskDriverNoDelayHistoryNoEntry",
           "no-delay-history.no-model": "#/$defs/RiskDriverNoDelayHistoryNoModel",
@@ -4807,6 +4808,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryTram"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryBus"
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryOtherMode"
@@ -5171,6 +5175,34 @@
         "geometry"
       ],
       "title": "RiskDriverModelUncertaintyParams",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryBus": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.bus",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryBus",
       "type": "object"
     },
     "RiskDriverNoDelayHistoryMetro": {

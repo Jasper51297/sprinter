@@ -91,6 +91,7 @@ export type RiskDriver =
   | RiskDriverNoDelayHistoryNoModel
   | RiskDriverNoDelayHistoryMetro
   | RiskDriverNoDelayHistoryTram
+  | RiskDriverNoDelayHistoryBus
   | RiskDriverNoDelayHistoryOtherMode
   | RiskDriverNoDelayHistoryNoEntry
   | RiskDriverPlatformNotConfirmed
@@ -1759,6 +1760,19 @@ export interface RiskDriverNoDelayHistoryMetro {
  */
 export interface RiskDriverNoDelayHistoryTram {
   code: 'no-delay-history.tram';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryBus".
+ */
+export interface RiskDriverNoDelayHistoryBus {
+  code: 'no-delay-history.bus';
   /**
    * The English sentence.
    */

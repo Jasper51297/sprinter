@@ -2,7 +2,8 @@
 
 Unknown (``p_make = None``, never a guess), with every reason that applies as a driver:
 - no delay model, or an inbound trip of any mode but rail: the delay model covers rail only
-  (``no-delay-history``, variant ``metro``, ``tram`` or ``other-mode``; decisions R2 and D31);
+  (``no-delay-history``, variant ``metro``, ``tram``, ``bus`` or ``other-mode``; decisions R2,
+  D31 and D32);
 - heuristic geometry and fewer than ``KNOWN_GEOMETRY_OUTCOMES`` logged outcomes for the pair,
   counted with their age weights (``heuristic-geometry``);
 - a path that needs a lift (``lift-required``, decision M4);
@@ -267,12 +268,14 @@ class RiskModel:
 
 def _no_history_for(mode: str) -> RiskDriver:
     """``no-delay-history`` for an inbound trip of a mode the delay model does not cover (every
-    mode but rail): variant ``metro`` or ``tram``, else ``other-mode`` naming the mode."""
+    mode but rail): variant ``metro``, ``tram`` or ``bus``, else ``other-mode`` naming the mode."""
     detail = f"no delay history for {mode} yet"
     if mode == "metro":
         return _driver("no-delay-history", {}, detail, variant="metro")
     if mode == "tram":
         return _driver("no-delay-history", {}, detail, variant="tram")
+    if mode == "bus":
+        return _driver("no-delay-history", {}, detail, variant="bus")
     return _driver("no-delay-history", {"mode": mode}, detail, variant="other-mode")
 
 

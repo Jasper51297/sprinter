@@ -126,6 +126,7 @@ def _sorted_columns(snap: TimetableSnapshot) -> dict[str, dict[str, list[Any]]]:
                     int(ev.departure[e]),
                     int(ev.pickup[e]),
                     int(ev.drop_off[e]),
+                    int(ev.timepoint[e]),
                 )
             )
     rules = sorted(
@@ -179,7 +180,16 @@ def _sorted_columns(snap: TimetableSnapshot) -> dict[str, dict[str, list[Any]]]:
         "stop_events": {
             name: [row[k] for row in events]
             for k, name in enumerate(
-                ("trip_idx", "seq", "platform_idx", "arrival", "departure", "pickup", "drop_off")
+                (
+                    "trip_idx",
+                    "seq",
+                    "platform_idx",
+                    "arrival",
+                    "departure",
+                    "pickup",
+                    "drop_off",
+                    "timepoint",
+                )
             )
         },
         "change_rules": {

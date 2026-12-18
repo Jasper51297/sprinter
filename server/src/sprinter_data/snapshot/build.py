@@ -50,7 +50,7 @@ from sprinter_data.settings import CHANGE_TIMES_FILE
 from .arrow_io import MANIFEST_NAME, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "8"
+BUILDER_VERSION = "9"
 MAX_DEFAULT_DAYS = 14
 # Interchange radii (decisions D11 and D31). Each must keep separating real interchanges from
 # separate stops in GTFS-NL; the distances below were measured on the feed of 2026-12-11 for
@@ -434,6 +434,15 @@ def build_snapshot(
     for col in ("pickup_type", "drop_off_type"):
         if col not in st.columns:
             st = st.with_columns(pl.lit("0").alias(col))
+    # GTFS timepoint: empty (or no column) means the times are exact.
+    if "timepoint" not in st.columns:
+        st = st.with_columns(pl.lit("1").alias("timepoint"))
+    st = st.with_columns(pl.col("timepoint").str.strip_chars().replace("", None).fill_null("1"))
+    bad_timepoints = st.filter(~pl.col("timepoint").is_in(["0", "1"]))
+    if bad_timepoints.height:
+        raise SnapshotError(
+            f"stop_times timepoint {bad_timepoints['timepoint'][0]!r} is not 0, 1 or empty"
+        )
     events = (
         st.join(trips.select("trip_id", "date", "instance_id"), on="trip_id", how="inner")
         .with_columns(
@@ -441,6 +450,7 @@ def build_snapshot(
             pl.col("date").replace_strict(origins, return_dtype=pl.Int64).alias("origin"),
             pl.col("pickup_type").fill_null("0").cast(pl.UInt8).alias("pickup"),
             pl.col("drop_off_type").fill_null("0").cast(pl.UInt8).alias("drop_off"),
+            pl.col("timepoint").cast(pl.UInt8),
         )
         .with_columns(
             (pl.col("origin") + _seconds("arrival_time")).alias("arrival"),
@@ -639,6 +649,7 @@ def build_snapshot(
             "departure": events["departure"].to_list(),
             "pickup": events["pickup"].to_list(),
             "drop_off": events["drop_off"].to_list(),
+            "timepoint": events["timepoint"].to_list(),
         },
     }
     rules, skipped = _change_rules(transfers, trips, platform_idx)

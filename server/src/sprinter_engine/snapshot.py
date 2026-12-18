@@ -44,6 +44,15 @@ def check_stop_types(values: Any, column: str) -> None:
         raise SnapshotFormatError(f"stop_events row {row}: {column} {values[row]} is not 0-3")
 
 
+def check_timepoints(values: Any) -> None:
+    """GTFS timepoint is 0 (the times are an estimate) or 1 (exact); raises
+    ``SnapshotFormatError`` for any other value."""
+    bad = np.flatnonzero((values < 0) | (values > 1))
+    if bad.size:
+        row = int(bad[0])
+        raise SnapshotFormatError(f"stop_events row {row}: timepoint {values[row]} is not 0 or 1")
+
+
 def check_trip_layout(trips: Sequence[Trip], event_count: int) -> None:
     """Trip 0 holds the first stop events, trip 1 the next ones, and so on, with no gaps, no
     event left over and at least one event per trip; raises ``SnapshotFormatError`` otherwise.
@@ -137,6 +146,7 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
     check_trip_layout(trips, tables["stop_events"].num_rows)
     for column in ("pickup", "drop_off"):
         check_stop_types(np_col("stop_events", column, np.int64), column)
+    check_timepoints(np_col("stop_events", "timepoint", np.int64))
     events = StopEvents(
         trip_idx=np_col("stop_events", "trip_idx", np.int32),
         seq=np_col("stop_events", "seq", np.int32),
@@ -145,6 +155,7 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
         departure=np_col("stop_events", "departure", np.int64),
         pickup=np_col("stop_events", "pickup", np.uint8),
         drop_off=np_col("stop_events", "drop_off", np.uint8),
+        timepoint=np_col("stop_events", "timepoint", np.uint8),
     )
     k = cols("change_rules")
     rules = []

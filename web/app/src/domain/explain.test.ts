@@ -126,6 +126,7 @@ describe('writing explanations', () => {
         params: { mode },
       } as unknown as RiskDriver);
     expect(riskDriverText(driver('no-delay-history.tram'))).toBe('no delay history for tram yet');
+    expect(riskDriverText(driver('no-delay-history.bus'))).toBe('no delay history for bus yet');
     expect(otherMode('bus')).toBe('no delay history for bus yet');
     // A mode the app has no word for: the server's sentence.
     expect(otherMode('cable-car')).toBe('the server sentence');
@@ -135,6 +136,9 @@ describe('writing explanations', () => {
     setLanguageChoice('nl');
     expect(riskDriverText(driver('no-delay-history.tram'))).toBe(
       'nog geen vertragingshistorie voor de tram',
+    );
+    expect(riskDriverText(driver('no-delay-history.bus'))).toBe(
+      'nog geen vertragingshistorie voor de bus',
     );
     expect(otherMode('ferry')).toBe(
       'nog geen vertragingshistorie voor deze vervoerssoort (veerboot)',

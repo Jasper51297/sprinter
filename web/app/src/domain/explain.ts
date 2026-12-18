@@ -119,6 +119,7 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
   'no-delay-history.no-model': () => t('explain.driver.noDelayModel'),
   'no-delay-history.metro': () => t('explain.driver.noDelayMetro'),
   'no-delay-history.tram': () => t('explain.driver.noDelayTram'),
+  'no-delay-history.bus': () => t('explain.driver.noDelayBus'),
   'no-delay-history.other-mode': (p) =>
     t('explain.driver.noDelayOtherMode', { mode: mode(p.mode) }),
   'no-delay-history.no-entry': () => t('explain.driver.noDelayEntry'),

@@ -43,6 +43,7 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "no-delay-history.no-model": {},
     "no-delay-history.metro": {},
     "no-delay-history.tram": {},
+    "no-delay-history.bus": {},
     "no-delay-history.other-mode": {"mode": Mode},
     "no-delay-history.no-entry": {},
     "platform-not-confirmed": {},
