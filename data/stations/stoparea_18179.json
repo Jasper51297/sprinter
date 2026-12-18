@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18179",
+ "name": "Deinum",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992516","code":"1","mode":"rail","length_m":121.4,"access_points":[{"id":"node/2311726166","position_m":85.7,"lat":53.1887572,"lon":5.7278881,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1886059,"lon":5.7266284},"axis_end":{"lat":53.1888205,"lon":5.7284139},"stop_boards":[]},
+  {"platform_id":"4274145","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4274145"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4274145: unmapped: no OSM bus platform within 150 m.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4274145, bus 4274145->1."
+ ]
+}

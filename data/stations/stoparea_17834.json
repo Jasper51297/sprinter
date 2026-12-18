@@ -1,0 +1,26 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17834",
+ "name": "Harlingen Haven",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993055","code":"1","mode":"rail","length_m":181.3,"access_points":[{"id":"node/2311719688","position_m":2.4,"lat":53.1748243,"lon":5.4114711,"level":null,"kind":"stairs"},{"id":"node/2311719686","position_m":15.2,"lat":53.1747101,"lon":5.4115651,"level":null,"kind":"walk"},{"id":"node/8022980411","position_m":161.6,"lat":53.1733861,"lon":5.411608,"level":null,"kind":"stairs"},{"id":"node/8026483994","position_m":170.1,"lat":53.1733101,"lon":5.4116398,"level":null,"kind":"walk"},{"id":"node/12153722601","position_m":177.8,"lat":53.1732408,"lon":5.4116806,"level":null,"kind":"stairs"},{"id":"node/8022980410","position_m":177.9,"lat":53.1732397,"lon":5.4116734,"level":null,"kind":"stairs"}],"axis_start":{"lat":53.1748455,"lon":5.4114608},"axis_end":{"lat":53.1732066,"lon":5.4115753},"stop_boards":[]},
+  {"platform_id":"3963759","code":null,"mode":"bus","length_m":10.8,"access_points":[],"axis_start":{"lat":53.1750393,"lon":5.4122849},"axis_end":{"lat":53.1750246,"lon":5.4124453},"stop_boards":[]},
+  {"platform_id":"4274234","code":null,"mode":"bus","length_m":12.2,"access_points":[{"id":"node/8975122049","position_m":5.4,"lat":53.1749342,"lon":5.4126839,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1749457,"lon":5.4126052},"axis_end":{"lat":53.1749295,"lon":5.4127856},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2993055","to_platform_id":"4274234","paths":[{"horizontal_m":95.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":1.19,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":2.5,"rise_m":-1.19,"label":"stairs down (7 steps)","safety_flags":[]},{"kind":"walk","length_m":0.8,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"walk","length_m":16.2,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":9.4,"rise_m":0.0,"label":"Willemskade (street)","safety_flags":[]},{"kind":"walk","length_m":66.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":2.4,"to_position_m":5.4},{"horizontal_m":101.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":16.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":6.8,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":9.4,"rise_m":0.0,"label":"Willemskade (street)","safety_flags":[]},{"kind":"walk","length_m":66.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":15.2,"to_position_m":5.4}]},
+  {"from_platform_id":"4274234","to_platform_id":"2993055","paths":[{"horizontal_m":101.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":66.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":9.4,"rise_m":0.0,"label":"Willemskade (street)","safety_flags":[]},{"kind":"walk","length_m":3.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":6.8,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":16.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":5.4,"to_position_m":15.2}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3963759: GTFS has no platform code for bus; matched by mode and proximity to way/860479906 (nearest bus platform (0 m)).",
+  "bus 4274234: GTFS has no platform code for bus; matched by mode and proximity to way/860479905 (nearest bus platform (0 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3963759, bus 3963759->1."
+ ]
+}

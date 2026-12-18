@@ -2,14 +2,17 @@
  "format_version": 1,
  "complex_id": "stoparea:17999",
  "name": "Zuidbroek",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2994258","code":"1","mode":"rail","length_m":172.3,"access_points":[{"id":"node/5457546793","position_m":29.5,"lat":53.159348,"lon":6.866626,"level":null,"kind":"stairs"},{"id":"node/13051844654","position_m":29.6,"lat":53.1593268,"lon":6.8666321,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1593056,"lon":6.8661889},"axis_end":{"lat":53.1595491,"lon":6.8687386},"stop_boards":[]},
   {"platform_id":"2994259","code":"2","mode":"rail","length_m":172.7,"access_points":[{"id":"node/9572904958","position_m":0.0,"lat":53.1592172,"lon":6.8667103,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1592354,"lon":6.8667053},"axis_end":{"lat":53.1594917,"lon":6.8692584},"stop_boards":[{"position_m":54.8,"carriages":[2],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"4278083","code":"A","mode":"bus","length_m":26.2,"access_points":[],"axis_start":{"lat":53.1592475,"lon":6.8654033},"axis_end":{"lat":53.1592824,"lon":6.8657923},"stop_boards":[]},
+  {"platform_id":"4278084","code":"B","mode":"bus","length_m":25.5,"access_points":[],"axis_start":{"lat":53.1592083,"lon":6.8650275},"axis_end":{"lat":53.1592431,"lon":6.8654051},"stop_boards":[]},
+  {"platform_id":"4278085","code":"B","mode":"bus","length_m":25.5,"access_points":[],"axis_start":{"lat":53.1592083,"lon":6.8650275},"axis_end":{"lat":53.1592431,"lon":6.8654051},"stop_boards":[]},
   {"platform_id":"4283988","code":"2","mode":"rail","length_m":172.7,"access_points":[{"id":"node/9572904958","position_m":0.0,"lat":53.1592172,"lon":6.8667103,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1592354,"lon":6.8667053},"axis_end":{"lat":53.1594917,"lon":6.8692584},"stop_boards":[{"position_m":54.8,"carriages":[2],"direction":"increasing","track_ref":null}]}
  ],
  "pairs": [
@@ -23,6 +26,10 @@
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "A: OSM platform way/1472778264 is not connected to any mapped pedestrian way.",
+  "B: OSM platform way/1472778263 is not connected to any mapped pedestrian way.",
+  "B: OSM platform way/1472778263 is not connected to any mapped pedestrian way.",
+  "18 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->A, 1->B, 1->B, 2->A, 2->B, 2->B, A->1, A->2, A->2, B->1, B->2, B->2 (+6 more).",
   "4 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 1->2, 2->1, 2->1."
  ]
 }

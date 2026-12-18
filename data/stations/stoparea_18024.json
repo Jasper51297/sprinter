@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18024",
+ "name": "Soestdijk",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993816","code":"1","mode":"rail","length_m":166.8,"access_points":[{"id":"node/12148710896","position_m":15.6,"lat":52.1837134,"lon":5.2999332,"level":null,"kind":"walk"},{"id":"node/1039591089","position_m":165.7,"lat":52.1824106,"lon":5.3005527,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1838468,"lon":5.2998553},"axis_end":{"lat":52.1823923,"lon":5.3005055},"stop_boards":[{"position_m":57.5,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":85.6,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":115.3,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":165.8,"carriages":[6],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"3258614","code":null,"mode":"bus","length_m":13.7,"access_points":[{"id":"node/14489539529","position_m":12.6,"lat":52.1840351,"lon":5.3005585,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1840999,"lon":5.3004071},"axis_end":{"lat":52.1840292,"lon":5.3005723},"stop_boards":[]},
+  {"platform_id":"3258615","code":null,"mode":"bus","length_m":11.5,"access_points":[{"id":"node/14489539533","position_m":1.0,"lat":52.1843188,"lon":5.2996962,"level":null,"kind":"walk"}],"axis_start":{"lat":52.184324,"lon":5.2996838},"axis_end":{"lat":52.184265,"lon":5.299823},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3258614: GTFS has no platform code for bus; matched by mode and proximity to way/1594301089 (nearest bus platform (5 m)).",
+  "bus 3258615: GTFS has no platform code for bus; matched by mode and proximity to way/1594301091 (nearest bus platform (0 m)).",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3258614, 1->bus 3258615, bus 3258614->1, bus 3258615->1."
+ ]
+}

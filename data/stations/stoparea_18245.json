@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18245",
+ "name": "Soest Zuid",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993924","code":"1","mode":"rail","length_m":184.2,"access_points":[{"id":"node/14362164980","position_m":0.0,"lat":52.1651208,"lon":5.3027408,"level":null,"kind":"walk"},{"id":"node/14362164979","position_m":1.9,"lat":52.1651151,"lon":5.3027894,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1651136,"lon":5.3027522},"axis_end":{"lat":52.166308,"lon":5.3046343},"stop_boards":[{"position_m":64.6,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":92.9,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":115.9,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":184.1,"carriages":[6],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"3258595","code":"C","mode":"bus","length_m":59.9,"access_points":[{"id":"node/13666240954","position_m":28.1,"lat":52.1653593,"lon":5.303524,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1651242,"lon":5.3033426},"axis_end":{"lat":52.1655497,"lon":5.3038852},"stop_boards":[]},
+  {"platform_id":"3258596","code":"A","mode":"bus","length_m":59.9,"access_points":[{"id":"node/13666240954","position_m":28.1,"lat":52.1653593,"lon":5.303524,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1651242,"lon":5.3033426},"axis_end":{"lat":52.1655497,"lon":5.3038852},"stop_boards":[]},
+  {"platform_id":"3258597","code":"B","mode":"bus","length_m":59.9,"access_points":[{"id":"node/13666240954","position_m":28.1,"lat":52.1653593,"lon":5.303524,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1651242,"lon":5.3033426},"axis_end":{"lat":52.1655497,"lon":5.3038852},"stop_boards":[]},
+  {"platform_id":"3258599","code":"E","mode":"bus","length_m":59.9,"access_points":[{"id":"node/13666240954","position_m":28.1,"lat":52.1653593,"lon":5.303524,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1651242,"lon":5.3033426},"axis_end":{"lat":52.1655497,"lon":5.3038852},"stop_boards":[]},
+  {"platform_id":"4195911","code":"F","mode":"bus","length_m":59.9,"access_points":[{"id":"node/13666240954","position_m":28.1,"lat":52.1653593,"lon":5.303524,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1651242,"lon":5.3033426},"axis_end":{"lat":52.1655497,"lon":5.3038852},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->C, 1->A, 1->B, 1->E, 1->F, C->1, A->1, B->1, E->1, F->1."
+ ]
+}

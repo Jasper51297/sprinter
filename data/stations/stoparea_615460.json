@@ -2,24 +2,33 @@
  "format_version": 1,
  "complex_id": "stoparea:615460",
  "name": "Buiteneilandlaan",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3980750","code":null,"mode":"bus","length_m":24.8,"access_points":[{"id":"node/12424968538","position_m":0.0,"lat":52.3558554,"lon":5.0182372,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3558552,"lon":5.0182372},"axis_end":{"lat":52.3559267,"lon":5.0185834},"stop_boards":[]},
   {"platform_id":"4055965","code":null,"mode":"tram","length_m":91.6,"access_points":[{"id":"node/14135679487","position_m":0.0,"lat":52.3553235,"lon":5.0183411,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3553227,"lon":5.0183413},"axis_end":{"lat":52.3557058,"lon":5.0195357},"stop_boards":[]},
-  {"platform_id":"4056181","code":null,"mode":"tram","length_m":89.6,"access_points":[{"id":"node/14135679489","position_m":0.0,"lat":52.3554128,"lon":5.0182684,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3554098,"lon":5.0182707},"axis_end":{"lat":52.3557784,"lon":5.0194438},"stop_boards":[]}
+  {"platform_id":"4056181","code":null,"mode":"tram","length_m":89.6,"access_points":[{"id":"node/14135679489","position_m":0.0,"lat":52.3554128,"lon":5.0182684,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3554098,"lon":5.0182707},"axis_end":{"lat":52.3557784,"lon":5.0194438},"stop_boards":[]},
+  {"platform_id":"4193880","code":null,"mode":"bus","length_m":26.2,"access_points":[{"id":"node/13256960922","position_m":25.8,"lat":52.3559269,"lon":5.0180808,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3558886,"lon":5.017706},"axis_end":{"lat":52.3559245,"lon":5.0180868},"stop_boards":[]}
  ],
  "pairs": [
+  {"from_platform_id":"3980750","to_platform_id":"4055965","paths":[{"horizontal_m":85.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":60.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":14.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"3980750","to_platform_id":"4056181","paths":[{"horizontal_m":74.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":74.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4055965","to_platform_id":"3980750","paths":[{"horizontal_m":85.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":14.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":60.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"4055965","to_platform_id":"4056181","paths":[{"horizontal_m":40.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":14.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":14.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4056181","to_platform_id":"3980750","paths":[{"horizontal_m":74.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":74.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"4056181","to_platform_id":"4055965","paths":[{"horizontal_m":40.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":14.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":14.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3980750: GTFS has no platform code for bus; matched by mode and proximity to way/1342935897 (nearest bus platform (12 m)).",
   "tram 4055965: GTFS has no platform code for tram; matched by mode and proximity to way/1428314499 (nearest tram platform (0 m)).",
   "tram 4056181: GTFS has no platform code for tram; matched by mode and proximity to way/1428314500 (nearest tram platform (0 m)).",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4055965->tram 4056181, tram 4056181->tram 4055965."
+  "bus 4193880: GTFS has no platform code for bus; matched by mode and proximity to way/1444815308 (nearest bus platform (1 m)).",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4055965->bus 4193880, tram 4056181->bus 4193880, bus 4193880->tram 4055965, bus 4193880->tram 4056181.",
+  "4 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): bus 3980750->tram 4055965, tram 4055965->bus 3980750, tram 4055965->tram 4056181, tram 4056181->tram 4055965."
  ]
 }

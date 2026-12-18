@@ -5,10 +5,14 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3979892","code":null,"mode":"bus","length_m":14.6,"access_points":[{"id":"node/14457423743","position_m":14.6,"lat":52.3786494,"lon":4.875254,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3785271,"lon":4.8751739},"axis_end":{"lat":52.3786494,"lon":4.875254},"stop_boards":[]},
+  {"platform_id":"3980773","code":null,"mode":"bus","length_m":14.6,"access_points":[{"id":"node/14457423743","position_m":14.6,"lat":52.3786494,"lon":4.875254,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3785271,"lon":4.8751739},"axis_end":{"lat":52.3786494,"lon":4.875254},"stop_boards":[]},
+  {"platform_id":"3980821","code":null,"mode":"bus","length_m":14.6,"access_points":[{"id":"node/14457423743","position_m":14.6,"lat":52.3786494,"lon":4.875254,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3785271,"lon":4.8751739},"axis_end":{"lat":52.3786494,"lon":4.875254},"stop_boards":[]},
   {"platform_id":"3981162","code":null,"mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3981360","code":null,"mode":"bus","length_m":17.5,"access_points":[{"id":"node/14457423738","position_m":17.5,"lat":52.3785461,"lon":4.8754878,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3784047,"lon":4.875371},"axis_end":{"lat":52.3785461,"lon":4.8754878},"stop_boards":[]},
   {"platform_id":"3981361","code":null,"mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
@@ -18,6 +22,10 @@
  ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3979892: GTFS has no platform code for bus; matched by mode and proximity to way/1590392371 (nearest bus platform (3 m)).",
+  "bus 3980773: GTFS has no platform code for bus; matched by mode and proximity to way/1590392371 (nearest bus platform (78 m)).",
+  "bus 3980821: GTFS has no platform code for bus; matched by mode and proximity to way/1590392371 (nearest bus platform (40 m)).",
+  "bus 3981360: GTFS has no platform code for bus; matched by mode and proximity to way/1590392369 (nearest bus platform (5 m)).",
   "gate platform-ambiguous: tram 3981162: GTFS stops tram 3981162, tram 3981361 are all nearest to OSM platform way/1590392375; OSM platform way/1590392373, matched to no stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [3981162]",
   "gate platform-ambiguous: tram 3981361: GTFS stops tram 3981162, tram 3981361 are all nearest to OSM platform way/1590392375; OSM platform way/1590392373, matched to no stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [3981361]"
  ]

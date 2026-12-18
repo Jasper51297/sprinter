@@ -2,22 +2,30 @@
  "format_version": 1,
  "complex_id": "stoparea:18278",
  "name": "Vierlingsbeek",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2994099","code":"1","mode":"rail","length_m":198.8,"access_points":[{"id":"node/12629008949","position_m":162.2,"lat":51.5924388,"lon":5.996954,"level":null,"kind":"walk"},{"id":"node/1030615615","position_m":198.6,"lat":51.5921248,"lon":5.997122,"level":null,"kind":"walk"}],"axis_start":{"lat":51.5937608,"lon":5.995936},"axis_end":{"lat":51.5921334,"lon":5.9971582},"stop_boards":[]},
-  {"platform_id":"2994100","code":"2","mode":"rail","length_m":198.1,"access_points":[{"id":"node/5274235169","position_m":0.2,"lat":51.5918826,"lon":5.9970725,"level":null,"kind":"walk"}],"axis_start":{"lat":51.5918899,"lon":5.9971046},"axis_end":{"lat":51.5901538,"lon":5.9978151},"stop_boards":[]}
+  {"platform_id":"2994100","code":"2","mode":"rail","length_m":198.1,"access_points":[{"id":"node/5274235169","position_m":0.2,"lat":51.5918826,"lon":5.9970725,"level":null,"kind":"walk"}],"axis_start":{"lat":51.5918899,"lon":5.9971046},"axis_end":{"lat":51.5901538,"lon":5.9978151},"stop_boards":[]},
+  {"platform_id":"4264735","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4264736","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2994099","to_platform_id":"2994100","paths":[{"horizontal_m":41.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":6.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":12.5,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":7.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.6,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"walk","length_m":11.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":198.6,"to_position_m":0.2}]},
   {"from_platform_id":"2994100","to_platform_id":"2994099","paths":[{"horizontal_m":41.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":11.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":3.6,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":7.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":12.5,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"walk","length_m":6.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.2,"to_position_m":198.6}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4264735",
+  "4264736"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4264735: unmapped: no OSM bus platform within 150 m.",
+  "bus 4264736: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4264735, 1->bus 4264736, 2->bus 4264735, 2->bus 4264736, bus 4264735->1, bus 4264735->2, bus 4264736->1, bus 4264736->2.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
  ]
 }

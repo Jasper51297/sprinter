@@ -621,15 +621,24 @@ def test_a_change_too_slow_for_one_station_is_rejected(tmp_path: Path) -> None:
     assert any("best running path takes 162 s" in n for n in r.artefact.notes)
 
 
-def test_a_walk_to_a_tram_stop_may_take_longer(tmp_path: Path) -> None:
-    """With a tram stop on either side, the slow gate's limit is GATE_RUNNING_TRAM_S: tram stops
-    of a station lie up to 320 m from it (decision D31)."""
+@pytest.mark.parametrize(
+    ("mode", "tags"),
+    [
+        (Mode.TRAM, {"public_transport": "platform", "railway": "platform", "tram": "yes"}),
+        (Mode.BUS, {"public_transport": "platform", "highway": "platform", "bus": "yes"}),
+    ],
+)
+def test_a_walk_to_a_street_stop_may_take_longer(
+    tmp_path: Path, mode: Mode, tags: dict[str, str]
+) -> None:
+    """With a tram or bus stop on either side, the slow gate's limit is GATE_RUNNING_STREET_S:
+    tram stops of a station lie up to 320 m from it (decision D31), bus stops up to 400 m
+    (decision D32)."""
     o = OsmXml()
     a = o.rect(-50, 0, 50, 6, {**PLATFORM, "ref": "1"})[1]
-    tram = {"public_transport": "platform", "railway": "platform", "tram": "yes"}
-    b = o.rect(-50, 526, 50, 532, tram)[1]
+    b = o.rect(-50, 526, 50, 532, tags)[1]
     o.way([a[2], b[1]], {"highway": "footway"})  # 520 m straight: 162 s running
-    t = target(platform("A", "1", 0, 3), platform("T", None, 0, 529, Mode.TRAM))
+    t = target(platform("A", "1", 0, 3), platform("S", None, 0, 529, mode))
     r = _build(tmp_path, o, t)
     assert r.gates == [] and len(r.artefact.pairs) == 2
 
@@ -640,16 +649,83 @@ def test_a_walk_to_a_tram_stop_may_take_longer(tmp_path: Path) -> None:
         (Mode.RAIL, Mode.RAIL, quality.GATE_RUNNING_S),
         (Mode.RAIL, Mode.METRO, quality.GATE_RUNNING_S),
         (Mode.METRO, Mode.METRO, quality.GATE_RUNNING_S),
-        (Mode.RAIL, Mode.TRAM, quality.GATE_RUNNING_TRAM_S),
-        (Mode.TRAM, Mode.METRO, quality.GATE_RUNNING_TRAM_S),
-        (Mode.TRAM, Mode.TRAM, quality.GATE_RUNNING_TRAM_S),
+        (Mode.RAIL, Mode.TRAM, quality.GATE_RUNNING_STREET_S),
+        (Mode.TRAM, Mode.METRO, quality.GATE_RUNNING_STREET_S),
+        (Mode.TRAM, Mode.TRAM, quality.GATE_RUNNING_STREET_S),
+        (Mode.RAIL, Mode.BUS, quality.GATE_RUNNING_STREET_S),
+        (Mode.METRO, Mode.BUS, quality.GATE_RUNNING_STREET_S),
+        (Mode.TRAM, Mode.BUS, quality.GATE_RUNNING_STREET_S),
     ],
 )
-def test_the_slow_limit_depends_on_whether_a_tram_stop_is_involved(
+def test_the_slow_limit_depends_on_whether_a_street_stop_is_involved(
     a: Mode, b: Mode, limit: float
 ) -> None:
     assert quality.running_limit_s(a, b) == quality.running_limit_s(b, a) == limit
-    assert (quality.GATE_RUNNING_S, quality.GATE_RUNNING_TRAM_S) == (120.0, 240.0)
+    assert (quality.GATE_RUNNING_S, quality.GATE_RUNNING_STREET_S) == (120.0, 240.0)
+
+
+def bus_station(o: OsmXml) -> None:
+    """Track 1 with a long platform reached by ramps at both ends from a street at y = -20,
+    and two bus platforms beside that street (y = -32 to -28), west and east, 20 m apart."""
+    a = o.rect(-100, 0, 100, 6, {**PLATFORM, "ref": "1"})[1]
+    street = {x: o.node(x, -20) for x in (-150.0, -95.0, -30.0, -10.0, 10.0, 30.0, 95.0, 150.0)}
+    o.way(list(street.values()), {"highway": "footway"})
+    o.way([street[-95.0], a[0]], {"highway": "footway"})
+    o.way([street[95.0], a[1]], {"highway": "footway"})
+    bus = {"public_transport": "platform", "highway": "platform", "bus": "yes"}
+    for x0 in (-30.0, 10.0):
+        corner = o.rect(x0, -32, x0 + 20, -28, bus)[1]
+        o.way([corner[3], street[x0]], {"highway": "footway"})
+        o.way([corner[2], street[x0 + 20]], {"highway": "footway"})
+
+
+def test_bus_stops_are_routed_to_trains_but_not_to_each_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Decision D32: a station map routes the changes between its bus stops and its train,
+    metro and tram platforms, with the pair's own candidates only (no paths per access group,
+    decision D30); a change between two bus stops is left to the engine's street heuristic, and
+    the map is still complete (osm-routed)."""
+    o = OsmXml()
+    bus_station(o)
+    t = target(
+        platform("P1", "1", 0, 3),
+        platform("BA", "A", -20, -30, Mode.BUS),
+        platform("BB", "B", 20, -30, Mode.BUS),
+    )
+    r = _build(tmp_path, o, t)
+    a = r.artefact
+    routed = {(p.from_platform_id, p.to_platform_id) for p in a.pairs}
+    assert routed == {("P1", "BA"), ("BA", "P1"), ("P1", "BB"), ("BB", "P1")}
+    assert a.coverage == Coverage.OSM_ROUTED
+    for pair in a.pairs:
+        best = {pair.paths.index(quality.best_path(pair.paths, p)) for p in quality.PROFILES}
+        assert len(pair.paths) == max(best) + 1  # own candidates only
+    assert quality.routed_pair_count([p.mode for p in a.platforms]) == 4
+    rows = _rows(tables.render_tables([a], {a.complex_id: "tst"})[tables.TRANSFER_TIMES])
+    assert {(row["from_id"], row["to_id"]) for row in rows} == routed
+    (cov,) = _rows(tables.render_tables([a], {a.complex_id: "tst"})[tables.COVERAGE])
+    assert (cov["pairs"], cov["routed"]) == ("4", "4")
+    assert quality.group_paths_for(Mode.RAIL, Mode.TRAM)
+    assert not quality.group_paths_for(Mode.RAIL, Mode.BUS)
+    assert not quality.group_paths_for(Mode.BUS, Mode.METRO)
+    # Track 1 has two access groups (its ramps), so with paths per group it would have more.
+    monkeypatch.setattr(build, "group_paths_for", lambda a, b: True)
+    grouped = _build(tmp_path, o, t).artefact
+    assert sum(len(p.paths) for p in grouped.pairs) > sum(len(p.paths) for p in a.pairs)
+
+
+@pytest.mark.parametrize(
+    ("modes", "count"),
+    [
+        ([Mode.RAIL, Mode.RAIL], 2),
+        ([Mode.RAIL, Mode.BUS], 2),
+        ([Mode.BUS, Mode.BUS], 0),
+        ([Mode.RAIL, Mode.BUS, Mode.BUS, Mode.TRAM], 10),
+    ],
+)
+def test_routed_pair_count_leaves_out_pairs_of_bus_stops(modes: list[Mode], count: int) -> None:
+    assert quality.routed_pair_count(modes) == count
 
 
 def test_a_lift_ride_does_not_count_towards_the_slow_gate(tmp_path: Path) -> None:
@@ -795,6 +871,35 @@ def test_tram_stops_that_gtfs_cannot_place_are_ambiguous(tmp_path: Path) -> None
         (quality.Gate.PLATFORM_AMBIGUOUS, ("T1",)),
         (quality.Gate.PLATFORM_AMBIGUOUS, ("T2",)),
     ]
+
+
+def test_a_bus_stop_at_the_other_platform_leaves_the_tram_stops_ambiguous(tmp_path: Path) -> None:
+    """Bus stops and the other stops are gated apart (decision D32): trams share platforms with
+    buses, so a bus stop matched to the platform across the street does not settle where the
+    tram stops are, and the tram stops' verdict is the one without buses. The bus stops are
+    gated among themselves: one on each platform is no ambiguity, two on one platform with the
+    other matched to no bus stop are."""
+    o = OsmXml()
+    shared = {"public_transport": "platform", "railway": "platform", "tram": "yes", "bus": "yes"}
+    o.rect(-60, 0, 60, 4, shared)
+    o.rect(-60, 12, 60, 16, shared)
+    trams = (platform("T1", None, 0, 5, Mode.TRAM), platform("T2", None, 0, 6, Mode.TRAM))
+    buses = (platform("B1", None, 0, 3, Mode.BUS), platform("B2", None, 0, 13, Mode.BUS))
+    without = _build(tmp_path, o, target(*trams))
+    r = _build(tmp_path, o, target(*trams, *buses))
+    assert (
+        sorted(r.gates)
+        == sorted(without.gates)
+        == [
+            (quality.Gate.PLATFORM_AMBIGUOUS, ("T1",)),
+            (quality.Gate.PLATFORM_AMBIGUOUS, ("T2",)),
+        ]
+    )
+    assert r.artefact.unmapped_platforms == ["T1", "T2"]
+    assert not any(ids[0].startswith("B") for _, ids in r.gates)
+    two_buses = _build(tmp_path, o, target(buses[0], platform("B3", None, 0, 2, Mode.BUS)))
+    assert {ids for _, ids in two_buses.gates} == {("B1",), ("B3",)}
+    assert any("matched to no bus stop" in n for n in two_buses.artefact.notes)
 
 
 def test_a_negative_layer_at_ground_level_is_a_drawing_order(tmp_path: Path) -> None:
@@ -990,10 +1095,8 @@ def test_main_builds_requested_stations(
         },
     )
     for mod in (build, survey):
-        monkeypatch.setattr(mod, "fixture_snapshot", lambda *a: tmp_path)
-        monkeypatch.setattr(mod, "load_targets", lambda snap, codes: [t])
+        monkeypatch.setattr(mod, "choose_targets", lambda fixture, path, codes: [t])
         monkeypatch.setattr(mod, "ensure_clips", lambda targets, **kw: manifest)
-    monkeypatch.setattr(build, "station_codes", lambda snap: {t.complex_id: "tst"})
     out = tmp_path / "stations"
     gone = StationArtefact(
         complex_id="stoparea:gone",

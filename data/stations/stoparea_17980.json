@@ -1,0 +1,27 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17980",
+ "name": "Glanerbrug",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992829","code":null,"mode":"rail","length_m":121.1,"access_points":[{"id":"node/2335187285","position_m":0.0,"lat":52.2187656,"lon":6.973767,"level":null,"kind":"walk"}],"axis_start":{"lat":52.2187634,"lon":6.9737656},"axis_end":{"lat":52.2185505,"lon":6.9755067},"stop_boards":[]},
+  {"platform_id":"4259489","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4259498","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4259489",
+  "4259498"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "rail 2992829: GTFS has no platform code for rail; matched by mode and proximity to way/256558230 (nearest rail platform (21 m)).",
+  "bus 4259489: unmapped: no OSM bus platform within 150 m.",
+  "bus 4259498: unmapped: no OSM bus platform within 150 m.",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: rail 2992829->bus 4259489, rail 2992829->bus 4259498, bus 4259489->rail 2992829, bus 4259498->rail 2992829."
+ ]
+}

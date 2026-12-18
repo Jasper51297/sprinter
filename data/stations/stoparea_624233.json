@@ -2,21 +2,30 @@
  "format_version": 1,
  "complex_id": "stoparea:624233",
  "name": "Groot Hertoginnelaan",
- "coverage": "heuristic",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031010","code":null,"mode":"tram","length_m":26.0,"access_points":[{"id":"node/10273723288","position_m":0.0,"lat":52.0856921,"lon":4.2826588,"level":null,"kind":"walk"},{"id":"node/10273723289","position_m":26.0,"lat":52.0855134,"lon":4.2829059,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0856921,"lon":4.2826588},"axis_end":{"lat":52.0855134,"lon":4.2829059},"stop_boards":[]},
+  {"platform_id":"4031502","code":null,"mode":"bus","length_m":26.0,"access_points":[{"id":"node/10273723288","position_m":0.0,"lat":52.0856921,"lon":4.2826588,"level":null,"kind":"walk"},{"id":"node/10273723289","position_m":26.0,"lat":52.0855134,"lon":4.2829059,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0856921,"lon":4.2826588},"axis_end":{"lat":52.0855134,"lon":4.2829059},"stop_boards":[]},
+  {"platform_id":"4031509","code":null,"mode":"bus","length_m":26.0,"access_points":[{"id":"node/10273723288","position_m":0.0,"lat":52.0856921,"lon":4.2826588,"level":null,"kind":"walk"},{"id":"node/10273723289","position_m":26.0,"lat":52.0855134,"lon":4.2829059,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0856921,"lon":4.2826588},"axis_end":{"lat":52.0855134,"lon":4.2829059},"stop_boards":[]},
   {"platform_id":"4150178","code":null,"mode":"tram","length_m":43.8,"access_points":[{"id":"node/10273723296","position_m":0.0,"lat":52.0846396,"lon":4.2834824,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0846396,"lon":4.2834824},"axis_end":{"lat":52.084338,"lon":4.2838975},"stop_boards":[]}
  ],
- "pairs": [],
+ "pairs": [
+  {"from_platform_id":"4031010","to_platform_id":"4031502","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (Groot Hertoginnelaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031010","to_platform_id":"4031509","paths":[{"horizontal_m":81.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":81.0,"rise_m":0.0,"label":"same platform (Groot Hertoginnelaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031502","to_platform_id":"4031010","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (Groot Hertoginnelaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031509","to_platform_id":"4031010","paths":[{"horizontal_m":81.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":81.0,"rise_m":0.0,"label":"same platform (Groot Hertoginnelaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
+ ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031010: GTFS has no platform code for tram; matched by mode and proximity to way/1123380036 (nearest tram platform (1 m)).",
+  "bus 4031502: GTFS has no platform code for bus; matched by mode and proximity to way/1123380036 (nearest bus platform (1 m)).",
+  "bus 4031509: GTFS has no platform code for bus; matched by mode and proximity to way/1123380036 (nearest bus platform (73 m)).",
   "tram 4150178: GTFS has no platform code for tram; matched by mode and proximity to way/1123380040 (nearest tram platform (3 m)).",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031010->tram 4150178, tram 4150178->tram 4031010."
+  "6 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031010->tram 4150178, bus 4031502->tram 4150178, bus 4031509->tram 4150178, tram 4150178->tram 4031010, tram 4150178->bus 4031502, tram 4150178->bus 4031509."
  ]
 }

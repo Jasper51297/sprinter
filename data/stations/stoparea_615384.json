@@ -5,7 +5,7 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3980062","code":null,"mode":"tram","length_m":63.5,"access_points":[],"axis_start":{"lat":52.3733944,"lon":4.848471},"axis_end":{"lat":52.3728491,"lon":4.8487668},"stop_boards":[]},

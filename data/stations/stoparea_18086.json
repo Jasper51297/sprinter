@@ -2,23 +2,31 @@
  "format_version": 1,
  "complex_id": "stoparea:18086",
  "name": "Workum",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2994189","code":"1","mode":"rail","length_m":120.6,"access_points":[],"axis_start":{"lat":52.971132,"lon":5.45531},"axis_end":{"lat":52.9719943,"lon":5.4564132},"stop_boards":[]},
-  {"platform_id":"2994190","code":"2","mode":"rail","length_m":120.6,"access_points":[],"axis_start":{"lat":52.9711251,"lon":5.4553253},"axis_end":{"lat":52.9719814,"lon":5.456439},"stop_boards":[]}
+  {"platform_id":"2994190","code":"2","mode":"rail","length_m":120.6,"access_points":[],"axis_start":{"lat":52.9711251,"lon":5.4553253},"axis_end":{"lat":52.9719814,"lon":5.456439},"stop_boards":[]},
+  {"platform_id":"3964533","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4274637","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2994189","to_platform_id":"2994190","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"2994190","to_platform_id":"2994189","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3964533",
+  "4274637"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "1: OSM platform way/97702357 is not connected to any mapped pedestrian way.",
-  "2: OSM platform way/550707166 is not connected to any mapped pedestrian way."
+  "2: OSM platform way/550707166 is not connected to any mapped pedestrian way.",
+  "bus 3964533: unmapped: no OSM bus platform within 150 m.",
+  "bus 4274637: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3964533, 1->bus 4274637, 2->bus 3964533, 2->bus 4274637, bus 3964533->1, bus 3964533->2, bus 4274637->1, bus 4274637->2."
  ]
 }

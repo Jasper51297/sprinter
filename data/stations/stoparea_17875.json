@@ -2,14 +2,18 @@
  "format_version": 1,
  "complex_id": "stoparea:17875",
  "name": "Rijssen",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993728","code":"1","mode":"rail","length_m":259.3,"access_points":[{"id":"node/7074309689","position_m":0.3,"lat":52.3117215,"lon":6.5190645,"level":null,"kind":"walk"}],"axis_start":{"lat":52.31168,"lon":6.5191058},"axis_end":{"lat":52.3130103,"lon":6.5222434},"stop_boards":[{"position_m":24.7,"carriages":[2,9],"direction":"decreasing","track_ref":null},{"position_m":78.4,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":131.9,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":186.0,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":227.0,"carriages":[8],"direction":"increasing","track_ref":null},{"position_m":252.5,"carriages":[9],"direction":"increasing","track_ref":null}]},
-  {"platform_id":"2993729","code":"2","mode":"rail","length_m":259.0,"access_points":[{"id":"node/7074309689","position_m":0.1,"lat":52.3117215,"lon":6.5190645,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3116983,"lon":6.5190886},"axis_end":{"lat":52.3130342,"lon":6.5222157},"stop_boards":[{"position_m":78.3,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":131.2,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":185.1,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":225.9,"carriages":[8],"direction":"increasing","track_ref":null},{"position_m":252.2,"carriages":[9],"direction":"increasing","track_ref":null}]}
+  {"platform_id":"2993729","code":"2","mode":"rail","length_m":259.0,"access_points":[{"id":"node/7074309689","position_m":0.1,"lat":52.3117215,"lon":6.5190645,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3116983,"lon":6.5190886},"axis_end":{"lat":52.3130342,"lon":6.5222157},"stop_boards":[{"position_m":78.3,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":131.2,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":185.1,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":225.9,"carriages":[8],"direction":"increasing","track_ref":null},{"position_m":252.2,"carriages":[9],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"4258950","code":null,"mode":"bus","length_m":26.6,"access_points":[],"axis_start":{"lat":52.3114385,"lon":6.5195961},"axis_end":{"lat":52.3113428,"lon":6.5199544},"stop_boards":[]},
+  {"platform_id":"4258951","code":null,"mode":"bus","length_m":22.1,"access_points":[],"axis_start":{"lat":52.3113526,"lon":6.5195576},"axis_end":{"lat":52.3112948,"lon":6.5198684},"stop_boards":[]},
+  {"platform_id":"4258959","code":null,"mode":"bus","length_m":26.6,"access_points":[],"axis_start":{"lat":52.3114385,"lon":6.5195961},"axis_end":{"lat":52.3113428,"lon":6.5199544},"stop_boards":[]},
+  {"platform_id":"4259649","code":null,"mode":"bus","length_m":26.6,"access_points":[],"axis_start":{"lat":52.3114385,"lon":6.5195961},"axis_end":{"lat":52.3113428,"lon":6.5199544},"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993728","to_platform_id":"2993729","paths":[{"horizontal_m":49.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":49.5,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
@@ -17,6 +21,11 @@
  ],
  "unmapped_platforms": [],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4258950: GTFS has no platform code for bus; matched by mode and proximity to way/1470127976 (nearest bus platform (0 m)).",
+  "bus 4258951: GTFS has no platform code for bus; matched by mode and proximity to way/1470127977 (nearest bus platform (1 m)).",
+  "bus 4258959: GTFS has no platform code for bus; matched by mode and proximity to way/1470127976 (nearest bus platform (0 m)).",
+  "bus 4259649: GTFS has no platform code for bus; matched by mode and proximity to way/1470127976 (nearest bus platform (71 m)).",
+  "16 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4258950, 1->bus 4258951, 1->bus 4258959, 1->bus 4259649, 2->bus 4258950, 2->bus 4258951, 2->bus 4258959, 2->bus 4259649, bus 4258950->1, bus 4258950->2, bus 4258951->1, bus 4258951->2 (+4 more)."
  ]
 }

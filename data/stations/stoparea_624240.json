@@ -5,7 +5,7 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031023","code":null,"mode":"tram","length_m":45.0,"access_points":[{"id":"node/9492640020","position_m":43.6,"lat":52.0733512,"lon":4.2619331,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0731538,"lon":4.2613807},"axis_end":{"lat":52.0733629,"lon":4.2619446},"stop_boards":[]},

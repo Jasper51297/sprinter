@@ -20,8 +20,8 @@ from .build import OVERRIDES_DIR, StationReport, build_station, overrides_for
 from .download import DEFAULT_DIR, PBF_NAME
 from .extract import DEFAULT_CLIP_DIR, ensure_clips
 from .model import OsmData, load_osm
-from .quality import parse_gate_note
-from .targets import DEFAULT_FIXTURE, fixture_snapshot, load_targets, parse_stations
+from .quality import parse_gate_note, routed_pair_count
+from .targets import TARGETS_FILE, choose_targets, parse_stations
 
 
 def _count(c: Counter[str | None]) -> str:
@@ -77,7 +77,8 @@ def survey_markdown(r: StationReport, data: OsmData) -> str:
         f"### {a.name} ({r.target.iff_code}, `{a.complex_id}`)",
         "",
         f"- **Verdict:** `{a.coverage.value}`; {n - len(a.unmapped_platforms)}/{n} GTFS platforms "
-        f"mapped; {len(a.pairs)}/{n * (n - 1)} ordered pairs routed.",
+        f"mapped; {len(a.pairs)}/{routed_pair_count([p.mode for p in a.platforms])} ordered "
+        "pairs routed.",
         f"- Clip: {len(data.nodes)} nodes, {len(data.ways)} ways, {len(data.relations)} relations; "
         f"graph {g.stats.get('graph_nodes', 0)} nodes / {g.stats.get('graph_edges', 0)} edges.",
         "",
@@ -138,12 +139,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--stations", default="", help="IFF codes or complex ids; default: every target"
     )
-    parser.add_argument("--fixture", default=DEFAULT_FIXTURE)
+    parser.add_argument("--targets", type=Path, default=TARGETS_FILE, help="targets file")
+    parser.add_argument(
+        "--fixture", default=None, help="take the targets from this fixture's snapshot instead"
+    )
     parser.add_argument("--pbf", type=Path, default=DEFAULT_DIR / PBF_NAME)
     parser.add_argument("--clips", type=Path, default=DEFAULT_CLIP_DIR)
     parser.add_argument("--overrides", type=Path, default=OVERRIDES_DIR)
     args = parser.parse_args(argv)
-    targets = load_targets(fixture_snapshot(args.fixture), parse_stations(args.stations))
+    targets = choose_targets(args.fixture, args.targets, parse_stations(args.stations))
     manifest = ensure_clips(targets, pbf=args.pbf, clip_dir=args.clips)
     print(f"Source: {manifest.source.file}, OSM timestamp {manifest.source.osm_timestamp}\n")
     for t in targets:

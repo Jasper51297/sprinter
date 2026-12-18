@@ -1,0 +1,29 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17819",
+ "name": "Sliedrecht Baanhoek",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993835","code":"1","mode":"rail","length_m":120.0,"access_points":[{"id":"node/5801692370","position_m":27.2,"lat":51.8293381,"lon":4.742915,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8291086,"lon":4.7427622},"axis_end":{"lat":51.8300478,"lon":4.7436369},"stop_boards":[]},
+  {"platform_id":"4276022","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4276023","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4276024","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4276022",
+  "4276023",
+  "4276024"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4276022: unmapped: no OSM bus platform within 150 m.",
+  "bus 4276023: unmapped: no OSM bus platform within 150 m.",
+  "bus 4276024: unmapped: no OSM bus platform within 150 m.",
+  "6 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4276022, 1->bus 4276023, 1->bus 4276024, bus 4276022->1, bus 4276023->1, bus 4276024->1."
+ ]
+}

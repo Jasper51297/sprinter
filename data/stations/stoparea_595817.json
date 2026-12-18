@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:595817",
  "name": "Utrecht, P+R Science Park",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3924075","code":null,"mode":"bus","length_m":30.1,"access_points":[{"id":"node/6625044082","position_m":0.0,"lat":52.0918995,"lon":5.1776938,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0918995,"lon":5.1776938},"axis_end":{"lat":52.0919455,"lon":5.1781281},"stop_boards":[]},
+  {"platform_id":"3924076","code":null,"mode":"bus","length_m":30.9,"access_points":[{"id":"node/2677610961","position_m":0.0,"lat":52.0918112,"lon":5.1777127,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0918112,"lon":5.1777127},"axis_end":{"lat":52.0918575,"lon":5.1781587},"stop_boards":[]},
   {"platform_id":"3924077","code":"1","mode":"tram","length_m":85.8,"access_points":[],"axis_start":{"lat":52.0915615,"lon":5.176936},"axis_end":{"lat":52.0914261,"lon":5.1781719},"stop_boards":[]},
   {"platform_id":"3924078","code":"2","mode":"tram","length_m":85.8,"access_points":[],"axis_start":{"lat":52.0915615,"lon":5.176936},"axis_end":{"lat":52.0914261,"lon":5.1781719},"stop_boards":[]}
  ],
@@ -18,7 +20,10 @@
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3924075: GTFS has no platform code for bus; matched by mode and proximity to way/705281392 (nearest bus platform (2 m)).",
+  "bus 3924076: GTFS has no platform code for bus; matched by mode and proximity to way/287299001 (nearest bus platform (0 m)).",
   "1: OSM platform way/424037425 is not connected to any mapped pedestrian way.",
-  "2: OSM platform way/424037425 is not connected to any mapped pedestrian way."
+  "2: OSM platform way/424037425 is not connected to any mapped pedestrian way.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3924075->1, bus 3924075->2, bus 3924076->1, bus 3924076->2, 1->bus 3924075, 1->bus 3924076, 2->bus 3924075, 2->bus 3924076."
  ]
 }

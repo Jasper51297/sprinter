@@ -176,3 +176,15 @@ def test_a_complex_without_any_position_clips_nothing(
     assert t.anchors == ()
     entries = extract.clip(pbf, [t], tmp_path / "clips")
     assert (entries["stoparea:x"].nodes, entries["stoparea:x"].ways) == (0, 0)
+
+
+def test_bus_stops_are_no_clip_anchor() -> None:
+    """A complex has the same clip with or without its bus stops (decision D32), so its train,
+    metro and tram results do not change when buses are added."""
+    rail = platform("P1", "1", 0, 0)
+    bus = platform("B1", None, 0, 300, Mode.BUS)
+    tram = platform("T1", None, 50, 0, Mode.TRAM)
+    with_bus = extract.ClipTarget.for_complex(target(rail, tram, bus))
+    without = extract.ClipTarget.for_complex(target(rail, tram))
+    assert with_bus.anchors == without.anchors
+    assert (bus.lat, bus.lon) not in with_bus.anchors and (tram.lat, tram.lon) in with_bus.anchors

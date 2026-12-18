@@ -5,20 +5,27 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185894","code":null,"mode":"bus","length_m":37.9,"access_points":[{"id":"node/9495441351","position_m":0.0,"lat":52.0459654,"lon":4.3917745,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0459601,"lon":4.3917648},"axis_end":{"lat":52.0457078,"lon":4.3921388},"stop_boards":[]},
   {"platform_id":"4031486","code":null,"mode":"tram","length_m":44.5,"access_points":[{"id":"node/4762933830","position_m":0.0,"lat":52.0453551,"lon":4.3927632,"level":null,"kind":"walk"},{"id":"node/4762933831","position_m":44.4,"lat":52.0450607,"lon":4.3932052,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0453549,"lon":4.3927629},"axis_end":{"lat":52.0450602,"lon":4.3932052},"stop_boards":[]},
   {"platform_id":"4031487","code":null,"mode":"tram","length_m":44.5,"access_points":[{"id":"node/4762933830","position_m":0.0,"lat":52.0453551,"lon":4.3927632,"level":null,"kind":"walk"},{"id":"node/4762933831","position_m":44.4,"lat":52.0450607,"lon":4.3932052,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0453549,"lon":4.3927629},"axis_end":{"lat":52.0450602,"lon":4.3932052},"stop_boards":[]}
  ],
  "pairs": [
+  {"from_platform_id":"3185894","to_platform_id":"4031486","paths":[{"horizontal_m":114.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":7.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":84.0,"rise_m":0.0,"label":"Laan van Nootdorp (street)","safety_flags":[]},{"kind":"crossing","length_m":9.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":12.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"3185894","to_platform_id":"4031487","paths":[{"horizontal_m":114.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":7.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":84.0,"rise_m":0.0,"label":"Laan van Nootdorp (street)","safety_flags":[]},{"kind":"crossing","length_m":9.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":12.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4031486","to_platform_id":"3185894","paths":[{"horizontal_m":114.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":12.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":84.0,"rise_m":0.0,"label":"Laan van Nootdorp (street)","safety_flags":[]},{"kind":"walk","length_m":7.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"4031486","to_platform_id":"4031487","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform (way/483542795)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"4031487","to_platform_id":"3185894","paths":[{"horizontal_m":114.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":12.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":84.0,"rise_m":0.0,"label":"Laan van Nootdorp (street)","safety_flags":[]},{"kind":"walk","length_m":7.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"4031487","to_platform_id":"4031486","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform (way/483542795)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185894: GTFS has no platform code for bus; matched by mode and proximity to way/1030052958 (nearest bus platform (120 m)).",
   "tram 4031486: GTFS has no platform code for tram; matched by mode and proximity to way/483542795 (nearest tram platform (0 m)).",
-  "tram 4031487: GTFS has no platform code for tram; matched by mode and proximity to way/483542795 (nearest tram platform (2 m))."
+  "tram 4031487: GTFS has no platform code for tram; matched by mode and proximity to way/483542795 (nearest tram platform (2 m)).",
+  "4 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): bus 3185894->tram 4031486, bus 3185894->tram 4031487, tram 4031486->bus 3185894, tram 4031487->bus 3185894."
  ]
 }

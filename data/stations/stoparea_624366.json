@@ -2,24 +2,35 @@
  "format_version": 1,
  "complex_id": "stoparea:624366",
  "name": "Jonckbloetplein",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185852","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031262","code":null,"mode":"tram","length_m":43.7,"access_points":[{"id":"node/1518481741","position_m":43.7,"lat":52.0589338,"lon":4.3226622,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0587347,"lon":4.32211},"axis_end":{"lat":52.0589338,"lon":4.3226622},"stop_boards":[]},
-  {"platform_id":"4031263","code":null,"mode":"tram","length_m":43.9,"access_points":[{"id":"node/1518481731","position_m":43.9,"lat":52.0588679,"lon":4.3227213,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0586686,"lon":4.3221665},"axis_end":{"lat":52.0588679,"lon":4.3227213},"stop_boards":[]}
+  {"platform_id":"4031263","code":null,"mode":"tram","length_m":43.9,"access_points":[{"id":"node/1518481731","position_m":43.9,"lat":52.0588679,"lon":4.3227213,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0586686,"lon":4.3221665},"axis_end":{"lat":52.0588679,"lon":4.3227213},"stop_boards":[]},
+  {"platform_id":"4031762","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031763","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4031262","to_platform_id":"4031263","paths":[{"horizontal_m":14.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":4.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":7.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":43.7,"to_position_m":43.9}]},
   {"from_platform_id":"4031263","to_platform_id":"4031262","paths":[{"horizontal_m":14.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":7.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":4.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":43.9,"to_position_m":43.7}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185852",
+  "4031762",
+  "4031763"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185852: unmapped: no OSM bus platform within 150 m.",
   "tram 4031262: GTFS has no platform code for tram; matched by mode and proximity to way/138483302 (nearest tram platform (8 m)).",
   "tram 4031263: GTFS has no platform code for tram; matched by mode and proximity to way/138483265 (nearest tram platform (11 m)).",
+  "bus 4031762: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031763: unmapped: no OSM bus platform within 150 m.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185852->tram 4031262, bus 3185852->tram 4031263, tram 4031262->bus 3185852, tram 4031262->bus 4031762, tram 4031262->bus 4031763, tram 4031263->bus 3185852, tram 4031263->bus 4031762, tram 4031263->bus 4031763, bus 4031762->tram 4031262, bus 4031762->tram 4031263, bus 4031763->tram 4031262, bus 4031763->tram 4031263.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031262->tram 4031263, tram 4031263->tram 4031262."
  ]
 }

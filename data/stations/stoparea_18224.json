@@ -2,14 +2,18 @@
  "format_version": 1,
  "complex_id": "stoparea:18224",
  "name": "Bovenkarspel-Grootebroek",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992335","code":"1","mode":"rail","length_m":297.1,"access_points":[{"id":"node/1147148370","position_m":0.1,"lat":52.6950704,"lon":5.2358242,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6950782,"lon":5.2358231},"axis_end":{"lat":52.6951371,"lon":5.240225},"stop_boards":[{"position_m":73.1,"carriages":[2],"direction":"increasing","track_ref":"1"},{"position_m":128.3,"carriages":[4],"direction":"increasing","track_ref":"1"},{"position_m":182.4,"carriages":[6],"direction":"increasing","track_ref":"1"},{"position_m":236.3,"carriages":[8],"direction":"increasing","track_ref":"1"}]},
-  {"platform_id":"2992336","code":"2","mode":"rail","length_m":297.0,"access_points":[{"id":"node/1147148370","position_m":0.0,"lat":52.6950704,"lon":5.2358242,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6950652,"lon":5.2358244},"axis_end":{"lat":52.6951273,"lon":5.2402252},"stop_boards":[{"position_m":73.1,"carriages":[2],"direction":"increasing","track_ref":"2"},{"position_m":127.7,"carriages":[4],"direction":"increasing","track_ref":"2"},{"position_m":182.0,"carriages":[6],"direction":"increasing","track_ref":"2"},{"position_m":236.1,"carriages":[8],"direction":"increasing","track_ref":"2"}]}
+  {"platform_id":"2992336","code":"2","mode":"rail","length_m":297.0,"access_points":[{"id":"node/1147148370","position_m":0.0,"lat":52.6950704,"lon":5.2358242,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6950652,"lon":5.2358244},"axis_end":{"lat":52.6951273,"lon":5.2402252},"stop_boards":[{"position_m":73.1,"carriages":[2],"direction":"increasing","track_ref":"2"},{"position_m":127.7,"carriages":[4],"direction":"increasing","track_ref":"2"},{"position_m":182.0,"carriages":[6],"direction":"increasing","track_ref":"2"},{"position_m":236.1,"carriages":[8],"direction":"increasing","track_ref":"2"}]},
+  {"platform_id":"3890398","code":null,"mode":"bus","length_m":13.7,"access_points":[],"axis_start":{"lat":52.6952598,"lon":5.2352066},"axis_end":{"lat":52.695263,"lon":5.2354102},"stop_boards":[]},
+  {"platform_id":"3890400","code":null,"mode":"bus","length_m":7.9,"access_points":[],"axis_start":{"lat":52.6954085,"lon":5.2356854},"axis_end":{"lat":52.695411,"lon":5.2358021},"stop_boards":[]},
+  {"platform_id":"3890404","code":null,"mode":"bus","length_m":13.7,"access_points":[],"axis_start":{"lat":52.6952598,"lon":5.2352066},"axis_end":{"lat":52.695263,"lon":5.2354102},"stop_boards":[]},
+  {"platform_id":"3890405","code":null,"mode":"bus","length_m":13.7,"access_points":[],"axis_start":{"lat":52.6952598,"lon":5.2352066},"axis_end":{"lat":52.695263,"lon":5.2354102},"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2992335","to_platform_id":"2992336","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
@@ -17,6 +21,11 @@
  ],
  "unmapped_platforms": [],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3890398: GTFS has no platform code for bus; matched by mode and proximity to way/611260994 (nearest bus platform (8 m)).",
+  "bus 3890400: GTFS has no platform code for bus; matched by mode and proximity to way/611260993 (nearest bus platform (5 m)).",
+  "bus 3890404: GTFS has no platform code for bus; matched by mode and proximity to way/611260994 (nearest bus platform (5 m)).",
+  "bus 3890405: GTFS has no platform code for bus; matched by mode and proximity to way/611260994 (nearest bus platform (1 m)).",
+  "16 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3890398, 1->bus 3890400, 1->bus 3890404, 1->bus 3890405, 2->bus 3890398, 2->bus 3890400, 2->bus 3890404, 2->bus 3890405, bus 3890398->1, bus 3890398->2, bus 3890400->1, bus 3890400->2 (+4 more)."
  ]
 }

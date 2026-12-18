@@ -2,16 +2,18 @@
  "format_version": 1,
  "complex_id": "stoparea:624311",
  "name": "Haagse Markt",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031163","code":null,"mode":"tram","length_m":23.9,"access_points":[{"id":"node/4602374351","position_m":-0.0,"lat":52.0670145,"lon":4.2978052,"level":null,"kind":"walk"},{"id":"node/4602374356","position_m":23.5,"lat":52.0671833,"lon":4.298015,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0670003,"lon":4.2978379},"axis_end":{"lat":52.0671772,"lon":4.2980388},"stop_boards":[]},
   {"platform_id":"4031164","code":null,"mode":"tram","length_m":25.4,"access_points":[{"id":"node/4602374349","position_m":0.2,"lat":52.0669302,"lon":4.2979805,"level":null,"kind":"walk"},{"id":"node/4602374352","position_m":25.5,"lat":52.0671134,"lon":4.2982001,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0669375,"lon":4.2979573},"axis_end":{"lat":52.0671263,"lon":4.2981701},"stop_boards":[]},
   {"platform_id":"4031177","code":null,"mode":"tram","length_m":85.4,"access_points":[{"id":"node/1517945877","position_m":0.2,"lat":52.0665933,"lon":4.2978169,"level":null,"kind":"walk"},{"id":"node/10862093596","position_m":85.4,"lat":52.0659272,"lon":4.2984445,"level":null,"kind":"walk"}],"axis_start":{"lat":52.066595,"lon":4.2978162},"axis_end":{"lat":52.0659267,"lon":4.2984431},"stop_boards":[]},
-  {"platform_id":"4031178","code":null,"mode":"tram","length_m":65.6,"access_points":[{"id":"node/1517945865","position_m":0.1,"lat":52.0664876,"lon":4.2977471,"level":null,"kind":"walk"},{"id":"node/10862093599","position_m":65.5,"lat":52.0659811,"lon":4.2982411,"level":null,"kind":"walk"}],"axis_start":{"lat":52.06649,"lon":4.2977499},"axis_end":{"lat":52.065982,"lon":4.2982445},"stop_boards":[]}
+  {"platform_id":"4031178","code":null,"mode":"tram","length_m":65.6,"access_points":[{"id":"node/1517945865","position_m":0.1,"lat":52.0664876,"lon":4.2977471,"level":null,"kind":"walk"},{"id":"node/10862093599","position_m":65.5,"lat":52.0659811,"lon":4.2982411,"level":null,"kind":"walk"}],"axis_start":{"lat":52.06649,"lon":4.2977499},"axis_end":{"lat":52.065982,"lon":4.2982445},"stop_boards":[]},
+  {"platform_id":"4031681","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031682","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4031163","to_platform_id":"4031164","paths":[{"horizontal_m":23.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":4.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":14.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":-0.0,"to_position_m":0.2},{"horizontal_m":48.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":16.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":6.6,"rise_m":0.0,"label":"Hobbemaplein (street)","safety_flags":[]},{"kind":"crossing","length_m":8.5,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.9,"rise_m":0.0,"label":"Van der Vennestraat (street)","safety_flags":[]},{"kind":"walk","length_m":10.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":23.5,"to_position_m":25.5}]},
@@ -27,13 +29,19 @@
   {"from_platform_id":"4031178","to_platform_id":"4031164","paths":[{"horizontal_m":60.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":12.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":38.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.2}]},
   {"from_platform_id":"4031178","to_platform_id":"4031177","paths":[{"horizontal_m":23.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":14.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":0.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":65.5,"to_position_m":85.4},{"horizontal_m":27.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":12.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":4.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.2}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4031681",
+  "4031682"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031163: GTFS has no platform code for tram; matched by mode and proximity to way/465243263 (nearest tram platform (3 m)).",
   "tram 4031164: GTFS has no platform code for tram; matched by mode and proximity to way/465243262 (nearest tram platform (2 m)).",
   "tram 4031177: GTFS has no platform code for tram; matched by mode and proximity to way/464912430 (nearest tram platform (1 m)).",
   "tram 4031178: GTFS has no platform code for tram; matched by mode and proximity to way/464912431 (nearest tram platform (1 m)).",
+  "bus 4031681: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031682: unmapped: no OSM bus platform within 150 m.",
+  "16 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031163->bus 4031681, tram 4031163->bus 4031682, tram 4031164->bus 4031681, tram 4031164->bus 4031682, tram 4031177->bus 4031681, tram 4031177->bus 4031682, tram 4031178->bus 4031681, tram 4031178->bus 4031682, bus 4031681->tram 4031163, bus 4031681->tram 4031164, bus 4031681->tram 4031177, bus 4031681->tram 4031178 (+4 more).",
   "10 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031163->tram 4031164, tram 4031163->tram 4031177, tram 4031163->tram 4031178, tram 4031164->tram 4031163, tram 4031164->tram 4031178, tram 4031177->tram 4031163, tram 4031177->tram 4031178, tram 4031178->tram 4031163, tram 4031178->tram 4031164, tram 4031178->tram 4031177."
  ]
 }

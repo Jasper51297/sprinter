@@ -5,7 +5,7 @@
  "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992694","code":"1","mode":"rail","length_m":269.5,"access_points":[],"axis_start":{"lat":51.4520791,"lon":5.4549241},"axis_end":{"lat":51.450238,"lon":5.457471},"stop_boards":[{"position_m":132.5,"carriages":[4],"direction":"decreasing","track_ref":null}]},

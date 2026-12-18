@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:615363",
  "name": "Oranjebaan",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3894813","code":null,"mode":"bus","length_m":33.8,"access_points":[{"id":"node/2315624126","position_m":0.0,"lat":52.3036422,"lon":4.8708631,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3036422,"lon":4.8708631},"axis_end":{"lat":52.303524,"lon":4.8713214},"stop_boards":[]},
+  {"platform_id":"3894814","code":null,"mode":"bus","length_m":42.1,"access_points":[{"id":"node/2315624124","position_m":42.1,"lat":52.3028245,"lon":4.872972,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3029791,"lon":4.8724067},"axis_end":{"lat":52.3028235,"lon":4.8729713},"stop_boards":[]},
   {"platform_id":"3980812","code":null,"mode":"tram","length_m":84.0,"access_points":[{"id":"node/1923339544","position_m":57.3,"lat":52.3033728,"lon":4.8720361,"level":null,"kind":"walk"},{"id":"node/1923339581","position_m":63.1,"lat":52.3034241,"lon":4.8720582,"level":null,"kind":"stairs"},{"id":"node/1923339476@area way/181982925","position_m":74.8,"lat":52.3035275,"lon":4.8720932,"level":"area way/181982925","kind":"lift"},{"id":"node/1923339555","position_m":78.6,"lat":52.303557,"lon":4.8721301,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3028769,"lon":4.8717934},"axis_end":{"lat":52.303607,"lon":4.8721349},"stop_boards":[]},
   {"platform_id":"3981183","code":null,"mode":"tram","length_m":84.0,"access_points":[{"id":"node/1923339544","position_m":57.3,"lat":52.3033728,"lon":4.8720361,"level":null,"kind":"walk"},{"id":"node/1923339581","position_m":63.1,"lat":52.3034241,"lon":4.8720582,"level":null,"kind":"stairs"},{"id":"node/1923339476@area way/181982925","position_m":74.8,"lat":52.3035275,"lon":4.8720932,"level":"area way/181982925","kind":"lift"},{"id":"node/1923339555","position_m":78.6,"lat":52.303557,"lon":4.8721301,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.3028769,"lon":4.8717934},"axis_end":{"lat":52.303607,"lon":4.8721349},"stop_boards":[]}
  ],
@@ -18,7 +20,10 @@
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3894813: GTFS has no platform code for bus; matched by mode and proximity to way/549425709 (nearest bus platform (3 m)).",
+  "bus 3894814: GTFS has no platform code for bus; matched by mode and proximity to way/222610509 (nearest bus platform (5 m)).",
   "tram 3980812: GTFS has no platform code for tram; matched by mode and proximity to way/181982925 (nearest tram platform (1 m)).",
-  "tram 3981183: GTFS has no platform code for tram; matched by mode and proximity to way/181982925 (nearest tram platform (0 m))."
+  "tram 3981183: GTFS has no platform code for tram; matched by mode and proximity to way/181982925 (nearest tram platform (0 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3894813->tram 3980812, bus 3894813->tram 3981183, bus 3894814->tram 3980812, bus 3894814->tram 3981183, tram 3980812->bus 3894813, tram 3980812->bus 3894814, tram 3981183->bus 3894813, tram 3981183->bus 3894814."
  ]
 }

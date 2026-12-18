@@ -2,19 +2,25 @@
  "format_version": 1,
  "complex_id": "stoparea:17886",
  "name": "Klarenbeek",
- "coverage": "heuristic",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993227","code":"1","mode":"rail","length_m":136.6,"access_points":[{"id":"node/10612163825","position_m":0.1,"lat":52.1778938,"lon":6.0844847,"level":null,"kind":"walk"}],"axis_start":{"lat":52.177879,"lon":6.0844707},"axis_end":{"lat":52.177316,"lon":6.0862517},"stop_boards":[{"position_m":66.2,"carriages":[3],"direction":"increasing","track_ref":null}]},
-  {"platform_id":"2993228","code":"2","mode":"rail","length_m":164.8,"access_points":[{"id":"node/2312689333","position_m":163.1,"lat":52.1781751,"lon":6.0839162,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1788604,"lon":6.0817999},"axis_end":{"lat":52.1781763,"lon":6.0839455},"stop_boards":[{"position_m":71.2,"carriages":[3],"direction":"decreasing","track_ref":null}]}
+  {"platform_id":"2993228","code":"2","mode":"rail","length_m":164.8,"access_points":[{"id":"node/2312689333","position_m":163.1,"lat":52.1781751,"lon":6.0839162,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1788604,"lon":6.0817999},"axis_end":{"lat":52.1781763,"lon":6.0839455},"stop_boards":[{"position_m":71.2,"carriages":[3],"direction":"decreasing","track_ref":null}]},
+  {"platform_id":"3192444","code":null,"mode":"bus","length_m":8.7,"access_points":[{"id":"node/11541689528","position_m":0.0,"lat":52.1781087,"lon":6.084801,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1781087,"lon":6.084801},"axis_end":{"lat":52.1780331,"lon":6.0848362},"stop_boards":[]}
  ],
- "pairs": [],
+ "pairs": [
+  {"from_platform_id":"2993227","to_platform_id":"3192444","paths":[{"horizontal_m":116.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":47.7,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"crossing","length_m":36.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":25.1,"rise_m":0.0,"label":"Hoofdweg (street)","safety_flags":[]},{"kind":"walk","length_m":6.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.0}]},
+  {"from_platform_id":"3192444","to_platform_id":"2993227","paths":[{"horizontal_m":116.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":6.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":25.1,"rise_m":0.0,"label":"Hoofdweg (street)","safety_flags":[]},{"kind":"crossing","length_m":36.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":47.7,"rise_m":0.0,"label":"path","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.1}]}
+ ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+  "bus 3192444: GTFS has no platform code for bus; matched by mode and proximity to way/1242087779 (nearest bus platform (8 m)).",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1, 2->bus 3192444, bus 3192444->2.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->bus 3192444, bus 3192444->1."
  ]
 }

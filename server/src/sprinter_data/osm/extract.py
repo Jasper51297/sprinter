@@ -1,7 +1,8 @@
 """Clip the Netherlands extract to the surroundings of each target complex, with pyosmium.
 
 For every complex, keep the OSM elements within ``CLIP_RADIUS_M`` of its centre or of any of
-its GTFS platforms, completed so the clip is self-contained:
+its GTFS train, metro and tram platforms (``ClipTarget.for_complex``), completed so the clip is
+self-contained:
 
 1. nodes inside the radius (one Python pass over the nodes, grid-indexed);
 2. ways that use any of those nodes, and relations that reference them (libosmium, C++);
@@ -34,13 +35,15 @@ from pathlib import Path
 import osmium
 from pydantic import BaseModel, ConfigDict
 
+from sprinter_contracts.common import Mode
+
 from .download import DEFAULT_DIR, PBF_NAME, DownloadError, OsmSource, read_source_info
 from .geo import LAT_M, LON_M_AT_EQUATOR, distance_m
 from .targets import (
+    TARGETS_FILE,
     TargetComplex,
-    fixture_snapshot,
+    choose_targets,
     known_position,
-    load_targets,
     parse_stations,
 )
 
@@ -67,8 +70,11 @@ class ClipTarget:
 
     @classmethod
     def for_complex(cls, c: TargetComplex, radius_m: float = CLIP_RADIUS_M) -> ClipTarget:
-        """Anchors: the complex centre and every platform, where GTFS gives a position."""
-        anchors = [(c.lat, c.lon), *((p.lat, p.lon) for p in c.platforms)]
+        """Anchors: the complex centre and every train, metro and tram platform, where GTFS
+        gives a position. Bus stops are no anchor, so a complex has the same clip with or
+        without its bus stops, and what is built for its other platforms does not change when
+        buses are added (stop boards depend on the tracks a clip holds)."""
+        anchors = [(c.lat, c.lon), *((p.lat, p.lon) for p in c.platforms if p.mode != Mode.BUS)]
         known = [a for a in anchors if known_position(*a)]
         return cls(c.file_stem, c.complex_id, tuple(dict.fromkeys(known)), radius_m)
 
@@ -401,8 +407,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pbf", type=Path, default=DEFAULT_DIR / PBF_NAME)
     parser.add_argument("--out", type=Path, default=DEFAULT_CLIP_DIR)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--targets", type=Path, default=TARGETS_FILE, help="targets file")
+    parser.add_argument(
+        "--fixture", default=None, help="take the targets from this fixture's snapshot instead"
+    )
     args = parser.parse_args(argv)
-    targets = load_targets(fixture_snapshot(), parse_stations(args.stations))
+    targets = choose_targets(args.fixture, args.targets, parse_stations(args.stations))
     manifest = ensure_clips(targets, pbf=args.pbf, clip_dir=args.out, force=args.force)
     for e in manifest.clips.values():
         print(f"{e.complex_id}: {e.file} nodes={e.nodes} ways={e.ways} relations={e.relations}")

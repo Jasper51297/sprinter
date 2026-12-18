@@ -14,8 +14,8 @@ platform or ordered pair, in a format that ``parse_gate_note`` reads back for th
 - ``detour``: every remaining candidate is longer than ``GATE_DETOUR_FACTOR`` × the straight
   line between its end points + ``GATE_DETOUR_SLACK_M``;
 - ``slow``: the running profile's best path takes longer than ``running_limit_s``, lift rides
-  excluded: ``GATE_RUNNING_S``, or ``GATE_RUNNING_TRAM_S`` when either platform is a tram
-  stop.
+  excluded: ``GATE_RUNNING_S``, or ``GATE_RUNNING_STREET_S`` when either platform is a tram or
+  bus stop.
 
 The thresholds are explained in docs/station-coverage.md, "Plausibility gates".
 
@@ -51,10 +51,14 @@ GATE_DETOUR_SLACK_M = 150.0
 GATE_RUNNING_S = 120.0
 """The running profile's best path between two train or metro platforms may take at most this
 long, lift rides excluded."""
-GATE_RUNNING_TRAM_S = 240.0
-"""The same limit when either platform is a tram stop. Tram stops join a station up to 320 m
-from it (decision D31), outside the station building; on OSM of 2026-12-14 the running profile's
-best path to them takes up to 229 s (Rotterdam Noord to Kootsekade, 308 m from the station)."""
+GATE_RUNNING_STREET_S = 240.0
+"""The same limit when either platform is a tram or bus stop, at street level outside the
+station building. Tram stops join a station up to 320 m from it (decision D31), bus stops up to
+400 m (decision D32); on OSM of 2026-12-14 the running profile's best path to them takes up to
+229 s (Rotterdam Noord to the tram stop Kootsekade, 308 m from the station) and, with a bus
+stop, up to 163 s (Amsterdam Zuid)."""
+STREET_MODES = frozenset({Mode.TRAM, Mode.BUS})
+"""Modes whose stops are at street level, outside the station building."""
 
 PROFILES: tuple[MobilityProfile, ...] = tuple(DEFAULT_PROFILES[p] for p in PROFILE_ORDER)
 RUNNING = DEFAULT_PROFILES["running"]
@@ -128,7 +132,26 @@ def walking_s(path: PathFeatures, profile: MobilityProfile, on_platform_m: float
 
 def running_limit_s(a: Mode, b: Mode) -> float:
     """The ``slow`` gate's limit for a pair of platforms of modes ``a`` and ``b``."""
-    return GATE_RUNNING_TRAM_S if Mode.TRAM in (a, b) else GATE_RUNNING_S
+    return GATE_RUNNING_STREET_S if STREET_MODES & {a, b} else GATE_RUNNING_S
+
+
+def routes_pair(a: Mode, b: Mode) -> bool:
+    """Whether a station map routes an ordered pair of platforms of modes ``a`` and ``b``:
+    every pair except two bus stops (decision D32), whose change the engine estimates with its
+    street heuristic."""
+    return not (a == Mode.BUS and b == Mode.BUS)
+
+
+def routed_pair_count(modes: Sequence[Mode]) -> int:
+    """How many ordered pairs of the platforms of ``modes`` a station map routes."""
+    n, buses = len(modes), sum(1 for m in modes if m == Mode.BUS)
+    return n * (n - 1) - buses * (buses - 1)
+
+
+def group_paths_for(a: Mode, b: Mode) -> bool:
+    """Whether a pair gets paths per access group (decision D30) after its own candidates:
+    not when either platform is a bus stop."""
+    return Mode.BUS not in (a, b)
 
 
 def running_s_without_lifts(path: PathFeatures) -> float:

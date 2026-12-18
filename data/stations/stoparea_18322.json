@@ -5,19 +5,22 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992480","code":"1a","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
-  {"platform_id":"2992481","code":"1b","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+  {"platform_id":"2992481","code":"1b","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4258864","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [
   "2992480",
-  "2992481"
+  "2992481",
+  "4258864"
  ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4258864: unmapped: no OSM bus platform within 150 m.",
   "gate platform-far: 1a: OSM platform way/1462061539 with ref 1a is 57 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2992480]",
   "gate platform-far: 1b: OSM platform way/1462061534 with ref 1b is 65 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2992481]"
  ]

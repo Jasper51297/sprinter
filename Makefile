@@ -11,7 +11,7 @@ SNAPSHOTS := data/runtime/snapshots
 RESOLVED  := data/runtime/verify/resolved-cases.json
 
 .PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check
-.PHONY: osm-download stations station osm-survey
+.PHONY: osm-download station-targets stations station osm-survey
 
 # ---- Setup, checks, verification, codegen, fixtures ---------------------------------------------
 .PHONY: help setup lint format typecheck test verify cases lookup check fixtures codegen codegen-check bench test-py golden-outcomes
@@ -147,7 +147,7 @@ local-logs: ## Follow the local test containers' logs
 	$(LOCAL_COMPOSE) logs -f
 
 # ---- Station artefacts from OpenStreetMap -----------------------------------------------------
-.PHONY: osm-download stations station osm-survey
+.PHONY: osm-download station-targets stations station osm-survey
 
 osm-download: ## Download the Geofabrik Netherlands OSM extract once (~1.4 GB, data/raw/osm)
 	cd server && uv run python -m sprinter_data.osm.download
@@ -156,9 +156,18 @@ osm-download: ## Download the Geofabrik Netherlands OSM extract once (~1.4 GB, d
 # They, and STATION, reach the command through the environment, never through the shell's parser.
 OSM_ARGS = $${OSM_PBF_FILE:+--pbf="$$OSM_PBF_FILE"} $${OSM_CLIPS_DIR:+--clips="$$OSM_CLIPS_DIR"}
 
+# The targets of the station maps: every complex with 2+ platforms, one of them train, metro or
+# tram, in the full GTFS-NL feed of the fixtures (FEED_DIR holds NL-20261211/) on their dates.
+station-targets: export TARGETS_FEED = $(FEED_DIR)/NL-20261211/NL-20261211.gtfs.zip
+station-targets: export TARGETS_WORKDIR = $(abspath $(FIXTURE_WORKDIR))
+station-targets: ## Station-map targets (data/fixtures/station-targets) from a downloaded GTFS-NL zip (FEED_DIR=dir)
+	@test -f "$$TARGETS_FEED" || { echo 'download the source feed first (see data/fixtures/timetables/README.md)'; exit 1; }
+	cd server && uv run python -m sprinter_data.osm.targets --gtfs="$$(cd .. && realpath "$$TARGETS_FEED")" \
+		--dates=20261214,20261215 --workdir="$$TARGETS_WORKDIR"
+
 stations: export OSM_PBF_FILE = $(OSM_PBF)
 stations: export OSM_CLIPS_DIR = $(OSM_CLIPS)
-stations: ## Station maps (data/stations) from OSM for every complex with 2+ platforms, and their CSV tables
+stations: ## Station maps (data/stations) from OSM for every station-map target, and their CSV tables
 	cd server && uv run python -m sprinter_data.osm.build $(OSM_ARGS)
 
 station: export OSM_PBF_FILE = $(OSM_PBF)

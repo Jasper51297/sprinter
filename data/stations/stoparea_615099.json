@@ -2,21 +2,32 @@
  "format_version": 1,
  "complex_id": "stoparea:615099",
  "name": "Noorderpark",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3184393","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3979933","code":"2","mode":"metro","length_m":127.2,"access_points":[{"id":"node/5737582309","position_m":94.4,"lat":52.3889712,"lon":4.9187402,"level":null,"kind":"escalator"},{"id":"node/5737582485","position_m":94.5,"lat":52.388956,"lon":4.9187643,"level":null,"kind":"escalator"},{"id":"node/5737582488","position_m":94.6,"lat":52.3889371,"lon":4.9187941,"level":null,"kind":"walk"},{"id":"node/5737582484@area way/604753312","position_m":108.4,"lat":52.389023,"lon":4.9189402,"level":"area way/604753312","kind":"lift"}],"axis_start":{"lat":52.3883817,"lon":4.9177333},"axis_end":{"lat":52.389151,"lon":4.9191259},"stop_boards":[]},
-  {"platform_id":"3980581","code":"1","mode":"metro","length_m":127.2,"access_points":[{"id":"node/5737582309","position_m":94.4,"lat":52.3889712,"lon":4.9187402,"level":null,"kind":"escalator"},{"id":"node/5737582485","position_m":94.5,"lat":52.388956,"lon":4.9187643,"level":null,"kind":"escalator"},{"id":"node/5737582488","position_m":94.6,"lat":52.3889371,"lon":4.9187941,"level":null,"kind":"walk"},{"id":"node/5737582484@area way/604753312","position_m":108.4,"lat":52.389023,"lon":4.9189402,"level":"area way/604753312","kind":"lift"}],"axis_start":{"lat":52.3883817,"lon":4.9177333},"axis_end":{"lat":52.389151,"lon":4.9191259},"stop_boards":[]}
+  {"platform_id":"3980581","code":"1","mode":"metro","length_m":127.2,"access_points":[{"id":"node/5737582309","position_m":94.4,"lat":52.3889712,"lon":4.9187402,"level":null,"kind":"escalator"},{"id":"node/5737582485","position_m":94.5,"lat":52.388956,"lon":4.9187643,"level":null,"kind":"escalator"},{"id":"node/5737582488","position_m":94.6,"lat":52.3889371,"lon":4.9187941,"level":null,"kind":"walk"},{"id":"node/5737582484@area way/604753312","position_m":108.4,"lat":52.389023,"lon":4.9189402,"level":"area way/604753312","kind":"lift"}],"axis_start":{"lat":52.3883817,"lon":4.9177333},"axis_end":{"lat":52.389151,"lon":4.9191259},"stop_boards":[]},
+  {"platform_id":"3980727","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3981214","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"3979933","to_platform_id":"3980581","paths":[{"horizontal_m":163.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":163.4,"rise_m":0.0,"label":"same platform (platform (way/604753312)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"3980581","to_platform_id":"3979933","paths":[{"horizontal_m":163.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":163.4,"rise_m":0.0,"label":"same platform (platform (way/604753312)): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3184393",
+  "3980727",
+  "3981214"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3184393: unmapped: no OSM bus platform within 150 m.",
+  "bus 3980727: unmapped: no OSM bus platform within 150 m.",
+  "bus 3981214: unmapped: no OSM bus platform within 150 m.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3184393->2, bus 3184393->1, 2->bus 3184393, 2->bus 3980727, 2->bus 3981214, 1->bus 3184393, 1->bus 3980727, 1->bus 3981214, bus 3980727->2, bus 3980727->1, bus 3981214->2, bus 3981214->1."
  ]
 }
