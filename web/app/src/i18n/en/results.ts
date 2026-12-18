@@ -49,7 +49,7 @@ export const results = {
   'results.window': 'searched departures {from}–{to}',
   'results.emptyPast':
     'Nothing leaving now or later arrives by {time}. Choose a later time, or leave after a time instead.',
-  'results.emptyUnreachable': 'No trains, metros or trams connect these two stations.',
+  'results.emptyUnreachable': 'No trains, metros, trams or buses connect these two stations.',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).
@@ -183,6 +183,10 @@ export const results = {
   'results.metroPlatform': 'metro platform',
   'results.tramStop': 'tram stop',
   'results.tramStopCode': 'stop {code}',
+  'results.busStop': 'bus stop',
+  'results.busStopCode': 'stop {code}',
+  'results.busLine': 'Bus {line}',
+  'results.rideToward': '{ride} → {headsign}',
 
   // Realtime (domain/realtime.ts).
   'results.realtime.unavailable': 'live data unavailable',

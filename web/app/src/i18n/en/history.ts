@@ -45,6 +45,8 @@ export const history = {
   'history.platform.metro': 'metro platform',
   'history.platform.tram': 'tram stop',
   'history.platform.tramCode': 'stop {code}',
+  'history.platform.bus': 'bus stop',
+  'history.platform.busCode': 'stop {code}',
   'history.platform.unknown': 'platform ?',
   'history.platform.gone': 'platform ? ({id})',
   'history.learned.none': 'none for this transfer',

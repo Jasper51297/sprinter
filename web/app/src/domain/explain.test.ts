@@ -131,7 +131,7 @@ describe('writing explanations', () => {
     // A mode the app has no word for: the server's sentence.
     expect(otherMode('cable-car')).toBe('the server sentence');
     expect(assumptionText(assumption('gates'))).toBe(
-      'includes 10 s to check out and in at the ticket gates or card readers (a change between train, metro or tram)',
+      'includes 10 s to check out and in at the ticket gates or card readers (a change between train, metro, tram or bus)',
     );
     setLanguageChoice('nl');
     expect(riskDriverText(driver('no-delay-history.tram'))).toBe(
@@ -144,7 +144,17 @@ describe('writing explanations', () => {
       'nog geen vertragingshistorie voor deze vervoerssoort (veerboot)',
     );
     expect(assumptionText(assumption('gates'))).toBe(
-      'inclusief 10 s om uit en in te checken bij de poortjes of incheckpalen (een overstap tussen trein, metro of tram)',
+      'inclusief 10 s om uit en in te checken bij de poortjes of incheckpalen (een overstap tussen trein, metro, tram of bus)',
+    );
+  });
+
+  it('says why a change onto a bus at an estimated time has no chance', () => {
+    expect(riskDriverText(driver('bus-time-approximate'))).toBe(
+      "the bus's time at this stop is an estimate: it may leave early, so the chance is not estimated",
+    );
+    setLanguageChoice('nl');
+    expect(riskDriverText(driver('bus-time-approximate'))).toBe(
+      'de tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken, dus de kans wordt niet geschat',
     );
   });
 

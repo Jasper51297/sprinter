@@ -133,6 +133,19 @@ export const MODE_LABEL: Readonly<Record<Mode, string>> = {
   },
 };
 
+/** The order in which a stop's modes are named. */
+const MODE_ORDER: readonly Mode[] = ['rail', 'metro', 'tram', 'bus', 'ferry'];
+
+/**
+ * The modes of a station or stop in words, in a fixed order: 'Tram · Bus'. A mode the app has
+ * no word for is left out; '' when none is left.
+ */
+export function modesText(modes: readonly string[]): string {
+  return MODE_ORDER.filter((m) => modes.includes(m))
+    .map((m) => modeText(m))
+    .join(' · ');
+}
+
 /**
  * Rows of the time breakdown, in the order of docs/transfer-model.md. The learned correction's
  * note says what it rests on (`learned` of the estimate; a search saved by an earlier app version
@@ -190,15 +203,24 @@ export function stationName(lookup: SearchLookup, complexIdx: number): string {
 
 /**
  * 'platform 5a', 'metro platform', 'stop A' or 'tram stop' (a tram stop with or without its
- * code), or 'platform ?' when unknown.
+ * code), 'stop B' or 'bus stop' (a bus stop with or without its code), or 'platform ?' when
+ * unknown. `vehicle` is the mode of the ride that uses the stop, when known: a stop served by
+ * both tram and bus is a tram stop in the timetable, and reads as a bus stop for a bus.
  */
-export function platformLabel(lookup: SearchLookup, platformIdx: number | null): string {
+export function platformLabel(
+  lookup: SearchLookup,
+  platformIdx: number | null,
+  vehicle?: Mode,
+): string {
   if (platformIdx === null) {
     return t('results.platformUnknown');
   }
   const p = lookup.platforms[platformIdx];
   if (p === undefined) {
     return t('results.platformUnknown');
+  }
+  if (p.mode === 'bus' || (p.mode === 'tram' && vehicle === 'bus')) {
+    return p.code === null ? t('results.busStop') : t('results.busStopCode', { code: p.code });
   }
   if (p.mode === 'tram') {
     return p.code === null ? t('results.tramStop') : t('results.tramStopCode', { code: p.code });
@@ -209,14 +231,42 @@ export function platformLabel(lookup: SearchLookup, platformIdx: number | null):
   return t('results.platform', { code: p.code });
 }
 
-/** 'IC 2811' style label for a trip. */
+/** The mode of a ride, when the lookup knows the trip. */
+export function tripMode(lookup: SearchLookup, tripIdx: number): Mode | undefined {
+  return lookup.trips[tripIdx]?.mode;
+}
+
+/**
+ * 'IC 2811' style label for a trip; a bus by its line, 'Bus 12' ('Bus' when the timetable gives
+ * no line).
+ */
 export function tripLabel(lookup: SearchLookup, tripIdx: number): string {
   const trip = lookup.trips[tripIdx];
   if (trip === undefined) {
     return t('results.unknownTrain');
   }
+  if (trip.mode === 'bus') {
+    // A search saved by an earlier app version has no line.
+    const line: unknown = trip.line;
+    return typeof line === 'string' && line !== ''
+      ? t('results.busLine', { line })
+      : modeText('bus');
+  }
   const product = trip.product ?? modeText(trip.mode);
   return trip.trainNumber === null ? product : `${product} ${trip.trainNumber}`;
+}
+
+/**
+ * A ride's label as a journey's legs show it: a bus with where it is going, 'Bus 12 → Zeist
+ * Busstation' (at a stop, its line and direction tell buses apart); every other ride as
+ * `tripLabel`.
+ */
+export function rideLabel(lookup: SearchLookup, tripIdx: number): string {
+  const label = tripLabel(lookup, tripIdx);
+  const trip = lookup.trips[tripIdx];
+  return trip?.mode === 'bus' && trip.headsign !== null && trip.headsign !== ''
+    ? t('results.rideToward', { ride: label, headsign: trip.headsign })
+    : label;
 }
 
 /** Union of the safety flags on an itinerary's transfers. */

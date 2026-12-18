@@ -1,7 +1,7 @@
 /**
- * Finding a station by what you type: part of its name, its station code ("asd", "ut"), another
- * name it is known by (an alias the server sends: "Den Bosch", or the name of a tram or metro stop
- * merged into the station, "Weena" for Stadhuis), with small typos.
+ * Finding a station or stop by what you type: part of its name, its station code ("asd", "ut"),
+ * another name it is known by (an alias the server sends: "Den Bosch", or the name of a metro,
+ * tram or bus stop merged into the station, "Weena" for Stadhuis), with small typos.
  *
  * Names and queries are compared in a folded form: accents removed ("ü" → "u"), apostrophes
  * removed, every other character that is not a letter or digit a space, lower case, and a
@@ -19,16 +19,21 @@
  *    of 8 letters or more ("schiedm" → Schiedam Centrum); only for words of 4 letters or more;
  * 7. the query (3 letters or more) appears anywhere in the name.
  *
- * A match on an alias counts half a tier less than the same match on the name. Within a tier the
- * stations keep the server's order (by name).
+ * A match on an alias counts half a tier less than the same match on the name. Within a tier,
+ * train stations (`modes` holds rail) come before other stops, and otherwise the stations keep
+ * the server's order (by name).
+ *
+ * The folded words of each station are worked out once and kept for as long as the station
+ * object lives, so typing into a list of some 20,000 stops folds only the query.
  */
 
-/** What matching needs of a station: its name, code and other names. */
+/** What matching needs of a station: its name, code, other names and modes. */
 export interface Matchable {
   readonly id: string;
   readonly name: string;
   readonly code: string | null;
   readonly aliases?: readonly string[] | null | undefined;
+  readonly modes?: readonly string[] | null | undefined;
 }
 
 /** The words of a name or query in folded form. */
@@ -124,32 +129,70 @@ function wordsMatch(
 
 const prefix = (q: string, w: string): boolean => w.startsWith(q);
 
+/** Folded words, with the words joined by spaces and without them. */
+interface Words {
+  readonly words: readonly string[];
+  readonly spaced: string;
+  readonly compact: string;
+}
+
+function wordsOf(words: readonly string[]): Words {
+  return { words, spaced: words.join(' '), compact: words.join('') };
+}
+
 /** The tier of a match of the query against one name (see the module comment); null: none. */
-function nameTier(query: readonly string[], name: readonly string[]): number | null {
-  const q = query.join(' ');
-  const n = name.join(' ');
+function nameTier(query: Words, name: Words): number | null {
+  const q = query.spaced;
+  const n = name.spaced;
   if (n === q) {
     return 1;
   }
   if (n.startsWith(q)) {
     return 2;
   }
-  if (wordsMatch(query, name, true, prefix)) {
+  if (wordsMatch(query.words, name.words, true, prefix)) {
     return 3;
   }
-  if (wordsMatch(query, name, false, prefix)) {
+  if (wordsMatch(query.words, name.words, false, prefix)) {
     return 4;
   }
-  if (name.join('').startsWith(query.join(''))) {
+  if (name.compact.startsWith(query.compact)) {
     return 5;
   }
-  if (wordsMatch(query, name, false, (a, b) => prefix(a, b) || nearPrefix(a, b))) {
+  if (wordsMatch(query.words, name.words, false, (a, b) => prefix(a, b) || nearPrefix(a, b))) {
     return 6;
   }
   if (q.length >= 3 && n.includes(q)) {
     return 7;
   }
   return null;
+}
+
+/** A station's name, code and other names in folded form. */
+interface Folded {
+  readonly name: Words;
+  readonly code: string;
+  readonly aliases: readonly (readonly [alias: string, words: Words])[];
+}
+
+const FOLDED = new WeakMap<Matchable, Folded>();
+
+function folded(station: Matchable): Folded {
+  let f = FOLDED.get(station);
+  if (f === undefined) {
+    f = {
+      name: wordsOf(foldWords(station.name)),
+      code: station.code === null ? '' : foldWords(station.code).join(''),
+      aliases: (station.aliases ?? []).map((alias) => [alias, wordsOf(foldWords(alias))] as const),
+    };
+    FOLDED.set(station, f);
+  }
+  return f;
+}
+
+/** True for a train station: its modes hold rail. */
+export function isTrainStation(station: Matchable): boolean {
+  return station.modes?.includes('rail') === true;
 }
 
 /** A station that matched, with the alias it matched on (null: its own name or code). */
@@ -168,29 +211,31 @@ export function findStations<S extends Matchable>(
   if (words.length === 0) {
     return [];
   }
-  const scored: { match: StationMatch<S>; tier: number; order: number }[] = [];
+  const q = wordsOf(words);
+  const scored: { match: StationMatch<S>; tier: number; rank: number; order: number }[] = [];
   stations.forEach((station, order) => {
     let best: { tier: number; alias: string | null } | null = null;
-    const code = station.code === null ? '' : foldWords(station.code).join('');
-    if (words.length === 1 && code !== '' && words[0] === code) {
+    const f = folded(station);
+    if (words.length === 1 && f.code !== '' && words[0] === f.code) {
       best = { tier: 0, alias: null };
     }
-    const own = nameTier(words, foldWords(station.name));
+    const own = nameTier(q, f.name);
     if (own !== null && (best === null || own < best.tier)) {
       best = { tier: own, alias: null };
     }
-    for (const alias of station.aliases ?? []) {
-      const tier = nameTier(words, foldWords(alias));
+    for (const [alias, aliasWords] of f.aliases) {
+      const tier = nameTier(q, aliasWords);
       if (tier !== null && (best === null || tier + 0.5 < best.tier)) {
         best = { tier: tier + 0.5, alias };
       }
     }
     if (best !== null) {
-      scored.push({ match: { station, alias: best.alias }, tier: best.tier, order });
+      const rank = isTrainStation(station) ? 0 : 1;
+      scored.push({ match: { station, alias: best.alias }, tier: best.tier, rank, order });
     }
   });
   return scored
-    .sort((a, b) => a.tier - b.tier || a.order - b.order)
+    .sort((a, b) => a.tier - b.tier || a.rank - b.rank || a.order - b.order)
     .slice(0, limit)
     .map((s) => s.match);
 }

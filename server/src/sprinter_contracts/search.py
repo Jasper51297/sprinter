@@ -327,6 +327,10 @@ class TripInfo(ApiContract):
     id: str
     train_number: str | None
     product: str | None
+    line: str | None = Field(
+        description="The line's public name (GTFS route_short_name: '12' for a bus, 'E' for a "
+        "metro); null when the timetable has none."
+    )
     headsign: str | None
     mode: Mode
     service_date: str
@@ -498,11 +502,15 @@ class StationOption(ApiContract):
     aliases: list[str] = Field(
         description="Other names people use (config/station-aliases.yaml): nicknames, short "
         "forms, former names; then the names of the stop areas merged into the station (a "
-        "tram or metro stop's own name)."
+        "metro, tram or bus stop's own name)."
     )
     nearest_excluded: bool = Field(
         description="True when the app must never offer this station as the nearest one: it "
         "has no position, or no real name (RET stop areas named 'Onbekend')."
+    )
+    modes: list[Mode] = Field(
+        description="The modes of the station's stops and of the trips that call there, each "
+        "once, sorted by name: ['bus', 'rail'] for a station with bus stops."
     )
 
 

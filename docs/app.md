@@ -399,18 +399,27 @@ so typing replaces it. Typing shows up to eight matching stations from the serve
 (`GET /api/station-options`); tap one, or move through them with the arrow keys and take one
 with Enter (the field is an ARIA combobox and its list a listbox, so focus stays in the field).
 How many stations match is announced to screen readers (the live region is always in the page,
-so its first count is read out too). With nothing typed, the list shows
-"Use my location" (where the browser can give a position) and then the stations of your latest
-searches (at most 8, newest first; see "What the app keeps on the phone"). A tap on a field that
-already has focus opens its list again.
+so its first count is read out too). The list holds train stations and metro, tram and bus
+stops (each a complex of the server's timetable). Each entry shows the name, the name it matched
+in brackets when that is another name ("Stadhuis (Weena)"), and a train station's code ("UT");
+a stop that is not a train station shows its modes instead, in the order train, metro, tram,
+bus, ferry ("Amsterdam, Leidseplein Tram · Bus"), from the option's `modes`. With nothing typed,
+the list shows "Use my location" (where the browser can give a position) and then the stations of
+your latest searches (at most 8, newest first; see "What the app keeps on the phone"). A tap on a
+field that already has focus opens its list again.
 
 **Use my location** (decision D26, `web/app/src/domain/location.ts`). The browser asks you once
 whether Sprinter may use your position; the app asks for it once per tap (a position up to a
-minute old will do, within 15 s). The nearest station is worked out on the phone, from the
-positions in the station list, skipping stations without a position and those the server flags
-(`nearestExcluded`: stations abroad, RET "Onbekend" stop areas). The field shows that station,
-and a line under it says "Nearest station: Schiedam Centrum, 350 m away." with "Your location
-stays on this phone: only the station goes to your Sprinter server." The position is never
+minute old will do, within 15 s). The nearest stop of any mode and the nearest train station
+(an option whose `modes` holds rail) are worked out on the phone, from the positions in the
+station list, skipping stations without a position and those the server flags
+(`nearestExcluded`: stations abroad, RET "Onbekend" stop areas). The field shows the nearest
+stop, and a line under it says "Nearest station: Schiedam Centrum, 350 m away." for a train
+station, or "Nearest stop: Schiedam, Broersvest, 10 m away." for another stop; then a button
+"Use the nearest train station: Schiedam Centrum, 30 m away" puts that station in the field
+instead (no button when the nearest stop is a train station, or no train station has a
+position). Below the two fields: "Your location stays on this phone: only the station goes to your
+Sprinter server." The position is never
 stored and never sent; only the chosen station's id goes into the search. A refused position
 says "Sprinter may not use your location. Allow it in your browser's settings, or type a
 station."; a position that cannot be found, or a browser without one, says so too. This is the
@@ -434,9 +443,18 @@ is found by "hertogenbosch" and "'s-hertogenbosch"). Matches come in tiers, best
 
 A station option carries the other names it is known by (`aliases`): those the server's
 `config/station-aliases.yaml` gives, such as "Den Bosch" for 's-Hertogenbosch, then the names
-of the tram and metro stop areas merged into the station, such as "Weena" for Stadhuis. A match
-on one counts half a tier below the same match on the name, and the list shows the name it
-matched in brackets ("Stadhuis (Weena)"). Within a tier, stations keep the server's order (by name).
+of the metro, tram and bus stop areas merged into the station, such as "Weena" for Stadhuis. A
+match on one counts half a tier below the same match on the name, and the list shows the name it
+matched in brackets ("Stadhuis (Weena)"). Within a tier, train stations come first, then the
+other stops; otherwise the server's order (by name) holds: "schiedam" lists Schiedam Centrum
+before the bus stop Schiedam, Broersvest. Each option's folded names are worked out once, when
+it is first matched, and kept with it.
+
+**A search that takes a while** (`web/app/src/components/SlowSearchNote.tsx`). While a search
+runs, the Search button reads "Searching…"; once it has run for 1.5 s (`SLOW_SEARCH_MS`), a status
+line above it says "Searching with buses can take a few seconds." The line is always in the page
+(empty until then), so screen readers announce it. Live mode's "Search again" shows the same
+line.
 
 **When.** First **Leave at** or **Arrive by** (decision D24). Then a row of chips: **Now** (the
 default, only when leaving) searches from the exact current time; **Today**,
@@ -544,8 +562,8 @@ later than the latest official option and still arrives in time if you make its 
 An arrive-by answer can be empty for a reason the server names (`result.arriveByEmpty`); the
 screen then says it instead of showing the two lists: `past`, "Nothing leaving now or later
 arrives by 09:00. Choose a later time, or leave after a time instead." (also when the clock cut
-the window and nothing left in it arrives in time), or `unreachable`, "No trains, metros or trams
-connect these two stations." An empty answer without a reason shows the lists' own empty lines.
+the window and nothing left in it arrives in time), or `unreachable`, "No trains, metros, trams or
+buses connect these two stations." An empty answer without a reason shows the lists' own empty lines.
 An answer without options has nothing to keep current, so the refresh line says only how fresh
 it is.
 
@@ -555,9 +573,16 @@ with a known chance below it.
 
 Tapping an option opens it leg by leg: each ride with times and platforms, and each change with
 its platforms, available time and slack. A rail platform reads "platform 5a", a metro platform
-"metro platform", a tram stop "stop A" when GTFS-NL gives it a code and "tram stop" otherwise
-(Dutch: "spoor 5a", "metroperron", "perron A", "tramhalte"); a ride without a product name or
-number is named by its mode ("Tram"). Every change has a "Transfer details" button. Tight
+"metro platform", a tram stop "stop A" when GTFS-NL gives it a code and "tram stop" otherwise,
+a bus stop "stop B" or "bus stop" (Dutch: "spoor 5a", "metroperron", "perron A", "tramhalte",
+"halte B", "bushalte"). A stop served by both tram and bus is a tram stop in the timetable; for
+a bus ride, or a change to or from one, it reads as a bus stop (`platformLabel` takes the ride's
+mode). A bus ride reads "Bus 12 → Zeist Busstation": its line (`TripInfo.line`, GTFS
+`route_short_name`) and its headsign, so it can be told apart from the other buses at the stop
+("Bus" without a line, no arrow without a headsign). Elsewhere (the official options' list, live
+mode, logged outcomes) a bus is "Bus 12". A train is named by its product and number ("Intercity
+2811"); another ride without a product name or number by its mode ("Tram"). Every change has a
+"Transfer details" button. Tight
 changes also show the chance (with the slack and risk icons) and a "Live mode" button, and a
 bottom button goes live for the tight change with the least slack. The option counts down to its
 departure and refreshes by itself like the results, while its departure is ahead.
@@ -610,7 +635,7 @@ One change, in full:
 - **where the time goes**: getting off, along the platforms (noted "best door", or "from coach 3
   of 8" with coach advice), walking or
   running, stairs/escalators/lifts, checking out and in (10 s at the ticket gates or card readers
-  between two different modes of train, metro and tram, decisions M7 and M16),
+  between two different modes of train, metro, tram and bus, decisions M7, M16 and M19),
   the operator's door-close lead (counted only when your profile respects the whistle, then
   marked "operator rule, never reduced"; otherwise 0 and marked "not counted"), your reserve and
   the learned correction, with the total and its uncertainty (1 σ). The learned correction's note
@@ -634,7 +659,7 @@ A full-screen view meant to be read at arm's length while running:
 - a countdown to the moment the doors close (the departure minus the operator's door-close lead),
   shown whatever your whistle setting;
 - the currently assigned platform, marked "live", "planned" or "CHANGED": a train's platform by
-  its code ("14"), a metro platform or tram stop as the itinerary names it ("stop A");
+  its code ("14"), a metro platform, tram or bus stop as the itinerary names it ("stop A");
 - on NO-GO, a framed **Fallback**: the train to take instead and when you would arrive; on
   other verdicts the fallback is a single line;
 - below: arrival and departure with their delays, the slack, which coach to ride in (one line,
@@ -687,8 +712,8 @@ estimate: The timetable on your server was updated after this search. Search aga
 4. Otherwise: negative slack is **NO-GO**; slack under 30 seconds is **TIGHT**; more is **GO**.
    The slack is measured against **your own estimate** for the change (your profile, your
    whistle setting), also on an official option where the itinerary shows NS's change time.
-5. If one side has no live data at all (a tram or metro has no train number), the answer is at
-   most TIGHT.
+5. If one side has no live data at all (a metro, tram or bus has no train number), the answer is
+   at most TIGHT ("One side has no live data (tram, metro or bus): planned times used.").
 6. **Whistle warning** (decision M11): when your profile does not respect the whistle and the
    slack is shorter than the operator's door-close lead, or the whistle has already gone, the
    screen shows "You'd board after the whistle: NS doesn't allow this and the doors may already
@@ -990,7 +1015,9 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   placeholders and plural shapes, no key defined twice, and no words outside them in the app's
   source; plurals, numbers, dates and durations per language; failure messages that follow a
   change of language; station matching (codes, "'s-", accents, aliases, word starts, typos,
-  "utrecht c" first) and the combobox's arrow keys; the picker's 5-minute steps, its start at
+  "utrecht c" first, train stations before other stops) and the combobox's arrow keys; a stop
+  labelled with its modes; the note after 1.5 s of searching, with fake timers; the picker's
+  5-minute steps, its start at
   the next mark (also across midnight), days and DST; "Now" sending the exact time; swap; recent
   stations per account, removed at sign-out; countdowns, the refresh every 60 s with fake timers,
   its pause while hidden, the `Retry-After` after a rate limit, its stop after the last departure,
@@ -1004,8 +1031,9 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   "Still on time", "No official option arrives in time") in both languages; favourites searched
   in one tap, added once, at most 20, a gone station not tappable, renamed, reordered and removed
   with the whole list sent, a refused change said, names checked before sending; the nearest
-  station from a stand-in position, flagged and position-less stations skipped, distances, the
-  position in no request, a refused or missing position said, from the keyboard too, and nothing
+  stop and the nearest train station from a stand-in position (a bus stop first, the station's
+  button, no button when the nearest stop is the station, in Dutch too), flagged and
+  position-less stations skipped, distances, the position in no request, a refused or missing position said, from the keyboard too, and nothing
   offered without a position; a station found by an alias; every risk-driver and assumption code
   written in both languages, an unknown code shown in the server's English, and the whistle
   sentence kept, and any code with a missing or renamed parameter or a value the app has no word
@@ -1044,8 +1072,8 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   following the phone; an arrive-by search (the request without `departAfter`, the later
   departure and the lateness if missed); favourites (one tap searches leaving now, the chosen
   pair added, renamed and removed, each `PUT` with the whole list); "Use my location" with the
-  position allowed (`context.setGeolocation`: the nearest station, and no request carrying the
-  position) and refused; the walkthrough once (`PUT /api/account/settings`, gone after a
+  position allowed (`context.setGeolocation`: the nearest stop, a bus stop, then the nearest
+  train station from its button, and no request carrying the position) and refused; the walkthrough once (`PUT /api/account/settings`, gone after a
   reload, and an axe scan of the open dialog); and an axe-core scan (`@axe-core/playwright`, WCAG
   2.0–2.2 A and AA rules) of the search screen, results, an option, its transfer detail,
   Favourites, History, Profiles, Settings and the sign-in screen, in both themes, and in Dutch in

@@ -27,7 +27,7 @@ export const auth = {
   'auth.signIn.noAdmin':
     'Deze Sprinter-server heeft nog geen beheerdersaccount, en er is geen apparaattoken ingesteld om er een te maken (SPRINTER_DEVICE_TOKEN_SHA256 op de server). Tot die tijd kan niemand een account aanmaken.',
   'auth.signIn.intro':
-    'Sprinter zoekt krappe trein-, metro- en tramverbindingen en laat elke verbinding zien als een gok. Log in met de toegangssleutel die je maakte toen je je account aanmaakte (Face ID, vingerafdruk of je schermvergrendeling).',
+    'Sprinter zoekt krappe trein-, metro-, tram- en busverbindingen en laat elke verbinding zien als een gok. Log in met de toegangssleutel die je maakte toen je je account aanmaakte (Face ID, vingerafdruk of je schermvergrendeling).',
   'auth.signIn.button': 'Inloggen met een toegangssleutel',
   'auth.signIn.createAccount': 'Account aanmaken',
   'auth.signIn.createAccountInvite': 'Account aanmaken (met een uitnodigingslink)',

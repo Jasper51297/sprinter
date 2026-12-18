@@ -1,9 +1,11 @@
 // The search screen: "Now" searches from the exact time; a day and a time in 5-minute steps,
 // starting at the next mark; swapping from and to; recent stations kept per account on the phone
-// and removed at sign-out; smart station matching in the field.
-import { screen, waitFor, within } from '@testing-library/react';
+// and removed at sign-out; smart station matching in the field; stops that are not train stations
+// labelled with their modes; a note when a search takes a while.
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SLOW_SEARCH_MS } from '../components/SlowSearchNote.tsx';
 import { amsterdamToEpoch } from '../domain/time.ts';
 import { setLanguageChoice } from '../i18n/index.ts';
 import { ACCOUNT_ID, freshStore, renderApp, SAMPLE_NOW, searchSample } from '../test/helpers.tsx';
@@ -258,5 +260,72 @@ describe('the station field with a screen reader', () => {
     await user.click(from);
     await user.keyboard('ut');
     expect(region).toHaveTextContent(/stations? found/);
+  });
+});
+
+describe('stops that are not train stations', () => {
+  it('labels a stop with its modes and lists train stations first on an equal match', async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(await screen.findByLabelText('From'));
+    // By name the bus stop comes first; the train station leads all the same.
+    await user.keyboard('schiedam');
+    const list = screen.getByRole('listbox', { name: 'Stations for ‘From’' });
+    const shown = () =>
+      within(list)
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+    expect(shown()).toEqual(['Schiedam Centrum SDM', 'Schiedam, Broersvest Bus']);
+    await user.clear(screen.getByLabelText('From'));
+    await user.keyboard('leidseplein');
+    expect(shown()).toEqual(['Amsterdam, Leidseplein Tram · Bus']);
+    await user.keyboard('{Enter}');
+    expect(screen.getByLabelText('From')).toHaveValue('Amsterdam, Leidseplein');
+  });
+
+  it('labels them in Dutch with a Dutch phone', async () => {
+    setLanguageChoice('nl');
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(await screen.findByLabelText('Van'));
+    await user.keyboard('leidseplein');
+    expect(screen.getByRole('option', { name: /Leidseplein/ })).toHaveTextContent(
+      'Amsterdam, Leidseplein Tram · Bus',
+    );
+  });
+});
+
+describe('a search that takes a while', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('says after a moment that searching with buses can take a few seconds', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const engine = fixtureEngine();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const search = engine.search.bind(engine);
+    engine.search = async (request) => {
+      await gate;
+      return search(request);
+    };
+    await renderApp({ engine });
+    await pickStations(user);
+    const note = 'Searching with buses can take a few seconds.';
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(screen.getByRole('button', { name: 'Searching…' })).toBeDisabled();
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_SEARCH_MS - 200));
+    expect(screen.queryByText(note)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(screen.getByText(note)).toHaveAttribute('role', 'status');
+    release();
+    await screen.findByRole('heading', { name: 'Sprinter bets' });
+    expect(screen.queryByText(note)).toBeNull();
   });
 });

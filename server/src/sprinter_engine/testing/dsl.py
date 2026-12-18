@@ -16,9 +16,12 @@ UTC offset (default +1, Dutch winter time) and has no DST. Station keys become c
 code, and '<key>-<mode>-<code>' or '<key>-<mode>' for the other stops.
 
 A platform is named by its code, or by ``(code, mode)`` for a stop that is not rail with a code
-or metro without one (``("A", "tram")``, ``(None, "tram")``). A station's stops without a mode
+or metro without one (``("A", "tram")``, ``(None, "bus")``). A station's stops without a mode
 are metro without a code and rail with one, unless the station names its mode. In a trip, a
 stop is first looked for among the stops of the trip's mode.
+
+Every stop of a trip is a timing point (GTFS ``timepoint`` 1) unless the trip names its station
+in ``approximate``: there the published times are an estimate (``timepoint`` 0).
 
 The snapshot uses ``TEST_MODE_CONFIG`` unless ``network(modes=...)`` gives another mode
 configuration (one with tram, for instance).
@@ -133,6 +136,7 @@ class _PendingTrip:
     mode: Mode | None
     service_date: str | None
     headsign: str | None
+    approximate: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,15 +257,22 @@ class NetworkBuilder:
         mode: Mode | None = None,
         service_date: str | None = None,
         headsign: str | None = None,
+        approximate: Sequence[str] = (),
     ) -> NetworkBuilder:
         """A trip. For a rail trip the label's last number becomes the train number
         ('IC 3567' → '3567'); other trips have none. The first stop does not let passengers off
-        and the last does not let them board."""
+        and the last does not let them board. ``approximate`` names the stations (keys) where
+        the trip's times are an estimate, not a timing point."""
         if len(stops) < 2:
             raise ValueError(f"trip '{label}' needs at least 2 stops")
         if any(t.label == label for t in self._trips):
             raise ValueError(f"trip '{label}' defined twice")
-        self._trips.append(_PendingTrip(label, tuple(stops), mode, service_date, headsign))
+        unknown = set(approximate) - {stop[0] for stop in stops}
+        if unknown:
+            raise ValueError(f"trip '{label}' does not stop at {sorted(unknown)}")
+        self._trips.append(
+            _PendingTrip(label, tuple(stops), mode, service_date, headsign, frozenset(approximate))
+        )
         return self
 
     def walk(
@@ -305,7 +316,17 @@ class NetworkBuilder:
         routes: list[Route] = []
         trips: list[Trip] = []
         cols: dict[str, list[int]] = {
-            k: [] for k in ("trip", "seq", "platform", "arrival", "departure", "pickup", "drop")
+            k: []
+            for k in (
+                "trip",
+                "seq",
+                "platform",
+                "arrival",
+                "departure",
+                "pickup",
+                "drop",
+                "timepoint",
+            )
         }
         for t_idx, pending in enumerate(self._trips):
             date = pending.service_date or self._service_date
@@ -347,6 +368,7 @@ class NetworkBuilder:
                 cols["departure"].append(departure)
                 cols["pickup"].append(1 if i == len(pending.stops) - 1 else 0)
                 cols["drop"].append(1 if i == 0 else 0)
+                cols["timepoint"].append(0 if stop[0] in pending.approximate else 1)
         events = StopEvents(
             trip_idx=np.array(cols["trip"], dtype=np.int32),
             seq=np.array(cols["seq"], dtype=np.int32),
@@ -355,7 +377,7 @@ class NetworkBuilder:
             departure=np.array(cols["departure"], dtype=np.int64),
             pickup=np.array(cols["pickup"], dtype=np.uint8),
             drop_off=np.array(cols["drop"], dtype=np.uint8),
-            timepoint=np.ones(len(cols["drop"]), dtype=np.uint8),
+            timepoint=np.array(cols["timepoint"], dtype=np.uint8),
         )
         labels: dict[str, int] = {}
         for i, pending in enumerate(self._trips):

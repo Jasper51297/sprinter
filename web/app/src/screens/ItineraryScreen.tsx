@@ -14,9 +14,10 @@ import {
   decisiveTransfer,
   estimateLabel,
   platformLabel,
+  rideLabel,
   riskText,
   stationName,
-  tripLabel,
+  tripMode,
   whistleWarning,
 } from '../domain/present.ts';
 import { formatClock, formatDuration } from '../domain/time.ts';
@@ -120,14 +121,22 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
         {it.legs.map((leg, i) =>
           leg.kind === 'ride' ? (
             <li key={i} className="leg ride">
-              <strong>{tripLabel(lookup, leg.tripIdx)}</strong>
+              <strong>{rideLabel(lookup, leg.tripIdx)}</strong>
               <span>
                 {formatClock(leg.departure)} {stationOfPlatform(lookup, leg.from.plannedIdx)},{' '}
-                {platformLabel(lookup, leg.from.actualIdx ?? leg.from.plannedIdx)}
+                {platformLabel(
+                  lookup,
+                  leg.from.actualIdx ?? leg.from.plannedIdx,
+                  tripMode(lookup, leg.tripIdx),
+                )}
               </span>
               <span>
                 {formatClock(leg.arrival)} {stationOfPlatform(lookup, leg.to.plannedIdx)},{' '}
-                {platformLabel(lookup, leg.to.actualIdx ?? leg.to.plannedIdx)}
+                {platformLabel(
+                  lookup,
+                  leg.to.actualIdx ?? leg.to.plannedIdx,
+                  tripMode(lookup, leg.tripIdx),
+                )}
               </span>
             </li>
           ) : (
@@ -139,8 +148,12 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
               </strong>
               <span>
                 {t('results.transferLine', {
-                  from: platformLabel(lookup, leg.from.plannedIdx),
-                  to: platformLabel(lookup, leg.to.plannedIdx),
+                  from: platformLabel(
+                    lookup,
+                    leg.from.plannedIdx,
+                    tripMode(lookup, leg.inboundTripIdx),
+                  ),
+                  to: platformLabel(lookup, leg.to.plannedIdx, tripMode(lookup, leg.onwardTripIdx)),
                   available: formatDuration(leg.availableS),
                   slack: Math.round(leg.slackS),
                 })}

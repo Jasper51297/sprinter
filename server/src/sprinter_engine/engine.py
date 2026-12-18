@@ -1063,6 +1063,7 @@ class SprinterEngine:
                 unvalidated_positions=self.personal.unvalidated_positions(ctx)
                 if needed is personal
                 else (),
+                onward_timepoint=bool(events.timepoint[out_ride.board_event]),
             )
         )
         # Decision M11 (CLAUDE.md rule 7): say so whenever this change needs boarding after the

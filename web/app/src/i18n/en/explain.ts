@@ -52,6 +52,8 @@ export const explain = {
     "meets NS's change time ({official}); your profile has no walking path here",
   'explain.driver.positionUnvalidated':
     "the train's position {source} is not yet validated against where trains stop, so the chance is not estimated",
+  'explain.driver.busTimeApproximate':
+    "the bus's time at this stop is an estimate: it may leave early, so the chance is not estimated",
   'explain.driver.estimateShort': 'your estimate needs {short} more than the time available',
   'explain.driver.boardsAfterWhistle':
     'boarding {into} into the last {lead} before departure: the operator does not allow it and the doors may already be closing',
@@ -75,7 +77,7 @@ export const explain = {
     'estimated station layout: no station map for this platform pair',
   'explain.assumption.lift': 'uses a lift: no path with stairs or escalators exists',
   'explain.assumption.gates':
-    'includes {seconds} to check out and in at the ticket gates or card readers (a change between train, metro or tram)',
+    'includes {seconds} to check out and in at the ticket gates or card readers (a change between train, metro, tram or bus)',
   'explain.assumption.learnedSpeed':
     'includes a correction learned from your logged outcomes: speed ×{factor} (from {outcomes})',
   'explain.assumption.learnedSpeedAndPair':

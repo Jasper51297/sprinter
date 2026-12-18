@@ -59,6 +59,7 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "boards-after-whistle": {"intoS": int, "leadS": float},
     "estimate-short": {"shortS": int},
     "position-unvalidated": {"source": _POSITION_SOURCE},
+    "bus-time-approximate": {},
 }
 """Risk drivers (``Risk.drivers``). A code is the driver's ``kind``, or ``kind.variant`` when
 the kind has several sentences."""

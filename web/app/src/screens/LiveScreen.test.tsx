@@ -415,7 +415,7 @@ describe('a change to a tram', () => {
     await waitFor(() => expect(screen.getByTestId('verdict')).toHaveTextContent(/^TIGHT$/));
     expect(screen.getByTestId('platform')).toHaveTextContent(/^stop A$/);
     expect(
-      screen.getByText('One side has no live data (tram or metro): planned times used.'),
+      screen.getByText('One side has no live data (tram, metro or bus): planned times used.'),
     ).toBeInTheDocument();
     expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({
       service_date: '20261214',

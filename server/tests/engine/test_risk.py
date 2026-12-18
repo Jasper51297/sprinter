@@ -342,6 +342,39 @@ def test_unknown_when_a_train_position_is_not_validated() -> None:
         assert all("not yet validated" in d.detail for d in drivers)
 
 
+def test_unknown_for_a_change_onto_a_bus_whose_time_is_an_estimate() -> None:
+    """Decision D32: where the onward bus's stop is not a timing point it may leave early, so
+    the chance is unknown, live or not, whatever the slack. Only a bus: another onward mode at
+    such a stop keeps its chance."""
+    rm = create_risk_model(SNAP, ON_TIME)
+    bus = NET.trip_idx("BUS 9")
+    assert rm.assess(inp(onward_trip_idx=bus)).p_make is not None
+    for live in (None, LiveInput(0, 10)):
+        for slack in (15, 900):
+            risk = rm.assess(
+                inp(onward_trip_idx=bus, onward_timepoint=False, live=live, slack_s=slack)
+            )
+            assert (risk.p_make, risk.band) == (None, "unknown")
+            assert risk.drivers[0].code == "bus-time-approximate"
+    for label in ("SPR 28527", "TRAM 4", "MET 7"):
+        risk = rm.assess(inp(onward_trip_idx=NET.trip_idx(label), onward_timepoint=False))
+        assert risk.p_make is not None, label
+    # After the inbound mode's reason, before the geometry's.
+    both = rm.assess(
+        inp(
+            inbound_trip_idx=NET.trip_idx("TRAM 4"),
+            onward_trip_idx=bus,
+            onward_timepoint=False,
+            needed=estimate(geometry="heuristic", sigma_s=30),
+        )
+    )
+    assert [d.code for d in both.drivers][:3] == [
+        "no-delay-history.tram",
+        "bus-time-approximate",
+        "heuristic-geometry.no-outcomes",
+    ]
+
+
 def test_unknown_when_no_histogram_applies() -> None:
     risk = create_risk_model(SNAP, model([])).assess(inp())
     assert risk.p_make is None
@@ -454,6 +487,12 @@ def test_every_driver_carries_a_code_and_the_numbers_of_its_text() -> None:
     assert tram["no-delay-history.tram"] == ({}, "no delay history for tram yet")
     bus = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("BUS 9"))))
     assert bus["no-delay-history.bus"] == ({}, "no delay history for bus yet")
+    early = codes(rm.assess(inp(onward_trip_idx=NET.trip_idx("BUS 9"), onward_timepoint=False)))
+    assert early["bus-time-approximate"] == (
+        {},
+        "the bus's time at this stop is an estimate: it may leave early, so the chance is not "
+        "estimated",
+    )
     ferry = codes(rm.assess(inp(inbound_trip_idx=NET.trip_idx("FERRY 2"))))
     assert ferry["no-delay-history.other-mode"][0] == {"mode": "ferry"}
     assert "no-delay-history.no-entry" in codes(create_risk_model(SNAP, model([])).assess(inp()))

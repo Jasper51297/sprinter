@@ -119,12 +119,17 @@ export function correctionText(c: PairCorrection): string {
 }
 
 /**
- * 'platform 5a', 'metro platform', 'stop A' or 'tram stop', or 'platform ?' (with the id) when
- * unknown.
+ * 'platform 5a', 'metro platform', 'stop A' or 'tram stop', 'stop B' or 'bus stop', or
+ * 'platform ?' (with the id) when unknown.
  */
 export function platformNameText(p: PlatformName): string {
   if (p.mode === null) {
     return t('history.platform.gone', { id: p.id });
+  }
+  if (p.mode === 'bus') {
+    return p.code === null
+      ? t('history.platform.bus')
+      : t('history.platform.busCode', { code: p.code });
   }
   if (p.mode === 'tram') {
     return p.code === null

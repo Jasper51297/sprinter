@@ -377,6 +377,15 @@ describe('remote engine: every failure becomes a plain message', () => {
     expect(badStatus.kind).toBe('bad-response');
     const badStations = await failure((engine) => engine.stations(), [json([{ id: 1 }])]);
     expect(badStations.kind).toBe('bad-response');
+    const withoutModes: Record<string, unknown> = { ...STATIONS[0]! };
+    delete withoutModes['modes'];
+    const noModes = await failure((engine) => engine.stations(), [json([withoutModes])]);
+    expect(noModes.kind).toBe('bad-response');
+    const badModes = await failure(
+      (engine) => engine.stations(),
+      [json([{ ...STATIONS[0]!, modes: [1] }])],
+    );
+    expect(badModes.kind).toBe('bad-response');
     const badEstimate = await failure((engine) => engine.reestimate(REESTIMATE), [json({ s: 1 })]);
     expect(badEstimate.kind).toBe('bad-response');
   });
