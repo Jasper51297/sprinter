@@ -12,21 +12,32 @@ import pytest
 
 from change_time_files import change_time_rows, write_change_times
 from feeds import NETWORK, write_feed
+from sprinter_contracts.common import Mode
 from sprinter_contracts.modes import load_mode_config
 from sprinter_data.gtfs.timeutil import epoch_to_local
 from sprinter_data.ns.change_times import ChangeTimes, ChangeTimesError, load_change_times
+from sprinter_data.osm.targets import fixture_snapshot
 from sprinter_data.snapshot import build
 from sprinter_data.snapshot.arrow_io import SnapshotError, read_snapshot
 from sprinter_data.verify.load import load_snapshot
 
 REPO = Path(__file__).resolve().parents[2]
 MODES = load_mode_config(REPO / "config" / "modes.yaml")
+NO_BUS = MODES.model_copy(
+    update={
+        "modes": [
+            m.model_copy(update={"enabled": False}) if m.mode == Mode.BUS else m
+            for m in MODES.modes
+        ]
+    }
+)
+"""The repository's mode configuration with buses disabled."""
 
 
 @pytest.fixture
 def built(tmp_path: Path) -> tuple[build.BuildReport, dict[str, list[dict]]]:  # type: ignore[type-arg]
     feed = write_feed(tmp_path / "feed.zip", NETWORK)
-    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=NO_BUS)
     _, tables = read_snapshot(tmp_path / "snap")
     return report, {name: t.to_pylist() for name, t in tables.tables.items()}
 
@@ -35,6 +46,18 @@ def test_keeps_rail_and_metro_only(built: tuple[build.BuildReport, dict]) -> Non
     _, t = built
     assert {r["route_id"] for r in t["routes"]} == {"R_IC", "R_SPR", "R_M"}
     assert all("TBUS" not in r["trip_id"] for r in t["trips"])
+
+
+def test_keeps_the_routes_of_every_enabled_mode(tmp_path: Path) -> None:
+    """``config/modes.yaml`` enables buses (decision D32): the bus route and its stop are kept."""
+    assert Mode.BUS in MODES.enabled_route_types().values()
+    feed = write_feed(tmp_path / "feed.zip", NETWORK)
+    build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    _, tables = read_snapshot(tmp_path / "snap")
+    routes = tables["routes"].to_pylist()
+    assert {r["route_id"]: r["mode"] for r in routes}["R_BUS"] == "bus"
+    platforms = {p["platform_id"]: p for p in tables["platforms"].to_pylist()}
+    assert platforms["BUSSTOP"]["mode"] == "bus"
 
 
 def test_expands_trips_per_service_date(built: tuple[build.BuildReport, dict]) -> None:  # type: ignore[type-arg]
@@ -371,6 +394,139 @@ def test_tram_areas_join_each_other_only_by_name() -> None:
 
 
 @pytest.mark.parametrize(
+    ("target", "radius", "name", "rule"),
+    [
+        ("rail", build.BUS_TO_RAIL_M, "Houten, Molenzoom", "bus-rail"),
+        ("rail", build.BUS_TO_STATION_M, "Houten, Station", "bus-station"),
+        ("metro", build.BUS_TO_STOP_M, "Rhoon, Metro", "bus-stop"),
+        ("tram", build.BUS_TO_STOP_M, "Den Haag, Hoge Veld", "bus-stop"),
+        ("tram", build.BUS_TO_SAME_STOP_M, "Den Haag, Name of a", "bus-same-stop"),
+        ("metro", build.BUS_TO_SAME_STOP_M, "Rotterdam, name  of A", "bus-same-stop"),
+    ],
+)
+@pytest.mark.parametrize("delta", [-0.5, 0.5])
+def test_each_bus_radius_is_inclusive_up_to_its_edge(
+    target: str, radius: float, name: str, rule: str, delta: float
+) -> None:
+    """Decision D32: a bus stop area joins a station within 150 m, or 400 m when its name names
+    the station; else a metro or tram stop area within 100 m, or 250 m when the names are equal
+    once the bus name's town is left out."""
+    areas = [_area("a", target), _area("b", "bus", radius + delta, name=name)]
+    joined = delta < 0
+    assert build.merge_interchanges(areas)["b"] == ("a" if joined else "b")
+    joins = build.interchange_joins(areas)
+    if joined:
+        (j,) = joins
+        assert (j.area, j.joins, j.rule.value) == ("b", "a", rule)
+        assert j.distance_m == pytest.approx(radius + delta)
+    else:
+        assert joins == []
+
+
+@pytest.mark.parametrize(
+    ("name", "names_station"),
+    [
+        ("Houten, Station", True),
+        ("Ede, Station Ede-Wageningen", True),
+        ("Utrecht, CS Jaarbeursplein", True),
+        ("Eindhoven, Centraal Station", True),
+        ("Arnhem, Centraal", True),
+        ("Emmen, Busstation", True),
+        ("Leeuwarden, BUSSTATION", True),
+        ("Voorschoten Station", True),
+        ("Rijswijkseplein/Station HS", True),
+        ("Amsterdam, Stationsweg", False),
+        ("Zwolle, Stationsstraat", False),
+        ("Gouda, Stationsplein", False),
+        ("Utrecht, Centraalbaan", False),
+        ("Rotterdam, CSO", False),
+        ("Station, Dorpsstraat", False),  # the town is left out
+        (None, False),
+    ],
+)
+def test_names_station_takes_whole_words_only(name: str | None, names_station: bool) -> None:
+    assert build.names_station(name) is names_station
+
+
+def test_stationsweg_and_its_kin_join_only_within_the_plain_bus_radius() -> None:
+    for name in ("Gouda, Stationsweg", "Gouda, Stationsstraat", "Gouda, Stationsplein"):
+        areas = [_area("r", "rail"), _area("b", "bus", 200.0, name=name)]
+        assert build.merge_interchanges(areas) == {"r": "r", "b": "b"}, name
+    named = [_area("r", "rail"), _area("b", "bus", 200.0, name="Gouda, Station")]
+    assert build.merge_interchanges(named) == {"r": "r", "b": "r"}
+
+
+@pytest.mark.parametrize(
+    ("name", "stop"),
+    [
+        ("Amsterdam, Leidseplein", "Leidseplein"),
+        ("Den Haag, Station Hollands Spoor", "Station Hollands Spoor"),
+        ("Madurodam", "Madurodam"),
+        ("Rotterdam,", "Rotterdam,"),
+        ("  Delft,  Brasserskade ", "Brasserskade"),
+    ],
+)
+def test_stop_part_leaves_out_the_town(name: str, stop: str) -> None:
+    assert build.stop_part(name) == stop
+
+
+def test_a_bus_area_matches_a_tram_name_without_its_town() -> None:
+    """GTFS-NL names bus stop areas "town, stop", tram and metro stop areas mostly "stop": the
+    names compare without case and extra spaces once the bus name's town is left out."""
+    areas = [
+        _area("t", "tram", name="Hoge  veld"),
+        _area("b", "bus", 200.0, name="Den Haag, Hoge Veld"),
+    ]
+    (j,) = build.interchange_joins(areas)
+    assert (j.area, j.joins, j.rule) == ("b", "t", build.JoinRule.BUS_SAME_STOP)
+    other = [_area("t", "tram", name="Hoge Veld"), _area("b", "bus", 150.0, name="Den Haag, Laan")]
+    assert build.interchange_joins(other) == []
+    # The town is left out of the bus name only, never of the tram name.
+    town_on_tram = [
+        _area("t", "tram", name="Nieuwegein, Doorslag"),
+        _area("b", "bus", 200.0, name="Doorslag"),
+    ]
+    assert build.interchange_joins(town_on_tram) == []
+
+
+def test_a_bus_area_joins_a_station_before_any_metro_or_tram_area() -> None:
+    """Rail first: a bus stop 140 m from a station and 10 m from a tram stop joins the
+    station; the tram stop, 150 m from it, stays apart (it is beyond no tram rule)."""
+    areas = [
+        _area("r", "rail"),
+        _area("b", "bus", 140.0),
+        _area("t", "tram", 150.0),
+    ]
+    rules = [(j.area, j.joins, j.rule) for j in build.interchange_joins(areas)]
+    assert rules == [("b", "r", build.JoinRule.BUS_RAIL), ("t", "r", build.JoinRule.TRAM_RAIL)]
+    nearest = [_area("m", "metro"), _area("b", "bus", 60.0), _area("t", "tram", 100.0)]
+    bus_joins = [(j.joins, j.rule) for j in build.interchange_joins(nearest) if j.area == "b"]
+    assert bus_joins == [("t", build.JoinRule.BUS_STOP)]  # 40 m against 60 m
+
+
+def test_bus_areas_never_chain_by_distance() -> None:
+    """A bus stop area joins rail, metro and tram stop areas by distance, never another bus
+    stop area: two bus stops 5 m apart with different names stay apart, and a bus stop next to
+    one that joins a station does not follow it."""
+    pair = [_area("b1", "bus", name="X, A"), _area("b2", "bus", 5.0, name="X, B")]
+    assert build.merge_interchanges(pair) == {"b1": "b1", "b2": "b2"}
+    areas = [
+        _area("r", "rail"),
+        _area("b1", "bus", 140.0, name="X, A"),
+        _area("b2", "bus", 180.0, name="X, B"),
+    ]
+    assert build.merge_interchanges(areas) == {"r": "r", "b1": "r", "b2": "b2"}
+    # The two sides of a street: bus stop areas with the same name within 250 m merge, and the
+    # station takes both.
+    sides = [
+        _area("r", "rail"),
+        _area("b1", "bus", 140.0, name="X, A"),
+        _area("b2", "bus", 380.0, name="x,  a"),
+    ]
+    assert build.merge_interchanges(sides) == {"r": "r", "b1": "r", "b2": "r"}
+
+
+@pytest.mark.parametrize(
     ("areas", "representative"),
     [
         # An NS code first, then rail, metro and tram, each time the smallest id. Areas of
@@ -394,6 +550,11 @@ def test_tram_areas_join_each_other_only_by_name() -> None:
             "b",
         ),
         ([_area("b", "tram", name="X"), _area("a", "tram", 30.0, name="X")], "a"),
+        # Bus after tram (decision D32), then the smallest id.
+        ([_area("b", "tram"), _area("a", "bus", 50.0)], "b"),
+        ([_area("b", "metro"), _area("a", "bus", 50.0)], "b"),
+        ([_area("c", "rail"), _area("a", "bus", 50.0), _area("b", "tram", 60.0)], "c"),
+        ([_area("b", "bus", name="X, Y"), _area("a", "bus", 30.0, name="X, Y")], "a"),
     ],
 )
 def test_the_representative_is_never_an_area_of_a_later_mode(
@@ -615,6 +776,89 @@ def test_every_complex_of_the_rail_and_metro_fixture_keeps_its_id_with_trams(
     assert {mode for k, (_, mode) in after.items() if k not in before} == {"tram"}
 
 
+def test_every_complex_of_the_tram_fixture_keeps_its_id_with_buses(tmp_path: Path) -> None:
+    """Decision D32: favourites store complex ids, so adding buses (fixture
+    tt2027_20261214_bus) keeps every complex of tt2027_20261214_tram, with its name and NS
+    code, and every platform in its complex; the platforms added are bus stops."""
+
+    def snapshot(fixture: str) -> Any:
+        out = tmp_path / fixture
+        build.ensure_snapshot(REPO / f"data/fixtures/timetables/{fixture}/gtfs.zip", out, MODES)
+        return load_snapshot(out)
+
+    trams, buses = snapshot("tt2027_20261214_tram"), snapshot("tt2027_20261214_bus")
+    by_id = {c.id: c for c in buses.complexes}
+    assert len(by_id) > len(trams.complexes)
+    for c in trams.complexes:
+        assert c.id in by_id, c.id
+        assert (by_id[c.id].name, by_id[c.id].iff_code) == (c.name, c.iff_code)
+
+    def platforms(snap: Any) -> dict[str, tuple[str, str]]:
+        return {p.id: (snap.complexes[p.complex_idx].id, p.mode) for p in snap.platforms}
+
+    before, after = platforms(trams), platforms(buses)
+    assert {k: after[k] for k in before} == before
+    added = {k: v for k, v in after.items() if k not in before}
+    assert {mode for _, mode in added.values()} == {"bus"}
+    # Bus stops join stations and tram stops: Utrecht Centraal and Rotterdam Centraal have some.
+    for station in ("ut", "rtd"):
+        cid = next(c.id for c in buses.complexes if c.iff_code == station)
+        assert any(c == cid for c, _ in added.values()), station
+
+
+FIXTURE_TABLES: dict[str, dict[str, str]] = {
+    "tt2026_20261211": {
+        "change_rules": "91240fa290587c50b25da8c100b67fb6cf69f3c31b21f54d388101a1466316f0",
+        "complex_names": "a3c2c12b430273ff98640cac8272e1704beb8667257433b81b38deecba90efe8",
+        "complexes": "29015f2b63c2e0b663e80f73cd0acc95a8ee18d8d096704be944220a97c5a2b2",
+        "platforms": "6e064eef1b76bde3dd3d87b8fe74e3e9a3dab55bd01a935a0df197e389fd2c08",
+        "routes": "96249ff4c9eafb2d30b259e64476c5861ce84315a1ab796af4e92b3a7b322904",
+        "stop_events": "19c757604a94925c83a5cb44cc509ea9bf4d264dc72faef9f687bd2463fffc33",
+        "trips": "45db0d5cd21e46a5086ec9d82a4cf7127d21d1d3b39cfba9d157df8329ddea60",
+    },
+    "tt2027_20261214": {
+        "change_rules": "1ac461958e25ff5a5095daf8756d85c986de668c97782a38383a8a4feb10e5a5",
+        "complex_names": "ee7f502a0ff300f70b941774b7144694d622f3fb774535f256bb8159b5063728",
+        "complexes": "b707086c705553aa62c5f75db80c3c68fa560e4e5cc8d3b4357f36d3f922b102",
+        "platforms": "8df901414ba2892d25af491695496ae89044c9f1c5840fc6a19e6c169c21fa1d",
+        "routes": "0d17b3b2e530586df4e5e60ce1799a8a34abd0da46960f0ee22b37abbb571f8b",
+        "stop_events": "fe8a2ae169fd99614a033ec9cfbffe4b8d041ee2a39fc905deefc22613d13bbe",
+        "trips": "fe88fc52eb417484722be32e492afa98ffe311755f528e59c27dc28a3e146e39",
+    },
+    "tt2027_20261214_tram": {
+        "change_rules": "63a8e1ab35f2949021e12353361a7423fc91217aa9f049349fe2085851ab4575",
+        "complex_names": "4f0d48094bd2d3225d420052da9daed36f608dc8482fe814a344ae207daf07a0",
+        "complexes": "4d311ffd207ef5fe72fffe81adf473a9555909c31e8254d1a399896691c69e8e",
+        "platforms": "9e5a7518dea192d5aaf9c98f9898df2c45dc37cd38e002a0f36594e398f15de9",
+        "routes": "d4dbd6387f65f7ca3246415e01c6ecb6f1688d25980a7d03a29f5614aebeef55",
+        "stop_events": "a0b7000df2b852b09cd76fb5304bc7ee37601089ac3c51714802cf214f9a49f2",
+        "trips": "a1929fc9bbe2cee2f0f3b2b5414348bf5cac8b64a1f95a8eb40afaef85d2d9ef",
+    },
+    "tt2027_20261214_bus": {
+        "change_rules": "0e8e9eea44ccba3d3f86e4cc13aad74b35d05c4d5f9bbbee680ad7814875ba5d",
+        "complex_names": "5c02348d8e1225d40f28927840efe266ab17244d418a32744846a3c68b0da495",
+        "complexes": "fab459780cf884d15d8ae8de549b7d23247c7ced4bd7c3f970c4a4143593f53d",
+        "platforms": "02e52953031f74e13841aeadf2a1514ea853e42de0f6d57fb029439b18e1e8c1",
+        "routes": "37505448c5a9e2f1b04400d0f9797e8b5df30a116911dcd0ef650161226902ab",
+        "stop_events": "f9b08bf0cad3330c409bd38382510e2d2abdb3aa2d3ca1675e9366877aca736c",
+        "trips": "33a8cbd2ae2511b773e0ac2ae5c7b40fa7c73dd82470ce3c8f9a95a54442dc4a",
+    },
+}
+"""SHA-256 of each Arrow table the builder writes for the frozen fixtures (and the bus
+fixture), with the repository's mode configuration and change-times file."""
+
+
+@pytest.mark.parametrize("fixture", sorted(FIXTURE_TABLES))
+def test_the_fixtures_build_to_the_same_tables(fixture: str) -> None:
+    """The builder's output for the fixtures does not change by accident (it builds the events
+    per service date and writes Arrow from columnar data; a nationwide build of 14-18 Dec 2026
+    was compared table by table the same way). A deliberate change bumps BUILDER_VERSION and
+    updates these hashes."""
+    out = fixture_snapshot(fixture, REPO)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert {f["table"]: f["sha256"] for f in manifest["files"]} == FIXTURE_TABLES[fixture]
+
+
 def _with_tram_areas(areas: list[tuple[str, str, float, float]]) -> dict[str, str]:
     """NETWORK plus one tram line through the given stop areas (id, name, lat, lon), each with
     one stop of the same name."""
@@ -700,20 +944,51 @@ def _joins_by_brute_force(areas: list[dict[str, Any]]) -> list[tuple[str, str, s
     def dist(a: dict[str, Any], b: dict[str, Any]) -> float:
         return build._distance_m(a["lat"], a["lon"], b["lat"], b["lon"])
 
+    def same_stop(a: dict[str, Any], b: dict[str, Any]) -> bool:
+        return build.stop_part(a["stop_name"]) == b["stop_name"]
+
+    def named(a: dict[str, Any], _: dict[str, Any]) -> bool:
+        return build.names_station(a["stop_name"])
+
     out = []
-    rules = [
-        ("metro", "rail", build.METRO_TO_RAIL_M, "metro-rail"),
-        ("tram", "rail", build.TRAM_TO_RAIL_M, "tram-rail"),
-        ("tram", "metro", build.TRAM_TO_METRO_M, "tram-metro"),
+    # (mode, target modes, [(radius, rule, condition)]): the nearest area that meets one of the
+    # rule's conditions; the first rule with such an area wins.
+    rules: list[tuple[str, set[str], list[tuple[float, str, Any]]]] = [
+        ("metro", {"rail"}, [(build.METRO_TO_RAIL_M, "metro-rail", None)]),
+        ("tram", {"rail"}, [(build.TRAM_TO_RAIL_M, "tram-rail", None)]),
+        ("tram", {"metro"}, [(build.TRAM_TO_METRO_M, "tram-metro", None)]),
+        (
+            "bus",
+            {"rail"},
+            [
+                (build.BUS_TO_RAIL_M, "bus-rail", None),
+                (build.BUS_TO_STATION_M, "bus-station", named),
+            ],
+        ),
+        (
+            "bus",
+            {"metro", "tram"},
+            [
+                (build.BUS_TO_STOP_M, "bus-stop", None),
+                (build.BUS_TO_SAME_STOP_M, "bus-same-stop", same_stop),
+            ],
+        ),
     ]
     for a in areas:
-        for mode, target, radius, rule in rules:
-            among = [b for b in areas if b["mode"] == target]
-            if a["mode"] != mode or not among:
+        for mode, targets, options in rules:
+            if a["mode"] != mode:
                 continue
-            b = min(among, key=lambda b: (dist(a, b), b["stop_id"]))
-            if dist(a, b) <= radius:
-                out.append((a["stop_id"], b["stop_id"], rule))
+            found = []
+            for b in areas:
+                if b["mode"] not in targets:
+                    continue
+                for radius, rule, condition in options:
+                    if dist(a, b) <= radius and (condition is None or condition(a, b)):
+                        found.append((dist(a, b), b["stop_id"], rule))
+                        break
+            if found:
+                _, b_id, rule = min(found)
+                out.append((a["stop_id"], b_id, rule))
                 break
     for i, a in enumerate(areas):
         for b in areas[i + 1 :]:
@@ -727,14 +1002,19 @@ def test_the_grid_finds_exactly_the_joins_of_comparing_every_pair() -> None:
 
     rng = random.Random(20261217)  # noqa: S311 - test data
     areas = []
-    for k in range(600):
-        a = _area(f"s{k:03d}", rng.choice(["rail", "metro", "tram", "tram"]), rng.uniform(0, 4000))
+    modes = ["rail", "metro", "tram", "tram", "bus", "bus", "bus"]
+    for k in range(900):
+        a = _area(f"s{k:03d}", rng.choice(modes), rng.uniform(0, 4000))
         a["lon"] = 5.0 + rng.uniform(0, 0.05)  # about 3.4 km east-west
-        a["stop_name"] = rng.choice(["A", "B", "C", "D"]) + str(rng.randrange(20))
+        stop = rng.choice(["A", "B", "C", "Station", "CS"]) + str(rng.randrange(8))
+        if a["mode"] == "bus":
+            stop = rng.choice(["", "Town, ", "Town, Station "]) + stop
+        a["stop_name"] = stop
         areas.append(a)
     found = [(j.area, j.joins, j.rule.value) for j in build.interchange_joins(areas)]
     assert found == _joins_by_brute_force(areas)
     assert len(found) > 100
+    assert {rule for *_, rule in found} == {r.value for r in build.JoinRule}
 
 
 def test_too_many_stop_areas_close_together_fail_the_build(
@@ -742,7 +1022,7 @@ def test_too_many_stop_areas_close_together_fail_the_build(
 ) -> None:
     monkeypatch.setattr(build, "MAX_AREAS_NEAR", 5)
     crowd = [_area(f"s{k}", "tram", float(k)) for k in range(6)]
-    with pytest.raises(SnapshotError, match="6 stop areas lie within about 320 m"):
+    with pytest.raises(SnapshotError, match="6 stop areas lie within about 400 m"):
         build.interchange_joins(crowd)
     assert build.interchange_joins(crowd[:5]) == []
     for bad in (math.nan, math.inf, None):

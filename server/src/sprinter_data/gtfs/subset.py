@@ -14,9 +14,16 @@ Design notes:
 - Output bytes are deterministic (sorted rows, fixed zip timestamps), so re-running on the same
   source produces an identical file and fixture diffs stay meaningful.
 
+- Boxes (``--box``) narrow the routes of some route types (``--box-route-types``): such a
+  route is kept only when one of its trips on the selected dates stops inside a box. Routes of
+  the other selected types are kept whole.
+
 Usage:
     uv run python -m sprinter_data.gtfs.subset --source FEED.zip --out-dir DIR \
         --dates 20261211,20261212 --route-types 1,2
+    uv run python -m sprinter_data.gtfs.subset --source FEED.zip --out-dir DIR \
+        --dates 20261214,20261215 --route-types 0,1,2,3 --box-route-types 3 \
+        --box 52.00,5.00,52.12,5.27 --box 51.87,4.42,51.95,4.57
 """
 
 from __future__ import annotations
@@ -25,8 +32,10 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import tempfile
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -44,6 +53,44 @@ _FIXED_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 
 @dataclass(frozen=True)
+class Box:
+    """A latitude/longitude rectangle (WGS84 degrees), edges included."""
+
+    south: float
+    west: float
+    north: float
+    east: float
+
+    def __post_init__(self) -> None:
+        values = (self.south, self.west, self.north, self.east)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(f"box {values} has a value that is not a finite number")
+        if not (-90 <= self.south <= self.north <= 90 and -180 <= self.west <= self.east <= 180):
+            raise ValueError(f"box {values} is not south,west,north,east in degrees")
+
+    @classmethod
+    def parse(cls, text: str) -> Box:
+        """``"south,west,north,east"``, e.g. ``"52.00,5.00,52.12,5.27"``."""
+        parts = [p.strip() for p in text.split(",")]
+        try:
+            numbers = [float(p) for p in parts]
+        except ValueError:
+            numbers = []
+        if len(numbers) != 4:
+            raise ValueError(f"box {text!r} needs four numbers: south,west,north,east")
+        return cls(*numbers)
+
+    def contains(self) -> pl.Expr:
+        """Whether a stop (columns ``stop_lat``, ``stop_lon`` as strings) lies inside."""
+        lat = pl.col("stop_lat").cast(pl.Float64, strict=False)
+        lon = pl.col("stop_lon").cast(pl.Float64, strict=False)
+        return lat.is_between(self.south, self.north) & lon.is_between(self.west, self.east)
+
+    def as_list(self) -> list[float]:
+        return [self.south, self.west, self.north, self.east]
+
+
+@dataclass(frozen=True)
 class SubsetReport:
     """What a subset run produced; written next to the fixture as provenance.json."""
 
@@ -53,22 +100,24 @@ class SubsetReport:
     service_dates: list[str]
     route_types: list[int]
     row_counts: dict[str, int] = field(default_factory=dict)
+    boxes: list[Box] = field(default_factory=list)
+    box_route_types: list[int] = field(default_factory=list)
 
     def to_json(self) -> str:
-        return json.dumps(
-            {
-                "source": self.source_name,
-                "source_sha256": self.source_sha256,
-                "feed_version": self.feed_version,
-                "service_dates": self.service_dates,
-                "route_types": self.route_types,
-                "row_counts": self.row_counts,
-                "excluded_files": sorted(EXCLUDED_MEMBERS),
-                "licence": "CC0-1.0 (GTFS-NL via OVapi); shapes and ticketing files excluded",
-            },
-            indent=2,
-            sort_keys=True,
-        )
+        data: dict[str, object] = {
+            "source": self.source_name,
+            "source_sha256": self.source_sha256,
+            "feed_version": self.feed_version,
+            "service_dates": self.service_dates,
+            "route_types": self.route_types,
+            "row_counts": self.row_counts,
+            "excluded_files": sorted(EXCLUDED_MEMBERS),
+            "licence": "CC0-1.0 (GTFS-NL via OVapi); shapes and ticketing files excluded",
+        }
+        if self.boxes:
+            data["boxes"] = [b.as_list() for b in self.boxes]
+            data["box_route_types"] = self.box_route_types
+        return json.dumps(data, indent=2, sort_keys=True)
 
 
 def _sorted(df: pl.DataFrame, *keys: str) -> pl.DataFrame:
@@ -81,12 +130,22 @@ def build_subset(
     dates: list[date],
     route_types: set[int],
     workdir: Path | None = None,
+    boxes: Sequence[Box] = (),
+    box_route_types: set[int] | None = None,
 ) -> tuple[dict[str, pl.DataFrame], SubsetReport]:
-    """Build the subset tables in memory. Returns (filename -> table, report)."""
+    """Build the subset tables in memory. Returns (filename -> table, report).
+
+    With ``boxes``, a route whose type is in ``box_route_types`` is kept only when one of its
+    trips on ``dates`` stops at a stop inside a box; routes of the other types are kept whole."""
     if not dates:
         raise ValueError("at least one service date is required")
     if not route_types:
         raise ValueError("at least one route_type is required")
+    boxed = set(box_route_types or ())
+    if bool(boxes) != bool(boxed):
+        raise ValueError("boxes and box route types go together")
+    if not boxed <= route_types:
+        raise ValueError(f"box route types {sorted(boxed - route_types)} are not selected")
 
     sha = hashlib.sha256()
     with source.open("rb") as fh:
@@ -111,6 +170,11 @@ def build_subset(
         stop_times = stream_stop_times(zf, trips["trip_id"], Path(tmp))
 
         all_stops = read_member(zf, "stops.txt")
+        if boxes:
+            trips, stop_times = _keep_routes_in_boxes(
+                routes, trips, stop_times, all_stops, boxes, boxed
+            )
+            routes = routes.join(trips.select("route_id").unique(), on="route_id", how="semi")
         used = all_stops.join(stop_times.select("stop_id").unique(), on="stop_id", how="semi")
         parent_ids = used["parent_station"].drop_nulls().unique()
         parents = all_stops.filter(pl.col("stop_id").is_in(parent_ids.implode()))
@@ -173,8 +237,36 @@ def build_subset(
         service_dates=sorted(d.strftime("%Y%m%d") for d in dates),
         route_types=sorted(route_types),
         row_counts={name: df.height for name, df in sorted(tables.items())},
+        boxes=list(boxes),
+        box_route_types=sorted(boxed),
     )
     return tables, report
+
+
+def _keep_routes_in_boxes(
+    routes: pl.DataFrame,
+    trips: pl.DataFrame,
+    stop_times: pl.DataFrame,
+    stops: pl.DataFrame,
+    boxes: Sequence[Box],
+    boxed: set[int],
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """The trips and stop times left once the routes of the ``boxed`` types that stop inside no
+    box are dropped (``build_subset``)."""
+    inside = pl.any_horizontal([b.contains() for b in boxes])
+    stops_inside = stops.filter(inside).select("stop_id")
+    boxed_routes = routes.filter(pl.col("route_type").is_in([str(t) for t in sorted(boxed)]))
+    reaching = (
+        stop_times.select("trip_id", "stop_id")
+        .join(stops_inside, on="stop_id", how="semi")
+        .join(trips.select("trip_id", "route_id"), on="trip_id")
+        .select("route_id")
+        .unique()
+    )
+    dropped = boxed_routes.join(reaching, on="route_id", how="anti").select("route_id")
+    trips = trips.join(dropped, on="route_id", how="anti")
+    stop_times = stop_times.join(trips.select("trip_id"), on="trip_id", how="semi")
+    return trips, stop_times
 
 
 def write_subset_zip(tables: dict[str, pl.DataFrame], out_zip: Path) -> None:
@@ -201,11 +293,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dates", required=True, help="comma-separated YYYYMMDD service dates")
     parser.add_argument("--route-types", default="1,2", help="comma-separated GTFS route_types")
     parser.add_argument("--workdir", type=Path, default=None, help="scratch dir for extraction")
+    parser.add_argument(
+        "--box",
+        action="append",
+        default=[],
+        help="south,west,north,east in degrees (repeatable): keep only the routes of "
+        "--box-route-types that stop inside one",
+    )
+    parser.add_argument(
+        "--box-route-types", default="", help="comma-separated GTFS route_types the boxes narrow"
+    )
     args = parser.parse_args(argv)
 
     dates = [parse_service_date(d.strip()) for d in args.dates.split(",") if d.strip()]
     route_types = {int(t) for t in args.route_types.split(",") if t.strip()}
-    tables, report = build_subset(args.source, dates, route_types, args.workdir)
+    boxes = [Box.parse(b) for b in args.box]
+    box_route_types = {int(t) for t in args.box_route_types.split(",") if t.strip()}
+    tables, report = build_subset(
+        args.source, dates, route_types, args.workdir, boxes, box_route_types
+    )
     write_subset_zip(tables, args.out_dir / "gtfs.zip")
     (args.out_dir / "provenance.json").write_text(report.to_json() + "\n", encoding="utf-8")
     print(json.dumps(report.row_counts, indent=2))

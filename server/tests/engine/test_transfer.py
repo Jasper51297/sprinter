@@ -355,11 +355,14 @@ def test_ns_style_defaults_and_where_they_come_from() -> None:
     assert default_change_s(TEST_MODE_CONFIG, rtd, "tram", "tram") == 120
     tram = describe_default_change(TEST_MODE_CONFIG, rtd, "tram", "tram")
     assert (tram.code, tram.params["mode"]) == ("official.default-for-mode", "tram")
-    # A mode the configuration does not list: the time between modes.
-    assert default_change_s(TEST_MODE_CONFIG, rtd, "bus", "bus") == 300
+    assert default_change_s(TEST_MODE_CONFIG, rtd, "bus", "bus") == 180  # decision M19
     bus = describe_default_change(TEST_MODE_CONFIG, rtd, "bus", "bus")
-    assert bus.code == "official.default-between-modes"
-    assert "between bus and bus" in bus.text
+    assert (bus.code, bus.params["mode"]) == ("official.default-for-mode", "bus")
+    # A mode the configuration does not list: the time between modes.
+    assert default_change_s(TEST_MODE_CONFIG, rtd, "ferry", "ferry") == 300
+    ferry = describe_default_change(TEST_MODE_CONFIG, rtd, "ferry", "ferry")
+    assert ferry.code == "official.default-between-modes"
+    assert "between ferry and ferry" in ferry.text
 
 
 # -- calibration ------------------------------------------------------------------------------

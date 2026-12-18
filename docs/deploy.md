@@ -421,8 +421,14 @@ survives updates.
   change time unknown (`-ctnone`): the official options then use the defaults in
   `config/modes.yaml`. Refreshing the file is a maintainer task (`make ns-change-times`, see
   `data/official/README.md`).
-- `compose.yaml` limits the worker to 3 GB of memory (`mem_limit: 3g`), for the nightly
-  snapshot build and the monthly refit.
+- `compose.yaml` limits the worker to 4 GB of memory (`mem_limit: 4g`), for the nightly
+  snapshot build and the monthly refit. The snapshot build of five service days of the whole
+  feed with buses (2026-12-11 feed, Monday 14 to Friday 18 December 2026: 11.5 million stop
+  events, 607,000 trips, 21,557 complexes) peaked at 2.5–2.8 GiB resident memory and took
+  3.4–3.9 s, measured three times on the development machine with `/usr/bin/time -l`
+  (`python -m sprinter_data.snapshot.build`). The builder reads only the stop-time columns it
+  uses, parses each GTFS stop time once, repeats only compact numeric columns per service date,
+  and writes the Arrow files from those columns.
 - The worker keeps the current snapshot and the most recent previous one; older snapshots are
   deleted after each nightly build.
 - Station maps (`data/stations/stoparea_*.json`, built from OSM with `make stations` and reviewed
