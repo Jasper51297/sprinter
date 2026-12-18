@@ -41,8 +41,9 @@ services:
       SPRINTER_DATA_DIR: /data
     healthcheck:
       disable: true
-    # The nightly snapshot build and the monthly delay fit peak at about 1.5 GB.
-    mem_limit: 3g
+    # The nightly snapshot build (5 days, buses included) peaked at 2.8 GiB on the development
+    # machine; the monthly delay fit at about 1.5 GB (docs/deploy.md).
+    mem_limit: 4g
 
 volumes:
   sprinter-data:

@@ -2,24 +2,31 @@
  "format_version": 1,
  "complex_id": "stoparea:615156",
  "name": "Centrumeiland",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3979927","code":null,"mode":"tram","length_m":88.0,"access_points":[{"id":"node/14135679491","position_m":0.0,"lat":52.3530592,"lon":5.0111074,"level":null,"kind":"walk"},{"id":"node/14135679493","position_m":87.9,"lat":52.353414,"lon":5.0122647,"level":null,"kind":"walk"}],"axis_start":{"lat":52.353057,"lon":5.0111087},"axis_end":{"lat":52.3534234,"lon":5.0122572},"stop_boards":[]},
-  {"platform_id":"3980365","code":null,"mode":"tram","length_m":88.5,"access_points":[{"id":"node/14135679495","position_m":0.1,"lat":52.3535521,"lon":5.0123267,"level":null,"kind":"walk"},{"id":"node/14135679497","position_m":88.5,"lat":52.353913,"lon":5.0134873,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3535437,"lon":5.0123329},"axis_end":{"lat":52.3539134,"lon":5.0134875},"stop_boards":[]}
+  {"platform_id":"3980365","code":null,"mode":"tram","length_m":88.5,"access_points":[{"id":"node/14135679495","position_m":0.1,"lat":52.3535521,"lon":5.0123267,"level":null,"kind":"walk"},{"id":"node/14135679497","position_m":88.5,"lat":52.353913,"lon":5.0134873,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3535437,"lon":5.0123329},"axis_end":{"lat":52.3539134,"lon":5.0134875},"stop_boards":[]},
+  {"platform_id":"3981382","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4172664","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"3979927","to_platform_id":"3980365","paths":[{"horizontal_m":22.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":6.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":87.9,"to_position_m":0.1}]},
   {"from_platform_id":"3980365","to_platform_id":"3979927","paths":[{"horizontal_m":22.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":6.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":87.9}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3981382",
+  "4172664"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3979927: GTFS has no platform code for tram; matched by mode and proximity to way/1428314502 (nearest tram platform (16 m)).",
   "tram 3980365: GTFS has no platform code for tram; matched by mode and proximity to way/1428314503 (nearest tram platform (8 m)).",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979927->tram 3980365, tram 3980365->tram 3979927."
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979927->tram 3980365, tram 3980365->tram 3979927.",
+  "gate platform-ambiguous: bus 3981382: GTFS stops bus 3981382, bus 4172664 are all nearest to OSM platform way/1428314503; OSM platform way/1428314502, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [3981382]",
+  "gate platform-ambiguous: bus 4172664: GTFS stops bus 3981382, bus 4172664 are all nearest to OSM platform way/1428314503; OSM platform way/1428314502, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4172664]"
  ]
 }

@@ -22,7 +22,7 @@ disagrees with the code, the code wins.
   complexes.arrow      station complexes (incl. NS standard change time when known, D28)
   complex_names.arrow  other names of complexes: merged stop areas named differently (D31)
   platforms.arrow      platform stops; '5', '5a', '5b' are separate rows; code = null for
-                       metro and most tram stops
+                       metro and most tram and bus stops
   routes.arrow         routes of enabled modes
   trips.arrow          trip *instances*: one row per (GTFS trip, service date)
   stop_events.arrow    stops with absolute UTC times, grouped by trip, ordered by seq
@@ -65,36 +65,57 @@ represents takes its stop-area id as its name. The build report lists these stop
 (`BuildReport.unnamed_stop_areas`).
 
 Each stop area has a mode from its platforms' modes (`area_mode`): rail when any platform is
-rail, else metro when any is metro, else tram. Then stop areas join (`interchange_joins`,
-decisions D11 and D31):
+rail, else metro when any is metro, else tram when any is tram, else bus. Then stop areas join
+(`interchange_joins`, decisions D11, D31 and D32):
 
-- a **metro stop area joins the nearest rail stop area within 250 m** (`METRO_TO_RAIL_M`);
-- a **tram stop area joins the nearest rail stop area within 320 m** (`TRAM_TO_RAIL_M`), and
-  one that joins no rail stop area **joins the nearest metro stop area within 200 m**
-  (`TRAM_TO_METRO_M`);
-- **stop areas with the same normalised name within 250 m join each other** (`SAME_NAME_M`),
-  whatever their modes; a stop area without a name or with a placeholder name ("Onbekend")
-  joins none by name.
+- a **metro stop area joins the nearest rail stop area within 250 m** (`METRO_TO_RAIL_M`,
+  rule `metro-rail`);
+- a **tram stop area joins the nearest rail stop area within 320 m** (`TRAM_TO_RAIL_M`,
+  `tram-rail`), and one that joins no rail stop area **joins the nearest metro stop area within
+  200 m** (`TRAM_TO_METRO_M`, `tram-metro`);
+- a **bus stop area joins the nearest rail stop area within 150 m** (`BUS_TO_RAIL_M`,
+  `bus-rail`), **or within 400 m when its name names a station** (`BUS_TO_STATION_M`,
+  `bus-station`; `names_station`: the name without its town holds the whole word "station",
+  "centraal", "CS" or "busstation", in any case, so "Stationsweg", "Stationsstraat" and
+  "Stationsplein" do not count). One that joins no rail stop area **joins the nearest metro or
+  tram stop area within 100 m** (`BUS_TO_STOP_M`, `bus-stop`), **or within 250 m when that stop
+  area's name equals the bus stop area's name without its town** (`BUS_TO_SAME_STOP_M`,
+  `bus-same-stop`). GTFS-NL names bus stop areas "town, stop" ("Amsterdam, Leidseplein") and
+  tram and metro stop areas mostly "stop"; `stop_part` leaves out everything up to the first
+  comma, and the names compare after `sprinter_data.names.normalise`;
+- **stop areas with the same normalised name within 250 m join each other** (`SAME_NAME_M`,
+  `same-name`), whatever their modes (the two sides of a street, for bus stops); a stop area
+  without a name or with a placeholder name ("Onbekend") joins none by name.
 
-The nearest stop area is the one at the smallest distance, then the one with the smallest id.
-Joins are transitive: a tram stop area that joins a metro stop area is in the station that
-metro stop area joins, and two tram stop areas with the same name are in one complex when
-either joins a station. Stop areas of the same mode join each other only by name.
+Each rule picks the nearest stop area that meets it, at the smallest distance, then the one with
+the smallest id; the first rule of a mode that finds one wins. Joins are transitive: a tram stop
+area that joins a metro stop area is in the station that metro stop area joins, and two stop
+areas with the same name are in one complex when either joins a station. A stop area joins one
+of its own mode only by name, so bus stop areas never chain into one complex by distance.
 
 Each stop area is compared only with those in its own and the eight neighbouring cells of a grid
-at least 320 m wide (`GRID_CELL_M`), which holds every stop area within any of the radii. The
-build fails when more than 1,000 stop areas lie in one cell and its neighbours
-(`MAX_AREAS_NEAR`; GTFS-NL has at most 120, the stations abroad it places at 0, 0) or a stop
-area has no finite position, so the merge grows linearly with the feed.
+at least 400 m wide (`GRID_CELL_M`, the largest radius), which holds every stop area within any
+of the radii. The build fails when more than 1,000 stop areas lie in one cell and its neighbours
+(`MAX_AREAS_NEAR`; GTFS-NL with buses has at most 41, the stations abroad it places at 0, 0,
+and 37 elsewhere) or a stop area has no finite position, so the merge grows linearly with the
+feed.
 
 The merged complex takes the id, name, coordinates and NS code of one member, the
 representative: the stop area with an NS code, else a rail stop area, else a metro stop area,
-else a tram stop area, each time the one with the smallest id. A stop area of a later mode never
-takes over a complex, so the complexes of a timetable without trams keep their ids when trams
-are added (favourites store complex ids). The build report lists every merged complex with its
-stop areas (`BuildReport.merged_stop_areas`) and every join with its rule and distance
-(`BuildReport.area_joins`); the command line prints the number of merged complexes and one line
+else a tram stop area, else a bus stop area, each time the one with the smallest id. A stop area
+of a later mode never takes over a complex, so the complexes of a timetable without trams or
+buses keep their ids when they are added (favourites store complex ids). The build report lists
+every merged complex with its stop areas (`BuildReport.merged_stop_areas`) and every join with
+its rule and distance (`BuildReport.area_joins`); one pair of stop areas can join by two rules
+(a metro stop area next to its station with the same name: `metro-rail` and `same-name`). The
+command line prints the number of merged complexes, the number of joins per rule and one line
 per join.
+
+On the feed of 2026-12-11 for Monday 14 to Friday 18 December 2026, 28,817 stop areas (27,513
+of them bus) form 21,557 complexes; the bus rules join 435 bus stop areas by `bus-rail`, 61 by
+`bus-station`, 219 by `bus-stop` and 33 by `bus-same-stop`, and 755 bus stop areas share a
+complex with train, metro or tram platforms. Every complex of the timetable without buses keeps
+its id, name and members.
 
 `complex_names` holds the other names of each complex: every merged stop area whose name differs
 from the complex's own name (compared after `sprinter_data.names.normalise`: without case,

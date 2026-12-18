@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import shutil
 import zipfile
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
@@ -63,14 +64,20 @@ def active_services(zf: zipfile.ZipFile, dates: list[date]) -> pl.DataFrame:
     )
 
 
-def stream_stop_times(zf: zipfile.ZipFile, trip_ids: pl.Series, workdir: Path) -> pl.DataFrame:
-    """Stream stop_times.txt (too big for memory nationally) keeping rows of the given trips."""
+def stream_stop_times(
+    zf: zipfile.ZipFile,
+    trip_ids: pl.Series,
+    workdir: Path,
+    columns: Sequence[str] | None = None,
+) -> pl.DataFrame:
+    """Stream stop_times.txt (too big for memory nationally) keeping rows of the given trips:
+    every column, or only those of ``columns`` that the file has (in the file's order)."""
     info = _checked_info(zf, "stop_times.txt")
     extracted = workdir / "stop_times.txt"
     with zf.open(info) as src, extracted.open("wb") as dst:
         shutil.copyfileobj(src, dst, length=16 * 1024 * 1024)
-    return (
-        pl.scan_csv(extracted, infer_schema=False)
-        .filter(pl.col("trip_id").is_in(trip_ids.implode()))
-        .collect()
-    )
+    scan = pl.scan_csv(extracted, infer_schema=False)
+    if columns is not None:
+        wanted = set(columns)
+        scan = scan.select([c for c in scan.collect_schema().names() if c in wanted])
+    return scan.filter(pl.col("trip_id").is_in(trip_ids.implode())).collect()

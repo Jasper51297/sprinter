@@ -2,12 +2,13 @@
  "format_version": 1,
  "complex_id": "stoparea:617474",
  "name": "Maassluis Centrum",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3428620","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3989243","code":"1","mode":"metro","length_m":99.7,"access_points":[{"id":"node/2316935500","position_m":0.0,"lat":51.9166451,"lon":4.2532054,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9166593,"lon":4.2532204},"axis_end":{"lat":51.916163,"lon":4.2544329},"stop_boards":[]},
   {"platform_id":"3989244","code":"2","mode":"metro","length_m":99.5,"access_points":[{"id":"node/2316935500","position_m":0.0,"lat":51.9166451,"lon":4.2532054,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9166292,"lon":4.2531878},"axis_end":{"lat":51.9161175,"lon":4.25438},"stop_boards":[]}
  ],
@@ -15,8 +16,12 @@
   {"from_platform_id":"3989243","to_platform_id":"3989244","paths":[{"horizontal_m":77.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":77.6,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"3989244","to_platform_id":"3989243","paths":[{"horizontal_m":77.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":77.6,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3428620"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3428620: unmapped: no OSM bus platform within 150 m.",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3428620->1, bus 3428620->2, 1->bus 3428620, 2->bus 3428620."
  ]
 }

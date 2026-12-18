@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:624285",
  "name": "Ternoot",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185117","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3185118","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031113","code":null,"mode":"tram","length_m":75.4,"access_points":[{"id":"node/7644505289","position_m":14.6,"lat":52.0820721,"lon":4.3326021,"level":null,"kind":"walk"},{"id":"node/7644505291","position_m":63.6,"lat":52.0822911,"lon":4.3332258,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0820038,"lon":4.3324199},"axis_end":{"lat":52.0823399,"lon":4.3333783},"stop_boards":[]},
   {"platform_id":"4031114","code":null,"mode":"tram","length_m":75.2,"access_points":[{"id":"node/7644505329","position_m":14.3,"lat":52.0819688,"lon":4.3326932,"level":null,"kind":"walk"},{"id":"node/1544904196","position_m":63.7,"lat":52.082182,"lon":4.3333271,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0819084,"lon":4.3325081},"axis_end":{"lat":52.0822359,"lon":4.333472},"stop_boards":[]}
  ],
@@ -15,11 +17,17 @@
   {"from_platform_id":"4031113","to_platform_id":"4031114","paths":[{"horizontal_m":32.6,"stairs_up_rise_m":8.0,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":4.8,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":16.4,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":16.4,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":5.3,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]}],"from_position_m":63.6,"to_position_m":63.7},{"horizontal_m":36.1,"stairs_up_rise_m":8.0,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":6.9,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":17.1,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":23.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":16.4,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":5.3,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]}],"from_position_m":14.6,"to_position_m":63.7}]},
   {"from_platform_id":"4031114","to_platform_id":"4031113","paths":[{"horizontal_m":32.6,"stairs_up_rise_m":8.0,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":5.3,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":16.4,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":22.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":16.4,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":4.8,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]}],"from_position_m":63.7,"to_position_m":63.6},{"horizontal_m":35.6,"stairs_up_rise_m":8.0,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":6.9,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":17.1,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":23.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":16.4,"rise_m":8.0,"label":"stairs up (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":4.8,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]}],"from_position_m":14.3,"to_position_m":63.6}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185117",
+  "3185118"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185117: unmapped: no OSM bus platform within 150 m.",
+  "bus 3185118: unmapped: no OSM bus platform within 150 m.",
   "tram 4031113: GTFS has no platform code for tram; matched by mode and proximity to way/141131581 (nearest tram platform (3 m)).",
   "tram 4031114: GTFS has no platform code for tram; matched by mode and proximity to way/818585782 (nearest tram platform (3 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185117->tram 4031113, bus 3185117->tram 4031114, bus 3185118->tram 4031113, bus 3185118->tram 4031114, tram 4031113->bus 3185117, tram 4031113->bus 3185118, tram 4031114->bus 3185117, tram 4031114->bus 3185118.",
   "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: tram 4031113->tram 4031114, tram 4031114->tram 4031113."
  ]
 }

@@ -2,14 +2,20 @@
  "format_version": 1,
  "complex_id": "stoparea:18230",
  "name": "Breukelen",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"2860580","code":null,"mode":"bus","length_m":30.6,"access_points":[{"id":"node/1189700707","position_m":0.0,"lat":52.17024,"lon":4.9914205,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1702461,"lon":4.9914203},"axis_end":{"lat":52.1702521,"lon":4.9918686},"stop_boards":[]},
   {"platform_id":"2992339","code":"2","mode":"rail","length_m":267.9,"access_points":[{"id":"node/2313520823","position_m":40.6,"lat":52.1705383,"lon":4.9905917,"level":null,"kind":"walk"},{"id":"node/603313374","position_m":68.0,"lat":52.1707863,"lon":4.9906322,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.1701706,"lon":4.9906655},"axis_end":{"lat":52.1725938,"lon":4.9907094},"stop_boards":[{"position_m":37.9,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":87.1,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":206.1,"carriages":[7],"direction":"increasing","track_ref":null}]},
-  {"platform_id":"2992340","code":"3","mode":"rail","length_m":268.3,"access_points":[{"id":"node/2313520823","position_m":40.8,"lat":52.1705383,"lon":4.9905917,"level":null,"kind":"walk"},{"id":"node/603313374","position_m":68.2,"lat":52.1707863,"lon":4.9906322,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.1701696,"lon":4.9905741},"axis_end":{"lat":52.1725967,"lon":4.990634},"stop_boards":[{"position_m":37.7,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":86.8,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":134.1,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":165.5,"carriages":[6],"direction":"increasing","track_ref":null}]}
+  {"platform_id":"2992340","code":"3","mode":"rail","length_m":268.3,"access_points":[{"id":"node/2313520823","position_m":40.8,"lat":52.1705383,"lon":4.9905917,"level":null,"kind":"walk"},{"id":"node/603313374","position_m":68.2,"lat":52.1707863,"lon":4.9906322,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.1701696,"lon":4.9905741},"axis_end":{"lat":52.1725967,"lon":4.990634},"stop_boards":[{"position_m":37.7,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":86.8,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":134.1,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":165.5,"carriages":[6],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"3258453","code":"D","mode":"bus","length_m":21.7,"access_points":[{"id":"node/1189700428","position_m":0.0,"lat":52.1700724,"lon":4.9912708,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1700814,"lon":4.9912704},"axis_end":{"lat":52.1700872,"lon":4.9915877},"stop_boards":[]},
+  {"platform_id":"3258454","code":"C","mode":"bus","length_m":21.5,"access_points":[{"id":"node/1189700406","position_m":0.0,"lat":52.1701295,"lon":4.9913211,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1701376,"lon":4.9913208},"axis_end":{"lat":52.1701422,"lon":4.9916352},"stop_boards":[]},
+  {"platform_id":"3258455","code":"B","mode":"bus","length_m":21.4,"access_points":[{"id":"node/1189700411","position_m":0.0,"lat":52.1701842,"lon":4.9913715,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1701924,"lon":4.9913712},"axis_end":{"lat":52.170197,"lon":4.9916844},"stop_boards":[]},
+  {"platform_id":"3258456","code":"A","mode":"bus","length_m":30.6,"access_points":[{"id":"node/1189700707","position_m":0.0,"lat":52.17024,"lon":4.9914205,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1702461,"lon":4.9914203},"axis_end":{"lat":52.1702521,"lon":4.9918686},"stop_boards":[]},
+  {"platform_id":"3925111","code":"A","mode":"bus","length_m":30.6,"access_points":[{"id":"node/1189700707","position_m":0.0,"lat":52.17024,"lon":4.9914205,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1702461,"lon":4.9914203},"axis_end":{"lat":52.1702521,"lon":4.9918686},"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2992339","to_platform_id":"2992340","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
@@ -17,6 +23,8 @@
  ],
  "unmapped_platforms": [],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 2860580: GTFS has no platform code for bus; matched by mode and proximity to way/103029015 (nearest bus platform (4 m)).",
+  "24 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 2860580->2, bus 2860580->3, 2->bus 2860580, 2->D, 2->C, 2->B, 2->A, 2->A, 3->bus 2860580, 3->D, 3->C, 3->B (+12 more)."
  ]
 }

@@ -2,22 +2,27 @@
  "format_version": 1,
  "complex_id": "stoparea:18087",
  "name": "Wijhe",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2994184","code":"1","mode":"rail","length_m":268.8,"access_points":[{"id":"node/4558605810","position_m":140.1,"lat":52.3898737,"lon":6.1400463,"level":null,"kind":"stairs"},{"id":"node/12346823809","position_m":268.7,"lat":52.3909156,"lon":6.1408904,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3887296,"lon":6.1391596},"axis_end":{"lat":52.3909224,"lon":6.1408703},"stop_boards":[{"position_m":44.0,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":90.1,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":155.3,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":218.8,"carriages":[2],"direction":"decreasing","track_ref":null}]},
-  {"platform_id":"2994185","code":"2","mode":"rail","length_m":268.0,"access_points":[{"id":"node/12346823804","position_m":268.0,"lat":52.3909882,"lon":6.1411328,"level":null,"kind":"walk"}],"axis_start":{"lat":52.388801,"lon":6.13943},"axis_end":{"lat":52.3909842,"lon":6.1411471},"stop_boards":[]}
+  {"platform_id":"2994185","code":"2","mode":"rail","length_m":268.0,"access_points":[{"id":"node/12346823804","position_m":268.0,"lat":52.3909882,"lon":6.1411328,"level":null,"kind":"walk"}],"axis_start":{"lat":52.388801,"lon":6.13943},"axis_end":{"lat":52.3909842,"lon":6.1411471},"stop_boards":[]},
+  {"platform_id":"3192568","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2994184","to_platform_id":"2994185","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":18.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.0,"rise_m":0.0,"label":"Stationsweg (street)","safety_flags":[]},{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":268.7,"to_position_m":268.0}]},
   {"from_platform_id":"2994185","to_platform_id":"2994184","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":18.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.0,"rise_m":0.0,"label":"Stationsweg (street)","safety_flags":[]},{"kind":"walk","length_m":18.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":268.0,"to_position_m":268.7}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3192568"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3192568: unmapped: no OSM bus platform within 150 m.",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3192568, 2->bus 3192568, bus 3192568->1, bus 3192568->2.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
  ]
 }

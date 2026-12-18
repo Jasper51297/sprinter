@@ -2,12 +2,15 @@
  "format_version": 1,
  "complex_id": "stoparea:18060",
  "name": "Anna Paulowna",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"2860440","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3888973","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3888979","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4001894","code":"1","mode":"rail","length_m":280.7,"access_points":[{"id":"node/1142088202","position_m":0.0,"lat":52.8661745,"lon":4.8109942,"level":null,"kind":"walk"},{"id":"node/11411650528","position_m":104.9,"lat":52.8671113,"lon":4.8112426,"level":null,"kind":"walk"},{"id":"node/11411650477","position_m":132.4,"lat":52.8673566,"lon":4.8113065,"level":null,"kind":"walk"},{"id":"node/2313150075","position_m":183.2,"lat":52.8678077,"lon":4.8114533,"level":null,"kind":"walk"},{"id":"node/11413196951","position_m":236.1,"lat":52.8682832,"lon":4.8115492,"level":null,"kind":"walk"}],"axis_start":{"lat":52.8661739,"lon":4.8109987},"axis_end":{"lat":52.8686809,"lon":4.8116641},"stop_boards":[{"position_m":67.5,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":188.3,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":232.7,"carriages":[4],"direction":"increasing","track_ref":null}]},
   {"platform_id":"4001895","code":"2","mode":"rail","length_m":285.3,"access_points":[{"id":"node/1142084923","position_m":0.0,"lat":52.8661891,"lon":4.8108019,"level":null,"kind":"walk"}],"axis_start":{"lat":52.8661893,"lon":4.8107974},"axis_end":{"lat":52.868738,"lon":4.8114716},"stop_boards":[{"position_m":8.0,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":79.9,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":141.3,"carriages":[2],"direction":"decreasing","track_ref":null},{"position_m":141.7,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":194.5,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":239.3,"carriages":[8],"direction":"increasing","track_ref":null},{"position_m":283.9,"carriages":[10],"direction":"increasing","track_ref":null}]}
  ],
@@ -15,9 +18,17 @@
   {"from_platform_id":"4001894","to_platform_id":"4001895","paths":[{"horizontal_m":48.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":17.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":12.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"4001895","to_platform_id":"4001894","paths":[{"horizontal_m":48.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":17.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":12.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "2860440",
+  "3888973",
+  "3888979"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 2860440: unmapped: no OSM bus platform within 150 m.",
+  "bus 3888973: unmapped: no OSM bus platform within 150 m.",
+  "bus 3888979: unmapped: no OSM bus platform within 150 m.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 2860440->1, bus 2860440->2, bus 3888973->1, bus 3888973->2, bus 3888979->1, bus 3888979->2, 1->bus 2860440, 1->bus 3888973, 1->bus 3888979, 2->bus 2860440, 2->bus 3888973, 2->bus 3888979.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
  ]
 }

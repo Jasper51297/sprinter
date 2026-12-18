@@ -2,22 +2,30 @@
  "format_version": 1,
  "complex_id": "stoparea:17884",
  "name": "Krabbendijke",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993223","code":"1","mode":"rail","length_m":212.9,"access_points":[{"id":"node/2311307554","position_m":0.1,"lat":51.4332886,"lon":4.116996,"level":null,"kind":"walk"},{"id":"node/2311307507","position_m":212.8,"lat":51.4322651,"lon":4.119591,"level":null,"kind":"walk"}],"axis_start":{"lat":51.43329,"lon":4.1169951},"axis_end":{"lat":51.4322728,"lon":4.1196001},"stop_boards":[]},
-  {"platform_id":"2993224","code":"2","mode":"rail","length_m":206.7,"access_points":[{"id":"node/2311307562","position_m":204.3,"lat":51.4333773,"lon":4.1170811,"level":null,"kind":"walk"}],"axis_start":{"lat":51.4343889,"lon":4.1146171},"axis_end":{"lat":51.4333882,"lon":4.1171332},"stop_boards":[]}
+  {"platform_id":"2993224","code":"2","mode":"rail","length_m":206.7,"access_points":[{"id":"node/2311307562","position_m":204.3,"lat":51.4333773,"lon":4.1170811,"level":null,"kind":"walk"}],"axis_start":{"lat":51.4343889,"lon":4.1146171},"axis_end":{"lat":51.4333882,"lon":4.1171332},"stop_boards":[]},
+  {"platform_id":"4211202","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4211203","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993223","to_platform_id":"2993224","paths":[{"horizontal_m":13.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.1,"to_position_m":204.3}]},
   {"from_platform_id":"2993224","to_platform_id":"2993223","paths":[{"horizontal_m":13.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":11.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":204.3,"to_position_m":0.1}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4211202",
+  "4211203"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4211202: unmapped: no OSM bus platform within 150 m.",
+  "bus 4211203: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4211202, 1->bus 4211203, 2->bus 4211202, 2->bus 4211203, bus 4211202->1, bus 4211202->2, bus 4211203->1, bus 4211203->2.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
  ]
 }

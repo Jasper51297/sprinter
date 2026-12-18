@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:617470",
  "name": "Leidschenveen",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185136","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3185137","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3989270","code":"1","mode":"metro","length_m":48.4,"access_points":[{"id":"node/1564417474@area way/344505421","position_m":27.6,"lat":52.0647436,"lon":4.4003027,"level":"area way/344505421","kind":"lift"},{"id":"node/1564417463@area way/344505421","position_m":28.7,"lat":52.0647453,"lon":4.4003306,"level":"area way/344505421","kind":"lift"}],"axis_start":{"lat":52.0649411,"lon":4.4000541},"axis_end":{"lat":52.0646217,"lon":4.4005386},"stop_boards":[]},
   {"platform_id":"3989271","code":"2","mode":"metro","length_m":68.1,"access_points":[{"id":"node/1564417474@area way/344505421","position_m":-20.0,"lat":52.0647436,"lon":4.4003027,"level":"area way/344505421","kind":"lift"},{"id":"node/1564417463@area way/344505421","position_m":-18.9,"lat":52.0647453,"lon":4.4003306,"level":"area way/344505421","kind":"lift"}],"axis_start":{"lat":52.064631,"lon":4.400542},"axis_end":{"lat":52.0641524,"lon":4.4011696},"stop_boards":[]},
   {"platform_id":"4031473","code":null,"mode":"tram","length_m":48.4,"access_points":[{"id":"node/1564417474@area way/344505421","position_m":27.6,"lat":52.0647436,"lon":4.4003027,"level":"area way/344505421","kind":"lift"},{"id":"node/1564417463@area way/344505421","position_m":28.7,"lat":52.0647453,"lon":4.4003306,"level":"area way/344505421","kind":"lift"}],"axis_start":{"lat":52.0649411,"lon":4.4000541},"axis_end":{"lat":52.0646217,"lon":4.4005386},"stop_boards":[]},
@@ -47,10 +49,16 @@
   {"from_platform_id":"4150200","to_platform_id":"4031478","paths":[{"horizontal_m":59.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":59.7,"rise_m":0.0,"label":"same platform (platform RR, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"4150200","to_platform_id":"4150199","paths":[{"horizontal_m":60.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":60.1,"rise_m":0.0,"label":"same platform (platform RR, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185136",
+  "3185137"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185136: unmapped: no OSM bus platform within 150 m.",
+  "bus 3185137: unmapped: no OSM bus platform within 150 m.",
   "tram 4031473: GTFS has no platform code for tram; matched by mode and proximity to way/344505421 (nearest tram platform (7 m)).",
-  "tram 4150199: GTFS has no platform code for tram; matched by mode and proximity to way/344505421 (nearest tram platform (0 m))."
+  "tram 4150199: GTFS has no platform code for tram; matched by mode and proximity to way/344505421 (nearest tram platform (0 m)).",
+  "24 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185136->1, bus 3185136->2, bus 3185136->tram 4031473, bus 3185136->2, bus 3185136->tram 4150199, bus 3185136->1, bus 3185137->1, bus 3185137->2, bus 3185137->tram 4031473, bus 3185137->2, bus 3185137->tram 4150199, bus 3185137->1 (+12 more)."
  ]
 }

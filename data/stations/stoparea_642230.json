@@ -2,15 +2,19 @@
  "format_version": 1,
  "complex_id": "stoparea:642230",
  "name": "Maastricht Brightlands",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4250835","code":"1","mode":"rail","length_m":175.7,"access_points":[{"id":"node/428042592","position_m":158.4,"lat":50.8376556,"lon":5.7177487,"level":null,"kind":"stairs"},{"id":"node/9605244824","position_m":169.7,"lat":50.8375521,"lon":5.7177684,"level":null,"kind":"walk"}],"axis_start":{"lat":50.8390286,"lon":5.7171054},"axis_end":{"lat":50.8375015,"lon":5.7177974},"stop_boards":[]},
   {"platform_id":"4250836","code":"2","mode":"rail","length_m":196.6,"access_points":[{"id":"node/423367762","position_m":177.6,"lat":50.8376437,"lon":5.7174934,"level":null,"kind":"stairs"},{"id":"node/9605244822","position_m":190.9,"lat":50.8375294,"lon":5.7175546,"level":null,"kind":"walk"}],"axis_start":{"lat":50.8391969,"lon":5.7168465},"axis_end":{"lat":50.8374874,"lon":5.7176165},"stop_boards":[{"position_m":80.6,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":135.0,"carriages":[2],"direction":"decreasing","track_ref":null}]},
-  {"platform_id":"4250837","code":"3","mode":"rail","length_m":177.5,"access_points":[{"id":"node/423367762","position_m":177.3,"lat":50.8376437,"lon":5.7174934,"level":null,"kind":"stairs"},{"id":"node/9605244822","position_m":190.7,"lat":50.8375294,"lon":5.7175546,"level":null,"kind":"walk"}],"axis_start":{"lat":50.8391856,"lon":5.7167965},"axis_end":{"lat":50.8376454,"lon":5.7175108},"stop_boards":[]}
+  {"platform_id":"4250837","code":"3","mode":"rail","length_m":177.5,"access_points":[{"id":"node/423367762","position_m":177.3,"lat":50.8376437,"lon":5.7174934,"level":null,"kind":"stairs"},{"id":"node/9605244822","position_m":190.7,"lat":50.8375294,"lon":5.7175546,"level":null,"kind":"walk"}],"axis_start":{"lat":50.8391856,"lon":5.7167965},"axis_end":{"lat":50.8376454,"lon":5.7175108},"stop_boards":[]},
+  {"platform_id":"4261681","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4261692","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4261713","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4261729","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4250835","to_platform_id":"4250836","paths":[{"horizontal_m":43.2,"stairs_up_rise_m":4.25,"stairs_down_rise_m":4.25,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":10.7,"rise_m":4.25,"label":"stairs up (25 steps)","safety_flags":[]},{"kind":"walk","length_m":12.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":17.2,"rise_m":0.0,"label":"Joseph Bechlaan (street (bridge))","safety_flags":[]},{"kind":"walk","length_m":13.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":10.7,"rise_m":-4.25,"label":"stairs down (25 steps)","safety_flags":[]}],"from_position_m":158.4,"to_position_m":177.6}]},
@@ -20,8 +24,18 @@
   {"from_platform_id":"4250837","to_platform_id":"4250835","paths":[{"horizontal_m":43.2,"stairs_up_rise_m":4.25,"stairs_down_rise_m":4.25,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":10.7,"rise_m":4.25,"label":"stairs up (25 steps)","safety_flags":[]},{"kind":"walk","length_m":13.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":17.2,"rise_m":0.0,"label":"Joseph Bechlaan (street (bridge))","safety_flags":[]},{"kind":"walk","length_m":12.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":10.7,"rise_m":-4.25,"label":"stairs down (25 steps)","safety_flags":[]}],"from_position_m":177.3,"to_position_m":158.4}]},
   {"from_platform_id":"4250837","to_platform_id":"4250836","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4261681",
+  "4261692",
+  "4261713",
+  "4261729"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4261681: unmapped: no OSM bus platform within 150 m.",
+  "bus 4261692: unmapped: no OSM bus platform within 150 m.",
+  "bus 4261713: unmapped: no OSM bus platform within 150 m.",
+  "bus 4261729: unmapped: no OSM bus platform within 150 m.",
+  "24 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4261681, 1->bus 4261692, 1->bus 4261713, 1->bus 4261729, 2->bus 4261681, 2->bus 4261692, 2->bus 4261713, 2->bus 4261729, 3->bus 4261681, 3->bus 4261692, 3->bus 4261713, 3->bus 4261729 (+12 more)."
  ]
 }

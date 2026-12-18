@@ -2,24 +2,38 @@
  "format_version": 1,
  "complex_id": "stoparea:624253",
  "name": "Buitentuinen",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185249","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3185250","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031047","code":null,"mode":"tram","length_m":42.6,"access_points":[{"id":"node/1551976556","position_m":42.6,"lat":52.0567004,"lon":4.2461427,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0565347,"lon":4.2455811},"axis_end":{"lat":52.0567004,"lon":4.2461427},"stop_boards":[]},
-  {"platform_id":"4031048","code":null,"mode":"tram","length_m":37.3,"access_points":[{"id":"node/1551976557","position_m":0.0,"lat":52.0567041,"lon":4.2464281,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0567041,"lon":4.2464281},"axis_end":{"lat":52.0568457,"lon":4.2469228},"stop_boards":[]}
+  {"platform_id":"4031048","code":null,"mode":"tram","length_m":37.3,"access_points":[{"id":"node/1551976557","position_m":0.0,"lat":52.0567041,"lon":4.2464281,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0567041,"lon":4.2464281},"axis_end":{"lat":52.0568457,"lon":4.2469228},"stop_boards":[]},
+  {"platform_id":"4031568","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031569","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4031047","to_platform_id":"4031048","paths":[{"horizontal_m":31.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.0,"rise_m":0.0,"label":"Oude Haagweg (street)","safety_flags":[]},{"kind":"crossing","length_m":10.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":42.6,"to_position_m":0.0}]},
   {"from_platform_id":"4031048","to_platform_id":"4031047","paths":[{"horizontal_m":31.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":10.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.0,"rise_m":0.0,"label":"Oude Haagweg (street)","safety_flags":[]},{"kind":"walk","length_m":3.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":42.6}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185249",
+  "3185250",
+  "4031568",
+  "4031569"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185249: unmapped: no OSM bus platform within 150 m.",
+  "bus 3185250: unmapped: no OSM bus platform within 150 m.",
   "tram 4031047: GTFS has no platform code for tram; matched by mode and proximity to way/141790083 (nearest tram platform (3 m)).",
   "tram 4031048: GTFS has no platform code for tram; matched by mode and proximity to way/141790082 (nearest tram platform (3 m)).",
+  "bus 4031568: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031569: unmapped: no OSM bus platform within 150 m.",
+  "16 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185249->tram 4031047, bus 3185249->tram 4031048, bus 3185250->tram 4031047, bus 3185250->tram 4031048, tram 4031047->bus 3185249, tram 4031047->bus 3185250, tram 4031047->bus 4031568, tram 4031047->bus 4031569, tram 4031048->bus 3185249, tram 4031048->bus 3185250, tram 4031048->bus 4031568, tram 4031048->bus 4031569 (+4 more).",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031047->tram 4031048, tram 4031048->tram 4031047."
  ]
 }

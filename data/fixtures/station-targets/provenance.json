@@ -1,0 +1,19 @@
+{
+  "counts": {
+    "bus_platforms": 2174,
+    "metro_platforms": 238,
+    "rail_platforms": 1245,
+    "targets": 1102,
+    "tram_platforms": 1257
+  },
+  "feed_version": "9760",
+  "licence": "CC0-1.0 (GTFS-NL via OVapi)",
+  "rule": "complexes with at least 2 platforms, at least one of them not a bus stop",
+  "service_dates": [
+    "20261214",
+    "20261215"
+  ],
+  "snapshot_builder_version": "10",
+  "source": "NL-20261211.gtfs.zip",
+  "source_sha256": "5b6d442d74f8bcfdfc2b5875b33a1f7851347dd9212a5bd9c21fcda8f16ee246"
+}

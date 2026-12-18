@@ -2,21 +2,29 @@
  "format_version": 1,
  "complex_id": "stoparea:18119",
  "name": "Geleen-Lutterade",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993402","code":"1","mode":"rail","length_m":210.2,"access_points":[{"id":"node/1157626553","position_m":0.0,"lat":50.9752199,"lon":5.824318,"level":null,"kind":"walk"}],"axis_start":{"lat":50.975203,"lon":5.8243475},"axis_end":{"lat":50.9766168,"lon":5.8263539},"stop_boards":[{"position_m":65.8,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":121.9,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":178.6,"carriages":[6],"direction":"increasing","track_ref":null}]},
-  {"platform_id":"2993403","code":"2","mode":"rail","length_m":210.4,"access_points":[{"id":"node/1157626553","position_m":0.0,"lat":50.9752199,"lon":5.824318,"level":null,"kind":"walk"}],"axis_start":{"lat":50.9752466,"lon":5.8242713},"axis_end":{"lat":50.9766613,"lon":5.8262785},"stop_boards":[]}
+  {"platform_id":"2993403","code":"2","mode":"rail","length_m":210.4,"access_points":[{"id":"node/1157626553","position_m":0.0,"lat":50.9752199,"lon":5.824318,"level":null,"kind":"walk"}],"axis_start":{"lat":50.9752466,"lon":5.8242713},"axis_end":{"lat":50.9766613,"lon":5.8262785},"stop_boards":[]},
+  {"platform_id":"4262127","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4262128","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993402","to_platform_id":"2993403","paths":[{"horizontal_m":18.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":18.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"2993403","to_platform_id":"2993402","paths":[{"horizontal_m":18.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":18.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4262127",
+  "4262128"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4262127: unmapped: no OSM bus platform within 150 m.",
+  "bus 4262128: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4262127, 1->bus 4262128, 2->bus 4262127, 2->bus 4262128, bus 4262127->1, bus 4262127->2, bus 4262128->1, bus 4262128->2."
  ]
 }

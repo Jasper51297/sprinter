@@ -5,8 +5,8 @@ Steps:
 2. Expand every trip into *instances*, one per service date it runs on.
 3. Convert every stop time to absolute UTC epoch seconds (GTFS noon-minus-12h rule).
 4. Group platform stops into station complexes (their GTFS parent stop area), then merge nearby
-   stop areas of train, metro and tram into one interchange complex (``merge_interchanges``,
-   decisions D11 and D31).
+   stop areas of train, metro, tram and bus into one interchange complex
+   (``merge_interchanges``, decisions D11, D31 and D32).
 5. Give each complex with an NS/IFF code NS's standard change time from the official
    change-times file (``data/official/ns-change-times.csv``, decision D28), when the caller passes
    it in; every other complex gets -1 (unknown).
@@ -25,9 +25,12 @@ import fcntl
 import hashlib
 import json
 import math
+import re
 import shutil
 import tempfile
 import zipfile
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -35,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+import pyarrow as pa
 from pydantic import TypeAdapter, ValidationError
 
 from sprinter_contracts.aliases import MAX_ALIASES, AliasName
@@ -47,13 +51,29 @@ from sprinter_data.names import normalise
 from sprinter_data.ns.change_times import IFF_CODE, ChangeTimes, load_change_times
 from sprinter_data.settings import CHANGE_TIMES_FILE
 
-from .arrow_io import MANIFEST_NAME, SnapshotError, write_snapshot
+from .arrow_io import MANIFEST_NAME, Column, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "9"
+BUILDER_VERSION = "10"
 MAX_DEFAULT_DAYS = 14
-# Interchange radii (decisions D11 and D31). Each must keep separating real interchanges from
-# separate stops in GTFS-NL; the distances below were measured on the feed of 2026-12-11 for
+UINT32_MAX = 2**32 - 1
+STOP_TIME_COLUMNS = (
+    "trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time", "pickup_type",
+    "drop_off_type", "timepoint",
+)  # fmt: skip
+"""The columns of stop_times.txt the builder reads; the others are never loaded."""
+TRIP_COLUMNS = frozenset(
+    {
+        "trip_id", "route_id", "service_id", "trip_short_name", "realtime_trip_id",
+        "trip_headsign", "trip_long_name",
+    }
+)  # fmt: skip
+"""The columns of trips.txt the builder keeps."""
+EVENT_COLUMNS = (
+    "trip_idx", "seq", "platform_idx", "arrival", "departure", "pickup", "drop_off", "timepoint",
+)  # fmt: skip
+# Interchange radii (decisions D11, D31 and D32). Each must keep separating real interchanges
+# from separate stops in GTFS-NL; the distances below were measured on the feed of 2026-12-11 for
 # Monday 2026-12-14.
 METRO_TO_RAIL_M = 250.0
 """A metro stop area joins the nearest rail stop area within this distance. Train/metro
@@ -67,14 +87,38 @@ TRAM_TO_METRO_M = 200.0
 """A tram stop area within ``TRAM_TO_RAIL_M`` of no rail area joins the nearest metro stop area
 within this distance. Tram/metro interchanges with different names lie 28-197 m apart
 (Keizerstraat / Beurs); the next pair lies 217 m apart."""
+BUS_TO_RAIL_M = 150.0
+"""A bus stop area joins the nearest rail stop area within this distance: the stops at the
+station's doors. 136 bus stop areas whose name names no station lie within 250 m of one, so
+distance alone does not tell a station's own stops from the streets around it."""
+BUS_TO_STATION_M = 400.0
+"""A bus stop area whose name names a station (``names_station``) joins the nearest rail stop
+area within this distance. The 454 such areas within 250 m of a station lie a median 58 m and
+at most 280 m from it (Arnhem Centraal 254 m, Ede-Wageningen 271 and 280 m, Rijswijk 280 m)."""
+BUS_TO_STOP_M = 100.0
+"""A bus stop area within reach of no rail area joins the nearest metro or tram stop area within
+this distance. 90 differently named bus stop areas lie this close to one (Rhoon Metro 12 m,
+Capelsebrug Metro 70 m, Zuidplein perron A 78 m)."""
+BUS_TO_SAME_STOP_M = 250.0
+"""... or within this distance when the names are equal once the bus name's town is left out
+(``stop_part``): 188 bus stop areas match a tram or metro stop area so within 250 m."""
 SAME_NAME_M = 250.0
 """Stop areas with the same normalised name within this distance join each other."""
-GRID_CELL_M = max(METRO_TO_RAIL_M, TRAM_TO_RAIL_M, TRAM_TO_METRO_M, SAME_NAME_M)
+GRID_CELL_M = max(
+    METRO_TO_RAIL_M,
+    TRAM_TO_RAIL_M,
+    TRAM_TO_METRO_M,
+    BUS_TO_RAIL_M,
+    BUS_TO_STATION_M,
+    BUS_TO_STOP_M,
+    BUS_TO_SAME_STOP_M,
+    SAME_NAME_M,
+)
 """Stop areas are compared only with those in the same or a neighbouring cell of this size."""
 MAX_AREAS_NEAR = 1_000
 """At most this many stop areas in one cell and the eight around it; more fails the build, so a
-hostile feed cannot make the merge quadratic. GTFS-NL of 2026-12-11 has at most 120 (the
-stations abroad it places at 0, 0), elsewhere at most 12."""
+hostile feed cannot make the merge quadratic. GTFS-NL of 2026-12-11 with buses (14-18 Dec
+2026) has at most 41 (the stations abroad it places at 0, 0), elsewhere at most 37 (Amsterdam)."""
 MAX_OTHER_NAMES = MAX_ALIASES
 """Other names per complex at most, as for the curated aliases of a station."""
 _ALIAS_NAME: TypeAdapter[str] = TypeAdapter(AliasName)
@@ -93,6 +137,16 @@ class JoinRule(StrEnum):
     METRO_RAIL = "metro-rail"
     TRAM_RAIL = "tram-rail"
     TRAM_METRO = "tram-metro"
+    BUS_RAIL = "bus-rail"
+    """A bus stop area within ``BUS_TO_RAIL_M`` of a rail stop area."""
+    BUS_STATION = "bus-station"
+    """A bus stop area named after a station (``names_station``), beyond ``BUS_TO_RAIL_M`` and
+    within ``BUS_TO_STATION_M`` of a rail stop area."""
+    BUS_STOP = "bus-stop"
+    """A bus stop area within ``BUS_TO_STOP_M`` of a metro or tram stop area."""
+    BUS_SAME_STOP = "bus-same-stop"
+    """A bus stop area whose name without its town (``stop_part``) is the name of a metro or
+    tram stop area, beyond ``BUS_TO_STOP_M`` and within ``BUS_TO_SAME_STOP_M``."""
     SAME_NAME = "same-name"
 
 
@@ -220,7 +274,7 @@ def _mode_rank(mode: str) -> int:
 
 def area_mode(platform_modes: list[str]) -> str:
     """A stop area's mode from its platforms' modes: rail if any platform is rail, else metro
-    if any is metro, else tram (and so on along ``_MODE_PRIORITY``)."""
+    if any is metro, else tram, else bus (along ``_MODE_PRIORITY``)."""
     if not platform_modes:
         raise SnapshotError("a stop area without platforms has no mode")
     return min(platform_modes, key=_mode_rank)
@@ -260,17 +314,64 @@ class _Grid:
         return sorted(found)
 
 
+STATION_WORDS = re.compile(r"\b(?:station|centraal|cs|busstation)\b", re.IGNORECASE)
+"""Words that make a bus stop's name name a station (``names_station``); whole words only, so
+"Stationsweg", "Stationsstraat" and "Stationsplein" do not count."""
+
+
+def stop_part(name: str) -> str:
+    """A GTFS-NL bus stop area's name without its town: bus stop areas are named "town, stop"
+    ("Amsterdam, Leidseplein"), tram and metro stop areas mostly only "stop". The whole name
+    when it has no comma or nothing after it."""
+    _, comma, stop = name.partition(",")
+    return stop.strip() if comma and stop.strip() else name.strip()
+
+
+def names_station(name: str | None) -> bool:
+    """Whether a bus stop area's name names a station: its ``stop_part`` holds one of the
+    ``STATION_WORDS`` as a whole word ("Ede, Station Ede-Wageningen", "Utrecht, CS
+    Jaarbeursplein", "Emmen, Busstation")."""
+    return name is not None and STATION_WORDS.search(stop_part(name)) is not None
+
+
+@dataclass(frozen=True)
+class _DistanceRule:
+    """Areas of ``mode`` join the nearest area of a ``targets`` mode within ``radius_m``, or
+    within ``wide_m`` when ``wide`` holds for the pair (``wide_rule``)."""
+
+    mode: str
+    targets: frozenset[str]
+    radius_m: float
+    rule: JoinRule
+    wide_m: float = 0.0
+    wide_rule: JoinRule | None = None
+    wide: Callable[[int, int], bool] | None = None
+
+    def classify(self, a: int, b: int, d: float) -> JoinRule | None:
+        """The rule by which area ``a`` may join area ``b`` at ``d`` metres, or None."""
+        if d <= self.radius_m:
+            return self.rule
+        if self.wide is not None and d <= self.wide_m and self.wide(a, b):
+            return self.wide_rule
+        return None
+
+
 def interchange_joins(areas: list[dict[str, Any]]) -> list[AreaJoin]:
-    """Which stop areas join which (decisions D11 and D31). ``areas`` rows need: stop_id,
+    """Which stop areas join which (decisions D11, D31 and D32). ``areas`` rows need: stop_id,
     stop_name, lat, lon, mode (``area_mode``).
 
     - A metro area joins the nearest rail area within ``METRO_TO_RAIL_M``.
     - A tram area joins the nearest rail area within ``TRAM_TO_RAIL_M``; one that joins no rail
       area joins the nearest metro area within ``TRAM_TO_METRO_M``.
+    - A bus area joins the nearest rail area within ``BUS_TO_RAIL_M``, or within
+      ``BUS_TO_STATION_M`` when its name names a station (``names_station``); one that joins
+      no rail area joins the nearest metro or tram area within ``BUS_TO_STOP_M``, or within
+      ``BUS_TO_SAME_STOP_M`` when that area's normalised name is the bus area's ``stop_part``.
     - Areas with the same normalised name within ``SAME_NAME_M`` join each other; an area
       without a name, or with a placeholder name, joins none by name.
 
-    Areas of other modes join only by name. The nearest area is the one with the smallest
+    Areas of other modes join only by name, and an area never joins one of its own mode by
+    distance, so bus areas do not chain. The nearest area is the one with the smallest
     distance, then the smallest id. Sorted by area, then the area it joins.
 
     Areas are compared only with those in the same or a neighbouring grid cell (``_Grid``), so
@@ -293,28 +394,59 @@ def interchange_joins(areas: list[dict[str, Any]]) -> list[AreaJoin]:
     def join(a: dict[str, Any], b: dict[str, Any], rule: JoinRule, d: float) -> AreaJoin:
         return AreaJoin(a["stop_id"], b["stop_id"], rule, d, a["stop_name"], b["stop_name"])
 
-    # (mode of the joining area, mode of the areas it may join, radius, rule); the first that
-    # applies wins, so a tram area joins a metro area only when no rail area is near enough.
-    rules = [
-        (Mode.METRO.value, Mode.RAIL.value, METRO_TO_RAIL_M, JoinRule.METRO_RAIL),
-        (Mode.TRAM.value, Mode.RAIL.value, TRAM_TO_RAIL_M, JoinRule.TRAM_RAIL),
-        (Mode.TRAM.value, Mode.METRO.value, TRAM_TO_METRO_M, JoinRule.TRAM_METRO),
-    ]
-    joins: list[AreaJoin] = []
-    for a in areas:
-        nearby = [areas[k] for k in grid.near(a)]
-        for mode, target, radius, rule in rules:
-            if a["mode"] != mode:
-                continue
-            within = [(dist(a, b), b["stop_id"], b) for b in nearby if b["mode"] == target]
-            within = [x for x in within if x[0] <= radius]
-            if within:
-                d, _, b = min(within, key=lambda x: (x[0], x[1]))
-                joins.append(join(a, b, rule, d))
-                break
     keys = [
         None if is_placeholder_name(a["stop_name"]) else normalise(a["stop_name"]) for a in areas
     ]
+    bus = Mode.BUS.value
+    stop_keys = [
+        normalise(stop_part(a["stop_name"])) if a["mode"] == bus and keys[i] is not None else None
+        for i, a in enumerate(areas)
+    ]
+    station_named = [a["mode"] == bus and names_station(a["stop_name"]) for a in areas]
+
+    # The rules of each mode in order; the first that finds an area wins, so a tram area joins a
+    # metro area only when no rail area is near enough.
+    rail, metro, tram = Mode.RAIL.value, Mode.METRO.value, Mode.TRAM.value
+    rules = [
+        _DistanceRule(metro, frozenset({rail}), METRO_TO_RAIL_M, JoinRule.METRO_RAIL),
+        _DistanceRule(tram, frozenset({rail}), TRAM_TO_RAIL_M, JoinRule.TRAM_RAIL),
+        _DistanceRule(tram, frozenset({metro}), TRAM_TO_METRO_M, JoinRule.TRAM_METRO),
+        _DistanceRule(
+            bus,
+            frozenset({rail}),
+            BUS_TO_RAIL_M,
+            JoinRule.BUS_RAIL,
+            BUS_TO_STATION_M,
+            JoinRule.BUS_STATION,
+            lambda a, _: station_named[a],
+        ),
+        _DistanceRule(
+            bus,
+            frozenset({metro, tram}),
+            BUS_TO_STOP_M,
+            JoinRule.BUS_STOP,
+            BUS_TO_SAME_STOP_M,
+            JoinRule.BUS_SAME_STOP,
+            lambda a, b: stop_keys[a] is not None and stop_keys[a] == keys[b],
+        ),
+    ]
+    joins: list[AreaJoin] = []
+    for i, a in enumerate(areas):
+        mine = [r for r in rules if r.mode == a["mode"]]
+        if not mine:
+            continue
+        nearby = [(k, dist(a, areas[k])) for k in grid.near(a)]
+        for r in mine:
+            found = []
+            for k, d in nearby:
+                if areas[k]["mode"] in r.targets:
+                    rule = r.classify(i, k, d)
+                    if rule is not None:
+                        found.append((d, areas[k]["stop_id"], k, rule))
+            if found:
+                d, _, k, rule = min(found, key=lambda x: (x[0], x[1]))
+                joins.append(join(a, areas[k], rule, d))
+                break
     for i, a in enumerate(areas):
         if keys[i] is None:
             continue
@@ -334,8 +466,8 @@ def merge_interchanges(
     ``areas`` rows need: stop_id, stop_name, lat, lon, mode (``area_mode``), iff (str | None).
     Areas join by ``joins`` (default: ``interchange_joins(areas)``), transitively. The
     representative, whose id and name the complex takes, is the area with an NS code, else the
-    first by mode (rail, metro, tram), each time the one with the smallest id, so an area of a
-    later mode never takes over a complex.
+    first by mode (rail, metro, tram, bus), each time the one with the smallest id, so an area
+    of a later mode never takes over a complex.
     """
     parent = {a["stop_id"]: a["stop_id"] for a in areas}
 
@@ -369,11 +501,13 @@ def _seconds(column: str) -> pl.Expr:
     )
 
 
-def _pick_mode(modes: list[str]) -> str:
+def _pick_mode(modes: Iterable[str]) -> str:
+    """A platform's mode: the first of ``_MODE_PRIORITY`` among the modes of its trips."""
+    present = set(modes)  # one pass: a polars Series answers ``in`` slowly
     for m in _MODE_PRIORITY:
-        if m.value in modes:
+        if m.value in present:
             return m.value
-    raise SnapshotError(f"platform served by unknown modes {modes}")  # pragma: no cover
+    raise SnapshotError(f"platform served by unknown modes {sorted(present)}")  # pragma: no cover
 
 
 def build_snapshot(
@@ -406,8 +540,9 @@ def build_snapshot(
             .with_columns(pl.col("route_type").replace_strict(route_modes).alias("mode"))
         )
         services = active_services(zf, dates)
+        trip_rows = read_member(zf, "trips.txt")
         trips = (
-            read_member(zf, "trips.txt")
+            trip_rows.select(c for c in trip_rows.columns if c in TRIP_COLUMNS)
             .join(routes.select("route_id", "mode"), on="route_id", how="inner")
             .join(services, on="service_id", how="inner")
             .with_columns((pl.col("trip_id") + "@" + pl.col("date")).alias("instance_id"))
@@ -415,7 +550,7 @@ def build_snapshot(
         if trips.is_empty():
             raise SnapshotError("no trips of enabled modes run on the selected dates")
 
-        st = stream_stop_times(zf, trips["trip_id"].unique(), Path(tmp))
+        st = stream_stop_times(zf, trips["trip_id"].unique(), Path(tmp), STOP_TIME_COLUMNS)
         stops = read_member(zf, "stops.txt")
         transfers = read_member(zf, "transfers.txt") if "transfers.txt" in names else None
         feed_version = None
@@ -424,7 +559,10 @@ def build_snapshot(
             if "feed_version" in info.columns and info.height:
                 feed_version = info["feed_version"][0]
 
-    # ---- stop events with absolute times ------------------------------------------------
+    # ---- stop times, parsed once per GTFS trip ---------------------------------------------
+    # The stop events are each trip's stop times on each of its service dates. Everything that
+    # does not depend on the date is parsed here, once per GTFS stop time, into compact columns;
+    # the events themselves are built per service date below.
     st = st.with_columns(
         pl.coalesce("arrival_time", "departure_time").alias("arrival_time"),
         pl.coalesce("departure_time", "arrival_time").alias("departure_time"),
@@ -443,29 +581,30 @@ def build_snapshot(
         raise SnapshotError(
             f"stop_times timepoint {bad_timepoints['timepoint'][0]!r} is not 0, 1 or empty"
         )
-    events = (
-        st.join(trips.select("trip_id", "date", "instance_id"), on="trip_id", how="inner")
-        .with_columns(
-            pl.col("stop_sequence").cast(pl.Int32).alias("seq"),
-            pl.col("date").replace_strict(origins, return_dtype=pl.Int64).alias("origin"),
-            pl.col("pickup_type").fill_null("0").cast(pl.UInt8).alias("pickup"),
-            pl.col("drop_off_type").fill_null("0").cast(pl.UInt8).alias("drop_off"),
-            pl.col("timepoint").cast(pl.UInt8),
-        )
-        .with_columns(
-            (pl.col("origin") + _seconds("arrival_time")).alias("arrival"),
-            (pl.col("origin") + _seconds("departure_time")).alias("departure"),
-        )
+    st = st.select(
+        "trip_id",
+        "stop_id",
+        pl.col("stop_sequence").cast(pl.Int32).alias("seq"),
+        _seconds("arrival_time").alias("arrival_s"),
+        _seconds("departure_time").alias("departure_s"),
+        pl.col("pickup_type").fill_null("0").cast(pl.UInt8).alias("pickup"),
+        pl.col("drop_off_type").fill_null("0").cast(pl.UInt8).alias("drop_off"),
+        pl.col("timepoint").cast(pl.UInt8),
     )
 
     # Trips that keep fewer than 2 stops cannot be ridden; drop them (and report it).
-    counts = events.group_by("instance_id").len()
-    short = counts.filter(pl.col("len") < 2)["instance_id"]
-    events = events.filter(~pl.col("instance_id").is_in(short.implode()))
-    trips = trips.filter(~pl.col("instance_id").is_in(short.implode()))
+    stop_counts = st.group_by("trip_id").agg(pl.len().cast(pl.Int32).alias("event_count"))
+    trips = trips.join(stop_counts, on="trip_id", how="left").with_columns(
+        pl.col("event_count").fill_null(0)
+    )
+    short = trips.filter(pl.col("event_count") < 2)
+    trips = trips.filter(pl.col("event_count") >= 2)
+    if trips.is_empty():
+        raise SnapshotError("no trip of enabled modes has two or more stops")
+    st = st.join(trips.select("trip_id").unique(), on="trip_id", how="semi")
 
     # ---- complexes and platforms ----------------------------------------------------------
-    used = events.select("stop_id").unique()
+    used = st.select("stop_id").unique()
     platform_stops = stops.join(used, on="stop_id", how="semi")
     parents = stops.filter(pl.col("location_type") == "1").select("stop_id")
     platform_stops = platform_stops.with_columns(
@@ -475,7 +614,8 @@ def build_snapshot(
         .alias("complex_id")
     )
     platform_modes = (
-        events.join(trips.select("instance_id", "mode").unique(), on="instance_id")
+        st.select("trip_id", "stop_id")
+        .join(trips.select("trip_id", "mode").unique(), on="trip_id")
         .group_by("stop_id")
         .agg(pl.col("mode").unique())
     )
@@ -577,28 +717,62 @@ def build_snapshot(
         "route_id"
     )
     route_idx = {rid: i for i, rid in enumerate(routes["route_id"].to_list())}
-    trips = trips.sort("instance_id").with_row_index("trip_idx")
-    trip_idx = {tid: i for i, tid in enumerate(trips["instance_id"].to_list())}
-
-    events = (
-        events.with_columns(
-            pl.col("instance_id").replace_strict(trip_idx, return_dtype=pl.Int32).alias("trip_idx"),
-            pl.col("stop_id")
-            .replace_strict(platform_idx, return_dtype=pl.Int32)
-            .alias("platform_idx"),
+    number = pl.col("trip_short_name") if "trip_short_name" in trips.columns else pl.lit(None)
+    trips = (
+        trips.sort("instance_id")
+        .with_row_index("trip_idx")
+        .with_columns(
+            (pl.col("event_count").cum_sum() - pl.col("event_count")).alias("first_event"),
+            pl.col("route_id").replace_strict(route_idx, return_dtype=pl.Int32).alias("route_idx"),
+            pl.when(pl.col("mode") == Mode.RAIL.value)
+            .then(number)
+            .cast(pl.String)
+            .alias("train_number"),
         )
-        .sort(["trip_idx", "seq"])
-        .with_row_index("row")
     )
-    spans = events.group_by("trip_idx").agg(
-        pl.col("row").min().alias("first_event"), pl.len().alias("event_count")
-    )
-    trips = trips.join(spans, on="trip_idx").sort("trip_idx")
 
-    def opt(df: pl.DataFrame, col: str) -> list[Any]:
+    # ---- stop events, one block per service date ------------------------------------------
+    # Each trip instance's events are its GTFS trip's stop times with its date's origin added;
+    # only these compact columns are repeated per date, then sorted by trip instance and seq.
+    st = st.with_columns(
+        pl.col("stop_id").replace_strict(platform_idx, return_dtype=pl.Int32).alias("platform_idx")
+    ).drop("stop_id")
+    times = st.select(
+        pl.min_horizontal(pl.col("arrival_s").min(), pl.col("departure_s").min()).alias("low"),
+        pl.max_horizontal(pl.col("arrival_s").max(), pl.col("departure_s").max()).alias("high"),
+    ).row(0)
+    if min(origins.values()) + times[0] < 0 or max(origins.values()) + times[1] > UINT32_MAX:
+        raise SnapshotError("stop_events: a stop time lies outside the uint32 epoch range")
+    per_date: list[pl.DataFrame] = []
+    for day, origin in sorted(origins.items()):
+        instances = trips.filter(pl.col("date") == day).select(
+            "trip_id", pl.col("trip_idx").cast(pl.Int32)
+        )
+        per_date.append(
+            st.join(instances, on="trip_id", how="inner").select(
+                "trip_idx",
+                "seq",
+                "platform_idx",
+                (pl.col("arrival_s") + origin).cast(pl.UInt32).alias("arrival"),
+                (pl.col("departure_s") + origin).cast(pl.UInt32).alias("departure"),
+                "pickup",
+                "drop_off",
+                "timepoint",
+            )
+        )
+    del st
+    events = pl.concat(per_date).sort(["trip_idx", "seq"])
+    del per_date
+
+    def values(df: pl.DataFrame, col: str) -> list[Any]:
         return df[col].to_list() if col in df.columns else [None] * df.height
 
-    columns: dict[str, dict[str, list[Any]]] = {
+    def arrow(df: pl.DataFrame, col: str) -> pa.Array:
+        """A column as an Arrow array (``write_snapshot`` casts it to the contract's type);
+        all nulls when the feed has no such column."""
+        return df[col].to_arrow() if col in df.columns else pa.nulls(df.height, pa.string())
+
+    columns: dict[str, Mapping[str, Column]] = {
         "complexes": {
             "complex_id": complex_rows["stop_id"].to_list(),
             "name": complex_rows["stop_name"].to_list(),
@@ -614,43 +788,31 @@ def build_snapshot(
         "platforms": {
             "platform_id": platform_stops["stop_id"].to_list(),
             "complex_idx": [complex_idx[c] for c in platform_stops["complex_id"].to_list()],
-            "code": opt(platform_stops, "platform_code"),
+            "code": values(platform_stops, "platform_code"),
             "mode": platform_stops["mode"].to_list(),
             "lat": platform_stops["stop_lat"].cast(pl.Float64).to_list(),
             "lon": platform_stops["stop_lon"].cast(pl.Float64).to_list(),
         },
         "routes": {
             "route_id": routes["route_id"].to_list(),
-            "agency_id": opt(routes, "agency_id"),
-            "short_name": opt(routes, "route_short_name"),
-            "long_name": opt(routes, "route_long_name"),
+            "agency_id": values(routes, "agency_id"),
+            "short_name": values(routes, "route_short_name"),
+            "long_name": values(routes, "route_long_name"),
             "mode": routes["mode"].to_list(),
         },
         "trips": {
-            "trip_id": trips["instance_id"].to_list(),
-            "gtfs_trip_id": trips["trip_id"].to_list(),
-            "route_idx": [route_idx[r] for r in trips["route_id"].to_list()],
-            "service_date": trips["date"].to_list(),
-            "train_number": [
-                num if mode == "rail" else None
-                for num, mode in zip(opt(trips, "trip_short_name"), trips["mode"], strict=True)
-            ],
-            "realtime_trip_id": opt(trips, "realtime_trip_id"),
-            "headsign": opt(trips, "trip_headsign"),
-            "product": opt(trips, "trip_long_name"),
-            "first_event": trips["first_event"].to_list(),
-            "event_count": trips["event_count"].to_list(),
+            "trip_id": arrow(trips, "instance_id"),
+            "gtfs_trip_id": arrow(trips, "trip_id"),
+            "route_idx": arrow(trips, "route_idx"),
+            "service_date": arrow(trips, "date"),
+            "train_number": arrow(trips, "train_number"),
+            "realtime_trip_id": arrow(trips, "realtime_trip_id"),
+            "headsign": arrow(trips, "trip_headsign"),
+            "product": arrow(trips, "trip_long_name"),
+            "first_event": arrow(trips, "first_event"),
+            "event_count": arrow(trips, "event_count"),
         },
-        "stop_events": {
-            "trip_idx": events["trip_idx"].to_list(),
-            "seq": events["seq"].to_list(),
-            "platform_idx": events["platform_idx"].to_list(),
-            "arrival": events["arrival"].to_list(),
-            "departure": events["departure"].to_list(),
-            "pickup": events["pickup"].to_list(),
-            "drop_off": events["drop_off"].to_list(),
-            "timepoint": events["timepoint"].to_list(),
-        },
+        "stop_events": {name: arrow(events, name) for name in EVENT_COLUMNS},
     }
     rules, skipped = _change_rules(transfers, trips, platform_idx)
     columns["change_rules"] = rules
@@ -673,7 +835,7 @@ def build_snapshot(
     )
     return BuildReport(
         manifest=manifest,
-        dropped_short_trips=short.len(),
+        dropped_short_trips=short.height,
         merged_stop_areas={k: sorted(v) for k, v in sorted(merged.items())},
         area_joins=joins,
         renamed_stop_areas=dict(sorted(renamed.items())),
@@ -836,6 +998,9 @@ def main(argv: list[str] | None = None) -> int:
         "rows": rows,
         "dropped_short_trips": report.dropped_short_trips,
         "merged_stop_areas": len(report.merged_stop_areas),
+        "area_joins_by_rule": dict(
+            sorted(Counter(j.rule.value for j in report.area_joins).items())
+        ),
         "area_joins": [j.describe() for j in report.area_joins],
         "renamed_stop_areas": report.renamed_stop_areas,
         "unnamed_stop_areas": report.unnamed_stop_areas,

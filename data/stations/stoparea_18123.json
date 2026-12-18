@@ -2,21 +2,28 @@
  "format_version": 1,
  "complex_id": "stoparea:18123",
  "name": "Enkhuizen",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992720","code":"1","mode":"rail","length_m":282.3,"access_points":[{"id":"node/2310084075","position_m":282.3,"lat":52.6996224,"lon":5.2885537,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6991897,"lon":5.2844288},"axis_end":{"lat":52.6995957,"lon":5.2885608},"stop_boards":[]},
-  {"platform_id":"2992721","code":"2","mode":"rail","length_m":282.4,"access_points":[{"id":"node/2310084075","position_m":282.3,"lat":52.6996224,"lon":5.2885537,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6992328,"lon":5.2844182},"axis_end":{"lat":52.6996455,"lon":5.2885491},"stop_boards":[]}
+  {"platform_id":"2992721","code":"2","mode":"rail","length_m":282.4,"access_points":[{"id":"node/2310084075","position_m":282.3,"lat":52.6996224,"lon":5.2885537,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6992328,"lon":5.2844182},"axis_end":{"lat":52.6996455,"lon":5.2885491},"stop_boards":[]},
+  {"platform_id":"3890493","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3890494","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2992720","to_platform_id":"2992721","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"2992721","to_platform_id":"2992720","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3890493",
+  "3890494"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "gate platform-ambiguous: bus 3890493: GTFS stops bus 3890493, bus 3890494 are all nearest to OSM platform way/611260981; OSM platform way/611260982, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [3890493]",
+  "gate platform-ambiguous: bus 3890494: GTFS stops bus 3890493, bus 3890494 are all nearest to OSM platform way/611260981; OSM platform way/611260982, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [3890494]"
  ]
 }

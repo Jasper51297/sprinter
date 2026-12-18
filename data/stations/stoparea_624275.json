@@ -5,18 +5,25 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031091","code":null,"mode":"tram","length_m":58.0,"access_points":[],"axis_start":{"lat":52.0851604,"lon":4.3060189},"axis_end":{"lat":52.084715,"lon":4.3064672},"stop_boards":[]},
-  {"platform_id":"4031092","code":null,"mode":"tram","length_m":59.0,"access_points":[],"axis_start":{"lat":52.085132,"lon":4.3059106},"axis_end":{"lat":52.0846809,"lon":4.3063727},"stop_boards":[]}
+  {"platform_id":"4031092","code":null,"mode":"tram","length_m":59.0,"access_points":[],"axis_start":{"lat":52.085132,"lon":4.3059106},"axis_end":{"lat":52.0846809,"lon":4.3063727},"stop_boards":[]},
+  {"platform_id":"4031624","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031625","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4031624",
+  "4031625"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031091: GTFS has no platform code for tram; matched by mode and proximity to way/987217439 (nearest tram platform (1 m)).",
   "tram 4031092: GTFS has no platform code for tram; matched by mode and proximity to way/987217440 (nearest tram platform (2 m)).",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031091->tram 4031092, tram 4031092->tram 4031091."
+  "bus 4031624: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031625: unmapped: no OSM bus platform within 150 m.",
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031091->tram 4031092, tram 4031091->bus 4031624, tram 4031091->bus 4031625, tram 4031092->tram 4031091, tram 4031092->bus 4031624, tram 4031092->bus 4031625, bus 4031624->tram 4031091, bus 4031624->tram 4031092, bus 4031625->tram 4031091, bus 4031625->tram 4031092."
  ]
 }

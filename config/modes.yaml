@@ -34,12 +34,12 @@ modes:
     door_close_lead_verified: false
     source_note: Placeholder values.
   - mode: bus
-    enabled: false
+    enabled: true
     gtfs_route_types: [3]
     conservative_change_s: 180
     door_close_lead_s: 10
     door_close_lead_verified: false
-    source_note: Placeholder values.
+    source_note: Placeholder values (decision M19), not yet verified or calibrated.
   - mode: ferry
     enabled: false
     gtfs_route_types: [4]

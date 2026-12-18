@@ -2,12 +2,13 @@
  "format_version": 1,
  "complex_id": "stoparea:624342",
  "name": "De Dreef",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185863","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031215","code":null,"mode":"tram","length_m":39.7,"access_points":[{"id":"node/2141329400","position_m":0.0,"lat":52.0347917,"lon":4.257376,"level":null,"kind":"walk"},{"id":"node/2141329401","position_m":0.1,"lat":52.0348133,"lon":4.2573469,"level":null,"kind":"walk"},{"id":"node/4043545024","position_m":24.5,"lat":52.0349572,"lon":4.2576178,"level":null,"kind":"walk"},{"id":"node/2141329403","position_m":39.5,"lat":52.0350452,"lon":4.2577835,"level":null,"kind":"walk"},{"id":"node/2141329402","position_m":39.6,"lat":52.0350241,"lon":4.257815,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0347929,"lon":4.2573734},"axis_end":{"lat":52.0350274,"lon":4.2578131},"stop_boards":[]},
   {"platform_id":"4031216","code":null,"mode":"tram","length_m":40.0,"access_points":[{"id":"node/4040548510","position_m":0.0,"lat":52.0347156,"lon":4.2574758,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0347197,"lon":4.2574697},"axis_end":{"lat":52.0349567,"lon":4.257912},"stop_boards":[]}
  ],
@@ -15,11 +16,15 @@
   {"from_platform_id":"4031215","to_platform_id":"4031216","paths":[{"horizontal_m":63.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":25.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":24.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.0}]},
   {"from_platform_id":"4031216","to_platform_id":"4031215","paths":[{"horizontal_m":63.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":24.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":25.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.1}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185863"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185863: unmapped: no OSM bus platform within 150 m.",
   "tram 4031215: GTFS has no platform code for tram; matched by mode and proximity to way/401643811 (nearest tram platform (6 m)).",
   "tram 4031216: GTFS has no platform code for tram; matched by mode and proximity to way/401643815 (nearest tram platform (0 m)).",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185863->tram 4031215, bus 3185863->tram 4031216, tram 4031215->bus 3185863, tram 4031216->bus 3185863.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031215->tram 4031216, tram 4031216->tram 4031215."
  ]
 }

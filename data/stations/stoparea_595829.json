@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:595829",
  "name": "Utrecht, Winkelc. Kanaleneiland",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3923805","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3923806","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3923894","code":null,"mode":"tram","length_m":74.0,"access_points":[{"id":"node/257906067","position_m":0.0,"lat":52.075019,"lon":5.0962169,"level":null,"kind":"walk"},{"id":"node/257906069","position_m":74.0,"lat":52.0744398,"lon":5.0967599,"level":null,"kind":"walk"}],"axis_start":{"lat":52.075019,"lon":5.0962169},"axis_end":{"lat":52.0744398,"lon":5.0967599},"stop_boards":[]},
   {"platform_id":"3923896","code":null,"mode":"tram","length_m":73.0,"access_points":[{"id":"node/257906066","position_m":0.0,"lat":52.0750529,"lon":5.0963463,"level":null,"kind":"walk"},{"id":"node/257906065","position_m":73.0,"lat":52.0744784,"lon":5.0968738,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0750529,"lon":5.0963463},"axis_end":{"lat":52.0744784,"lon":5.0968738},"stop_boards":[]}
  ],
@@ -15,11 +17,17 @@
   {"from_platform_id":"3923894","to_platform_id":"3923896","paths":[{"horizontal_m":26.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":6.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":74.0,"to_position_m":73.0}]},
   {"from_platform_id":"3923896","to_platform_id":"3923894","paths":[{"horizontal_m":26.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":6.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":73.0,"to_position_m":74.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3923805",
+  "3923806"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3923805: unmapped: no OSM bus platform within 150 m.",
+  "bus 3923806: unmapped: no OSM bus platform within 150 m.",
   "tram 3923894: GTFS has no platform code for tram; matched by mode and proximity to way/23800865 (nearest tram platform (0 m)).",
   "tram 3923896: GTFS has no platform code for tram; matched by mode and proximity to way/23800864 (nearest tram platform (1 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3923805->tram 3923894, bus 3923805->tram 3923896, bus 3923806->tram 3923894, bus 3923806->tram 3923896, tram 3923894->bus 3923805, tram 3923894->bus 3923806, tram 3923896->bus 3923805, tram 3923896->bus 3923806.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3923894->tram 3923896, tram 3923896->tram 3923894."
  ]
 }

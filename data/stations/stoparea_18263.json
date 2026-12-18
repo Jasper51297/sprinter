@@ -2,21 +2,29 @@
  "format_version": 1,
  "complex_id": "stoparea:18263",
  "name": "Akkrum",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2992028","code":"2","mode":"rail","length_m":272.5,"access_points":[{"id":"node/3218353663","position_m":0.0,"lat":53.0474437,"lon":5.843293,"level":null,"kind":"walk"}],"axis_start":{"lat":53.047444,"lon":5.8432931},"axis_end":{"lat":53.0450815,"lon":5.8444549},"stop_boards":[]},
-  {"platform_id":"2992029","code":"3","mode":"rail","length_m":299.6,"access_points":[{"id":"node/3218353663","position_m":27.1,"lat":53.0474437,"lon":5.843293,"level":null,"kind":"walk"}],"axis_start":{"lat":53.0476869,"lon":5.843225},"axis_end":{"lat":53.0450848,"lon":5.8444751},"stop_boards":[]}
+  {"platform_id":"2992029","code":"3","mode":"rail","length_m":299.6,"access_points":[{"id":"node/3218353663","position_m":27.1,"lat":53.0474437,"lon":5.843293,"level":null,"kind":"walk"}],"axis_start":{"lat":53.0476869,"lon":5.843225},"axis_end":{"lat":53.0450848,"lon":5.8444751},"stop_boards":[]},
+  {"platform_id":"3964765","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4274715","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2992028","to_platform_id":"2992029","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"2992029","to_platform_id":"2992028","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3964765",
+  "4274715"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3964765: unmapped: no OSM bus platform within 150 m.",
+  "bus 4274715: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 2->bus 3964765, 2->bus 4274715, 3->bus 3964765, 3->bus 4274715, bus 3964765->2, bus 3964765->3, bus 4274715->2, bus 4274715->3."
  ]
 }

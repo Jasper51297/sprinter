@@ -5,21 +5,27 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3893218","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3893219","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4220791","code":"2","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4220792","code":"3","mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [
+  "3893218",
+  "3893219",
   "4220791",
   "4220792"
  ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3893218: unmapped: no OSM bus platform within 150 m.",
+  "bus 3893219: unmapped: no OSM bus platform within 150 m.",
   "2: unmapped: no OSM platform with ref 2.",
   "3: unmapped: no OSM platform with ref 3.",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 2->3, 3->2."
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3893218->2, bus 3893218->3, bus 3893219->2, bus 3893219->3, 2->bus 3893218, 2->bus 3893219, 2->3, 3->bus 3893218, 3->bus 3893219, 3->2."
  ]
 }

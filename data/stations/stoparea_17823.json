@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17823",
+ "name": "Eygelshoven Markt",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992689","code":"1","mode":"rail","length_m":120.2,"access_points":[{"id":"node/2312156146","position_m":22.8,"lat":50.8961081,"lon":6.0569999,"level":null,"kind":"walk"},{"id":"node/2312156152","position_m":84.2,"lat":50.896124,"lon":6.0578737,"level":null,"kind":"stairs"}],"axis_start":{"lat":50.8960952,"lon":6.056675},"axis_end":{"lat":50.8960935,"lon":6.0583869},"stop_boards":[]},
+  {"platform_id":"4261189","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4261189"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4261189: unmapped: no OSM bus platform within 150 m.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4261189, bus 4261189->1."
+ ]
+}

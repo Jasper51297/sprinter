@@ -1,0 +1,38 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18028",
+ "name": "Leiden Lammenschans",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993329","code":"1","mode":"rail","length_m":219.2,"access_points":[{"id":"node/1052737711","position_m":65.5,"lat":52.146773,"lon":4.4929699,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1470507,"lon":4.4921215},"axis_end":{"lat":52.1460538,"lon":4.4948958},"stop_boards":[{"position_m":27.5,"carriages":[3],"direction":"decreasing","track_ref":null},{"position_m":69.0,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":119.3,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":147.5,"carriages":[5],"direction":"increasing","track_ref":null},{"position_m":171.0,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":194.9,"carriages":[7],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"3185755","code":"B","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3185756","code":"A","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3960703","code":"C","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3960807","code":"B","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3960808","code":"A","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4284112","code":"D","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "3185755",
+  "3185756",
+  "3960703",
+  "3960807",
+  "3960808",
+  "4284112"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "B: unmapped: no OSM bus platform within 150 m.",
+  "A: unmapped: no OSM bus platform within 150 m.",
+  "C: unmapped: no OSM bus platform within 150 m.",
+  "B: unmapped: no OSM bus platform within 150 m.",
+  "A: unmapped: no OSM bus platform within 150 m.",
+  "D: unmapped: no OSM bus platform within 150 m.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->B, 1->A, 1->C, 1->B, 1->A, 1->D, B->1, A->1, C->1, B->1, A->1, D->1."
+ ]
+}

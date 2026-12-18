@@ -3,18 +3,19 @@
 Steps per complex:
 1. pedestrian graph of the clip (``graph.py``), with the complex's overrides applied;
 2. GTFS platform -> OSM platform(s): rail by ``platform_code`` vs OSM ``ref`` (sections and
-   island refs handled in ``refs.py``); every other stop (metro and tram stops, which mostly
-   have no GTFS code) takes an OSM platform whose modes include its own (light rail serves
-   metro and tram): the one whose ref is its code, else the nearest (and the artefact notes say
-   so for a stop without a code), then the ``platform-ambiguous`` gate;
+   island refs handled in ``refs.py``); every other stop (metro, tram and bus stops, which
+   mostly have no GTFS code) takes an OSM platform whose modes include its own (light rail
+   serves metro and tram): the one whose ref is its code, else the nearest (and the artefact
+   notes say so for a stop without a code), then the ``platform-ambiguous`` gate;
 3. each rail platform's NS stop boards (``boards.py``);
-4. for every ordered platform pair, up to four candidate paths (``paths.py``), sanity-checked,
-   then the per-group candidates (``_group_paths``) after them;
+4. for every ordered platform pair but two bus stops (``quality.routes_pair``), up to four
+   candidate paths (``paths.py``), sanity-checked, then, unless either platform is a bus stop
+   (``quality.group_paths_for``), the per-group candidates (``_group_paths``) after them;
 5. the plausibility gates (decision D29): a rail platform matched far from its GTFS stop, a
    path that detours far beyond the straight line, a pair whose best running path is too slow
-   for a change inside one station (or, with a tram stop, between a station and its tram
-   stops). What a gate rejects is left to the engine's heuristic and recorded as one ``gate``
-   note per item (``gate_note`` / ``parse_gate_note``);
+   for a change inside one station (or, with a tram or bus stop, between a station and its
+   street-level stops). What a gate rejects is left to the engine's heuristic and recorded as
+   one ``gate`` note per item (``gate_note`` / ``parse_gate_note``);
 6. ``data/stations/<complex_id with ':' -> '_'>.json``, then the readable tables
    (``tables.py``: ``transfer-times.csv``, ``coverage.csv`` and ``stop-boards.csv``) from
    every artefact there.
@@ -27,8 +28,8 @@ position before 0 is negative, and one beyond ``length_m`` is above it: a point 
 of the platform's island beyond its ends (a section, the head of a terminus), which is part of
 the platform when no track lies between it and the platform (``platform_nodes``).
 
-Without ``--stations`` every target is built (``targets.load_targets``), and artefacts of
-complexes that are no longer targets are removed.
+Without ``--stations`` every target of the targets file (``targets.read_targets``) is built,
+and artefacts of complexes that are no longer targets are removed.
 
 Usage:
     uv run python -m sprinter_data.osm.build [--stations rtd,ut] [--fixture tt2027_20261214]
@@ -89,6 +90,9 @@ from .quality import (
     detour_limit_m,
     flags,
     gate_note,
+    group_paths_for,
+    routed_pair_count,
+    routes_pair,
     running_limit_s,
     running_s_without_lifts,
     usable_paths,
@@ -96,19 +100,18 @@ from .quality import (
 from .refs import match_quality
 from .tables import write_tables
 from .targets import (
-    DEFAULT_FIXTURE,
     REPO_ROOT,
+    TARGETS_FILE,
     GtfsPlatform,
     TargetComplex,
-    fixture_snapshot,
+    choose_targets,
     known_position,
-    load_targets,
     parse_stations,
-    station_codes,
+    target_codes,
 )
 
 # Bump when the output for the same inputs changes.
-BUILDER_VERSION = "osm-5"
+BUILDER_VERSION = "osm-6"
 ON_PLATFORM_DEFAULT_M = 20.0  # docs/transfer-model.md HEURISTIC_ON_PLATFORM_M; nothing measured
 SAME_PLATFORM_MIN_M = 10.0  # as the engine's heuristic for the same physical platform
 RAIL_MATCH_M = 300.0
@@ -265,13 +268,25 @@ def _ambiguous(
     """The ``platform-ambiguous`` gate. Several stops matched by proximity to one platform are
     either on that platform (an island) or on platforms GTFS cannot tell apart (side
     platforms, stops at one coordinate). The match is ambiguous when another OSM platform of
-    the mode, matched by no stop, lies within ``GATE_AMBIGUOUS_M`` of being as near."""
-    used = {k for m in matches for k in m.island_keys if m.mapped}
-    groups: dict[frozenset[str], list[PlatformMatch]] = {}
+    the mode, matched by no stop, lies within ``GATE_AMBIGUOUS_M`` of being as near.
+
+    Bus stops and the other stops are gated apart: bus stops form their own groups, and a
+    platform counts as matched for them only when a bus stop is matched to it (for the others,
+    when another stop is). Buses share platforms with trams, so the verdict on a station's
+    train, metro and tram stops does not depend on its bus stops."""
+
+    def bus(m: PlatformMatch) -> bool:
+        return m.platform.mode == Mode.BUS
+
+    used = {
+        kind: {k for m in matches for k in m.island_keys if m.mapped and bus(m) == kind}
+        for kind in (False, True)
+    }
+    groups: dict[tuple[frozenset[str], bool], list[PlatformMatch]] = {}
     for m in matches:
         if m.mapped and m.platform.platform_id in by_proximity:
-            groups.setdefault(frozenset(m.island_keys), []).append(m)
-    for keys, group in groups.items():
+            groups.setdefault((frozenset(m.island_keys), bus(m)), []).append(m)
+    for (keys, kind), group in groups.items():
         if len(group) < 2:
             continue
         rivals = sorted(
@@ -279,7 +294,7 @@ def _ambiguous(
                 (dist, key)
                 for m in group
                 for dist, key in by_proximity[m.platform.platform_id]
-                if key not in used
+                if key not in used[kind]
                 and dist <= (m.distance_m or 0.0) + GATE_AMBIGUOUS_M
                 and not keys & g.islands.get(key, frozenset({key}))
             }
@@ -294,7 +309,8 @@ def _ambiguous(
                 Gate.PLATFORM_AMBIGUOUS,
                 m.platform.label,
                 f"GTFS stops {stops} are all nearest to OSM platform {shared}; OSM platform "
-                f"{rival}, matched to no stop, is at most {GATE_AMBIGUOUS_M:.0f} m farther "
+                f"{rival}, matched to no {'bus stop' if kind else 'stop'}, is at most "
+                f"{GATE_AMBIGUOUS_M:.0f} m farther "
                 "from one of them. Which stop is on which platform is unclear, so its pairs "
                 "use the engine's heuristic",
                 [m.platform.platform_id],
@@ -560,6 +576,8 @@ def _route_pair(
     if seconds > limit:
         detail = f"best running path takes {seconds:.0f} s without lift rides (limit {limit:.0f} s)"
         return _Routed([], found, (Gate.SLOW, detail), dropped)
+    if not group_paths_for(a.platform.mode, b.platform.mode):
+        return _Routed(paths, found, None, dropped)
     return _Routed([*paths, *_group_paths(g, finder, a, b, paths, found)], found, None, dropped)
 
 
@@ -672,7 +690,7 @@ def build_station(
     mapped = [m for m in matches if m.mapped]
     for a in mapped:
         for b in mapped:
-            if a is b:
+            if a is b or not routes_pair(a.platform.mode, b.platform.mode):
                 continue
             pid = (a.platform.platform_id, b.platform.platform_id)
             what = f"{a.platform.label} -> {b.platform.label}"
@@ -695,7 +713,7 @@ def build_station(
     for m in matches:
         if not m.mapped:
             for other in matches:
-                if other is not m:
+                if other is not m and routes_pair(m.platform.mode, other.platform.mode):
                     missing.append((m.platform.platform_id, other.platform.platform_id))
                     missing.append((other.platform.platform_id, m.platform.platform_id))
     missing = sorted(set(missing))
@@ -855,9 +873,10 @@ def summary_line(r: StationReport) -> str:
     n = len(a.platforms)
     gates = Counter(rule.value for rule, _ in r.gates)
     gated = ", ".join(f"{k} {v}" for k, v in sorted(gates.items())) or "none"
+    routable = routed_pair_count([p.mode for p in a.platforms])
     return (
         f"{a.name} ({a.complex_id}): {a.coverage.value}; platforms {n - len(a.unmapped_platforms)}"
-        f"/{n} mapped; pairs {len(a.pairs)}/{n * (n - 1)} routed; "
+        f"/{n} mapped; pairs {len(a.pairs)}/{routable} routed; "
         f"{len(r.rejected_paths)} paths rejected; gates: {gated}"
     )
 
@@ -890,7 +909,7 @@ def _build_one(job: tuple[TargetComplex, Path, OsmSource, Path]) -> _Built:
 def _report(built: Sequence[_Built], seconds: float) -> list[str]:
     artefacts = [StationArtefact.model_validate_json(b.text) for b in built]
     by_cov = Counter(a.coverage.value for a in artefacts)
-    pairs = sum(len(a.platforms) * (len(a.platforms) - 1) for a in artefacts)
+    pairs = sum(routed_pair_count([p.mode for p in a.platforms]) for a in artefacts)
     routed = sum(len(a.pairs) for a in artefacts)
     gates: Counter[str] = Counter()
     for b in built:
@@ -918,7 +937,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--stations", default="", help="IFF codes or complex ids; default: every target"
     )
-    parser.add_argument("--fixture", default=DEFAULT_FIXTURE)
+    parser.add_argument("--targets", type=Path, default=TARGETS_FILE, help="targets file")
+    parser.add_argument(
+        "--fixture", default=None, help="take the targets from this fixture's snapshot instead"
+    )
     parser.add_argument("--pbf", type=Path, default=DEFAULT_DIR / PBF_NAME)
     parser.add_argument("--clips", type=Path, default=DEFAULT_CLIP_DIR)
     parser.add_argument("--out", type=Path, default=STATIONS_DIR)
@@ -928,9 +950,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     started = time.perf_counter()
-    snapshot = fixture_snapshot(args.fixture)
     codes = parse_stations(args.stations)
-    targets = load_targets(snapshot, codes)
+    every_target = choose_targets(args.fixture, args.targets, None)
+    targets = every_target if codes is None else choose_targets(args.fixture, args.targets, codes)
     try:
         manifest = ensure_clips(targets, pbf=args.pbf, clip_dir=args.clips)
     except DownloadError as exc:
@@ -955,7 +977,7 @@ def main(argv: list[str] | None = None) -> int:
         for p in _remove_stale(args.out, {t.file_stem for t in targets}):
             print(f"removed {p.name}: no longer a target")
     artefacts = load_station_artefacts(args.out).values()
-    tables = write_tables(args.out, artefacts, station_codes(snapshot))
+    tables = write_tables(args.out, artefacts, target_codes(every_target))
     for p in tables:
         print(f"wrote {p.relative_to(REPO_ROOT) if p.is_relative_to(REPO_ROOT) else p}")
     for line in _report(built, time.perf_counter() - started):

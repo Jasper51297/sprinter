@@ -2,14 +2,16 @@
  "format_version": 1,
  "complex_id": "stoparea:17852",
  "name": "Nunspeet",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993551","code":"1","mode":"rail","length_m":280.2,"access_points":[{"id":"node/12349539875","position_m":65.2,"lat":52.3707971,"lon":5.784316,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3705763,"lon":5.7834262},"axis_end":{"lat":52.3714191,"lon":5.7873149},"stop_boards":[]},
-  {"platform_id":"2993552","code":"2","mode":"rail","length_m":277.3,"access_points":[{"id":"node/12349539875","position_m":33.2,"lat":52.3707971,"lon":5.784316,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3707287,"lon":5.7838381},"axis_end":{"lat":52.3715166,"lon":5.7877115},"stop_boards":[]}
+  {"platform_id":"2993552","code":"2","mode":"rail","length_m":277.3,"access_points":[{"id":"node/12349539875","position_m":33.2,"lat":52.3707971,"lon":5.784316,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3707287,"lon":5.7838381},"axis_end":{"lat":52.3715166,"lon":5.7877115},"stop_boards":[]},
+  {"platform_id":"3517745","code":null,"mode":"bus","length_m":42.4,"access_points":[{"id":"node/14489637631","position_m":16.7,"lat":52.3712896,"lon":5.783126,"level":null,"kind":"walk"},{"id":"node/13596189898","position_m":25.5,"lat":52.3712772,"lon":5.7832544,"level":null,"kind":"walk"},{"id":"node/2313633267","position_m":42.4,"lat":52.3712531,"lon":5.7834998,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3713131,"lon":5.782883},"axis_end":{"lat":52.3712533,"lon":5.7834998},"stop_boards":[]},
+  {"platform_id":"3517746","code":null,"mode":"bus","length_m":43.6,"access_points":[{"id":"node/2313633268","position_m":0.0,"lat":52.3711796,"lon":5.7829016,"level":null,"kind":"walk"},{"id":"node/14489637636","position_m":28.9,"lat":52.3711407,"lon":5.7833218,"level":null,"kind":"walk"},{"id":"node/2313633266","position_m":43.6,"lat":52.3711208,"lon":5.7835359,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3711796,"lon":5.7829016},"axis_end":{"lat":52.3711208,"lon":5.7835359},"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993551","to_platform_id":"2993552","paths":[{"horizontal_m":13.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":13.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
@@ -17,6 +19,9 @@
  ],
  "unmapped_platforms": [],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3517745: GTFS has no platform code for bus; matched by mode and proximity to way/222395381 (nearest bus platform (1 m)).",
+  "bus 3517746: GTFS has no platform code for bus; matched by mode and proximity to way/222395396 (nearest bus platform (1 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3517745, 1->bus 3517746, 2->bus 3517745, 2->bus 3517746, bus 3517745->1, bus 3517745->2, bus 3517746->1, bus 3517746->2."
  ]
 }

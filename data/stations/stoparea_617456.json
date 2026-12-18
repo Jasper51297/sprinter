@@ -5,7 +5,7 @@
  "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3989214","code":"2","mode":"metro","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
@@ -15,7 +15,9 @@
   {"platform_id":"3989460","code":null,"mode":"tram","length_m":35.8,"access_points":[{"id":"node/13231631985","position_m":0.0,"lat":51.9150001,"lon":4.4751141,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9150001,"lon":4.4751137},"axis_end":{"lat":51.9147035,"lon":4.4753232},"stop_boards":[]},
   {"platform_id":"3989461","code":null,"mode":"tram","length_m":40.1,"access_points":[{"id":"node/6292900348","position_m":0.0,"lat":51.916793,"lon":4.4732267,"level":null,"kind":"walk"},{"id":"node/11824709084","position_m":40.1,"lat":51.9164898,"lon":4.4735464,"level":null,"kind":"walk"}],"axis_start":{"lat":51.916793,"lon":4.4732267},"axis_end":{"lat":51.9164898,"lon":4.4735464},"stop_boards":[]},
   {"platform_id":"3989472","code":null,"mode":"tram","length_m":38.5,"access_points":[{"id":"node/6292900349","position_m":0.0,"lat":51.9167531,"lon":4.4730999,"level":null,"kind":"walk"},{"id":"node/13688106110","position_m":8.3,"lat":51.9166905,"lon":4.4731666,"level":null,"kind":"walk"},{"id":"node/11824709083","position_m":38.5,"lat":51.916463,"lon":4.473409,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9167531,"lon":4.4730999},"axis_end":{"lat":51.916463,"lon":4.473409},"stop_boards":[]},
-  {"platform_id":"3989473","code":null,"mode":"tram","length_m":35.1,"access_points":[{"id":"node/13231631986","position_m":0.0,"lat":51.9149705,"lon":4.4750082,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9149706,"lon":4.475008},"axis_end":{"lat":51.914685,"lon":4.4752301},"stop_boards":[]}
+  {"platform_id":"3989473","code":null,"mode":"tram","length_m":35.1,"access_points":[{"id":"node/13231631986","position_m":0.0,"lat":51.9149705,"lon":4.4750082,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9149706,"lon":4.475008},"axis_end":{"lat":51.914685,"lon":4.4752301},"stop_boards":[]},
+  {"platform_id":"3989931","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3989937","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"3989370","to_platform_id":"3989380","paths":[{"horizontal_m":69.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":46.9,"rise_m":0.0,"label":"Hermesplantsoen (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":9.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":38.8}]},
@@ -51,7 +53,9 @@
  ],
  "unmapped_platforms": [
   "3989214",
-  "3989215"
+  "3989215",
+  "3989931",
+  "3989937"
  ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
@@ -63,7 +67,9 @@
   "tram 3989461: GTFS has no platform code for tram; matched by mode and proximity to way/671996600 (nearest tram platform (2 m)).",
   "tram 3989472: GTFS has no platform code for tram; matched by mode and proximity to way/671996601 (nearest tram platform (1 m)).",
   "tram 3989473: GTFS has no platform code for tram; matched by mode and proximity to way/1442013007 (nearest tram platform (0 m)).",
-  "26 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 2->1, 2->tram 3989370, 2->tram 3989380, 2->tram 3989460, 2->tram 3989461, 2->tram 3989472, 2->tram 3989473, 1->2, 1->tram 3989370, 1->tram 3989380, 1->tram 3989460, 1->tram 3989461 (+14 more).",
+  "bus 3989931: unmapped: no OSM bus platform within 150 m.",
+  "bus 3989937: unmapped: no OSM bus platform within 150 m.",
+  "58 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 2->1, 2->tram 3989370, 2->tram 3989380, 2->tram 3989460, 2->tram 3989461, 2->tram 3989472, 2->tram 3989473, 2->bus 3989931, 2->bus 3989937, 1->2, 1->tram 3989370, 1->tram 3989380 (+46 more).",
   "22 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3989370->tram 3989380, tram 3989370->tram 3989472, tram 3989370->tram 3989473, tram 3989380->tram 3989370, tram 3989380->tram 3989460, tram 3989380->tram 3989461, tram 3989380->tram 3989472, tram 3989460->tram 3989380, tram 3989460->tram 3989472, tram 3989460->tram 3989473, tram 3989461->tram 3989380, tram 3989461->tram 3989472 (+10 more)."
  ]
 }

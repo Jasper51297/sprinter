@@ -2,22 +2,29 @@
  "format_version": 1,
  "complex_id": "stoparea:18310",
  "name": "Lichtenvoorde-Groenlo",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993396","code":"1","mode":"rail","length_m":168.7,"access_points":[{"id":"node/1095160608","position_m":0.1,"lat":52.0121946,"lon":6.5954618,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0121906,"lon":6.5954563},"axis_end":{"lat":52.0114484,"lon":6.5976083},"stop_boards":[]},
-  {"platform_id":"2993397","code":"2","mode":"rail","length_m":168.2,"access_points":[{"id":"node/1095160381","position_m":0.0,"lat":52.0122777,"lon":6.5955423,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0122832,"lon":6.5955468},"axis_end":{"lat":52.0115425,"lon":6.5976915},"stop_boards":[{"position_m":57.8,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":118.2,"carriages":[6],"direction":"increasing","track_ref":null}]}
+  {"platform_id":"2993397","code":"2","mode":"rail","length_m":168.2,"access_points":[{"id":"node/1095160381","position_m":0.0,"lat":52.0122777,"lon":6.5955423,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0122832,"lon":6.5955468},"axis_end":{"lat":52.0115425,"lon":6.5976915},"stop_boards":[{"position_m":57.8,"carriages":[3],"direction":"increasing","track_ref":null},{"position_m":118.2,"carriages":[6],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"4272726","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4272738","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993396","to_platform_id":"2993397","paths":[{"horizontal_m":46.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":10.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":7.1,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"Stationsstraat (pedestrian area)","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.0}]},
   {"from_platform_id":"2993397","to_platform_id":"2993396","paths":[{"horizontal_m":46.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":17.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"Stationsstraat (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":7.1,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":10.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.1}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4272726",
+  "4272738"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1.",
+  "gate platform-ambiguous: bus 4272726: GTFS stops bus 4272726, bus 4272738 are all nearest to OSM platform way/1432061508; OSM platform way/1432061507, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4272726]",
+  "gate platform-ambiguous: bus 4272738: GTFS stops bus 4272726, bus 4272738 are all nearest to OSM platform way/1432061508; OSM platform way/1432061507, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4272738]"
  ]
 }

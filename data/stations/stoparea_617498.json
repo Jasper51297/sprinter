@@ -2,12 +2,24 @@
  "format_version": 1,
  "complex_id": "stoparea:617498",
  "name": "Spijkenisse Centrum",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3632443","code":"C","mode":"bus","length_m":14.5,"access_points":[],"axis_start":{"lat":51.846326,"lon":4.3338672},"axis_end":{"lat":51.8464194,"lon":4.3340159},"stop_boards":[]},
+  {"platform_id":"3632444","code":"E","mode":"bus","length_m":18.9,"access_points":[],"axis_start":{"lat":51.8467036,"lon":4.3342802},"axis_end":{"lat":51.8468253,"lon":4.3344724},"stop_boards":[]},
+  {"platform_id":"3632445","code":"F","mode":"bus","length_m":21.7,"access_points":[],"axis_start":{"lat":51.8468335,"lon":4.3345715},"axis_end":{"lat":51.8467211,"lon":4.3348303},"stop_boards":[]},
+  {"platform_id":"3632446","code":"G","mode":"bus","length_m":21.7,"access_points":[],"axis_start":{"lat":51.8468335,"lon":4.3345715},"axis_end":{"lat":51.8467211,"lon":4.3348303},"stop_boards":[]},
+  {"platform_id":"3632447","code":"H","mode":"bus","length_m":13.4,"access_points":[],"axis_start":{"lat":51.8465683,"lon":4.3347258},"axis_end":{"lat":51.8466598,"lon":4.3348536},"stop_boards":[]},
+  {"platform_id":"3632448","code":"I","mode":"bus","length_m":18.3,"access_points":[],"axis_start":{"lat":51.8463859,"lon":4.3345266},"axis_end":{"lat":51.8465103,"lon":4.3347018},"stop_boards":[]},
+  {"platform_id":"3632449","code":"J","mode":"bus","length_m":18.3,"access_points":[],"axis_start":{"lat":51.8462028,"lon":4.3343274},"axis_end":{"lat":51.8463275,"lon":4.3345017},"stop_boards":[]},
+  {"platform_id":"3632450","code":"K","mode":"bus","length_m":17.8,"access_points":[],"axis_start":{"lat":51.8460239,"lon":4.3341138},"axis_end":{"lat":51.8461394,"lon":4.3342942},"stop_boards":[]},
+  {"platform_id":"3632451","code":"L","mode":"bus","length_m":16.7,"access_points":[],"axis_start":{"lat":51.8457374,"lon":4.3337953},"axis_end":{"lat":51.8458491,"lon":4.333958},"stop_boards":[]},
+  {"platform_id":"3632452","code":null,"mode":"bus","length_m":16.1,"access_points":[],"axis_start":{"lat":51.8459834,"lon":4.3333861},"axis_end":{"lat":51.8460872,"lon":4.3335508},"stop_boards":[]},
+  {"platform_id":"3890690","code":"K","mode":"bus","length_m":17.8,"access_points":[],"axis_start":{"lat":51.8460239,"lon":4.3341138},"axis_end":{"lat":51.8461394,"lon":4.3342942},"stop_boards":[]},
+  {"platform_id":"3956217","code":null,"mode":"bus","length_m":16.7,"access_points":[],"axis_start":{"lat":51.8457374,"lon":4.3337953},"axis_end":{"lat":51.8458491,"lon":4.333958},"stop_boards":[]},
   {"platform_id":"3989155","code":"2","mode":"metro","length_m":119.5,"access_points":[{"id":"node/13475252106","position_m":31.9,"lat":51.8462776,"lon":4.3340371,"level":null,"kind":"walk"},{"id":"node/13475213993","position_m":81.5,"lat":51.846648,"lon":4.3344428,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8460318,"lon":4.3337922},"axis_end":{"lat":51.8469223,"lon":4.3347776},"stop_boards":[]},
   {"platform_id":"3989158","code":"1","mode":"metro","length_m":119.5,"access_points":[{"id":"node/13475252104","position_m":32.0,"lat":51.8462086,"lon":4.3342007,"level":null,"kind":"walk"},{"id":"node/13475214000","position_m":82.2,"lat":51.8465834,"lon":4.3346138,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8459761,"lon":4.3339236},"axis_end":{"lat":51.8468657,"lon":4.3349102},"stop_boards":[]}
  ],
@@ -17,6 +29,19 @@
  ],
  "unmapped_platforms": [],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "C: OSM platform way/1330249955 is not connected to any mapped pedestrian way.",
+  "E: OSM platform way/1330254965 is not connected to any mapped pedestrian way.",
+  "F: OSM platform way/1330274517 is not connected to any mapped pedestrian way.",
+  "G: OSM platform way/1330274517 is not connected to any mapped pedestrian way.",
+  "H: OSM platform way/1330274522 is not connected to any mapped pedestrian way.",
+  "I: OSM platform way/1330274523 is not connected to any mapped pedestrian way.",
+  "J: OSM platform way/1330274524 is not connected to any mapped pedestrian way.",
+  "K: OSM platform way/1330274525 is not connected to any mapped pedestrian way.",
+  "L: OSM platform way/1330253719 is not connected to any mapped pedestrian way.",
+  "bus 3632452: GTFS has no platform code for bus; matched by mode and proximity to way/1330249968 (nearest bus platform (20 m)).",
+  "K: OSM platform way/1330274525 is not connected to any mapped pedestrian way.",
+  "bus 3956217: GTFS has no platform code for bus; matched by mode and proximity to way/1330253719 (nearest bus platform (20 m)).",
+  "48 ordered platform pairs have no OSM path; the engine uses its heuristic for them: C->2, C->1, E->2, E->1, F->2, F->1, G->2, G->1, H->2, H->1, I->2, I->1 (+36 more)."
  ]
 }

@@ -2,12 +2,15 @@
  "format_version": 1,
  "complex_id": "stoparea:617648",
  "name": "Broersvest",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3621177","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3988983","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3988984","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3989576","code":null,"mode":"tram","length_m":32.8,"access_points":[{"id":"node/6231200074","position_m":0.0,"lat":51.9183441,"lon":4.402296,"level":null,"kind":"walk"},{"id":"node/6231200075","position_m":32.8,"lat":51.9180483,"lon":4.4023302,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9183441,"lon":4.402296},"axis_end":{"lat":51.9180483,"lon":4.4023302},"stop_boards":[]},
   {"platform_id":"3989583","code":null,"mode":"tram","length_m":36.1,"access_points":[{"id":"node/6231200070","position_m":0.0,"lat":51.9185061,"lon":4.4024039,"level":null,"kind":"walk"},{"id":"node/6231200069","position_m":36.1,"lat":51.9181801,"lon":4.402444,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9185061,"lon":4.4024039},"axis_end":{"lat":51.9181801,"lon":4.402444},"stop_boards":[]}
  ],
@@ -15,11 +18,19 @@
   {"from_platform_id":"3989576","to_platform_id":"3989583","paths":[{"horizontal_m":26.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":17.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"3989583","to_platform_id":"3989576","paths":[{"horizontal_m":26.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3621177",
+  "3988983",
+  "3988984"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3621177: unmapped: no OSM bus platform within 150 m.",
+  "bus 3988983: unmapped: no OSM bus platform within 150 m.",
+  "bus 3988984: unmapped: no OSM bus platform within 150 m.",
   "tram 3989576: GTFS has no platform code for tram; matched by mode and proximity to way/665697756 (nearest tram platform (2 m)).",
   "tram 3989583: GTFS has no platform code for tram; matched by mode and proximity to way/665697753 (nearest tram platform (1 m)).",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3621177->tram 3989576, bus 3621177->tram 3989583, bus 3988983->tram 3989576, bus 3988983->tram 3989583, bus 3988984->tram 3989576, bus 3988984->tram 3989583, tram 3989576->bus 3621177, tram 3989576->bus 3988983, tram 3989576->bus 3988984, tram 3989583->bus 3621177, tram 3989583->bus 3988983, tram 3989583->bus 3988984.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3989576->tram 3989583, tram 3989583->tram 3989576."
  ]
 }

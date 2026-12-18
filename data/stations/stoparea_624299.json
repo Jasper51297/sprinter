@@ -2,12 +2,13 @@
  "format_version": 1,
  "complex_id": "stoparea:624299",
  "name": "HMC Westeinde",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185843","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031142","code":null,"mode":"tram","length_m":91.8,"access_points":[{"id":"node/8284947619","position_m":0.0,"lat":52.0733338,"lon":4.2991496,"level":null,"kind":"walk"},{"id":"node/8284944812","position_m":91.8,"lat":52.0726037,"lon":4.299788,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0733337,"lon":4.2991494},"axis_end":{"lat":52.0726049,"lon":4.2997925},"stop_boards":[]},
   {"platform_id":"4031143","code":null,"mode":"tram","length_m":91.8,"access_points":[{"id":"node/8284947617","position_m":0.0,"lat":52.0732957,"lon":4.2990357,"level":null,"kind":"walk"},{"id":"node/8284944814","position_m":91.8,"lat":52.0725664,"lon":4.2996756,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0732949,"lon":4.2990328},"axis_end":{"lat":52.0725662,"lon":4.2996753},"stop_boards":[]}
  ],
@@ -15,11 +16,15 @@
   {"from_platform_id":"4031142","to_platform_id":"4031143","paths":[{"horizontal_m":15.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":28.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":91.8,"to_position_m":91.8}]},
   {"from_platform_id":"4031143","to_platform_id":"4031142","paths":[{"horizontal_m":15.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":28.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":11.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":11.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":91.8,"to_position_m":91.8}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185843"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185843: unmapped: no OSM bus platform within 150 m.",
   "tram 4031142: GTFS has no platform code for tram; matched by mode and proximity to way/445562454 (nearest tram platform (2 m)).",
   "tram 4031143: GTFS has no platform code for tram; matched by mode and proximity to way/891353019 (nearest tram platform (1 m)).",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185843->tram 4031142, bus 3185843->tram 4031143, tram 4031142->bus 3185843, tram 4031143->bus 3185843.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031142->tram 4031143, tram 4031143->tram 4031142."
  ]
 }

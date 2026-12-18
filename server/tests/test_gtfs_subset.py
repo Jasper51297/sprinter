@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -239,3 +240,93 @@ def test_member_size_guard(feed: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_date_range_helper() -> None:
     assert subset.date_range(FRI, 2) == [FRI, SAT]
+
+
+def _with_positions(tmp_path: Path) -> Path:
+    """BASE with stop positions and a second bus route: R_BUS stops at B_STOP near Utrecht,
+    R_BUS2 only far away; the metro also stops far away."""
+    files = dict(BASE)
+    files["stops.txt"] = """
+stop_id,stop_code,stop_name,stop_lat,stop_lon,location_type,parent_station,platform_code
+stoparea:1,ut,Utrecht Centraal,52.0894,5.1100,1,,
+P5a,,Utrecht Centraal,52.0890,5.1095,0,stoparea:1,5a
+P1-2,,Utrecht Centraal,52.0891,5.1096,0,stoparea:1,1-2
+stoparea:2,asdz,Amsterdam Zuid,52.3389,4.8730,1,,
+P_ASDZ_3,,Amsterdam Zuid,52.3389,4.8730,0,stoparea:2,3
+M_ASDZ,,Metro Amsterdam Zuid,52.3390,4.8731,0,stoparea:2,
+M_OTHER,,Metro Elsewhere,52.3000,4.9000,0,,
+B_STOP,,Bus stop,52.0900,5.1200,0,,
+B_FAR,,Far bus stop,53.2000,6.5000,0,,
+B_FAR2,,Far bus stop 2,53.2100,6.5100,0,,
+UNUSED,,Unused,52.0,5.0,0,,
+"""
+    files["routes.txt"] = BASE["routes.txt"].rstrip() + "\nR_BUS2,BUS,20,3\n"
+    files["trips.txt"] = BASE["trips.txt"].rstrip() + "\nR_BUS2,S_FRI,T6,20001,SH3\n"
+    files["stop_times.txt"] = (
+        BASE["stop_times.txt"].rstrip()
+        + "\nT4,2,B_FAR,10:30:00,10:30:00\nT6,1,B_FAR,11:00:00,11:00:00"
+        + "\nT6,2,B_FAR2,11:10:00,11:10:00\n"
+    )
+    return _write_feed(tmp_path / "positions.zip", files)
+
+
+UTRECHT = subset.Box(52.0, 5.0, 52.2, 5.3)
+
+
+def test_boxes_keep_only_the_routes_of_their_types_that_stop_inside(tmp_path: Path) -> None:
+    """A bus route with one stop inside a box is kept whole (its stops outside too); a bus
+    route without one is dropped; routes of other types are kept even far outside."""
+    feed = _with_positions(tmp_path)
+    tables, report = subset.build_subset(
+        feed, [FRI], {1, 2, 3}, boxes=[UTRECHT], box_route_types={3}
+    )
+    assert _ids(tables["routes.txt"], "route_id") == {"R_RAIL", "R_METRO", "R_BUS"}
+    assert _ids(tables["trips.txt"], "trip_id") == {"T1", "T3", "T4"}
+    assert {"B_STOP", "B_FAR", "M_OTHER"} <= _ids(tables["stops.txt"], "stop_id")
+    assert "B_FAR2" not in _ids(tables["stops.txt"], "stop_id")
+    assert "T6" not in _ids(tables["stop_times.txt"], "trip_id")
+    assert report.boxes == [UTRECHT] and report.box_route_types == [3]
+    provenance = json.loads(report.to_json())
+    assert provenance["boxes"] == [[52.0, 5.0, 52.2, 5.3]]
+    assert provenance["box_route_types"] == [3]
+    # A second box takes the far route too; edges count as inside.
+    far = subset.Box(53.2, 6.5, 53.3, 6.6)
+    tables, _ = subset.build_subset(
+        feed, [FRI], {1, 2, 3}, boxes=[UTRECHT, far], box_route_types={3}
+    )
+    assert "R_BUS2" in _ids(tables["routes.txt"], "route_id")
+
+
+def test_without_boxes_the_provenance_has_no_box_keys(feed: Path) -> None:
+    _, report = subset.build_subset(feed, [FRI], {2})
+    assert "boxes" not in json.loads(report.to_json())
+
+
+def test_boxes_need_their_route_types(tmp_path: Path) -> None:
+    feed = _with_positions(tmp_path)
+    with pytest.raises(ValueError, match="go together"):
+        subset.build_subset(feed, [FRI], {2, 3}, boxes=[UTRECHT])
+    with pytest.raises(ValueError, match="go together"):
+        subset.build_subset(feed, [FRI], {2, 3}, box_route_types={3})
+    with pytest.raises(ValueError, match="not selected"):
+        subset.build_subset(feed, [FRI], {2}, boxes=[UTRECHT], box_route_types={3})
+
+
+@pytest.mark.parametrize(
+    "bad", ["52,5,53", "53,5,52,6", "52,6,53,5", "nan,5,53,6", "52,5,53,x", "91,5,92,6"]
+)
+def test_box_parse_rejects_what_is_no_box(bad: str) -> None:
+    with pytest.raises(ValueError, match="box"):
+        subset.Box.parse(bad)
+
+
+def test_cli_takes_boxes(tmp_path: Path) -> None:
+    feed = _with_positions(tmp_path)
+    out = tmp_path / "fixture"
+    argv = ["--source", str(feed), "--out-dir", str(out), "--dates", "20261211"]
+    argv += ["--route-types", "1,2,3", "--box-route-types", "3", "--box", "52.0,5.0,52.2,5.3"]
+    assert subset.main(argv) == 0
+    with zipfile.ZipFile(out / "gtfs.zip") as zf:
+        routes = zf.read("routes.txt").decode()
+    assert "R_BUS," in routes and "R_BUS2" not in routes
+    assert json.loads((out / "provenance.json").read_text())["boxes"] == [[52.0, 5.0, 52.2, 5.3]]

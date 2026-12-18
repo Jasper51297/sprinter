@@ -5,18 +5,28 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031015","code":null,"mode":"tram","length_m":41.9,"access_points":[{"id":"node/11030839164","position_m":0.0,"lat":52.0903963,"lon":4.2787325,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0903962,"lon":4.2787316},"axis_end":{"lat":52.0900377,"lon":4.2789314},"stop_boards":[]},
-  {"platform_id":"4031016","code":null,"mode":"tram","length_m":42.3,"access_points":[{"id":"node/11030839166","position_m":0.0,"lat":52.0904293,"lon":4.2788593,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0904302,"lon":4.2788631},"axis_end":{"lat":52.0900679,"lon":4.2790602},"stop_boards":[]}
+  {"platform_id":"4031016","code":null,"mode":"tram","length_m":42.3,"access_points":[{"id":"node/11030839166","position_m":0.0,"lat":52.0904293,"lon":4.2788593,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0904302,"lon":4.2788631},"axis_end":{"lat":52.0900679,"lon":4.2790602},"stop_boards":[]},
+  {"platform_id":"4031496","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031497","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4153614","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4031496",
+  "4031497",
+  "4153614"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031015: GTFS has no platform code for tram; matched by mode and proximity to way/1187934980 (nearest tram platform (0 m)).",
   "tram 4031016: GTFS has no platform code for tram; matched by mode and proximity to way/1187934979 (nearest tram platform (0 m)).",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031015->tram 4031016, tram 4031016->tram 4031015."
+  "bus 4031496: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031497: unmapped: no OSM bus platform within 150 m.",
+  "bus 4153614: unmapped: no OSM bus platform within 150 m.",
+  "14 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031015->tram 4031016, tram 4031015->bus 4031496, tram 4031015->bus 4031497, tram 4031015->bus 4153614, tram 4031016->tram 4031015, tram 4031016->bus 4031496, tram 4031016->bus 4031497, tram 4031016->bus 4153614, bus 4031496->tram 4031015, bus 4031496->tram 4031016, bus 4031497->tram 4031015, bus 4031497->tram 4031016 (+2 more)."
  ]
 }

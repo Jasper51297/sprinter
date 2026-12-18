@@ -96,12 +96,12 @@
         "conservative_change_s": 180,
         "door_close_lead_s": 10,
         "door_close_lead_verified": false,
-        "enabled": false,
+        "enabled": true,
         "gtfs_route_types": [
           3
         ],
         "mode": "bus",
-        "source_note": "Placeholder values."
+        "source_note": "Placeholder values (decision M19), not yet verified or calibrated."
       },
       {
         "conservative_change_s": 300,

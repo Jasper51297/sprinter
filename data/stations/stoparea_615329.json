@@ -5,18 +5,24 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3898005","code":null,"mode":"bus","length_m":63.7,"access_points":[{"id":"node/2020386643","position_m":60.7,"lat":52.3815429,"lon":4.8210502,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3816772,"lon":4.8201841},"axis_end":{"lat":52.3815364,"lon":4.8210926},"stop_boards":[]},
+  {"platform_id":"3898010","code":null,"mode":"bus","length_m":63.7,"access_points":[{"id":"node/2020386643","position_m":60.7,"lat":52.3815429,"lon":4.8210502,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3816772,"lon":4.8201841},"axis_end":{"lat":52.3815364,"lon":4.8210926},"stop_boards":[]},
   {"platform_id":"3979969","code":null,"mode":"tram","length_m":48.6,"access_points":[{"id":"node/2020386625","position_m":48.6,"lat":52.3811967,"lon":4.8212584,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3807666,"lon":4.8211077},"axis_end":{"lat":52.3811961,"lon":4.8212628},"stop_boards":[]},
-  {"platform_id":"3980043","code":null,"mode":"tram","length_m":59.9,"access_points":[{"id":"node/2020386631","position_m":0.0,"lat":52.3813216,"lon":4.8217353,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3813218,"lon":4.8217354},"axis_end":{"lat":52.3811948,"lon":4.8225929},"stop_boards":[]}
+  {"platform_id":"3980043","code":null,"mode":"tram","length_m":59.9,"access_points":[{"id":"node/2020386631","position_m":0.0,"lat":52.3813216,"lon":4.8217353,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3813218,"lon":4.8217354},"axis_end":{"lat":52.3811948,"lon":4.8225929},"stop_boards":[]},
+  {"platform_id":"3980450","code":null,"mode":"bus","length_m":63.7,"access_points":[{"id":"node/2020386643","position_m":60.7,"lat":52.3815429,"lon":4.8210502,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3816772,"lon":4.8201841},"axis_end":{"lat":52.3815364,"lon":4.8210926},"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3898005: GTFS has no platform code for bus; matched by mode and proximity to way/191464109 (nearest bus platform (109 m)).",
+  "bus 3898010: GTFS has no platform code for bus; matched by mode and proximity to way/191464109 (nearest bus platform (12 m)).",
   "tram 3979969: GTFS has no platform code for tram; matched by mode and proximity to way/191464114 (nearest tram platform (2 m)).",
   "tram 3980043: GTFS has no platform code for tram; matched by mode and proximity to way/191464107 (nearest tram platform (7 m)).",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3979969->tram 3980043, tram 3980043->tram 3979969."
+  "bus 3980450: GTFS has no platform code for bus; matched by mode and proximity to way/191464109 (nearest bus platform (2 m)).",
+  "14 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3898005->tram 3979969, bus 3898005->tram 3980043, bus 3898010->tram 3979969, bus 3898010->tram 3980043, tram 3979969->bus 3898005, tram 3979969->bus 3898010, tram 3979969->tram 3980043, tram 3979969->bus 3980450, tram 3980043->bus 3898005, tram 3980043->bus 3898010, tram 3980043->tram 3979969, tram 3980043->bus 3980450 (+2 more)."
  ]
 }

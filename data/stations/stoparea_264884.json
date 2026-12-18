@@ -1,0 +1,32 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:264884",
+ "name": "Waddinxveen Triangel",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2863049","code":"1","mode":"rail","length_m":119.6,"access_points":[{"id":"node/6581145313","position_m":28.5,"lat":52.0270009,"lon":4.6489462,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0267424,"lon":4.6489554},"axis_end":{"lat":52.0278232,"lon":4.6490337},"stop_boards":[]},
+  {"platform_id":"4284182","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4284183","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4284186","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4284187","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4284182",
+  "4284183",
+  "4284186",
+  "4284187"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4284182: unmapped: no OSM bus platform within 150 m.",
+  "bus 4284183: unmapped: no OSM bus platform within 150 m.",
+  "bus 4284186: unmapped: no OSM bus platform within 150 m.",
+  "bus 4284187: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4284182, 1->bus 4284183, 1->bus 4284186, 1->bus 4284187, bus 4284182->1, bus 4284183->1, bus 4284186->1, bus 4284187->1."
+ ]
+}

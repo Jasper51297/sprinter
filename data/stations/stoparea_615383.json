@@ -2,13 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:615383",
  "name": "Vennepluimstraat",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3980061","code":null,"mode":"tram","length_m":71.1,"access_points":[{"id":"node/10607209063","position_m":71.1,"lat":52.3576982,"lon":4.9907204,"level":null,"kind":"walk"}],"axis_start":{"lat":52.358116,"lon":4.9899251},"axis_end":{"lat":52.3576982,"lon":4.9907204},"stop_boards":[]},
+  {"platform_id":"3981101","code":null,"mode":"bus","length_m":25.1,"access_points":[],"axis_start":{"lat":52.3572508,"lon":4.9910476},"axis_end":{"lat":52.3571036,"lon":4.9913296},"stop_boards":[]},
   {"platform_id":"3981352","code":null,"mode":"tram","length_m":74.3,"access_points":[{"id":"node/2021794395","position_m":74.3,"lat":52.3576218,"lon":4.9906077,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3580681,"lon":4.989791},"axis_end":{"lat":52.3576218,"lon":4.9906077},"stop_boards":[]}
  ],
  "pairs": [
@@ -19,7 +20,9 @@
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3980061: GTFS has no platform code for tram; matched by mode and proximity to way/1137961164 (nearest tram platform (3 m)).",
+  "bus 3981101: GTFS has no platform code for bus; matched by mode and proximity to way/191591271 (nearest bus platform (6 m)).",
   "tram 3981352: GTFS has no platform code for tram; matched by mode and proximity to way/191591254 (nearest tram platform (4 m)).",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3980061->bus 3981101, bus 3981101->tram 3980061, bus 3981101->tram 3981352, tram 3981352->bus 3981101.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980061->tram 3981352, tram 3981352->tram 3980061."
  ]
 }
