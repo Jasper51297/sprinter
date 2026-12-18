@@ -1,14 +1,16 @@
 /**
- * "Use my location": the nearest station to where the phone is, worked out on the phone
- * (decision D26). The position is asked of the browser once, used here and then forgotten; it
- * is never stored and never sent anywhere. Only the chosen station's id ever reaches the server,
- * as part of a search. Stations without a position, and those the server flags
- * (`nearestExcluded`: stations abroad, RET "Onbekend" stop areas), are never picked.
+ * "Use my location": the nearest stop of any mode to where the phone is, and the nearest train
+ * station, worked out on the phone (decision D26). The position is asked of the browser once,
+ * used here and then forgotten; it is never stored and never sent anywhere. Only the chosen
+ * station's id ever reaches the server, as part of a search. Stations without a position, and
+ * those the server flags (`nearestExcluded`: stations abroad, RET "Onbekend" stop areas), are
+ * never picked.
  *
  * This is the only module that uses `navigator.geolocation` (lint enforces it).
  */
 import type { StationOption } from '@sprinter/contracts';
 import { formatFixed, t } from '../i18n/index.ts';
+import { isTrainStation } from './stations.ts';
 
 /** A position in degrees (WGS84). */
 export interface Position {
@@ -41,14 +43,27 @@ export function distanceM(a: Position, b: Position): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** The nearest station that may be picked, with its distance; null when none has a position. */
+/** A station that may be picked, with its distance from the phone. */
+export interface Nearby {
+  readonly station: StationOption;
+  readonly distanceM: number;
+}
+
+/**
+ * The nearest station or stop of any mode that may be picked, with its distance; null when none
+ * has a position. With `trainOnly`, the nearest train station (`modes` holds rail).
+ */
 export function nearestStation(
   stations: readonly StationOption[],
   here: Position,
-): { readonly station: StationOption; readonly distanceM: number } | null {
-  let best: { station: StationOption; distanceM: number } | null = null;
+  trainOnly = false,
+): Nearby | null {
+  let best: Nearby | null = null;
   for (const station of stations) {
     if (station.nearestExcluded || station.lat === null || station.lon === null) {
+      continue;
+    }
+    if (trainOnly && !isTrainStation(station)) {
       continue;
     }
     const d = distanceM(here, { lat: station.lat, lon: station.lon });
@@ -57,6 +72,23 @@ export function nearestStation(
     }
   }
   return best;
+}
+
+/**
+ * What "Use my location" offers: the nearest stop of any mode (`stop`), and the nearest train
+ * station when that is another one (`station`; null when the nearest stop is a train station or
+ * no train station has a position).
+ */
+export function nearestStops(
+  stations: readonly StationOption[],
+  here: Position,
+): { readonly stop: Nearby; readonly station: Nearby | null } | null {
+  const stop = nearestStation(stations, here);
+  if (stop === null) {
+    return null;
+  }
+  const station = nearestStation(stations, here, true);
+  return { stop, station: station === null || station.station === stop.station ? null : station };
 }
 
 /** '350 m' (to 10 m) under a kilometre, else '2,4 km' / '2.4 km' (one decimal). */

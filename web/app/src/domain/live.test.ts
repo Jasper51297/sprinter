@@ -7,6 +7,7 @@ import {
   parseLiveResponse,
   type LiveTarget,
 } from './live.ts';
+import { setLanguageChoice } from '../i18n/index.ts';
 import { whistleWarning } from './present.ts';
 
 const ARR = 1_800_000_000;
@@ -209,12 +210,44 @@ describe('assessLive', () => {
     const r = { trains: response(NOW).trains.slice(0, 1) };
     const a = assessLive({ target: tram, response: r, now: NOW });
     expect(a.verdict).toBe('TIGHT');
-    expect(a.reasons).toContain('One side has no live data (tram or metro): planned times used.');
+    expect(a.reasons).toContain(
+      'One side has no live data (tram, metro or bus): planned times used.',
+    );
     const both = { ...tram, inbound: { ...tram.inbound, trainNumber: null } };
     const stale = assessLive({ target: both, response: null, now: NOW });
     expect(stale.verdict).toBe('STALE');
     expect(stale.reasons).toEqual([
-      'No live data exists for these rides (tram, metro or no train number).',
+      'No live data exists for these rides (tram, metro, bus or no train number).',
+    ]);
+  });
+
+  it('treats a bus like a tram: no train number, so at most TIGHT on that side', () => {
+    // Buses have no NS train number either (NS replacement buses included).
+    const bus = {
+      ...target,
+      onward: { label: 'Bus 12', trainNumber: null, plannedDeparture: DEP, plannedPlatform: 'B' },
+    };
+    expect(liveRequestFor(bus)?.train_numbers).toEqual(['2811']);
+    const r = { trains: response(NOW).trains.slice(0, 1) };
+    const a = assessLive({ target: bus, response: r, now: NOW });
+    expect(a.verdict).toBe('TIGHT');
+    expect(a.reasons).toContain(
+      'One side has no live data (tram, metro or bus): planned times used.',
+    );
+    const fromBus = {
+      ...target,
+      inbound: {
+        label: 'Bus 12',
+        trainNumber: null,
+        plannedArrival: target.inbound.plannedArrival,
+      },
+    };
+    expect(liveRequestFor(fromBus)?.train_numbers).toEqual([target.onward.trainNumber]);
+    const both = { ...bus, inbound: fromBus.inbound };
+    expect(liveRequestFor(both)).toBeNull();
+    setLanguageChoice('nl');
+    expect(assessLive({ target: both, response: null, now: NOW }).reasons).toEqual([
+      'Voor deze ritten zijn geen live-gegevens (tram, metro, bus of geen treinnummer).',
     ]);
   });
 });

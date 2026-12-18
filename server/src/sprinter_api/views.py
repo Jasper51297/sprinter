@@ -1,6 +1,6 @@
 """JSON views the API builds around engine results: names for a result's indices, and the
-station picker list with positions, other names and the nearest-station flag. The shapes are the
-contracts in ``sprinter_contracts.search`` (``SearchLookup``, ``StationOption``)."""
+station picker list with positions, other names, modes and the nearest-station flag. The shapes
+are the contracts in ``sprinter_contracts.search`` (``SearchLookup``, ``StationOption``)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,9 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import numpy as np
+
+from sprinter_engine.transfer.modes import trip_modes_of
 from sprinter_engine.types import (
     Complex,
     Itinerary,
@@ -51,6 +54,7 @@ def build_lookup(snapshot: TimetableSnapshot, result: SearchResult) -> dict[str,
             "id": t.id,
             "trainNumber": t.train_number,
             "product": t.product,
+            "line": route.short_name if route is not None else None,
             "headsign": t.headsign,
             "mode": route.mode if route is not None else "rail",
             "serviceDate": t.service_date,
@@ -99,16 +103,46 @@ def _position(c: Complex) -> tuple[float | None, float | None]:
     return round(c.lat, 5), round(c.lon, 5)
 
 
+EVENT_CHUNK = 1 << 20
+"""Stop events read at a time by ``complex_modes`` (keeps its temporary arrays small)."""
+
+
+def complex_modes(snapshot: TimetableSnapshot) -> list[list[str]]:
+    """Per complex, its modes sorted by name: the modes of its platforms and of the trips that
+    call at them (a GTFS-NL stop served by tram and bus is a tram platform, and its complex
+    holds bus too)."""
+    platforms = snapshot.platforms
+    trip_modes = trip_modes_of(snapshot)
+    names = sorted({*trip_modes, *(str(p.mode) for p in platforms)})
+    ids = {m: i for i, m in enumerate(names)}
+    served = np.zeros((len(platforms), len(names)), dtype=bool)
+    own = np.fromiter((ids[str(p.mode)] for p in platforms), dtype=np.intp, count=len(platforms))
+    served[np.arange(len(platforms)), own] = True
+    per_trip = np.fromiter((ids[m] for m in trip_modes), dtype=np.uint8, count=len(trip_modes))
+    events = snapshot.events
+    for lo in range(0, events.length, EVENT_CHUNK):
+        hi = lo + EVENT_CHUNK
+        served[events.platform_idx[lo:hi], per_trip[events.trip_idx[lo:hi]]] = True
+    held = np.zeros((len(snapshot.complexes), len(names)), dtype=bool)
+    complex_of = np.fromiter(
+        (p.complex_idx for p in platforms), dtype=np.intp, count=len(platforms)
+    )
+    np.logical_or.at(held, complex_of, served)
+    return [[names[j] for j in np.flatnonzero(row)] for row in held]
+
+
 def station_options(
     snapshot: TimetableSnapshot, aliases: Mapping[str, Sequence[str]] | None = None
 ) -> list[dict[str, Any]]:
     """Every station complex of the snapshot, sorted by name (``StationOption``): its position,
     its other names (``aliases``: those configured for its lower-case NS code, then the names of
-    the stop areas merged into it, each once and never its own name) and whether the app must
-    never offer it as the nearest station (no position, or no real name)."""
+    the stop areas merged into it, each once and never its own name), its modes
+    (``complex_modes``) and whether the app must never offer it as the nearest station (no
+    position, or no real name)."""
     known = aliases or {}
+    modes = complex_modes(snapshot)
     options = []
-    for c in snapshot.complexes:
+    for idx, c in enumerate(snapshot.complexes):
         lat, lon = _position(c)
         code = c.iff_code
         others: list[str] = []
@@ -126,6 +160,7 @@ def station_options(
                 "lon": lon,
                 "aliases": others,
                 "nearestExcluded": lat is None or c.name.strip().casefold() in UNNAMED,
+                "modes": modes[idx],
             }
         )
     return sorted(options, key=lambda o: collation_key(str(o["name"])))

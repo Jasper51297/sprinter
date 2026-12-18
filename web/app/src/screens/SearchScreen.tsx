@@ -4,8 +4,10 @@
  * the default when leaving, or a day and a time in 5-minute steps), and the profile. The
  * stations and the days the timetable covers come from your Sprinter server.
  *
- * "Use my location" works out the nearest station on the phone (`domain/location.ts`); the
- * position never leaves the phone, only the station chosen goes into the search.
+ * "Use my location" works out the nearest stop of any mode on the phone (`domain/location.ts`)
+ * and offers the nearest train station when that is another one; the position never leaves the
+ * phone, only the station chosen goes into the search. A search that runs for a while says that
+ * searching with buses can take a few seconds.
  */
 import {
   FAVOURITE_LIMITS,
@@ -16,7 +18,8 @@ import {
 import { useState, type FormEvent } from 'react';
 import { FavouritesRow } from '../components/Favourites.tsx';
 import { ProfileChips } from '../components/ProfileChips.tsx';
-import { StationPicker } from '../components/StationPicker.tsx';
+import { SlowSearchNote } from '../components/SlowSearchNote.tsx';
+import { StationPicker, type StationNote } from '../components/StationPicker.tsx';
 import { TimePicker, type TimeMode, type When } from '../components/TimePicker.tsx';
 import { failureText } from '../engine/http.ts';
 import { isCovered, timetableCoverage } from '../domain/coverage.ts';
@@ -32,8 +35,10 @@ import {
   formatDistance,
   locate,
   LocationFailure,
-  nearestStation,
+  nearestStops,
+  type Nearby,
 } from '../domain/location.ts';
+import { isTrainStation } from '../domain/stations.ts';
 
 import { t } from '../i18n/index.ts';
 import { navigate } from '../routes.ts';
@@ -48,27 +53,48 @@ const ENGINE_STATE_TEXT = {
   failed: 'search.engine.failed',
 } as const satisfies Readonly<Record<StatusView['engineState'], string | null>>;
 
-/** What "Use my location" says under a field, written when drawn. */
+/**
+ * What "Use my location" says under a field, written when drawn: what it found, and the nearest
+ * train station when that is another one (`alternative`).
+ */
 type LocationNote =
   | { readonly kind: 'locating' }
-  | { readonly kind: 'found'; readonly station: StationOption; readonly distanceM: number }
+  | {
+      readonly kind: 'found';
+      readonly station: StationOption;
+      readonly distanceM: number;
+      readonly alternative: Nearby | null;
+    }
   | { readonly kind: 'none' }
   | { readonly kind: 'problem'; readonly problem: LocationFailure['problem'] };
 
 type Field = 'from' | 'to';
 
-function noteText(note: LocationNote): { text: string; problem: boolean } {
+function noteText(note: LocationNote, choose: (found: Nearby) => void): StationNote {
   switch (note.kind) {
     case 'locating':
       return { text: t('search.location.locating'), problem: false };
-    case 'found':
+    case 'found': {
+      const { alternative } = note;
+      const found = { station: note.station.name, distance: formatDistance(note.distanceM) };
       return {
-        text: t('search.location.found', {
-          station: note.station.name,
-          distance: formatDistance(note.distanceM),
-        }),
+        text: isTrainStation(note.station)
+          ? t('search.location.found', found)
+          : t('search.location.foundStop', found),
         problem: false,
+        ...(alternative === null
+          ? {}
+          : {
+              action: {
+                label: t('search.location.useStation', {
+                  station: alternative.station.name,
+                  distance: formatDistance(alternative.distanceM),
+                }),
+                onClick: () => choose(alternative),
+              },
+            }),
       };
+    }
     case 'none':
       return { text: t('search.location.noStation'), problem: true };
     case 'problem':
@@ -146,18 +172,22 @@ export function SearchScreen() {
     }
   };
 
+  /** Puts a station "Use my location" found into a field, saying what it is. */
+  const takeNearby = (field: Field, found: Nearby, alternative: Nearby | null): void => {
+    (field === 'from' ? setFrom : setTo)(found.station);
+    setNotes((n) => ({ ...n, [field]: { kind: 'found', ...found, alternative } }));
+  };
+
   const findNearest = (field: Field): void => {
-    const set = field === 'from' ? setFrom : setTo;
     setNotes((n) => ({ ...n, [field]: { kind: 'locating' } }));
     locate().then(
       (here) => {
-        const nearest = nearestStation(stations, here);
+        const nearest = nearestStops(stations, here);
         if (nearest === null) {
           setNotes((n) => ({ ...n, [field]: { kind: 'none' } }));
           return;
         }
-        set(nearest.station);
-        setNotes((n) => ({ ...n, [field]: { kind: 'found', ...nearest } }));
+        takeNearby(field, nearest.stop, nearest.station);
       },
       (e: unknown) => {
         const problem = e instanceof LocationFailure ? e.problem : 'unavailable';
@@ -295,7 +325,11 @@ export function SearchScreen() {
             }}
             recent={recent}
             {...(locatable ? { onLocate: () => findNearest('from') } : {})}
-            note={fromNote === null ? null : noteText(fromNote)}
+            note={
+              fromNote === null
+                ? null
+                : noteText(fromNote, (found) => takeNearby('from', found, null))
+            }
           />
           <button
             type="button"
@@ -320,7 +354,9 @@ export function SearchScreen() {
             }}
             recent={recent}
             {...(locatable ? { onLocate: () => findNearest('to') } : {})}
-            note={toNote === null ? null : noteText(toNote)}
+            note={
+              toNote === null ? null : noteText(toNote, (found) => takeNearby('to', found, null))
+            }
           />
         </div>
         {(fromNote?.kind === 'found' || toNote?.kind === 'found') && (
@@ -381,6 +417,7 @@ export function SearchScreen() {
             {error()}
           </p>
         )}
+        <SlowSearchNote busy={busy} />
         <div className="bottom-actions">
           <button type="submit" className="button primary" disabled={busy}>
             {busy ? t('search.searching') : t('search.go')}

@@ -1,14 +1,18 @@
-// "Use my location": with the position allowed, the nearest station is chosen on the phone and
-// no request carries the position; with it refused, the field says so.
+// "Use my location": with the position allowed, the nearest stop is chosen on the phone, the
+// nearest train station is offered next to it, and no request carries the position; with it
+// refused, the field says so.
 import { expect, test } from '@playwright/test';
 import { appReady, fakeServer, SAMPLE_NOW } from './helpers.ts';
 
 test.use({ serviceWorkers: 'block' });
 
-/** Beside Schiedam Centrum (and beside the RET "Onbekend" area the server flags). */
+/**
+ * Beside Schiedam Centrum (and beside the RET "Onbekend" area the server flags); the bus stop
+ * Schiedam, Broersvest is nearer still.
+ */
 const HERE = { latitude: 51.9215, longitude: 4.40895 };
 
-test('allowed: the nearest station, and the position stays on the phone', async ({
+test('allowed: the nearest stop and station, and the position stays on the phone', async ({
   page,
   context,
 }) => {
@@ -25,6 +29,11 @@ test('allowed: the nearest station, and the position stays on the phone', async 
   await appReady(page);
   await page.getByLabel('From', { exact: true }).click();
   await page.getByRole('option', { name: 'Use my location' }).click();
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue('Schiedam, Broersvest');
+  await expect(page.getByText(/^Nearest stop: Schiedam, Broersvest, \d+ m away\.$/)).toBeVisible();
+  await page
+    .getByRole('button', { name: /^Use the nearest train station: Schiedam Centrum/ })
+    .click();
   await expect(page.getByLabel('From', { exact: true })).toHaveValue('Schiedam Centrum');
   await expect(page.getByText(/^Nearest station: Schiedam Centrum, \d+ m away\.$/)).toBeVisible();
   await page.getByLabel('To', { exact: true }).fill('ut');

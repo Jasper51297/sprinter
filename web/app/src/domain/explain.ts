@@ -149,6 +149,7 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
   'estimate-short': (p) => t('explain.driver.estimateShort', { short: seconds(p.shortS) }),
   'position-unvalidated': (p) =>
     t('explain.driver.positionUnvalidated', { source: positionFrom(p.source) }),
+  'bus-time-approximate': () => t('explain.driver.busTimeApproximate'),
 };
 
 /** Where a train's position comes from, in a sentence. */

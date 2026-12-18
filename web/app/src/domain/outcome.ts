@@ -28,7 +28,7 @@ import type { Epoch } from '../engine/api.ts';
 import { t, type Key } from '../i18n/index.ts';
 import type { LiveObservation } from './live.ts';
 import { PROFILE_ORDER } from './profiles.ts';
-import { platformLabel, stationName, tripLabel } from './present.ts';
+import { platformLabel, stationName, tripLabel, tripMode } from './present.ts';
 
 export const OUTCOMES: readonly Outcome[] = ['room', 'just', 'missed'];
 
@@ -112,8 +112,8 @@ export function buildOutcomeRecord(args: {
   };
   const display: OutcomeDisplay = {
     station: displayText(stationName(lookup, leg.complexIdx)),
-    fromPlatform: displayText(platformLabel(lookup, fromIdx)),
-    toPlatform: displayText(platformLabel(lookup, toIdx)),
+    fromPlatform: displayText(platformLabel(lookup, fromIdx, tripMode(lookup, leg.inboundTripIdx))),
+    toPlatform: displayText(platformLabel(lookup, toIdx, tripMode(lookup, leg.onwardTripIdx))),
     inbound: displayText(tripLabel(lookup, leg.inboundTripIdx)),
     onward: displayText(tripLabel(lookup, leg.onwardTripIdx)),
   };

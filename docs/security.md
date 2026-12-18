@@ -357,9 +357,10 @@ volume, and an export someone downloaded.
 
 ## Location
 
-The app may ask the phone for its position, to offer the nearest station (decision D26). The
-position is used on the phone only: the app picks the nearest station from the coordinates in
-`GET /api/station-options` and sends only that station's id, like a station picked by hand. No
+The app may ask the phone for its position, to offer the nearest stop and the nearest train
+station (decision D26). The position is used on the phone only: the app picks them from the
+coordinates in `GET /api/station-options` and sends only the chosen station's id, like a station
+picked by hand. No
 request carries a position, and the server neither asks for nor stores one. The browser asks the
 person first; `Permissions-Policy: geolocation=(self)` keeps any other origin (an embedding page,
 which `frame-ancestors 'none'` refuses anyway) from asking.

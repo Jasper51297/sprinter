@@ -122,14 +122,16 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
 `docs/transfer-model.md` is the specification; the code follows it term by term.
 
 - **Personal model (pass 2):** alight + walking on the platforms ("best door") + the fastest path
-  for your profile + ticket gates (10 s between two different modes of train, metro and tram,
-  decisions M7 and M16) + the operator's door-close lead of the *onward* train (only if your
-  profile respects the whistle; see below) + your reserve. Paths come from the station
-  artefact; a pair missing from it (or no artefact) uses the heuristic table, which walks
-  between two tram stops at street level (decision M16). The compiled search reads the gates
-  from a table of every pair of modes built with the models' own function (`gates_s`). A search
-  never knows where the trains stand; an opened itinerary can (below, "Refining an opened
-  itinerary").
+  for your profile + ticket gates (10 s between two different modes of train, metro, tram and
+  bus, decisions M7, M16 and M19; none for bus ↔ bus) + the operator's door-close lead of the
+  *onward* trip (only if your profile respects the whistle; see below) + your reserve. The gates
+  and the door lead follow the trips' modes: a bus at a stop the snapshot calls a tram stop
+  (GTFS-NL stops served by tram and bus) is a bus. Paths come from the station artefact; a pair
+  missing from it (or no artefact) uses the heuristic table, which reads the stops' own modes
+  and walks between two tram or bus stops at street level (decisions M16 and M19). The compiled
+  search reads the gates from a table of every pair of modes built with the models' own
+  function (`gates_s`), indexed by the trips' modes. A search never knows where the trains
+  stand; an opened itinerary can (below, "Refining an opened itinerary").
   - **Calibration** only rescales the movement (platform walk + path):
     max(0, α × movement + β). It can make the walk shorter or longer but never negative, so it
     can never eat into getting off, the gates, the door lead or your reserve.
@@ -166,9 +168,9 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
   not left". Type 2 gives a minimum. A rule that carries no time (type 0 or 1 naming no trip,
   type 2 without a minimum) is skipped. Of several rules at one level, any type 3 forbids the
   change; otherwise the largest time wins. Without a rule: the NS standard change time of a
-  rail → rail change at the station, or else the ModeConfig defaults (rail 180 s, metro and tram
-  120 s, between modes 300 s), but never less than the default relaxed profile needs for that
-  platform pair, door-close lead included, without calibration (decision M18). The compiled
+  rail → rail change at the station, or else the ModeConfig defaults (rail and bus 180 s, metro
+  and tram 120 s, between modes 300 s), but never less than the default relaxed profile needs
+  for that platform pair, door-close lead included, without calibration (decision M18). The compiled
   search adds the same floor from a table of that profile's movement time per platform pair
   (`NeededTables.floor_movement`), with the same terms in the same order.
 
@@ -408,9 +410,13 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 
 - Risk is **unknown** (`pMake = null`) in these cases:
   - no delay model is loaded;
-  - the inbound ride is not a train (metro, tram): the delay model covers rail only, so this
-    holds in live mode too (driver `no-delay-history.metro`, `.tram`, or `.other-mode` for any
-    other mode);
+  - the inbound ride is not a train (metro, tram, bus): the delay model covers rail only, so
+    this holds in live mode too (driver `no-delay-history.metro`, `.tram`, `.bus`, or
+    `.other-mode` for any other mode);
+  - the onward ride is a bus boarded at a stop that is not a timing point (GTFS `timepoint` 0):
+    its time there is an estimate and it may leave early (driver `bus-time-approximate`,
+    decision D32). The engine passes the boarding stop event's `timepoint` to the risk model
+    (`RiskInput.onward_timepoint`);
   - the geometry is heuristic and that platform pair has fewer than one logged outcome, counted
     with their age weights over all time buckets (rule R3);
   - the only path needs a lift (decision M4);
@@ -508,7 +514,11 @@ searches with the same pass-2 rules:
   trips across service dates, cancellations, delays, skipped stops and platform changes, live
   risk, the bet formula and the whistle option (`test_whistle.py`). `test_search_invariants.py`
   and `test_lines_and_profiles.py` hold the properties the search keeps around calibration,
-  official rules, realtime, the window and lines of several trains.
+  official rules, realtime, the window and lines of several trains. `test_buses.py` covers
+  changes involving a bus: the gates by the trips' modes (also at a stop served by tram and bus,
+  in the Python models and the search), the street heuristic, the official-style times and an
+  onward bus at a stop that is not a timing point (the DSL's `trip(..., approximate=...)` names
+  the stations where a trip's times are an estimate).
 - **A brute-force reference** (`testing/reference`) answers the same question by plain recursion
   over stop events:
   - "from every departure in the window, what is the earliest arrival with 1, 2, … trains,
@@ -691,15 +701,20 @@ outcome log (decision D19).
   (one hour after `departAfter`, three hours before `arriveBy` when absent). It answers a
   `SearchView`: the id of the snapshot the engine searched, which question was asked
   (`timeMode`) and the deadline, the query as planned, the engine's result as `to_json` writes
-  it, a lookup that names every station, platform and trip index the result uses, and whether
+  it, a lookup that names every station, platform and trip index the result uses (a trip with
+  its train number, product, line (GTFS `route_short_name`), headsign and mode), and whether
   realtime data and calibration were applied. The API passes its clock as `now`.
 - **Station options.** `GET /api/station-options` lists every station complex of the timetable
   in service, sorted by name (`views.station_options`, built once per timetable): id, name, NS
   code, position to 5 decimals (none for the position 0, 0, which GTFS-NL gives the stations
   abroad), other names from `config/station-aliases.yaml` (by lower-case NS code, read with
   `sprinter_contracts.yamlio` and checked by the `StationAliases` contract; a file that cannot be
-  read gives none and a warning in the log), and `nearestExcluded` for a station without a
-  position or named "Onbekend" (RET metro stop areas). The app works out the nearest station on
+  read gives none and a warning in the log) and then the names of the stop areas merged into
+  it, its `modes` (`views.complex_modes`: the modes of its platforms and of the trips that call
+  at them, sorted, so a stop served by tram and bus, a tram platform in the snapshot, holds both),
+  and `nearestExcluded` for a station without a position or named "Onbekend" (RET metro stop
+  areas). `complex_modes` reads the stop events in slices of `EVENT_CHUNK` (2^20) to keep its
+  temporary arrays small. The app works out the nearest stop and the nearest train station on
   the phone (decision D26). The list is gzipped once per timetable as well and sent that way to
   a client that accepts gzip (`Vary: Accept-Encoding`); it counts against the account's reads. `POST
   /api/reestimate` answers the personal model's `TransferEstimate` for one transfer to a newly
@@ -720,7 +735,7 @@ outcome log (decision D19).
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary
   built again by `refine` (as a bet or as an official itinerary), and per change the coach to
-  ride in, or why there is none (a metro or tram side has no NS train number:
+  ride in, or why there is none (a metro, tram or bus side has no NS train number:
   `no-train-number`). When no position was used, or the overlay cancels a ride or
   skips one of its stops (those changes: `cancelled`), the itinerary is answered as it was
   sent. `docs/security.md` describes its NS budget and cache.

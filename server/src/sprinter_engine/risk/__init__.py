@@ -4,6 +4,9 @@ Unknown (``p_make = None``, never a guess), with every reason that applies as a 
 - no delay model, or an inbound trip of any mode but rail: the delay model covers rail only
   (``no-delay-history``, variant ``metro``, ``tram``, ``bus`` or ``other-mode``; decisions R2,
   D31 and D32);
+- an onward bus boarded at a stop that is not a timing point (``RiskInput.onward_timepoint``
+  False): its published time there is an estimate and it may leave early
+  (``bus-time-approximate``, decision D32);
 - heuristic geometry and fewer than ``KNOWN_GEOMETRY_OUTCOMES`` logged outcomes for the pair,
   counted with their age weights (``heuristic-geometry``);
 - a path that needs a lift (``lift-required``, decision M4);
@@ -151,6 +154,12 @@ class RiskModel:
             else None
         )
         inbound_mode = None if trip is None else str(snapshot.routes[trip.route_idx].mode)
+        onward = (
+            snapshot.trips[inp.onward_trip_idx]
+            if 0 <= inp.onward_trip_idx < len(snapshot.trips)
+            else None
+        )
+        onward_mode = None if onward is None else str(snapshot.routes[onward.route_idx].mode)
         complex_ = (
             snapshot.complexes[inp.complex_idx]
             if 0 <= inp.complex_idx < len(snapshot.complexes)
@@ -171,6 +180,15 @@ class RiskModel:
             )
         elif inbound_mode is not None and inbound_mode != "rail":
             unknown.append(_no_history_for(inbound_mode))
+        if onward_mode == "bus" and not inp.onward_timepoint:
+            unknown.append(
+                _driver(
+                    "bus-time-approximate",
+                    {},
+                    "the bus's time at this stop is an estimate: it may leave early, so the "
+                    "chance is not estimated",
+                )
+            )
         logged = self._logged_outcomes(inp)
         if inp.needed.geometry == "heuristic" and logged < KNOWN_GEOMETRY_OUTCOMES:
             unknown.append(

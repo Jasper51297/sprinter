@@ -106,7 +106,8 @@ export type RiskDriver =
   | RiskDriverOfficialOnlyChangeTimeNoPath
   | RiskDriverBoardsAfterWhistle
   | RiskDriverEstimateShort
-  | RiskDriverPositionUnvalidated;
+  | RiskDriverPositionUnvalidated
+  | RiskDriverBusTimeApproximate;
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "DelayLevel".
@@ -2043,6 +2044,19 @@ export interface RiskDriverPositionUnvalidatedParams {
   source: 'ns' | 'stop-board';
 }
 /**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverBusTimeApproximate".
+ */
+export interface RiskDriverBusTimeApproximate {
+  code: 'bus-time-approximate';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'bus-time-approximate';
+  params: NoParams;
+}
+/**
  * ``POST /api/coach``: the itinerary with its changes estimated again from the trains'
  * positions (a bet: time needed, slack, risk and the bet; an official option: only
  * ``personalNeeded``), and per change the coach to ride in.
@@ -2948,6 +2962,10 @@ export interface SearchLookup {
 export interface TripInfo {
   headsign: string | null;
   id: string;
+  /**
+   * The line's public name (GTFS route_short_name: '12' for a bus, 'E' for a metro); null when the timetable has none.
+   */
+  line: string | null;
   mode: Mode;
   product: string | null;
   serviceDate: string;
@@ -3243,7 +3261,7 @@ export interface StopBoard {
  */
 export interface StationOption {
   /**
-   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).
+   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a metro, tram or bus stop's own name).
    */
   aliases: string[];
   /**
@@ -3259,6 +3277,10 @@ export interface StationOption {
    * Longitude (WGS84, 5 decimals); null likewise.
    */
   lon: number | null;
+  /**
+   * The modes of the station's stops and of the trips that call there, each once, sorted by name: ['bus', 'rail'] for a station with bus stops.
+   */
+  modes: Mode[];
   name: string;
   /**
    * True when the app must never offer this station as the nearest one: it has no position, or no real name (RET stop areas named 'Onbekend').

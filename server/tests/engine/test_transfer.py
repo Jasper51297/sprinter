@@ -894,7 +894,7 @@ def test_calibration_shrinks_only_the_movement_never_below_zero() -> None:
     assert close(scaled.breakdown.calibration, 0.2 * MOVEMENT - 5, 9)
 
 
-def test_adds_the_ticket_gates_between_train_metro_and_tram_only() -> None:
+def test_adds_the_ticket_gates_between_train_metro_tram_and_bus_only() -> None:
     net, snapshot = rotterdam()
     models = create_transfer_models(snapshot)
     six, metro = net.platform_idx("rtd", "6"), net.platform_idx("rtd", None)
@@ -919,10 +919,13 @@ def test_adds_the_ticket_gates_between_train_metro_and_tram_only() -> None:
     assert rail is not None and rail.breakdown.gates == 0
     assert gates_s("rail", "metro") == 10
     assert gates_s("metro", "metro") == 0
-    # Decision M16: tram ↔ train or metro too; never within one mode or with another mode.
+    # Decisions M16 and M19: tram ↔ train or metro, bus ↔ train, metro or tram too; never
+    # within one mode or with another mode.
     for a, b in (("rail", "tram"), ("tram", "rail"), ("metro", "tram"), ("tram", "metro")):
         assert gates_s(a, b) == GATE_S
-    for a, b in (("tram", "tram"), ("rail", "bus"), ("bus", "tram"), ("ferry", "metro")):
+    for a, b in (("rail", "bus"), ("bus", "metro"), ("bus", "tram"), ("tram", "bus")):
+        assert gates_s(a, b) == GATE_S
+    for a, b in (("tram", "tram"), ("bus", "bus"), ("bus", "ferry"), ("ferry", "metro")):
         assert gates_s(a, b) == 0
     official = models.conservative.estimate(ctx_for(snapshot, six, metro, 0, net.trip_idx("MET 1")))
     assert official is not None and official.breakdown.gates == 0
@@ -950,7 +953,7 @@ def test_adds_the_ticket_gates_between_train_and_tram() -> None:
     assert to_tram is not None and to_tram.breakdown.gates == GATE_S
     assert to_tram.breakdown.door_lead == 10  # the tram's lead
     assert GATES_ASSUMPTION in to_tram.assumptions
-    assert "metro or tram" in GATES_ASSUMPTION.text
+    assert "metro, tram or bus" in GATES_ASSUMPTION.text
     assert close(to_tram.seconds, _sum(to_tram), 9)
     from_tram = models.aggressive.estimate(
         ctx_for(snapshot, tram, five, net.trip_idx("TRAM 22"), net.trip_idx("IC 2"))

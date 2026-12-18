@@ -47,7 +47,8 @@ export const results = {
   'results.window': 'gezocht in vertrekken {from}–{to}',
   'results.emptyPast':
     'Niets dat nu of later vertrekt, komt uiterlijk {time} aan. Kies een latere tijd, of zoek op vertrek.',
-  'results.emptyUnreachable': 'Geen treinen, metro’s of trams verbinden deze twee stations.',
+  'results.emptyUnreachable':
+    'Geen treinen, metro’s, trams of bussen verbinden deze twee stations.',
   'results.noBets': 'Geen krappere overstappen voor dit profiel.',
 
   'results.direct': 'direct',
@@ -180,6 +181,10 @@ export const results = {
   'results.metroPlatform': 'metroperron',
   'results.tramStop': 'tramhalte',
   'results.tramStopCode': 'perron {code}',
+  'results.busStop': 'bushalte',
+  'results.busStopCode': 'halte {code}',
+  'results.busLine': 'Bus {line}',
+  'results.rideToward': '{ride} → {headsign}',
 
   'results.realtime.unavailable': 'live-gegevens niet beschikbaar',
   'results.realtime.mismatch': 'live-gegevens horen bij een andere dienstregeling',

@@ -1,23 +1,43 @@
 /**
  * Station field with a list of matching stations (`/api/station-options`: the complexes of the
- * server's timetable). Type part of a name, the station code ("ut", "asd"), another name the
- * station is known by, with a typo or two (`domain/stations.ts`). With the field empty, the list
- * shows the stations of your latest searches. The number of matches is announced to screen
- * readers.
+ * server's timetable, train stations and metro, tram and bus stops). Type part of a name, the
+ * station code ("ut", "asd"), another name the station is known by, with a typo or two
+ * (`domain/stations.ts`); on an equal match train stations come first. Each entry shows a train
+ * station's code, or the modes of a stop that is not a train station ("Tram · Bus"). With the
+ * field empty, the list shows the stations of your latest searches. The number of matches is
+ * announced to screen readers.
  *
  * The field is a combobox: the list is a listbox whose options the arrow keys move through while
  * focus stays in the field (`aria-activedescendant`); Enter takes the option pointed at, or the
  * first; Escape closes the list. A tap on an option takes it.
  *
  * With `onLocate`, the empty field's list starts with "Use my location": the screen works out the
- * nearest station on the phone (`domain/location.ts`) and says what it found under the field.
+ * nearest stop on the phone (`domain/location.ts`) and says what it found under the field, with a
+ * button for the nearest train station when that is another one.
  */
 import { useId, useMemo, useRef, useState } from 'react';
 import type { StationOption } from '@sprinter/contracts';
-import { findStations, type StationMatch } from '../domain/stations.ts';
+import { modesText } from '../domain/present.ts';
+import { findStations, isTrainStation, type StationMatch } from '../domain/stations.ts';
 import { t } from '../i18n/index.ts';
 
+/** A stop's modes ('Tram · Bus'), for a stop that is not a train station; null otherwise. */
+function stopKind(station: StationOption): string | null {
+  const text = isTrainStation(station) ? '' : modesText(station.modes);
+  return text === '' ? null : text;
+}
+
 export { matchStations } from '../domain/stations.ts';
+
+/**
+ * A line under the field: what "Use my location" found, or why it could not; with `action`, a
+ * button after it (take the nearest train station instead).
+ */
+export interface StationNote {
+  readonly text: string;
+  readonly problem: boolean;
+  readonly action?: { readonly label: string; readonly onClick: () => void };
+}
 
 export function StationPicker(props: {
   readonly label: string;
@@ -29,7 +49,7 @@ export function StationPicker(props: {
   /** Offer "Use my location" in the empty field's list. */
   readonly onLocate?: () => void;
   /** A line under the field (what "Use my location" found, or why it could not). */
-  readonly note?: { readonly text: string; readonly problem: boolean } | null;
+  readonly note?: StationNote | null;
 }) {
   const id = useId();
   const listId = `${id}-list`;
@@ -166,6 +186,9 @@ export function StationPicker(props: {
                   {entry.station.code !== null && (
                     <span className="code"> {entry.station.code.toUpperCase()}</span>
                   )}
+                  {stopKind(entry.station) !== null && (
+                    <span className="kind"> {stopKind(entry.station)}</span>
+                  )}
                 </>
               )}
             </li>
@@ -178,6 +201,15 @@ export function StationPicker(props: {
         >
           {props.note.text}
         </p>
+      )}
+      {props.note?.action !== undefined && (
+        <button
+          type="button"
+          className="button subtle station-alternative"
+          onClick={props.note.action.onClick}
+        >
+          {props.note.action.label}
+        </button>
       )}
     </div>
   );

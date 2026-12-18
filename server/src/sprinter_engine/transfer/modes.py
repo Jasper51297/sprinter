@@ -45,8 +45,10 @@ def door_lead_s(modes: ModeConfig, mode: Mode) -> float:
 
 def gates_s(in_mode: Mode, out_mode: Mode) -> float:
     """Checking out and in at a change between two different modes of ``GATED_MODES``
-    (rail ↔ metro: decision M7; tram ↔ rail or metro: decision M16); none within one mode. The
-    search reads the same answers from ``NeededTables.gates``, built with this function."""
+    (rail ↔ metro: decision M7; tram ↔ rail or metro: decision M16; bus ↔ rail, metro or tram:
+    decision M19); none within one mode. The modes are the vehicles' (a bus at a stop the
+    snapshot calls a tram stop is a bus). The search reads the same answers from
+    ``NeededTables.gates``, built with this function."""
     if in_mode != out_mode and in_mode in GATED_MODES and out_mode in GATED_MODES:
         return GATE_S
     return 0

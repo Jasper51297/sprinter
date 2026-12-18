@@ -18,6 +18,7 @@ import {
   safetyFlagText,
   segmentText,
   stationName,
+  tripMode,
   whistleWarning,
 } from '../domain/present.ts';
 import {
@@ -78,7 +79,8 @@ export function TransferScreen(props: {
         {t('results.changeAt', { station: stationName(lookup, tr.complexIdx) })}
       </h2>
       <p className="platform-pair">
-        {platformLabel(lookup, tr.from.plannedIdx)} → {platformLabel(lookup, tr.to.plannedIdx)}
+        {platformLabel(lookup, tr.from.plannedIdx, tripMode(lookup, tr.inboundTripIdx))} →{' '}
+        {platformLabel(lookup, tr.to.plannedIdx, tripMode(lookup, tr.onwardTripIdx))}
       </p>
       {it.kind === 'aggressive' && <p className="estimate-label">{estimateLabel()}</p>}
       {boardsAfterWhistle(tr) && (

@@ -12,6 +12,7 @@
 import type { Itinerary, RideLeg, SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
+import { SlowSearchNote } from '../components/SlowSearchNote.tsx';
 import { failureText } from '../engine/http.ts';
 import {
   assessLive,
@@ -21,7 +22,13 @@ import {
   type LiveTarget,
   type Verdict,
 } from '../domain/live.ts';
-import { estimateLabel, platformLabel, tripLabel, whistleWarning } from '../domain/present.ts';
+import {
+  estimateLabel,
+  platformLabel,
+  tripLabel,
+  tripMode,
+  whistleWarning,
+} from '../domain/present.ts';
 import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/time.ts';
 import { t } from '../i18n/index.ts';
 import { pollErrorText, startLivePolling, type LivePollState } from '../live/poller.ts';
@@ -303,6 +310,7 @@ export function LiveScreen(props: {
               {searching ? t('live.searching') : t('live.searchAgain')}
             </button>
           )}
+          {re.problem.kind === 'snapshot-changed' && <SlowSearchNote busy={searching} />}
         </div>
       )}
       {a.afterWhistle && (
@@ -327,10 +335,10 @@ export function LiveScreen(props: {
                 : t('live.platformPlanned')}
           </span>
           <span className="live-big" data-testid="platform">
-            {/* A train's platform by its code; a metro platform or tram stop as it is called
-                ("metro platform", "stop A"), since no live data names it. */}
+            {/* A train's platform by its code; a metro platform, tram or bus stop as it is
+                called ("metro platform", "stop A"), since no live data names it. */}
             {a.platform.liveCode === null && lookup.platforms[leg.to.plannedIdx]?.mode !== 'rail'
-              ? platformLabel(lookup, leg.to.plannedIdx)
+              ? platformLabel(lookup, leg.to.plannedIdx, tripMode(lookup, leg.onwardTripIdx))
               : (a.platform.code ?? platformLabel(lookup, leg.to.plannedIdx))}
           </span>
         </div>

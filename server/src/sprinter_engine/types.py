@@ -543,6 +543,9 @@ class RiskInput:
     unvalidated_positions: tuple[PositionSource, ...] = ()
     """The sources of train positions the estimate used that do not give a known risk
     (``transfer.vehicle.position_trusted``; decision D30)."""
+    onward_timepoint: bool = True
+    """False when the onward trip's published departure where it is boarded is an estimate
+    (``StopEvents.timepoint`` 0; decision D32)."""
 
 
 # ---------------------------------------------------------------------------------------------

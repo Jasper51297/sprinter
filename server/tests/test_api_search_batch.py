@@ -25,6 +25,7 @@ from api_helpers import (
     services,
     use_session,
 )
+from engine.helpers import ALL_MODES
 from sprinter_api.app import accepts_gzip
 from sprinter_api.engine_host import _station_aliases
 from sprinter_api.limits import Limits, LimitSettings
@@ -258,11 +259,36 @@ def test_station_options_without_a_position_or_name_and_with_aliases_by_code() -
         "lon": 4.98765,
         "aliases": ["Berg"],
         "nearestExcluded": False,
+        "modes": ["rail"],
     }
     assert (options["stoparea:c"]["lat"], options["stoparea:c"]["nearestExcluded"]) == (None, True)
     assert all(o["aliases"] == [] for o in station_options(placed) if o["id"] != "stoparea:b")
-    nan = replace(placed, complexes=(replace(placed.complexes[1], lat=float("nan")),))
-    assert station_options(nan)[0]["lat"] is None
+    a, b, c = placed.complexes
+    nan = replace(placed, complexes=(a, replace(b, lat=float("nan")), c))
+    assert {o["id"]: o["lat"] for o in station_options(nan)}["stoparea:b"] is None
+
+
+def test_station_options_list_the_modes_of_the_stops_and_of_the_trips_that_call() -> None:
+    """A station with bus stops holds bus; a stop served by tram and bus (a tram stop in the
+    snapshot) holds both when a bus calls there; a stop where nothing calls keeps its own mode."""
+    net = (
+        network(modes=ALL_MODES)
+        .station("ut", "Utrecht Centraal", ["5", (None, "tram"), ("A", "bus")])
+        .station("nd", "Utrecht, Neude", [(None, "tram")])
+        .station("dw", "Utrecht, Dorpsweg", [("A", "bus")])
+        .station("lp", "Utrecht, Leeg", [(None, "tram")])
+        .trip("BUS 2", [("ut", "A", "08:00"), ("nd", (None, "tram"), "08:10")], mode="bus")
+        .trip("BUS 3", [("nd", (None, "tram"), "08:20"), ("dw", "A", "08:30")], mode="bus")
+        .build()
+    )
+    modes = {o["id"]: o["modes"] for o in station_options(net.snapshot)}
+    assert modes == {
+        "stoparea:ut": ["bus", "rail", "tram"],
+        "stoparea:nd": ["bus", "tram"],
+        "stoparea:dw": ["bus"],
+        "stoparea:lp": ["tram"],
+    }
+    assert station_options(network().build().snapshot) == []
 
 
 def test_the_alias_file_is_valid_and_names_stations_the_fixture_has(

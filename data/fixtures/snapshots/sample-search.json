@@ -3798,6 +3798,7 @@
         "id": "399183419@20261214",
         "trainNumber": "2529",
         "product": "Intercity",
+        "line": "IC25",
         "headsign": "Utrecht Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3806,6 +3807,7 @@
         "id": "399183927@20261214",
         "trainNumber": "2527",
         "product": "Intercity",
+        "line": "IC25",
         "headsign": "Utrecht Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3814,6 +3816,7 @@
         "id": "399184245@20261214",
         "trainNumber": "3218",
         "product": "Intercity",
+        "line": "IC32",
         "headsign": "Rotterdam Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3822,6 +3825,7 @@
         "id": "399184372@20261214",
         "trainNumber": "5215",
         "product": "Sprinter",
+        "line": "S51",
         "headsign": "Dordrecht",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3830,6 +3834,7 @@
         "id": "399185160@20261214",
         "trainNumber": "3216",
         "product": "Intercity",
+        "line": "IC32",
         "headsign": "Rotterdam Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3838,6 +3843,7 @@
         "id": "399185195@20261214",
         "trainNumber": "5017",
         "product": "Sprinter",
+        "line": "S51",
         "headsign": "Dordrecht",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3846,6 +3852,7 @@
         "id": "399185453@20261214",
         "trainNumber": "5019",
         "product": "Sprinter",
+        "line": "S51",
         "headsign": "Dordrecht",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3854,6 +3861,7 @@
         "id": "399187685@20261214",
         "trainNumber": "5121",
         "product": "Sprinter",
+        "line": "S51",
         "headsign": "Dordrecht",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3862,6 +3870,7 @@
         "id": "399192459@20261214",
         "trainNumber": "5217",
         "product": "Sprinter",
+        "line": "S51",
         "headsign": "Dordrecht",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3870,6 +3879,7 @@
         "id": "399192525@20261214",
         "trainNumber": "3229",
         "product": "Intercity",
+        "line": "IC32",
         "headsign": "Arnhem Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3878,6 +3888,7 @@
         "id": "399192851@20261214",
         "trainNumber": "5022",
         "product": "Sprinter",
+        "line": "S51",
         "headsign": "Den Haag Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3886,6 +3897,7 @@
         "id": "399192952@20261214",
         "trainNumber": "2531",
         "product": "Intercity",
+        "line": "IC25",
         "headsign": "Utrecht Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3894,6 +3906,7 @@
         "id": "399194763@20261214",
         "trainNumber": "3231",
         "product": "Intercity",
+        "line": "IC32",
         "headsign": "Arnhem Centraal",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3902,6 +3915,7 @@
         "id": "399207794@20261214",
         "trainNumber": "633",
         "product": "Intercity",
+        "line": "IC6",
         "headsign": "Leeuwarden",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3910,6 +3924,7 @@
         "id": "401150115@20261214",
         "trainNumber": "2219",
         "product": "Intercity",
+        "line": "IC22",
         "headsign": "Vlissingen",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3918,6 +3933,7 @@
         "id": "401156912@20261214",
         "trainNumber": "2117",
         "product": "Intercity",
+        "line": "IC21",
         "headsign": "Vlissingen",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3926,6 +3942,7 @@
         "id": "403994104@20261214",
         "trainNumber": "28529",
         "product": "Intercity",
+        "line": "Intercity",
         "headsign": "Groningen",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3934,6 +3951,7 @@
         "id": "403994828@20261214",
         "trainNumber": "3133",
         "product": "Intercity",
+        "line": "IC31",
         "headsign": "Venlo",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3942,6 +3960,7 @@
         "id": "403999328@20261214",
         "trainNumber": "3131",
         "product": "Intercity",
+        "line": "IC31",
         "headsign": "Venlo",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3950,6 +3969,7 @@
         "id": "403999781@20261214",
         "trainNumber": "28533",
         "product": "Intercity",
+        "line": "Intercity",
         "headsign": "Groningen",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3958,6 +3978,7 @@
         "id": "404002614@20261214",
         "trainNumber": "28531",
         "product": "Intercity",
+        "line": "Intercity",
         "headsign": "Leeuwarden",
         "mode": "rail",
         "serviceDate": "20261214"

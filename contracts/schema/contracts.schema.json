@@ -4753,6 +4753,7 @@
       "discriminator": {
         "mapping": {
           "boards-after-whistle": "#/$defs/RiskDriverBoardsAfterWhistle",
+          "bus-time-approximate": "#/$defs/RiskDriverBusTimeApproximate",
           "estimate-short": "#/$defs/RiskDriverEstimateShort",
           "heuristic-geometry.few-outcomes": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes",
           "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
@@ -4851,6 +4852,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverPositionUnvalidated"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverBusTimeApproximate"
         }
       ],
       "title": "RiskDriver"
@@ -4898,6 +4902,34 @@
         "leadS"
       ],
       "title": "RiskDriverBoardsAfterWhistleParams",
+      "type": "object"
+    },
+    "RiskDriverBusTimeApproximate": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "bus-time-approximate",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "bus-time-approximate",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverBusTimeApproximate",
       "type": "object"
     },
     "RiskDriverEstimateShort": {
@@ -6576,7 +6608,7 @@
       "description": "A station picker entry (``GET /api/station-options``).",
       "properties": {
         "aliases": {
-          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).",
+          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a metro, tram or bus stop's own name).",
           "items": {
             "type": "string"
           },
@@ -6618,6 +6650,13 @@
           ],
           "description": "Longitude (WGS84, 5 decimals); null likewise."
         },
+        "modes": {
+          "description": "The modes of the station's stops and of the trips that call there, each once, sorted by name: ['bus', 'rail'] for a station with bus stops.",
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
+        },
         "name": {
           "type": "string"
         },
@@ -6633,7 +6672,8 @@
         "lat",
         "lon",
         "aliases",
-        "nearestExcluded"
+        "nearestExcluded",
+        "modes"
       ],
       "title": "StationOption",
       "type": "object"
@@ -7308,6 +7348,17 @@
         "id": {
           "type": "string"
         },
+        "line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line's public name (GTFS route_short_name: '12' for a bus, 'E' for a metro); null when the timetable has none."
+        },
         "mode": {
           "$ref": "#/$defs/Mode"
         },
@@ -7339,6 +7390,7 @@
         "id",
         "trainNumber",
         "product",
+        "line",
         "headsign",
         "mode",
         "serviceDate"

@@ -2,7 +2,7 @@
 
 1. Official change rules for this platform pair, most specific first (rules.py).
 2. rail → rail at a station with an NS standard change time: that time.
-3. Otherwise the mode's conservative time (rail, metro, tram), or cross_mode_change_s across
+3. Otherwise the mode's conservative time (rail, metro, tram, bus), or cross_mode_change_s across
    modes or for a mode the configuration does not list; but never less than what
    ``FLOOR_PROFILE`` (the default relaxed profile, keeping the whistle) needs for this platform
    pair with the personal model, without calibration and from the best door (decision M18).

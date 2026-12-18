@@ -131,6 +131,27 @@ def test_handles_times_past_midnight_and_blocks_boarding_at_the_last_stop() -> N
     assert SNAP.events.drop_off[0] == 1
 
 
+def test_marks_the_stops_a_trip_names_as_approximate_and_every_other_as_a_timing_point() -> None:
+    net = (
+        network()
+        .station("a", "A", [("A", "bus")], mode="bus")
+        .station("b", "B", [("A", "bus")], mode="bus")
+        .station("c", "C", [("A", "bus")], mode="bus")
+        .trip(
+            "BUS 1",
+            [("a", "A", "10:00"), ("b", "A", "10:05"), ("c", "A", "10:10")],
+            mode="bus",
+            approximate=("b",),
+        )
+        .trip("BUS 2", [("c", "A", "11:00"), ("a", "A", "11:10")], mode="bus")
+        .build()
+    )
+    assert net.snapshot.events.timepoint.tolist() == [1, 0, 1, 1, 1]
+    assert SNAP.events.timepoint.tolist() == [1] * SNAP.events.length
+    with pytest.raises(ValueError, match=r"does not stop at \['x'\]"):
+        network().trip("BUS 3", [("a", "A", "10:00"), ("b", "A", "10:05")], approximate=("x",))
+
+
 def test_records_change_rules_with_trip_specific_ones_resolved() -> None:
     assert (SNAP.change_rules[0].transfer_type, SNAP.change_rules[0].min_transfer_time_s) == (
         2,
