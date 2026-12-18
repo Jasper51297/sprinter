@@ -1,12 +1,12 @@
 """One realtime cycle: poll both feeds, decode, archive changes, publish the overlay file.
 
 The worker calls ``poll_once`` every minute. The overlay is written atomically to
-``<runtime>/overlay.json`` and served by the API from there, so the API never talks to OVapi.
+``<runtime>/overlay.arrow`` (``overlay_file.write_overlay``) and served by the API from there, so
+the API never talks to OVapi.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from collections.abc import Callable
@@ -17,19 +17,13 @@ from sprinter_contracts.realtime import RealtimeOverlay
 from .archive import RealtimeArchive
 from .decode import FeedDecodeError, decode_feed
 from .overlay import FeedSnapshot, SnapshotIndex, build_overlay
+from .overlay_file import write_overlay
 from .poller import FeedPoller
 
 log = logging.getLogger("sprinter.realtime")
 # Rail-specific feed last, so its richer data (tracks) wins if a trip appears in both.
 FEED_ORDER = ("tripUpdates", "trainUpdates")
 STALE_AFTER_S = 15 * 60
-
-
-def write_json_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
 
 
 class RealtimeService:
@@ -86,10 +80,7 @@ class RealtimeService:
             return None
         feeds = [self.latest[n] for n in FEED_ORDER if n in self.latest]
         overlay = build_overlay(self.index, feeds, as_of=int(now))
-        write_json_atomic(
-            self.overlay_path,
-            json.dumps(overlay.model_dump(mode="json"), separators=(",", ":"), sort_keys=True),
-        )
+        write_overlay(self.overlay_path, overlay)
         return overlay
 
     def close(self) -> None:

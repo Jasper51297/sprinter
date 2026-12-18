@@ -10,7 +10,10 @@ one, with realtime times when the timetable has them; never below 0), over every
 of the snapshot. Dwell times at stops passed through, changes (0 s here) and boarding or
 alighting restrictions are left out, so the bound never exceeds a real journey's travel time.
 The edges are computed once per timetable (``RideGraph``, kept with it, built under one lock so
-two searches never build the same graph); each query then runs Dijkstra from its origin.
+two searches never build the same graph); each query then runs Dijkstra from its origin. A
+compiled pass takes the shortest ride per stop position of each pattern (its trips share their
+platforms) and the rides of cancelled trips one by one, so the graph needs memory in proportion
+to the patterns' stops, not to the stop events.
 """
 
 from __future__ import annotations
@@ -21,8 +24,9 @@ import threading
 from dataclasses import dataclass
 
 import numpy as np
+from numba import njit
 
-from ..types import F64, I32
+from ..types import F64, I32, U8
 from .timetable import Timetable
 
 _KEY = "ride-graph"
@@ -54,17 +58,64 @@ def ride_graph(tt: Timetable) -> RideGraph:
         return graph
 
 
+@njit(cache=False, nogil=True)
+def _rides(
+    pat_stop_start: I32,
+    pat_stops: I32,
+    pat_trip_start: I32,
+    pat_trips: I32,
+    trip_first: I32,
+    trip_count: I32,
+    cancelled: U8,
+    platform_idx: I32,
+    platform_complex: I32,
+    arrival: F64,
+    departure: F64,
+) -> tuple[I32, I32, F64]:
+    """Every ride between consecutive stops in two different complexes: per pattern and stop
+    position the shortest over its trips, and each cancelled trip's own."""
+    n = len(pat_stops)
+    for t in range(len(trip_first)):
+        if cancelled[t] != 0:
+            n += trip_count[t]
+    frm = np.empty(n, dtype=np.int32)
+    to = np.empty(n, dtype=np.int32)
+    ride = np.empty(n, dtype=np.float64)
+    k = 0
+    for p in range(len(pat_stop_start) - 1):
+        s0 = pat_stop_start[p]
+        for pos in range(pat_stop_start[p + 1] - s0 - 1):
+            a = platform_complex[pat_stops[s0 + pos]]
+            b = platform_complex[pat_stops[s0 + pos + 1]]
+            if a == b:
+                continue
+            best = np.inf
+            for i in range(pat_trip_start[p], pat_trip_start[p + 1]):
+                e = trip_first[pat_trips[i]] + pos
+                best = min(best, max(0.0, arrival[e + 1] - departure[e]))
+            frm[k], to[k], ride[k] = a, b, best
+            k += 1
+    for t in range(len(trip_first)):
+        if cancelled[t] == 0:
+            continue
+        for e in range(trip_first[t], trip_first[t] + trip_count[t] - 1):
+            a = platform_complex[platform_idx[e]]
+            b = platform_complex[platform_idx[e + 1]]
+            if a != b:
+                frm[k], to[k], ride[k] = a, b, max(0.0, arrival[e + 1] - departure[e])
+                k += 1
+    return frm[:k], to[:k], ride[:k]
+
+
 def _build(tt: Timetable) -> RideGraph:
     a = tt.a
     n_complexes = len(tt.snapshot.complexes)
-    trip_of = tt.snapshot.events.trip_idx
-    same = trip_of[1:] == trip_of[:-1]
-    frm = a.platform_complex[a.platform_idx[:-1]][same].astype(np.int64)
-    to = a.platform_complex[a.platform_idx[1:]][same].astype(np.int64)
-    ride = np.maximum(0.0, a.arrival[1:] - a.departure[:-1])[same]
-    moves = frm != to
-    frm, to, ride = frm[moves], to[moves], ride[moves]
-    key = frm * n_complexes + to
+    frm, to, ride = _rides(
+        a.pat_stop_start, a.pat_stops, a.pat_trip_start, a.pat_trips, a.trip_first,
+        tt.snapshot.trips.event_count, tt.ev.trip_cancelled, a.platform_idx,
+        a.platform_complex, a.arrival, a.departure,
+    )  # fmt: skip
+    key = frm.astype(np.int64) * n_complexes + to
     order = np.lexsort((ride, key))
     key, ride = key[order], ride[order]
     first = np.ones(len(key), dtype=bool)

@@ -2614,6 +2614,25 @@ export interface OutcomeExport {
   records: OutcomeRecord[];
 }
 /**
+ * What the overlay file holds besides its rows: JSON in the Arrow schema's metadata under
+ * ``OVERLAY_METADATA_KEY``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OverlayHeader".
+ */
+export interface OverlayHeader {
+  /**
+   * When the worker built the overlay (server clock).
+   */
+  as_of: number;
+  format_version: 1;
+  /**
+   * The snapshot whose trips the rows name.
+   */
+  snapshot_id: string;
+  sources: FeedSource[];
+}
+/**
  * Finishes a passkey ceremony: sign-up, sign-in, step-up or adding a passkey.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2734,46 +2753,6 @@ export interface RealtimeLive {
    * Set when a newer overlay could not be read and this one was used instead.
    */
   notRefreshed: ('unavailable' | 'mismatch' | 'stale') | null;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "RealtimeOverlay".
- */
-export interface RealtimeOverlay {
-  /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
-   */
-  as_of: number;
-  format_version: 1;
-  snapshot_id: string;
-  sources: FeedSource[];
-  trips: TripUpdate[];
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "TripUpdate".
- */
-export interface TripUpdate {
-  cancelled: boolean;
-  stops: StopUpdate[];
-  /**
-   * Snapshot trip instance id ('<gtfs_trip_id>@<date>').
-   */
-  trip_id: string;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "StopUpdate".
- */
-export interface StopUpdate {
-  /**
-   * Currently assigned platform when it differs from planned.
-   */
-  actual_platform_code: string | null;
-  arrival_delay_s: number | null;
-  departure_delay_s: number | null;
-  seq: number;
-  skipped: boolean;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema

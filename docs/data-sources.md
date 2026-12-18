@@ -55,7 +55,7 @@ Facts were last checked on **2026-12-11**, the NS API facts against the live API
   - Stop time update: **`scheduled_track`, `actual_track`**, `station_id`, `stop_headsign`.
   - Trip descriptor: `realtime_trip_id`, `trip_short_name`, `commercial_mode_id`.
 - **trainUpdates** holds rail only (IFF trips, IFF station codes, tracks like `5b` and `1-2`). **tripUpdates** holds everything else, including GVB metro 50–54 and RET metro. [primary, observed]
-- **Used by Sprinter:** the worker polls `trainUpdates` and `tripUpdates` (`server/src/sprinter_data/realtime/poller.py`); `vehiclePositions` and `alerts` are not used.
+- **Used by Sprinter:** the worker polls `trainUpdates` and `tripUpdates` (`server/src/sprinter_data/realtime/poller.py`); `vehiclePositions` and `alerts` are not used. It maps their trips onto the current snapshot and writes the realtime overlay file the API reads (`docs/snapshot-format.md`, "Realtime overlay file").
 - **Observed structure** (one fetch of each feed, 2026-12-11 ~19:20) [feed 2026-12-11]:
   - Both send `ETag` and `Last-Modified`; the payloads were 2.1 MB (trainUpdates, 3,180 trips)
     and 2.7 MB (tripUpdates, 5,966 trips).

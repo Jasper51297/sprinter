@@ -3549,6 +3549,42 @@
       "title": "OutcomeRecord",
       "type": "object"
     },
+    "OverlayHeader": {
+      "additionalProperties": false,
+      "description": "What the overlay file holds besides its rows: JSON in the Arrow schema's metadata under\n``OVERLAY_METADATA_KEY``.",
+      "properties": {
+        "as_of": {
+          "description": "When the worker built the overlay (server clock).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "snapshot_id": {
+          "description": "The snapshot whose trips the rows name.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/FeedSource"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "format_version",
+        "as_of",
+        "snapshot_id",
+        "sources"
+      ],
+      "title": "OverlayHeader",
+      "type": "object"
+    },
     "PairCorrection": {
       "additionalProperties": false,
       "properties": {
@@ -4260,47 +4296,6 @@
         "notRefreshed"
       ],
       "title": "RealtimeLive",
-      "type": "object"
-    },
-    "RealtimeOverlay": {
-      "additionalProperties": false,
-      "properties": {
-        "as_of": {
-          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "format_version": {
-          "const": 1,
-          "default": 1,
-          "type": "integer"
-        },
-        "snapshot_id": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "sources": {
-          "items": {
-            "$ref": "#/$defs/FeedSource"
-          },
-          "type": "array"
-        },
-        "trips": {
-          "items": {
-            "$ref": "#/$defs/TripUpdate"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "format_version",
-        "as_of",
-        "snapshot_id",
-        "sources",
-        "trips"
-      ],
-      "title": "RealtimeOverlay",
       "type": "object"
     },
     "RealtimePlanned": {
@@ -6943,66 +6938,6 @@
       "title": "StopBoard",
       "type": "object"
     },
-    "StopUpdate": {
-      "additionalProperties": false,
-      "properties": {
-        "actual_platform_code": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Currently assigned platform when it differs from planned."
-        },
-        "arrival_delay_s": {
-          "anyOf": [
-            {
-              "maximum": 86400,
-              "minimum": -3600,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "departure_delay_s": {
-          "anyOf": [
-            {
-              "maximum": 86400,
-              "minimum": -3600,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "seq": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "skipped": {
-          "default": false,
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "seq",
-        "arrival_delay_s",
-        "departure_delay_s",
-        "actual_platform_code",
-        "skipped"
-      ],
-      "title": "StopUpdate",
-      "type": "object"
-    },
     "StoredOutcome": {
       "additionalProperties": false,
       "description": "``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.",
@@ -7409,33 +7344,6 @@
         "serviceDate"
       ],
       "title": "TripInfo",
-      "type": "object"
-    },
-    "TripUpdate": {
-      "additionalProperties": false,
-      "properties": {
-        "cancelled": {
-          "default": false,
-          "type": "boolean"
-        },
-        "stops": {
-          "items": {
-            "$ref": "#/$defs/StopUpdate"
-          },
-          "type": "array"
-        },
-        "trip_id": {
-          "description": "Snapshot trip instance id ('<gtfs_trip_id>@<date>').",
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "trip_id",
-        "cancelled",
-        "stops"
-      ],
-      "title": "TripUpdate",
       "type": "object"
     }
   },

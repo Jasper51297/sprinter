@@ -6,7 +6,6 @@ for GVB metro)."""
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -15,10 +14,11 @@ import httpx
 import polars as pl
 import pytest
 
-from sprinter_contracts.realtime import RealtimeOverlay
+from sprinter_contracts.realtime import OVERLAY_FILE, RealtimeOverlay
 from sprinter_data.realtime import archive as archive_mod
 from sprinter_data.realtime.decode import FeedDecodeError, decode_feed
 from sprinter_data.realtime.overlay import FeedSnapshot, SnapshotIndex, build_overlay
+from sprinter_data.realtime.overlay_file import read_overlay_model
 from sprinter_data.realtime.poller import FEEDS, FeedPoller, user_agent
 from sprinter_data.realtime.proto import gtfs_realtime_OVapi_pb2 as ov
 from sprinter_data.realtime.proto import gtfs_realtime_pb2 as rt
@@ -362,7 +362,7 @@ def test_service_publishes_overlay_and_archives(tmp_path: Path, index: SnapshotI
             return httpx.Response(304)
         return httpx.Response(200, content=bodies[name])
 
-    overlay_path = tmp_path / "runtime" / "overlay.json"
+    overlay_path = tmp_path / "runtime" / OVERLAY_FILE
 
     async def go() -> list[RealtimeOverlay | None]:
         poller = FeedPoller(
@@ -396,8 +396,7 @@ def test_service_publishes_overlay_and_archives(tmp_path: Path, index: SnapshotI
     assert results[4] is not None
     assert results[4].trips == []
     assert results[4].sources == []
-    published = RealtimeOverlay.model_validate(json.loads(overlay_path.read_text(encoding="utf-8")))
-    assert published == results[4]
+    assert read_overlay_model(overlay_path) == results[4]
     assert list((tmp_path / "archive").glob("date=*/*.parquet"))
 
 
@@ -412,8 +411,104 @@ def test_overlay_drops_on_time_trips_and_trips_outside_the_horizon() -> None:
     assert ov._changed(StopUpdate(seq=1, skipped=True))
     _, tables = read_snapshot(SAMPLE)
     index = SnapshotIndex("contract-sample-v1", tables)
-    ic3570 = index.trip_ids.index("T_IC3570@20261211")
+    ic3570 = index.row_of("T_IC3570@20261211")
+    assert ic3570 is not None and index.rows_of(["T_IC3570@20261211", "nope"])[1] == -1
     # T_IC3570 runs 14:34-15:00 local (13:34-14:00 UTC) on 2026-12-11.
     noon_utc = 1_796_990_400  # 2026-12-11T12:00:00Z (13:00 local)
     assert index.runs_between(ic3570, noon_utc, noon_utc + 3 * 3600)
     assert not index.runs_between(ic3570, noon_utc + 4 * 3600, noon_utc + 7 * 3600)
+
+
+# ---- the overlay file ---------------------------------------------------------------------------
+
+
+def _model(trips: list[dict[str, Any]]) -> RealtimeOverlay:
+    return RealtimeOverlay.model_validate(
+        {"as_of": 1_797_000_000, "snapshot_id": "s", "sources": [], "trips": trips}
+    )
+
+
+def test_overlay_file_round_trip(tmp_path: Path) -> None:
+    from sprinter_data.realtime.overlay_file import read_overlay, write_overlay
+
+    overlay = _model(
+        [
+            {"trip_id": "b@1", "stops": [
+                {"seq": 3, "arrival_delay_s": -60, "actual_platform_code": "5a"},
+                {"seq": 1, "departure_delay_s": 120, "skipped": True},
+            ]},
+            {"trip_id": "a@1", "cancelled": True},
+        ]
+    )  # fmt: skip
+    path = tmp_path / OVERLAY_FILE
+    write_overlay(path, overlay)
+    first = path.read_bytes()
+    write_overlay(path, overlay)
+    assert path.read_bytes() == first  # deterministic
+    back = read_overlay_model(path)
+    assert [t.trip_id for t in back.trips] == ["a@1", "b@1"]  # sorted by trip id, then seq
+    assert back.trips[0].cancelled and back.trips[0].stops == []
+    assert [s.seq for s in back.trips[1].stops] == [1, 3]
+    assert back.trips[1].stops[1].arrival_delay_s == -60
+    assert back.trips[1].stops[1].departure_delay_s is None
+    cols = read_overlay(path)
+    assert (cols.trip_count, cols.stop_count, cols.as_of) == (2, 2, 1_797_000_000)
+    assert cols.stop_start.tolist() == [0, 0, 2] and cols.cancelled.tolist() == [1, 0]
+    assert [cols.platform_code[i] for i in range(2)] == [None, "5a"]
+
+
+def test_overlay_writer_and_reader_refuse_what_breaks_the_contract(tmp_path: Path) -> None:
+    import pyarrow as pa
+
+    from sprinter_contracts.realtime import OVERLAY_METADATA_KEY
+    from sprinter_data.realtime import overlay_file as of
+
+    with pytest.raises(of.OverlayFileError, match="twice"):
+        of.overlay_table(_model([{"trip_id": "a@1"}, {"trip_id": "a@1"}]))
+    with pytest.raises(of.OverlayFileError, match="seq twice"):
+        of.overlay_table(_model([{"trip_id": "a@1", "stops": [{"seq": 1}, {"seq": 1}]}]))
+
+    good = of.overlay_table(
+        _model([{"trip_id": "a@1", "stops": [{"seq": 1}, {"seq": 2}]}, {"trip_id": "b@1"}])
+    )
+
+    def ipc(table: pa.Table) -> bytes:
+        sink = pa.BufferOutputStream()
+        with pa.ipc.new_file(sink, table.schema) as writer:
+            writer.write_table(table)
+        return bytes(sink.getvalue().to_pybytes())
+
+    def changed(column: str, values: list[Any]) -> bytes:
+        i = good.schema.get_field_index(column)
+        return ipc(
+            good.set_column(i, good.schema.field(i), pa.array(values, good.schema.field(i).type))
+        )
+
+    cases = {
+        "not an Arrow": b"nonsense",
+        "schema": ipc(good.drop_columns(["skipped"])),
+        "no overlay header": ipc(good.replace_schema_metadata({})),
+        "invalid overlay header": ipc(good.replace_schema_metadata({OVERLAY_METADATA_KEY: "{}"})),
+        "null": changed("seq", [1, None, -1]),
+        "not consecutive": changed("trip_id", ["a@1", "b@1", "a@1"]),
+        "cancelled differs": changed("cancelled", [0, 1, 0]),
+        "only row": changed("seq", [1, -1, -1]),
+        "sorted by seq": changed("seq", [2, 1, -1]),
+        "skipped is not": changed("skipped", [2, 0, 0]),
+    }
+    cases["arrival_delay_s out of range"] = ipc(
+        pa.table(
+            {**{n: good.column(n) for n in good.column_names},
+             "arrival_delay_s": pa.array([99999, 0, 0], pa.int32()),
+             "arrival_delay_known": pa.array([1, 0, 0], pa.uint8())},
+            schema=good.schema,
+        )
+    )  # fmt: skip
+    for message, data in cases.items():
+        with pytest.raises(of.OverlayFileError, match=message):
+            of.overlay_from_bytes(data)
+    big = tmp_path / OVERLAY_FILE
+    with big.open("wb") as f:
+        f.truncate(of.MAX_OVERLAY_BYTES + 1)
+    with pytest.raises(of.OverlayFileError, match="too large"):
+        of.read_overlay(big)

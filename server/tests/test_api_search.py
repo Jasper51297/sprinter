@@ -40,10 +40,16 @@ from sprinter_api.engine_host import (
 )
 from sprinter_api.errors import ApiProblem
 from sprinter_api.limits import Limits, LimitSettings, RateLimiter
-from sprinter_api.overlay import MAX_AGE_S, OverlaySource
+from sprinter_api.overlay import MAX_AGE_S, OverlayPick, OverlaySource
 from sprinter_api.views import collation_key
 from sprinter_contracts.modes import load_mode_config
-from sprinter_contracts.realtime import FeedSource, RealtimeOverlay, StopUpdate, TripUpdate
+from sprinter_contracts.realtime import (
+    OVERLAY_FILE,
+    FeedSource,
+    RealtimeOverlay,
+    StopUpdate,
+    TripUpdate,
+)
 from sprinter_contracts.search import (
     DEFAULT_EARLIER_S,
     SearchView,
@@ -501,34 +507,45 @@ def overlay(as_of: int, snapshot_id: str = SAMPLE_ID, delay_s: int = 120) -> dic
 
 
 def test_overlay_rules(tmp_path: Path) -> None:
-    source = OverlaySource(tmp_path / "runtime" / "overlay.json")
+    """The rules for the overlay published on the engine in service (here: the newest one
+    read, as when every timetable was built)."""
+    source = OverlaySource(tmp_path / "runtime" / OVERLAY_FILE)
     now = 1_797_000_000
 
+    def pick(snapshot_id: str = SAMPLE_ID, at: int = now) -> OverlayPick:
+        source.refresh()
+        return source.pick(source.latest(), snapshot_id, at)
+
     def status() -> dict[str, Any]:
-        return source.pick(SAMPLE_ID, now).status
+        return pick().status
 
     assert status() == {"kind": "planned", "reason": "unavailable"}  # file missing
-    write_overlay(tmp_path, "{not json")
+    write_overlay(tmp_path, b"not an arrow file")
     assert status() == {"kind": "planned", "reason": "unavailable"}  # invalid, nothing held
 
     write_overlay(tmp_path, overlay(now - 30))
     assert status() == {"kind": "live", "asOf": now - 30, "ageS": 30, "notRefreshed": None}
-    first = source.pick(SAMPLE_ID, now).overlay
-    assert first is not None and source.pick(SAMPLE_ID, now).overlay is first  # read once
+    first = pick().overlay
+    assert first is not None and pick().overlay is first  # read once
 
-    assert source.pick("other-snapshot", now).status == {"kind": "planned", "reason": "mismatch"}
-    assert source.pick(SAMPLE_ID, now + 31 + MAX_AGE_S - 30).status["reason"] == "stale"
-    assert source.pick(SAMPLE_ID, now - 30 + MAX_AGE_S).status["kind"] == "live"
+    assert pick("other-snapshot").status == {"kind": "planned", "reason": "mismatch"}
+    assert pick(at=now + 31 + MAX_AGE_S - 30).status["reason"] == "stale"
+    assert pick(at=now - 30 + MAX_AGE_S).status["kind"] == "live"
+    # Nothing published yet: planned times.
+    assert source.pick(None, SAMPLE_ID, now).status == {"kind": "planned", "reason": "unavailable"}
 
     # A newer file that cannot be read: the held overlay, marked as not refreshed.
-    write_overlay(tmp_path, '{"format_version": 1}')
+    write_overlay(tmp_path, b"ARROW1")
     assert status() == {"kind": "live", "asOf": now - 30, "ageS": 30, "notRefreshed": "unavailable"}
-    (tmp_path / "runtime" / "overlay.json").unlink()
+    (tmp_path / "runtime" / OVERLAY_FILE).unlink()
     assert status()["notRefreshed"] == "unavailable"
-    assert source.pick(SAMPLE_ID, now + MAX_AGE_S).status == {
-        "kind": "planned",
-        "reason": "unavailable",
-    }
+    assert pick(at=now + MAX_AGE_S).status == {"kind": "planned", "reason": "unavailable"}
+    # An overlay whose timetable could not be built counts as a failure too.
+    write_overlay(tmp_path, overlay(now - 20))
+    newer = source.refresh()
+    assert newer is not None and newer is not first
+    source.failed(newer)
+    assert source.pick(first, SAMPLE_ID, now).status["notRefreshed"] == "unavailable"
 
     write_overlay(tmp_path, overlay(now - MAX_AGE_S - 1))
     assert status() == {"kind": "planned", "reason": "stale"}
@@ -556,6 +573,11 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         ride = planned["result"]["baseline"][0]["legs"][0]
 
         write_overlay(tmp_path, overlay(NOW - 40, delay_s=120))
+        # A search never builds the realtime timetable: until it is built, planned times.
+        before = client.post("/api/search", json=body, headers=AUTH).json()
+        assert before["realtime"] == {"kind": "planned", "reason": "unavailable"}
+        assert host.check_overlay()
+        host.wait_idle()
         live = client.post("/api/search", json=body, headers=AUTH).json()
         assert live["realtime"] == {
             "kind": "live",
@@ -594,6 +616,82 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         r = client.post("/api/search", json=body, headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (500, "failed")
         assert "secret-station" not in r.text
+
+
+def test_realtime_timetables_are_built_in_the_background_and_follow_the_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
+    body = {**search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400), "earlierS": 0}
+
+    def realtime() -> dict[str, Any]:
+        return dict(client.post("/api/search", json=body, headers=AUTH).json()["realtime"])
+
+    with running_app(tmp_path) as (client, host):
+        a = host.loaded()
+        assert a is not None and a.timetables is not None
+        assert host.check_overlay()  # no file yet: nothing published
+        host.wait_idle(60)
+        assert realtime() == {"kind": "planned", "reason": "unavailable"}
+
+        write_overlay(tmp_path, overlay(NOW - 40, snapshot_id="sample-a"))
+        assert host.check_overlay()
+        assert not host.check_overlay()  # one refresh at a time
+        host.wait_idle(60)
+        published = a.timetables.published
+        assert published is not None and realtime()["kind"] == "live"
+        assert host.check_overlay()
+        host.wait_idle(60)
+        assert a.timetables.published is published  # the same file: nothing built again
+
+        # A new snapshot: the old engine drops its realtime timetable; the overlay belongs to
+        # the old snapshot.
+        install_snapshot(tmp_path, SAMPLE, "b", snapshot_id="sample-b")
+        assert host.check(force=True)
+        assert not host.check_overlay()  # never while a snapshot loads
+        host.wait_idle(60)
+        assert a.timetables.published is None
+        b = host.loaded()
+        assert b is not None and b is not a and b.timetables is not None
+        assert realtime() == {"kind": "planned", "reason": "mismatch"}
+        write_overlay(tmp_path, overlay(NOW - 30, snapshot_id="sample-b"))
+        assert host.check_overlay()
+        host.wait_idle(60)
+        assert realtime()["asOf"] == NOW - 30
+
+        # A timetable that cannot be built: the previous overlay, not refreshed; never retried.
+        calls: list[int] = []
+
+        def broken(*args: Any, **kwargs: Any) -> Any:
+            calls.append(1)
+            raise RuntimeError("bad overlay")
+
+        monkeypatch.setattr("sprinter_api.engine_host.build_timetable", broken)
+        write_overlay(tmp_path, overlay(NOW - 20, snapshot_id="sample-b"))
+        for _ in range(2):
+            assert host.check_overlay()
+            host.wait_idle(60)
+        assert calls == [1]
+        assert realtime() == {
+            "kind": "live", "asOf": NOW - 30, "ageS": 30, "notRefreshed": "unavailable",
+        }  # fmt: skip
+        monkeypatch.undo()
+
+        # A snapshot that fails to load gives the engine in service its realtime back.
+        broken_dir = install_snapshot(tmp_path, SAMPLE, "c", snapshot_id="sample-c")
+        (broken_dir / "trips.arrow").write_bytes(b"not arrow")
+        assert host.check(force=True)
+        host.wait_idle(60)
+        assert host.loaded() is b
+        write_overlay(tmp_path, overlay(NOW - 10, snapshot_id="sample-b"))
+        assert host.check_overlay()
+        host.wait_idle(60)
+        assert realtime()["asOf"] == NOW - 10
+
+
+def test_no_overlay_refresh_without_an_engine(tmp_path: Path) -> None:
+    host = EngineHost(DataPaths(tmp_path), HostOptions())
+    assert not host.check_overlay()
 
 
 # ---- security: auth, origin, limits, logging --------------------------------------------------

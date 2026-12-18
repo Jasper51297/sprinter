@@ -1,6 +1,6 @@
 """Worker entry point: an asyncio scheduler for the realtime poller and the nightly jobs.
 
-- every minute: poll the OVapi feeds, publish ``overlay.json``, archive changes;
+- every minute: poll the OVapi feeds, publish ``overlay.arrow``, archive changes;
 - nightly (04:30 Europe/Amsterdam): download GTFS-NL if changed, build the snapshot of
   ``SPRINTER_SNAPSHOT_DAYS`` service days from today and make it current; compact the realtime
   archive partitions of the two days before today;
@@ -33,7 +33,7 @@ from sprinter_data.realtime.overlay import SnapshotIndex
 from sprinter_data.realtime.poller import FeedPoller
 from sprinter_data.realtime.service import RealtimeService
 from sprinter_data.settings import DataPaths, Settings, load_settings
-from sprinter_data.snapshot.arrow_io import read_snapshot
+from sprinter_data.snapshot.arrow_io import read_snapshot, release_arrow_memory
 
 from . import jobs
 
@@ -77,6 +77,8 @@ class Worker:
             return
         manifest, tables = read_snapshot(folder)
         self.realtime.set_index(SnapshotIndex(manifest.snapshot_id, tables))
+        del tables  # the index holds copies of what it needs
+        release_arrow_memory()
         self._index_dir = folder
         log.info("realtime now maps onto snapshot %s", manifest.snapshot_id)
 

@@ -120,9 +120,14 @@ class NeededTables:
         def mode_id(m: str) -> int:
             return modes.setdefault(m, len(modes))
 
-        self.trip_mode = np.array(
-            [mode_id(str(snapshot.routes[t.route_idx].mode)) for t in snapshot.trips],
-            dtype=np.int32,
+        route_mode = [str(r.mode) for r in snapshot.routes]
+        route_idx = snapshot.trips.route_idx
+        routes, first_row = np.unique(route_idx, return_index=True)
+        for r in routes[np.argsort(first_row, kind="stable")].tolist():
+            mode_id(route_mode[r])  # in order of first appearance among the trips
+        route_mode_id = np.array([modes.get(m, -1) for m in route_mode], dtype=np.int32)
+        self.trip_mode = (
+            route_mode_id[route_idx] if len(route_mode_id) else np.zeros(0, dtype=np.int32)
         )
         self.platform_mode = np.array([mode_id(str(p.mode)) for p in platforms], dtype=np.int32)
         for m in snapshot.modes.modes:

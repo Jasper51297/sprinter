@@ -120,6 +120,12 @@ def _check_sorted(spec: ArrowTableSpec, table: pa.Table) -> None:
         raise SnapshotError(f"{spec.name}: not sorted by {spec.sort_key} at row {bad[0] + 1}")
 
 
+def release_arrow_memory() -> None:
+    """Return the memory Arrow's allocator holds for freed buffers to the system (it keeps it
+    for reuse otherwise). Called after Arrow tables were converted and dropped."""
+    pa.default_memory_pool().release_unused()
+
+
 def _write_ipc(table: pa.Table, path: Path) -> tuple[str, int]:
     """Write ``table`` as an Arrow IPC file straight to ``path``; returns its sha256 and size."""
     with pa.OSFile(str(path), "wb") as sink, pa.ipc.new_file(sink, table.schema) as writer:

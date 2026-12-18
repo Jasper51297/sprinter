@@ -22,6 +22,7 @@ from pydantic import SecretStr
 from change_time_files import write_change_times
 from feeds import NETWORK, write_feed
 from sprinter_data.ns.change_times import load_change_times
+from sprinter_data.realtime.overlay_file import read_overlay_model
 from sprinter_data.realtime.poller import FeedPoller
 from sprinter_data.settings import DataPaths, Settings
 from sprinter_data.snapshot.arrow_io import read_snapshot
@@ -243,10 +244,10 @@ def test_worker_realtime_tick_publishes_overlay(tmp_path: Path) -> None:
         await worker.poller.aclose()
 
     asyncio.run(go())
-    overlay = json.loads(worker.paths.overlay.read_text(encoding="utf-8"))
-    assert overlay["snapshot_id"] == "contract-sample-v1"
+    overlay = read_overlay_model(worker.paths.overlay)
+    assert overlay.snapshot_id == "contract-sample-v1"
     # The cancelled 14:34 train ran ~9 h before the test clock: outside the overlay horizon.
-    assert len(overlay["trips"]) == 2
+    assert len(overlay.trips) == 2
 
 
 def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

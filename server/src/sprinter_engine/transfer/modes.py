@@ -19,7 +19,8 @@ def trip_modes_of(snapshot: TimetableSnapshot) -> tuple[Mode, ...]:
     """Every trip's mode, computed once per snapshot."""
     modes = _TRIP_MODES.get(snapshot)
     if modes is None:
-        modes = tuple(str(snapshot.routes[t.route_idx].mode) for t in snapshot.trips)
+        route_mode = [str(r.mode) for r in snapshot.routes]
+        modes = tuple(route_mode[r] for r in snapshot.trips.route_idx.tolist())
         _TRIP_MODES[snapshot] = modes
     return modes
 

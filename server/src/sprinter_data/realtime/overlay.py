@@ -15,21 +15,31 @@ by the platform ``stop_id``, else by the IFF station code. Updates that match no
 
 ``actual_platform_code`` is set only when the feed's ``actual_track`` differs from the planned
 platform code, as the contract says.
+
+``SnapshotIndex`` keeps what it needs of the snapshot in numpy arrays and string columns (no
+Python object per trip or stop event): the worker holds it next to the nightly build.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from sprinter_contracts.realtime import FeedSource, RealtimeOverlay, StopUpdate, TripUpdate
+import numpy as np
+
+from sprinter_contracts.realtime import (
+    MAX_DELAY_S,
+    MIN_DELAY_S,
+    FeedSource,
+    RealtimeOverlay,
+    StopUpdate,
+    TripUpdate,
+)
 from sprinter_data.snapshot.arrow_io import SnapshotTables
+from sprinter_engine.columns import SortedIndex, StringColumn
 
 from .decode import DecodedFeed, RtStop, RtTrip
 
-MIN_DELAY_S = -3600
-MAX_DELAY_S = 86400
 # `build_overlay` keeps only trips that run between HORIZON_PAST_S before `as_of` and
 # HORIZON_FUTURE_S after it; `trip_updates` has already dropped trips on time everywhere.
 HORIZON_PAST_S = 30 * 60
@@ -57,20 +67,18 @@ class SnapshotIndex:
     def __init__(self, snapshot_id: str, tables: SnapshotTables) -> None:
         self.snapshot_id = snapshot_id
         trips = tables["trips"]
-        self.trip_ids: list[str] = trips.column("trip_id").to_pylist()
-        gtfs_ids: list[str] = trips.column("gtfs_trip_id").to_pylist()
-        rt_ids: list[str | None] = trips.column("realtime_trip_id").to_pylist()
-        dates: list[str] = trips.column("service_date").to_pylist()
-        self._first: list[int] = trips.column("first_event").to_pylist()
-        self._count: list[int] = trips.column("event_count").to_pylist()
+        self.trip_ids = StringColumn.from_arrow(trips.column("trip_id"))
+        self._by_id = SortedIndex(self.trip_ids)
+        self._gtfs_ids = StringColumn.from_arrow(trips.column("gtfs_trip_id"))
+        self._dates = StringColumn.from_arrow(trips.column("service_date"))
+        first = np.array(trips.column("first_event").to_numpy(), dtype=np.int64)
+        count = np.array(trips.column("event_count").to_numpy(), dtype=np.int64)
+        self._first, self._count = first, count
 
-        self.by_rt: dict[tuple[str, str], list[int]] = defaultdict(list)
-        self.by_gtfs: dict[tuple[str, str], int] = {}
-        for i, (gtfs, rt, day) in enumerate(zip(gtfs_ids, rt_ids, dates, strict=True)):
-            self.by_gtfs[(gtfs, day)] = i
-            if rt:
-                self.by_rt[(rt, day)].append(i)
-        self._gtfs_ids = gtfs_ids
+        # (realtime or GTFS trip id, service date) → the trips with both, in row order.
+        self._date_code = _codes(self._dates)
+        self._rt = _PairIndex(StringColumn.from_arrow(trips.column("realtime_trip_id")), self)
+        self._gtfs = _PairIndex(self._gtfs_ids, self)
 
         platforms = tables["platforms"]
         complexes = tables["complexes"]
@@ -82,47 +90,86 @@ class SnapshotIndex:
             for c in platforms.column("complex_idx").to_pylist()
         ]
         events = tables["stop_events"]
-        self._ev_seq: list[int] = events.column("seq").to_pylist()
-        self._ev_platform: list[int] = events.column("platform_idx").to_pylist()
-        self._ev_arrival: list[int] = events.column("arrival").to_pylist()
-        self._ev_departure: list[int] = events.column("departure").to_pylist()
+        self._ev_seq = np.array(events.column("seq").to_numpy(), dtype=np.int32)
+        self._ev_platform = np.array(events.column("platform_idx").to_numpy(), dtype=np.int32)
+        departure = events.column("departure").to_numpy()
+        arrival = events.column("arrival").to_numpy()
+        n = len(first)
+        self._first_departure = np.array(departure[first], dtype=np.int64) if n else first
+        self._last_arrival = np.array(arrival[first + count - 1], dtype=np.int64) if n else first
+
+    def row_of(self, trip_id: str) -> int | None:
+        """The trip's row in the snapshot, by its instance id."""
+        return self._by_id.get(trip_id)
+
+    def rows_of(self, trip_ids: Sequence[str]) -> list[int]:
+        """``row_of`` for many ids at once (-1 for an id the snapshot does not hold)."""
+        return [int(r) for r in self._by_id.find(trip_ids)]
 
     def resolve(self, trip: RtTrip) -> list[int]:
         if trip.start_date is None:
             return []
         if trip.realtime_trip_id:
-            candidates = self.by_rt.get((trip.realtime_trip_id, trip.start_date), [])
+            candidates = self._rt.rows(trip.realtime_trip_id, trip.start_date)
             exact = [c for c in candidates if self._gtfs_ids[c] == trip.trip_id]
             if exact:
                 return exact
             if candidates:
-                return list(candidates)
+                return candidates
         if trip.trip_id:
-            found = self.by_gtfs.get((trip.trip_id, trip.start_date))
-            if found is not None:
-                return [found]
+            found = self._gtfs.rows(trip.trip_id, trip.start_date)
+            if found:
+                return found[-1:]
         return []
 
     def runs_between(self, trip_idx: int, start: int, end: int) -> bool:
         """True if the trip is running (first departure .. last arrival) within [start, end]."""
-        first, count = self._first[trip_idx], self._count[trip_idx]
-        return self._ev_departure[first] <= end and self._ev_arrival[first + count - 1] >= start
+        return bool(
+            self._first_departure[trip_idx] <= end and self._last_arrival[trip_idx] >= start
+        )
 
     def events(self, trip_idx: int) -> list[_Event]:
-        first, count = self._first[trip_idx], self._count[trip_idx]
+        first, count = int(self._first[trip_idx]), int(self._count[trip_idx])
         out: list[_Event] = []
         for row in range(first, first + count):
-            p = self._ev_platform[row]
+            p = int(self._ev_platform[row])
             out.append(
                 _Event(
                     row=row,
-                    seq=self._ev_seq[row],
+                    seq=int(self._ev_seq[row]),
                     platform_id=self._platform_id[p],
                     platform_code=self._platform_code[p],
                     station_code=self._platform_station[p],
                 )
             )
         return out
+
+
+def _codes(column: StringColumn) -> dict[str, int]:
+    """Distinct value → its code."""
+    return {column.value(k): k for k in range(len(column.offsets) - 1)}
+
+
+class _PairIndex:
+    """Rows by (id, service date): the rows sorted by one number per pair, in row order."""
+
+    def __init__(self, ids: StringColumn, index: SnapshotIndex) -> None:
+        self._code = _codes(ids)
+        self._dates = index._date_code
+        self._n_dates = max(1, len(self._dates))
+        pair = ids.codes.astype(np.int64) * self._n_dates + index._dates.codes
+        rows = np.flatnonzero(ids.codes >= 0)
+        order = np.argsort(pair[rows], kind="stable")
+        self._rows = rows[order]
+        self._pairs = pair[rows][order]
+
+    def rows(self, value: str, day: str) -> list[int]:
+        code, d = self._code.get(value), self._dates.get(day)
+        if code is None or d is None:
+            return []
+        pair = code * self._n_dates + d
+        lo, hi = np.searchsorted(self._pairs, [pair, pair + 1])
+        return [int(r) for r in self._rows[lo:hi]]
 
 
 def _find(events: Sequence[_Event], start: int, attr: str, value: object) -> int | None:
@@ -194,7 +241,7 @@ def trip_updates(index: SnapshotIndex, feed: DecodedFeed) -> dict[str, TripUpdat
                     stops[update.seq] = update
             if not trip.cancelled and not any(_changed(u) for u in stops.values()):
                 continue  # on time everywhere: the schedule already says this
-            trip_id = index.trip_ids[trip_idx]
+            trip_id = str(index.trip_ids[trip_idx])
             out[trip_id] = TripUpdate(
                 trip_id=trip_id,
                 cancelled=trip.cancelled,
@@ -235,8 +282,10 @@ def build_overlay(
             )
         )
     start, end = as_of - horizon_past_s, as_of + horizon_future_s
-    row = {trip_id: i for i, trip_id in enumerate(index.trip_ids)}
-    keep = [k for k in sorted(merged) if index.runs_between(row[k], start, end)]
+    ids = sorted(merged)
+    keep = [
+        k for k, r in zip(ids, index.rows_of(ids), strict=True) if index.runs_between(r, start, end)
+    ]
     return RealtimeOverlay(
         as_of=as_of,
         snapshot_id=index.snapshot_id,
