@@ -350,7 +350,7 @@ survives updates.
 | Search size | departures searched at most 4 hours (leaving after: `earlierS` and `windowS` together), at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
 | Outcome log | at most 20,000 records per account (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
-| Memory | `mem_limit: 1g` for the api container | `compose.yaml` |
+| Memory | `mem_limit: 3g` for the api container, `4g` for the worker | `compose.yaml` |
 
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
   search before it plans (numba compiles the search at that point; about 5 s in the container

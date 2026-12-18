@@ -29,10 +29,10 @@ services:
       FORWARDED_ALLOW_IPS: ${SPRINTER_PROXY_IPS:-127.0.0.1}
     expose: ["8000"]
     networks: [default, proxy]
-    # Measured peak 695 MiB (docker stats, anonymous memory and active cache): 5-day snapshot,
-    # 30 accounts with 20,000 outcomes each fitted, 30 searches at once, an engine reload while
-    # searching, an import with exports and searches (docs/deploy.md, "Memory").
-    mem_limit: 1g
+    # With buses nationwide (decision D32) one engine with realtime holds about 1.3 GiB and an
+    # engine reload peaks at about 1.9 GiB, before calibrated engines and accounts
+    # (docs/deploy.md, "Memory with buses").
+    mem_limit: 3g
 
   worker:
     <<: *hardening
