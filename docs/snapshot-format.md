@@ -126,6 +126,44 @@ to a staging directory that replaces the old one only when it is complete.
 - Every stop event belongs to a trip.
 - The manifest lists a SHA-256 for each file; the reader verifies them.
 
+## In the engine
+
+`sprinter_engine/snapshot.py` copies the tables into the engine's types without a Python object
+per trip or stop event: the trips into a `TripTable` (numpy arrays, and `StringColumn`s holding
+each distinct string once), the stop events into read-only numpy arrays (`StopEvents`; times as
+float64). `read_snapshot` checks the references and the trips' event runs on the columns as
+numpy arrays, and the writer checks the order of tables with numeric sort keys the same way.
+The snapshot keeps no reference to the Arrow tables, so their memory is freed once the engine is
+built. The feed worker keeps what it needs for realtime matching (`SnapshotIndex`) the same way.
+
+## Realtime overlay file
+
+The worker writes the realtime overlay to `<runtime>/overlay.arrow` about once a minute
+(atomically: a temporary file renamed over it); the API reads it. It is one uncompressed Arrow
+IPC file whose table follows `OVERLAY_TABLE` in `server/src/sprinter_contracts/realtime.py`,
+with the header (`OverlayHeader`: format version, `as_of`, `snapshot_id`, the feeds and when
+they were fetched) as JSON in the schema metadata under `sprinter.overlay`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `trip_id` | utf8 | snapshot trip instance id (`<gtfs_trip_id>@<YYYYMMDD>`) |
+| `cancelled` | uint8 | 1 when the trip is cancelled (the same on all its rows) |
+| `seq` | int32 | GTFS `stop_sequence` of the updated stop; -1 = the row has no stop update |
+| `arrival_delay_s`, `departure_delay_s` | int32 | delays, -3600 to 86400 s (0 when not known) |
+| `arrival_delay_known`, `departure_delay_known` | uint8 | 1 when the row gives that delay |
+| `actual_platform_code` | utf8, nullable | the platform now assigned, when it differs from planned |
+| `skipped` | uint8 | 1 when the trip skips the stop |
+
+One row per stop update, sorted by trip id and seq; each trip appears once and each seq once per
+trip, and a trip update without stop updates (a cancelled trip) is one row with seq -1. The
+writer (`sprinter_data/realtime/overlay_file.write_overlay`) refuses an overlay that breaks these
+rules; the reader (`read_overlay`) refuses a file larger than 64 MiB, a schema or header that
+does not match, nulls where the contract allows none, rows of one trip that are not
+consecutive, stops out of order, and delays out of range. It returns the engine's
+`OverlayColumns` straight from the Arrow columns. A synthetic overlay with every trip running
+between 07:00 and 10:00 on a weekday nationwide (27,936 trips, 548,207 stop updates) is a
+23 MB file, read in about 0.1 s.
+
 ## Contract sample
 
 `data/fixtures/snapshots/contract-sample/` is a tiny synthetic snapshot (`make codegen`

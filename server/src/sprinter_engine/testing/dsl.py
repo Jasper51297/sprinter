@@ -53,6 +53,7 @@ from ..types import (
     StopEvents,
     TimetableSnapshot,
     Trip,
+    TripTable,
 )
 
 TEST_MODE_CONFIG = ModeConfig.model_validate(
@@ -387,7 +388,7 @@ class NetworkBuilder:
             complexes=tuple(self._complexes),
             platforms=tuple(self._platforms),
             routes=tuple(routes),
-            trips=tuple(trips),
+            trips=TripTable.of(trips),
             events=events,
             change_rules=change_rules,
         )

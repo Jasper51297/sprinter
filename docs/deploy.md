@@ -345,7 +345,7 @@ survives updates.
 | Retention | accounts unused for 548 days are deleted (never the last enabled admin), audit entries after 365 days; checked at start and every 6 hours | `SPRINTER_INACTIVE_DAYS`, `SPRINTER_AUDIT_DAYS` |
 | Concurrency | 2 searches, re-estimates or coach-advice computations at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
-| Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
+| Data check | snapshot pointer and delay model compared every 30 s; the realtime overlay file every 5 s | `HostOptions` |
 | Learning | fits run in one background worker, one at a time for the server: an account's log is fitted again 2 s after its latest change, and no sooner than 10 s after its previous fit. Every fit is stored with the account's calibration view, which is served from there. After a restart an account whose stored fit is current plans with it and is not fitted again; one that changed since, and every account after a new timetable, plans with its stored fit at once while it is fitted again. One request per account waits up to 2 s, on the event loop, for an account's first fit, which goes ahead of fits queued less than 30 s earlier. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines (only searches keep them) and 64 calibration views are kept in memory | `HostOptions`, `SPRINTER_CALIBRATED_ENGINES` |
 | Search size | departures searched at most 4 hours (leaving after: `earlierS` and `windowS` together), at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
@@ -355,7 +355,8 @@ survives updates.
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
   search before it plans (numba compiles the search at that point; about 5 s in the container
   on the development machine). While a new snapshot loads, the previous engine keeps
-  answering, so for a few seconds after the nightly build the api holds two.
+  answering (without its realtime timetable: those searches use planned times), so for a few
+  seconds after the nightly build the api holds two.
 - **Memory.** Measured in the container (the image run as `compose.yaml` runs it, 1 GiB limit,
   memory read with `docker stats`, which counts anonymous memory and active page cache) with a
   5-day snapshot, the delay model and 30 accounts each holding 20,000 outcomes (a 540 MB
@@ -371,12 +372,38 @@ survives updates.
   events over 5 days, against 679 and 0.53 million without), one engine measured outside the
   container with the 1,061 station maps peaks about 100 MiB higher than without trams (609
   against 510 MiB, loaded, warmed up and after 30 searches six at a time; median search 533
-  against 162 ms). The container scenario above has not been measured again with trams.
+  against 162 ms). The container scenario above has not been measured again with trams or
+  buses.
+- **Memory with buses.** With buses nationwide (decision D32; a 5-day snapshot of 21,566
+  complexes, 607,049 trips and 11.47 million stop events) one engine was measured outside the
+  container, through `EngineHost` as the API runs it, as macOS's physical footprint (anonymous
+  and compressed memory; `MallocLargeCache=0`, so freed large blocks go back to the system as
+  glibc returns them; the resident size adds about 250 MiB of shared libraries, numba's LLVM
+  among them), with a synthetic overlay
+  that updates every trip running between 07:00 and 10:00 on a Monday (27,936 trips, 548,207
+  stop updates, a 23 MB file):
+  - 1,019 MiB with the engine loaded and warmed up, 1,026 MiB at most while loading (8 s);
+  - 1,269 MiB once the overlay's realtime timetable is built (read and built in the background
+    in about 1 s), 1,270 MiB after 30 searches two at a time. Searches with the overlay took a
+    median 0.79 s for ten rail queries and 0.11 s for eight bus queries, at most 1.4 s;
+  - at most 1,848 MiB while a new snapshot loads next to the engine in service (which keeps
+    searching, without its realtime timetable), until the new engine's realtime timetable is
+    built.
+  - Of the warm engine, the snapshot's stop events take 339 MiB and its trips 44 MiB. The first
+    search adds about 80 MiB for the compiled search and about 220 MiB for the transfer models'
+    caches of every platform pair within a complex (134,179 pairs); every further profile
+    searched with adds about 35 MiB, up to the 32 profiles the caches keep. A realtime timetable
+    adds about 250 MiB (its own times, 184 MiB, the search's pattern index and the realtime
+    flags), 57 MiB more when a stop changes platform and 23 MiB more when a trip is cancelled
+    or a stop skipped.
+  - A calibrated engine holds about 11 MiB when built and about 260 MiB after its first search
+    (its transfer models' own caches of every platform pair).
 - **Calibrated engines.** An account whose outcomes give a calibration plans with an engine of
   its own on the same timetable, which searches the timetables of the engine in service
-  (shared, built once). Measured outside the container on the 5-day snapshot with Python's
-  allocation tracing: one calibrated engine holds about 15 MiB (its transfer and risk models and
-  their tables); its first search builds no timetable. The API keeps
+  (shared, built once). Measured outside the container on the 5-day snapshot without buses
+  with Python's allocation tracing: one calibrated engine holds about 15 MiB (its transfer and
+  risk models and their tables); its first search builds no timetable. With buses it holds much
+  more (above, "Memory with buses"). The API keeps
   `SPRINTER_CALIBRATED_ENGINES` (4) of them, for the accounts that searched most recently. When
   a new timetable starts loading they are dropped first, so they are not held next to the new
   engine.

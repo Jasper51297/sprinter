@@ -20,7 +20,7 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
 | Delay model (optional) | `data/models/delay-model.json` |
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
-| Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
+| Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.arrow`, read as `OverlayColumns`) when it belongs to the snapshot and is at most 10 minutes old. The engine also takes it as a `RealtimeOverlay` (objects, for tests and tools). |
 | Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers |
 | Clock (optional) | Per search, `now`: the caller's time. No departure before it is searched in an arrive-by query, nor before `depart_after` − `earlier_s` in a depart-after query. Realtime data is as old as its distance to `SearchResult.asked_at`: `depart_after`, or `now` when that is later, in a depart-after query; the window's start in an arrive-by query |
 
@@ -56,8 +56,9 @@ timetables)` takes a `TimetableSource`, for example one `Timetables(snapshot)` p
 engine of that snapshot (the API's calibrated engines share the engine in service's). The source
 must belong to the very same snapshot object; an engine whose source gives a timetable of
 another snapshot raises `ValueError` on every search. `Timetables` builds the planned timetable
-and the latest overlay's on first use and is not synchronised: callers that share one between
-threads serialise `timetable()` (`cached()` only reads).
+and the latest overlay's on first use (the overlay's sharing the planned one's unchanged arrays)
+and is not synchronised: callers that share one between threads serialise `timetable()`
+(`cached()` only reads).
 
 ## The timetable as the search sees it (`search/timetable`, `realtime/overlay`)
 
@@ -89,6 +90,32 @@ times. The search needs two more views of it.
     range below.
 
 Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled search).
+
+### Memory layout
+
+- **The snapshot in memory.** The trips are columns (`TripTable`): numpy arrays for the route,
+  first event and event count, and `StringColumn`s for the ids, train numbers, headsigns and
+  products (`columns.py`: each distinct string once, as UTF-8 bytes in one array, and a code
+  per row). `snapshot.trips[i]` builds a `Trip` from row `i`; `snapshot.trips.id_index` finds a
+  trip's row by its id by binary search in the id column (a snapshot's trips are sorted by id; a
+  table built otherwise, as in the tests, is put in order once), and every engine of the
+  snapshot uses that one index. The stop events (`StopEvents`) hold their times as float64, the
+  type the compiled search reads, and every column is a read-only array.
+- **One copy of each array.** The planned timetable's times, platforms and boarding flags are
+  the snapshot's own arrays. A timetable with an overlay copies only what the overlay changes:
+  the times when a trip is updated (not when every updated trip is cancelled), the boarding
+  flags when a trip is cancelled or a stop skipped, the platforms (and the rule flags read on
+  them) when a stop moves. Everything that depends only on the snapshot (per trip its mode, per
+  platform its complex, the trip-specific rules as arrays: `TimetableBase`) is computed once per
+  snapshot. Every array a timetable hands to the search is read-only, so every timetable has the
+  same array types and the search is compiled once.
+- **Compiled builds.** Applying an overlay (`realtime/overlay._apply`), grouping trips into
+  patterns and splitting groups whose trips overtake (`search/timetable`), the rule flags and the
+  ride graph of arrive-by searches (`search/bounds`) are compiled loops over the arrays; they
+  release the GIL, so searches in other threads go on while a realtime timetable is built in the
+  background. Plain-Python versions of them are kept in the tests
+  (`tests/engine/timetable_reference.py`) and give the same arrays on random networks and
+  overlays (`test_overlay_reference.py`).
 
 ## Transfer times (`transfer/`)
 
@@ -605,7 +632,8 @@ results, caches and benchmark do not depend on them.
 | `jsmath.py` | Rounding (halves towards +infinity) and number-to-text formatting (the shortest decimal that reads back as the same number, no trailing `.0`) for every number in a text |
 | `transfer/` | Path catalog, heuristic geometry, rules, calibration, validation, the personal and conservative models, trains on the platform (`vehicle.py`) |
 | `risk/` | Normal distribution, delay histograms, the risk model |
-| `realtime/overlay.py` | Delays, cancellations, skipped stops and platform changes on the stop events |
+| `realtime/overlay.py` | Delays, cancellations, skipped stops and platform changes on the stop events; the overlay as columns (`OverlayColumns`) |
+| `columns.py` | Strings in numpy arrays (`StringColumn`) and lookups in a column sorted by its values (`SortedIndex`) |
 | `search/timetable.py` | Patterns, rule flags and time ranges as numpy arrays (`TTArrays`) |
 | `search/needed.py` | The transfer models as arrays for the search (`NeedArrays`) |
 | `search/raptor.py` | The compiled McRAPTOR search |
@@ -740,9 +768,9 @@ outcome log (decision D19).
   - **Calibrated engines** are kept for the `calibrated_engines` (4, at least 1,
     `SPRINTER_CALIBRATED_ENGINES`) accounts that searched most recently. Only a search keeps
     one; the status and the calibration view never build an engine. Every calibrated engine
-    searches the timetables of the engine in service (`SharedTimetables`, one per snapshot), so
-    it holds only its transfer and risk models (about 15 MiB on a 5-day snapshot) and is built
-    in about 25 ms. A built timetable is handed out without a lock; builds are serialised, the
+    searches the timetables of the engine in service (`SharedTimetables`, one per snapshot) and
+    its trip index, so it holds only its transfer and risk models and is built in a few tens of
+    milliseconds. A built timetable is handed out without a lock; builds are serialised, the
     planned one and the overlay ones under separate locks, and an overlay whose timetable could
     not be built is not tried again (its searches run on planned times).
   - **Refused states.** A state that is not finite, lies outside the bounds or fails
@@ -765,9 +793,9 @@ outcome log (decision D19).
     run at once.
   - **Deleted accounts.** `forget` drops everything kept for an account and remembers its id, so
     a fit or a search that ends after the deletion keeps nothing for it.
-  - **A new timetable.** When a new snapshot starts loading, the calibrated engines are dropped
-    first, so they are not held next to the new engine; while it loads, searches build
-    calibrated engines without keeping them. Once it is in service, every summary becomes a
+  - **A new timetable.** When a new snapshot starts loading, the calibrated engines and the
+    realtime timetable are dropped first, so they are not held next to the new engine; while it
+    loads, searches use planned times and build calibrated engines without keeping them. Once it is in service, every summary becomes a
     provisional one on the new engine (its stored view is shown until it is fitted again), the accounts that had one are
     fitted again in the background, the most recently active first, and calibrated engines are
     built again by their accounts' next searches.
@@ -782,12 +810,19 @@ outcome log (decision D19).
 - **Concurrency.** Searches and re-estimates run in the threadpool, two at a time; a request
   that cannot start within 5 s answers 503. The per-profile caches (`lru.py`) are shared by
   the threads and take a lock.
-- **Realtime.** The overlay file is read again only when its modification time, size or inode
-  changes, so successive searches pass the same overlay object and the engine reuses its
-  realtime timetable. `sprinter_api/overlay.py` decides whether a search uses it: only when it
-  belongs to the engine's snapshot and its `as_of` is at most 10 minutes from the server's clock;
-  a file that cannot be read leaves the previous overlay in use, marked `notRefreshed`.
-  When a search with the overlay raises, the API runs it again on planned times.
+- **Realtime.** Every 5 s (`overlay_check_every_s`), and once a new engine is in service, a
+  background thread reads the overlay file when its modification time, size or inode changed
+  (straight into `OverlayColumns`, `sprinter_data/realtime/overlay_file.py`) and builds its
+  realtime timetable on the engine in service's `SharedTimetables`; only then is the overlay
+  *published* there. Searches never read the file or build a realtime timetable: they pass the
+  published overlay, so successive searches share one overlay object and its timetable, and
+  until the first overlay is published on an engine they use planned times. A realtime
+  timetable is kept while its overlay is published or a search still uses it.
+  `sprinter_api/overlay.py` decides whether a search uses it: only when it belongs to the
+  engine's snapshot and its `as_of` is at most 10 minutes from the server's clock; a file that
+  cannot be read, or whose timetable cannot be built, leaves the previous overlay in use, marked
+  `notRefreshed`. When a search with the overlay raises, the API runs it again on planned
+  times.
 
 ### Tests, coverage and speed
 

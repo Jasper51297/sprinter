@@ -1,9 +1,13 @@
 """Turn a snapshot read by ``sprinter_data.snapshot.arrow_io.read_snapshot`` (which verifies hashes,
 schemas and references) into the engine's ``TimetableSnapshot``. No I/O here: the caller reads.
 Sentinel -1 values (unknown standard change time, any trip, no minimum) become None; stop event
-times become int64 epochs. Modes must be one of ``sprinter_contracts.common.Mode``, pickup and
-drop-off types 0-3 (``check_stop_types``), and trips must hold consecutive runs of stop events in
-trip order (``check_trip_layout``).
+times become float64 epochs (whole seconds). Modes must be one of
+``sprinter_contracts.common.Mode``, pickup and drop-off types 0-3 (``check_stop_types``), and trips
+must hold consecutive runs of stop events in trip order (``check_trip_layout``).
+
+The trips and stop events go straight from the Arrow columns into numpy arrays
+(``TripTable``, ``StopEvents``), with no Python object per row; every column is copied, so the
+snapshot keeps no reference to the Arrow tables.
 """
 
 from __future__ import annotations
@@ -16,7 +20,17 @@ import numpy as np
 from sprinter_contracts.common import Mode
 from sprinter_contracts.snapshot import SnapshotManifest
 
-from .types import ChangeRule, Complex, Platform, Route, StopEvents, TimetableSnapshot, Trip
+from .columns import StringColumn
+from .types import (
+    ChangeRule,
+    Complex,
+    Platform,
+    Route,
+    StopEvents,
+    TimetableSnapshot,
+    Trip,
+    TripTable,
+)
 
 _MODES = frozenset(m.value for m in Mode)
 
@@ -53,13 +67,17 @@ def check_timepoints(values: Any) -> None:
         raise SnapshotFormatError(f"stop_events row {row}: timepoint {values[row]} is not 0 or 1")
 
 
-def check_trip_layout(trips: Sequence[Trip], event_count: int) -> None:
+def check_trip_layout(trips: TripTable | Sequence[Trip], event_count: int) -> None:
     """Trip 0 holds the first stop events, trip 1 the next ones, and so on, with no gaps, no
     event left over and at least one event per trip; raises ``SnapshotFormatError`` otherwise.
     The timetable index reduces each trip's events with ``numpy.ufunc.reduceat``, which needs
     this layout."""
-    first = np.fromiter((t.first_event for t in trips), dtype=np.int64, count=len(trips))
-    count = np.fromiter((t.event_count for t in trips), dtype=np.int64, count=len(trips))
+    if isinstance(trips, TripTable):
+        first = trips.first_event.astype(np.int64)
+        count = trips.event_count.astype(np.int64)
+    else:
+        first = np.fromiter((t.first_event for t in trips), dtype=np.int64, count=len(trips))
+        count = np.fromiter((t.event_count for t in trips), dtype=np.int64, count=len(trips))
     ends = np.cumsum(count)
     if (
         np.any(count < 1)
@@ -82,7 +100,8 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
         return {c: table.column(c).to_pylist() for c in table.column_names}
 
     def np_col(name: str, column: str, dtype: Any) -> Any:
-        return np.asarray(tables[name].column(column).to_numpy(), dtype=dtype)
+        """A copy (never a view of the Arrow buffers) in ``dtype``."""
+        return np.array(tables[name].column(column).to_numpy(), dtype=dtype)
 
     c = cols("complexes")
     other_names: dict[int, list[str]] = {}
@@ -127,35 +146,38 @@ def snapshot_from_tables(manifest: SnapshotManifest, tables: Any) -> TimetableSn
         )
         for i in range(len(r["route_id"]))
     )
-    t = cols("trips")
-    trips = tuple(
-        Trip(
-            id=t["trip_id"][i],
-            gtfs_trip_id=t["gtfs_trip_id"][i],
-            route_idx=t["route_idx"][i],
-            service_date=t["service_date"][i],
-            train_number=t["train_number"][i],
-            realtime_trip_id=t["realtime_trip_id"][i],
-            headsign=t["headsign"][i],
-            product=t["product"][i],
-            first_event=t["first_event"][i],
-            event_count=t["event_count"][i],
-        )
-        for i in range(len(t["trip_id"]))
+    t = tables["trips"]
+
+    def text(column: str) -> StringColumn:
+        return StringColumn.from_arrow(t.column(column))
+
+    trips = TripTable(
+        id=text("trip_id"),
+        gtfs_trip_id=text("gtfs_trip_id"),
+        route_idx=np_col("trips", "route_idx", np.int32),
+        service_date=text("service_date"),
+        train_number=text("train_number"),
+        realtime_trip_id=text("realtime_trip_id"),
+        headsign=text("headsign"),
+        product=text("product"),
+        first_event=np_col("trips", "first_event", np.int32),
+        event_count=np_col("trips", "event_count", np.int32),
     )
     check_trip_layout(trips, tables["stop_events"].num_rows)
-    for column in ("pickup", "drop_off"):
-        check_stop_types(np_col("stop_events", column, np.int64), column)
-    check_timepoints(np_col("stop_events", "timepoint", np.int64))
+    stop_types = {c: np_col("stop_events", c, np.uint8) for c in ("pickup", "drop_off")}
+    for column, values in stop_types.items():
+        check_stop_types(values, column)
+    timepoint = np_col("stop_events", "timepoint", np.uint8)
+    check_timepoints(timepoint)
     events = StopEvents(
         trip_idx=np_col("stop_events", "trip_idx", np.int32),
         seq=np_col("stop_events", "seq", np.int32),
         platform_idx=np_col("stop_events", "platform_idx", np.int32),
-        arrival=np_col("stop_events", "arrival", np.int64),
-        departure=np_col("stop_events", "departure", np.int64),
-        pickup=np_col("stop_events", "pickup", np.uint8),
-        drop_off=np_col("stop_events", "drop_off", np.uint8),
-        timepoint=np_col("stop_events", "timepoint", np.uint8),
+        arrival=np_col("stop_events", "arrival", np.float64),
+        departure=np_col("stop_events", "departure", np.float64),
+        pickup=stop_types["pickup"],
+        drop_off=stop_types["drop_off"],
+        timepoint=timepoint,
     )
     k = cols("change_rules")
     rules = []

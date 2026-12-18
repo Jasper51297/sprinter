@@ -17,7 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pyarrow as pa
+from numba import njit
 
 from sprinter_contracts.modes import ModeConfig
 from sprinter_contracts.snapshot import (
@@ -84,10 +86,29 @@ def check_not_null(spec: ArrowTableSpec, table: pa.Table) -> None:
 def _check_sorted(spec: ArrowTableSpec, table: pa.Table) -> None:
     if not spec.sort_key or table.num_rows < 2:
         return
+    types = {c.name: c.type for c in spec.columns}
+    if all(types[k] != "utf8" for k in spec.sort_key):
+        # Numeric keys (stop events, change rules): compared as arrays, row i against row i-1.
+        before = np.zeros(table.num_rows - 1, dtype=bool)
+        tied = np.ones(table.num_rows - 1, dtype=bool)
+        for k in spec.sort_key:
+            v = np.asarray(table.column(k).to_numpy())
+            before |= tied & (v[1:] < v[:-1])
+            tied &= v[1:] == v[:-1]
+        if before.any():
+            i = int(np.flatnonzero(before)[0]) + 1
+            raise SnapshotError(f"{spec.name}: not sorted by {spec.sort_key} at row {i}")
+        return
     keys = list(zip(*(table.column(k).to_pylist() for k in spec.sort_key), strict=True))
     for i in range(1, len(keys)):
         if keys[i] < keys[i - 1]:
             raise SnapshotError(f"{spec.name}: not sorted by {spec.sort_key} at row {i}")
+
+
+def release_arrow_memory() -> None:
+    """Return the memory Arrow's allocator holds for freed buffers to the system (it keeps it
+    for reuse otherwise). Called after Arrow tables were converted and dropped."""
+    pa.default_memory_pool().release_unused()
 
 
 def _ipc_bytes(table: pa.Table) -> bytes:
@@ -107,16 +128,50 @@ class SnapshotTables:
         return self.tables[name]
 
 
+@njit(cache=False, nogil=True)
+def _trip_rows(
+    first: np.ndarray,
+    count: np.ndarray,
+    ev_trip: np.ndarray,
+    arrival: np.ndarray,
+    departure: np.ndarray,
+) -> tuple[int, int, int]:  # pragma: no cover - compiled: coverage cannot see inside
+    """The first problem, trip by trip: (kind, trip row, event row); kind 0 = none, 1 = fewer
+    than 2 events, 2 = events outside the table or of another trip, 3 = departure before
+    arrival, 4 = arrival before the previous departure."""
+    n_events = len(ev_trip)
+    for t in range(len(first)):
+        f = np.int64(first[t])
+        c = np.int64(count[t])
+        if c < 2:
+            return 1, t, -1
+        if f < 0 or f + c > n_events:
+            return 2, t, -1
+        for i in range(f, f + c):
+            if ev_trip[i] != t:
+                return 2, t, -1
+        for i in range(f, f + c):
+            if departure[i] < arrival[i]:
+                return 3, t, i
+            if i > f and arrival[i] < departure[i - 1]:
+                return 4, t, i
+    return 0, -1, -1
+
+
 def validate_references(tables: SnapshotTables) -> None:
-    """Check cross-table invariants the engine relies on."""
+    """Check cross-table invariants the engine relies on (on the Arrow columns as numpy arrays,
+    with no Python object per row)."""
     n = {name: t.num_rows for name, t in tables.tables.items()}
 
+    def numbers(table: str, column: str) -> np.ndarray:
+        return np.asarray(tables[table].column(column).to_numpy())
+
     def in_range(table: str, column: str, target: str, allow_minus_one: bool = False) -> None:
-        values = tables[table].column(column).to_pylist()
+        values = numbers(table, column).astype(np.int64, copy=False)
         lo = -1 if allow_minus_one else 0
-        bad = [v for v in values if not (lo <= v < n[target])]
+        bad = int(np.count_nonzero((values < lo) | (values >= n[target])))
         if bad:
-            raise SnapshotError(f"{table}.{column}: {len(bad)} values out of range for {target}")
+            raise SnapshotError(f"{table}.{column}: {bad} values out of range for {target}")
 
     in_range("platforms", "complex_idx", "complexes")
     if "complex_names" in tables.tables:
@@ -129,24 +184,23 @@ def validate_references(tables: SnapshotTables) -> None:
     in_range("change_rules", "from_trip_idx", "trips", allow_minus_one=True)
     in_range("change_rules", "to_trip_idx", "trips", allow_minus_one=True)
 
-    ev = tables["stop_events"]
-    ev_trip = ev.column("trip_idx").to_pylist()
-    arrival = ev.column("arrival").to_pylist()
-    departure = ev.column("departure").to_pylist()
-    trips = tables["trips"]
-    first = trips.column("first_event").to_pylist()
-    count = trips.column("event_count").to_pylist()
-    for t, (f, c) in enumerate(zip(first, count, strict=True)):
-        if c < 2:
-            raise SnapshotError(f"trips row {t}: a trip needs at least 2 stop events")
-        if f < 0 or f + c > ev.num_rows or any(ev_trip[i] != t for i in range(f, f + c)):
-            raise SnapshotError(f"trips row {t}: first_event/event_count do not match stop_events")
-        for i in range(f, f + c):
-            if departure[i] < arrival[i]:
-                raise SnapshotError(f"stop_events row {i}: departure before arrival")
-            if i > f and arrival[i] < departure[i - 1]:
-                raise SnapshotError(f"stop_events row {i}: arrives before previous departure")
-    if sum(count) != ev.num_rows:
+    count = numbers("trips", "event_count")
+    kind, t, i = _trip_rows(
+        numbers("trips", "first_event"),
+        count,
+        numbers("stop_events", "trip_idx"),
+        numbers("stop_events", "arrival"),
+        numbers("stop_events", "departure"),
+    )
+    if kind == 1:
+        raise SnapshotError(f"trips row {t}: a trip needs at least 2 stop events")
+    if kind == 2:
+        raise SnapshotError(f"trips row {t}: first_event/event_count do not match stop_events")
+    if kind == 3:
+        raise SnapshotError(f"stop_events row {i}: departure before arrival")
+    if kind == 4:
+        raise SnapshotError(f"stop_events row {i}: arrives before previous departure")
+    if int(count.astype(np.int64).sum()) != n["stop_events"]:
         raise SnapshotError("stop_events has rows that belong to no trip")
 
 

@@ -105,6 +105,13 @@ def test_rejects_unsorted(tmp_path: Path, cols: dict[str, Any]) -> None:
         _write(tmp_path, cols)
 
 
+def test_rejects_unsorted_numeric_keys(tmp_path: Path, cols: dict[str, Any]) -> None:
+    seq = cols["stop_events"]["seq"]
+    seq[0], seq[1] = seq[1], seq[0]
+    with pytest.raises(arrow_io.SnapshotError, match=r"stop_events: not sorted .* at row 1$"):
+        _write(tmp_path, cols)
+
+
 def test_rejects_index_out_of_range(tmp_path: Path, cols: dict[str, Any]) -> None:
     cols["platforms"]["complex_idx"][0] = 99
     with pytest.raises(arrow_io.SnapshotError, match="out of range"):

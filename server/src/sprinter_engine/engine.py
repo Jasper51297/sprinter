@@ -20,14 +20,13 @@ from __future__ import annotations
 import functools
 import itertools
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol
 
-from sprinter_contracts.realtime import RealtimeOverlay
-
 from .jsmath import js_round, num_str
 from .profiles import DEFAULT_PROFILES
+from .realtime.overlay import Overlay
 from .risk import RiskModel
 from .search.bounds import shortest_ride_s
 from .search.journey import Journey, Ride, deadline_front, dominates, journey_of, pareto
@@ -163,7 +162,7 @@ class TimetableSource(Protocol):
     """Gives the timetable of the source's snapshot: planned (``overlay`` None) or with a
     realtime overlay. Engines built from that snapshot may share one."""
 
-    def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable: ...
+    def timetable(self, overlay: Overlay | None = None) -> Timetable: ...
 
 
 class Timetables:
@@ -174,32 +173,33 @@ class Timetables:
     ``cached`` only reads, so it needs no lock."""
 
     def __init__(
-        self, snapshot: TimetableSnapshot, trip_index: dict[str, int] | None = None
+        self, snapshot: TimetableSnapshot, trip_index: Mapping[str, int] | None = None
     ) -> None:
-        """``trip_index`` (trip id to index in ``snapshot.trips``) is built from ``snapshot``
-        when not given."""
+        """``trip_index`` (trip id to index in ``snapshot.trips``) defaults to the snapshot's
+        own (``TripTable.id_index``)."""
         self.snapshot = snapshot
-        self.trip_index = (
-            {t.id: i for i, t in enumerate(snapshot.trips)} if trip_index is None else trip_index
-        )
+        self.trip_index = snapshot.trips.id_index if trip_index is None else trip_index
         self._base: Timetable | None = None
-        self._overlays: dict[int, tuple[RealtimeOverlay, Timetable]] = {}
+        self._overlays: dict[int, tuple[Overlay, Timetable]] = {}
 
-    def cached(self, overlay: RealtimeOverlay | None = None) -> Timetable | None:
+    def cached(self, overlay: Overlay | None = None) -> Timetable | None:
         """The timetable when it is built already; None otherwise (nothing is built)."""
         if overlay is None:
             return self._base
         cached = self._overlays.get(id(overlay))
         return cached[1] if cached is not None and cached[0] is overlay else None
 
-    def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
+    def timetable(self, overlay: Overlay | None = None) -> Timetable:
         if overlay is None:
             if self._base is None:
                 self._base = build_timetable(self.snapshot, self.trip_index)
             return self._base
         cached = self._overlays.get(id(overlay))
         if cached is None or cached[0] is not overlay:
-            cached = (overlay, build_timetable(self.snapshot, self.trip_index, overlay))
+            cached = (
+                overlay,
+                build_timetable(self.snapshot, self.trip_index, overlay, planned=self._base),
+            )
             self._overlays = {id(overlay): cached}  # the latest overlay only
         return cached[1]
 
@@ -217,7 +217,7 @@ class SprinterEngine:
         self.snapshot = snapshot
         self.models = models
         self.risk = risk
-        self.trip_index = {t.id: i for i, t in enumerate(snapshot.trips)}
+        self.trip_index: Mapping[str, int] = snapshot.trips.id_index
         self.complex_index = {c.id: i for i, c in enumerate(snapshot.complexes)}
         self.platform_index = {p.id: i for i, p in enumerate(snapshot.platforms)}
         personal = models.aggressive
@@ -239,7 +239,7 @@ class SprinterEngine:
     # -- public API ---------------------------------------------------------------------------
 
     def search(
-        self, query: Query, overlay: RealtimeOverlay | None = None, now: Epoch | None = None
+        self, query: Query, overlay: Overlay | None = None, now: Epoch | None = None
     ) -> SearchResult:
         """``now``: the caller's clock (the engine reads none): the earliest departure an
         arrive-by query or ``Query.earlier_s`` may offer, and the age of realtime data."""
@@ -252,7 +252,7 @@ class SprinterEngine:
         time: Epoch,
         to: str,
         exclude_trip_ids: list[str],
-        overlay: RealtimeOverlay | None = None,
+        overlay: Overlay | None = None,
     ) -> Itinerary | None:
         """Best conservative continuation if you miss a connection at ``platform_id``."""
         tt = self.timetable(overlay)
@@ -290,7 +290,7 @@ class SprinterEngine:
         self,
         query: Query,
         expected: ExpectedTransfer,
-        overlay: RealtimeOverlay | None = None,
+        overlay: Overlay | None = None,
         now: Epoch | None = None,
     ) -> TransferDiagnosis:
         """Why ``expected`` is or is not in the results of a depart-after ``query`` searched at
@@ -376,7 +376,7 @@ class SprinterEngine:
         return tuple(out)
 
     def change_stops(
-        self, rides: Sequence[Ride], overlay: RealtimeOverlay | None = None
+        self, rides: Sequence[Ride], overlay: Overlay | None = None
     ) -> tuple[ChangeStops, ...]:
         """Where each change between consecutive ``rides`` happens, with realtime platforms when
         ``overlay`` is given (``ValueError`` when two rides do not meet in one station)."""
@@ -394,7 +394,7 @@ class SprinterEngine:
         return tuple(out)
 
     def unusable_rides(
-        self, rides: Sequence[Ride], overlay: RealtimeOverlay | None = None
+        self, rides: Sequence[Ride], overlay: Overlay | None = None
     ) -> tuple[bool, ...]:
         """Per ride, whether it cannot be taken on the timetable with ``overlay``, as the search
         sees it: the trip is cancelled, or its boarding or alighting stop is skipped (or does not
@@ -416,7 +416,7 @@ class SprinterEngine:
         fallbacks: Sequence[Fallback | None] | None = None,
         *,
         profile: MobilityProfile,
-        overlay: RealtimeOverlay | None,
+        overlay: Overlay | None,
         asked_at: float,
         stage: Pass = "aggressive",
         reference: float | None = None,
@@ -512,7 +512,7 @@ class SprinterEngine:
             label="sprinter-estimate" if stage == "aggressive" else "baseline",
         )
 
-    def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
+    def timetable(self, overlay: Overlay | None = None) -> Timetable:
         """The timetable this engine searches (``ValueError`` when its source gives one of
         another snapshot)."""
         tt = self.timetables.timetable(overlay)
@@ -619,9 +619,7 @@ class SprinterEngine:
             found.extend(_found(after, tt))
         return found
 
-    def plan(
-        self, query: Query, overlay: RealtimeOverlay | None = None, now: Epoch | None = None
-    ) -> Plan:
+    def plan(self, query: Query, overlay: Overlay | None = None, now: Epoch | None = None) -> Plan:
         validate_profile(query.profile)
         tt = self.timetable(overlay)
         from_ = self._complex_of(query.from_)

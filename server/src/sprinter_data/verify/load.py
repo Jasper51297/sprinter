@@ -10,12 +10,14 @@ from sprinter_contracts.station import PathSegment, PlatformPair, StationArtefac
 from sprinter_engine.snapshot import snapshot_from_tables
 from sprinter_engine.types import TimetableSnapshot
 
-from ..snapshot.arrow_io import read_snapshot
+from ..snapshot.arrow_io import read_snapshot, release_arrow_memory
 
 
 def load_snapshot(directory: Path) -> TimetableSnapshot:
     """The snapshot in ``directory``; read_snapshot checks its hashes, schemas and references."""
-    return snapshot_from_tables(*read_snapshot(directory))
+    snapshot = snapshot_from_tables(*read_snapshot(directory))
+    release_arrow_memory()
+    return snapshot
 
 
 def load_station_artefacts(directory: Path) -> dict[str, StationArtefact]:

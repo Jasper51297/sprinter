@@ -65,7 +65,7 @@ from .coach import CoachRequest, CoachView
 from .delay_model import DelayModel
 from .modes import ModeConfig
 from .outcome import ImportResult, OutcomeExport, SpareUpdate, StoredOutcome
-from .realtime import LiveRequest, LiveResponse, RealtimeOverlay
+from .realtime import LiveRequest, LiveResponse, OverlayHeader
 from .search import (
     ApiError,
     ReestimateRequest,
@@ -87,7 +87,7 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (SnapshotManifest, "serialization"),
     (StationArtefact, "serialization"),
     (DelayModel, "serialization"),
-    (RealtimeOverlay, "serialization"),
+    (OverlayHeader, "serialization"),
     (LiveRequest, "validation"),
     (LiveResponse, "serialization"),
     (ResolvedCaseSet, "serialization"),

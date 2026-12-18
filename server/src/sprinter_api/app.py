@@ -281,6 +281,17 @@ async def _watch(host: EngineHost) -> None:
             log.warning("engine data check failed (%s)", type(exc).__name__)
 
 
+async def _watch_overlay(host: EngineHost) -> None:
+    """Look for a new realtime overlay every ``overlay_check_every_s`` seconds (its timetable is
+    built in the background)."""
+    while True:
+        await asyncio.sleep(host.options.overlay_check_every_s)
+        try:
+            host.check_overlay()
+        except Exception as exc:  # keep watching
+            log.warning("overlay check failed (%s)", type(exc).__name__)
+
+
 async def _clean(svc: Services) -> None:
     """Delete inactive accounts and ended sessions at start and every ``CLEANUP_EVERY_S``."""
     while True:
@@ -345,7 +356,11 @@ def create_app(
             coach_ns = NsClient(settings.ns_api_key, transport=ns_transport, timeout_s=NS_TIMEOUT_S)
             state["coach"] = CoachService(coach_ns, budget=svc.limits.coach_ns_budget.spend)
         await asyncio.to_thread(host.check, force=True)
-        tasks = [asyncio.create_task(_watch(host)), asyncio.create_task(_clean(svc))]
+        tasks = [
+            asyncio.create_task(_watch(host)),
+            asyncio.create_task(_watch_overlay(host)),
+            asyncio.create_task(_clean(svc)),
+        ]
         try:
             yield
         finally:
