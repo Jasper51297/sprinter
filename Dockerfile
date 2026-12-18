@@ -4,13 +4,13 @@
 # Each base image is named in a literal FROM line, the form Dependabot (docker ecosystem,
 # .github/dependabot.yml) reads and updates; it does not resolve ARG values in FROM.
 
-FROM ghcr.io/astral-sh/uv:0.10.1@sha256:452e02b117acd2d4eb3ba81a607bed9733b101b6c49492e352b1973463389012 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python-base
 
 # ---- 1. PWA (skipped when web/app/package.json is absent) -------------------------------------
 # Static files only, so it runs on the build machine's platform: a multi-platform build runs npm
 # once, natively, and every target platform copies the same /pwa.
-FROM --platform=$BUILDPLATFORM node:24.22.1-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS web
+FROM --platform=$BUILDPLATFORM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS web
 WORKDIR /src/web
 COPY web/ ./
 # --ignore-scripts: no third-party install scripts run during the build (supply-chain hygiene).
