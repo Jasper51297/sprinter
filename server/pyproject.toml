@@ -27,7 +27,7 @@ dependencies = [
     "uvicorn>=0.35",
     # OpenStreetMap PBF reading for the station builder (pyosmium, osmcode.org). Pinned exactly,
     # so a new release is only taken by changing this line.
-    "osmium==4.3.2",
+    "osmium==4.4.0",
     "numba>=0.61",
     "numpy>=2.1",
     # Passkeys (WebAuthn) for account sign-in: py_webauthn by Duo Labs (BSD-3-Clause). Pinned
