@@ -4,8 +4,9 @@ The file is one Arrow IPC file: the table ``sprinter_contracts.realtime.OVERLAY_
 per stop update, sorted by trip id and seq) with ``OverlayHeader`` as JSON in the schema
 metadata. ``write_overlay`` checks a ``RealtimeOverlay`` against the contract (each trip once,
 each seq once per trip) and replaces the file atomically; its bytes are deterministic.
-``read_overlay`` checks the file (schema, header, nulls, row layout, delay range) and returns the
-engine's ``OverlayColumns`` straight from the Arrow columns, with no Python object per row.
+``read_overlay`` checks the file (every Arrow buffer in full, then schema, header, nulls, row
+layout, delay range) and returns the engine's ``OverlayColumns`` straight from the Arrow columns,
+with no Python object per row.
 ``read_overlay_model`` reads the file back as a ``RealtimeOverlay`` (tests and tools).
 """
 
@@ -130,8 +131,11 @@ def read_overlay_model(path: Path) -> RealtimeOverlay:
 def _checked(data: bytes) -> tuple[OverlayHeader, pa.Table]:
     try:
         table = pa.ipc.open_file(pa.BufferReader(data)).read_all()
-    except (pa.ArrowInvalid, OSError) as exc:
-        raise OverlayFileError(f"not an Arrow IPC file ({type(exc).__name__})") from None
+        # Every buffer checked (offsets in range and increasing, valid UTF-8) before anything
+        # reads the columns: the column code trusts the offsets.
+        table.validate(full=True)
+    except (pa.ArrowException, OSError) as exc:
+        raise OverlayFileError(f"not a valid Arrow IPC file ({type(exc).__name__})") from None
     if not table.schema.equals(arrow_schema(OVERLAY_TABLE), check_metadata=False):
         raise OverlayFileError("schema does not match the contract")
     meta = table.schema.metadata or {}

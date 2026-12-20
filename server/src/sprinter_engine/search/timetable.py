@@ -69,8 +69,11 @@ class TTArrays(NamedTuple):
     pat_start: F64
 
 
-@dataclass(frozen=True, slots=True, eq=False)
+@dataclass(frozen=True, slots=True, eq=False, weakref_slot=True)
 class Timetable:
+    """The arrays the search reads, with the snapshot and overlay they come from. Instances can
+    be weakly referenced."""
+
     snapshot: TimetableSnapshot
     overlay: Overlay | None
     ev: EffectiveEvents

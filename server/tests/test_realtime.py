@@ -485,7 +485,7 @@ def test_overlay_writer_and_reader_refuse_what_breaks_the_contract(tmp_path: Pat
         )
 
     cases = {
-        "not an Arrow": b"nonsense",
+        "not a valid Arrow": b"nonsense",
         "schema": ipc(good.drop_columns(["skipped"])),
         "no overlay header": ipc(good.replace_schema_metadata({})),
         "invalid overlay header": ipc(good.replace_schema_metadata({OVERLAY_METADATA_KEY: "{}"})),
@@ -512,3 +512,66 @@ def test_overlay_writer_and_reader_refuse_what_breaks_the_contract(tmp_path: Pat
         f.truncate(of.MAX_OVERLAY_BYTES + 1)
     with pytest.raises(of.OverlayFileError, match="too large"):
         of.read_overlay(big)
+
+
+_READ_IN_SUBPROCESS = """
+import sys
+from pathlib import Path
+from sprinter_data.realtime.overlay_file import OverlayFileError, read_overlay
+for name in sys.argv[1:]:
+    try:
+        read_overlay(Path(name))
+        print("accepted")
+    except OverlayFileError:
+        print("OverlayFileError")
+"""
+
+
+def test_overlay_reader_refuses_corrupt_arrow_buffers(tmp_path: Path) -> None:
+    """String offsets out of range or decreasing, and text that is not UTF-8, inside an
+    otherwise well-formed file: refused before any column is read. The files are read in a
+    subprocess, so a reader that reads outside a buffer (and crashes) fails this test without
+    stopping the test run."""
+    import struct
+    import subprocess
+    import sys
+
+    from sprinter_data.realtime.overlay_file import overlay_bytes
+
+    data = overlay_bytes(
+        _model(
+            [
+                {"trip_id": "AAAA@20261218", "stops": [{"seq": 1, "departure_delay_s": 60}]},
+                {"trip_id": "BBBB@20261218", "cancelled": True},
+            ]
+        )
+    )
+    offsets = struct.pack("<iii", 0, 13, 26)  # the trip_id column's offsets
+    assert data.count(offsets) == 1
+    at = data.index(offsets)
+    corrupt = {
+        "offset past the data": struct.pack("<i", 1 << 20),
+        "negative offset": struct.pack("<i", -5),
+        "offsets decrease": struct.pack("<i", 30),
+    }
+    files = []
+    for name, value in corrupt.items():
+        blob = bytearray(data)
+        blob[at + 4 : at + 8] = value
+        files.append(tmp_path / f"{name}.arrow")
+        files[-1].write_bytes(bytes(blob))
+    blob = bytearray(data)
+    blob[blob.index(b"AAAA@")] = 0xFF
+    files.append(tmp_path / "invalid-utf8.arrow")
+    files[-1].write_bytes(bytes(blob))
+    files.append(tmp_path / "intact.arrow")
+    files[-1].write_bytes(data)
+    run = subprocess.run(  # noqa: S603  (this interpreter, the test's own files)
+        [sys.executable, "-c", _READ_IN_SUBPROCESS, *map(str, files)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr[-2000:]
+    assert run.stdout.split() == ["OverlayFileError"] * 4 + ["accepted"]

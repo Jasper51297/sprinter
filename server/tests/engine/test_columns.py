@@ -67,6 +67,12 @@ def test_trip_table_rows_are_trips() -> None:
         index["nope"]
     assert list(index) == [t.id for t in trips] and len(index) == 3
     assert index.find(["t2@20261214", "x"]).tolist() == [2, -1]
+    # A string without a UTF-8 form (a lone surrogate, as JSON can carry) is no trip.
+    lone = "t1@2026\ud800"
+    assert index.get(lone) is None and lone not in index
+    with pytest.raises(KeyError):
+        index[lone]
+    assert index.find([lone, "t1@20261214", "\udfff"]).tolist() == [-1, 1, -1]
     twice = TripTable.of([*trips, trip(3, "t0@20261214", first_event=6)])
     assert twice.id_index["t0@20261214"] == 3 and len(twice.id_index) == 3  # the last row wins
 

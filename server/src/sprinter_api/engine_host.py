@@ -74,9 +74,11 @@ the overlay *published* there, and searches use it. A search never reads the fil
 realtime timetable: until the first overlay is published on an engine, searches use planned
 times. Each search uses the overlay that ``OverlaySource.pick`` (sprinter_api/overlay.py) judges
 usable; when a search with the overlay raises, it runs again on planned times and reports
-``unavailable``. A search never fails because of live data. When a new snapshot or delay model
-starts loading, the engine in service drops its realtime timetable first, so it is not held next
-to the new engine; until the new engine is in service, searches use planned times.
+``unavailable``. A search never fails because of live data. Only the published overlay's realtime
+timetable is held; a search holds the one it picked until it ends. When a new snapshot or delay
+model starts loading, the engine in service drops its realtime timetable first, so it is not held
+next to the new engine; until the new engine is in service, searches use planned times, and a
+refresh meanwhile builds nothing and counts as no failure.
 """
 
 from __future__ import annotations
@@ -216,7 +218,12 @@ class Sources:
 
 
 class TimetableUnavailable(Exception):
-    """The timetable with this overlay could not be built before; it is not tried again."""
+    """No timetable with this overlay: it could not be built before (it is not tried again), or
+    it is not built and searches never build one."""
+
+
+class RealtimeDropped(TimetableUnavailable):
+    """Realtime timetables are dropped (a new engine is loading): nothing is built."""
 
 
 class SharedTimetables:
@@ -225,35 +232,49 @@ class SharedTimetables:
 
     A built timetable is returned without a lock. Builds are serialised, the planned one and the
     overlay ones under separate locks, so a planned search never waits behind an overlay build;
-    each is built once however many searches ask for it at the same moment. A realtime timetable
-    shares the planned one's unchanged arrays and is kept as long as its overlay object is
-    referenced (``published``, and the searches that picked it); the host builds it in the
-    background (``build``) before publishing the overlay. When the timetable with an overlay
-    cannot be built, that overlay is remembered and later asks for it raise
-    ``TimetableUnavailable`` at once (the search then runs on planned times).
-    ``drop_realtime`` forgets every realtime timetable and refuses new ones (the engine is being
-    replaced)."""
+    each is built once however many searches ask for it at the same moment.
+
+    Realtime timetables (``OverlayColumns``) are built only by ``build`` (the host's background
+    refresh), never for a search. Each shares the planned one's unchanged arrays. Only the
+    published one (``publish``) is held here; ``current`` gives it with its overlay, and a search
+    that keeps that pair keeps its timetable alive until it ends. Any other realtime timetable is
+    found (``timetable``) only while something else still holds it (the build that has not
+    published it yet, a search that picked it); one that nothing holds is gone, and asking for it
+    raises ``TimetableUnavailable``. When the timetable with an overlay cannot be built, that
+    overlay is remembered and later builds of it raise ``TimetableUnavailable`` at once (the
+    search then runs on planned times). ``drop_realtime`` unpublishes and refuses new builds
+    (``RealtimeDropped``) until ``resume_realtime`` (the engine is being replaced)."""
 
     __slots__ = (
-        "_dropped", "_failed", "_planned_lock", "_realtime", "_realtime_lock", "inner",
-        "published",
+        "_current", "_dropped", "_failed", "_planned_lock", "_realtime", "_realtime_lock",
+        "inner",
     )  # fmt: skip
 
     def __init__(self, inner: Timetables) -> None:
         self.inner = inner
         self._planned_lock = threading.Lock()
         self._realtime_lock = threading.Lock()
-        self._realtime: weakref.WeakKeyDictionary[OverlayColumns, Timetable] = (
-            weakref.WeakKeyDictionary()
+        self._realtime: weakref.WeakValueDictionary[OverlayColumns, Timetable] = (
+            weakref.WeakValueDictionary()
         )
         self._failed: Overlay | None = None
         self._dropped = False
-        self.published: OverlayColumns | None = None
-        """The overlay searches on this snapshot use: its realtime timetable is built."""
+        self._current: tuple[OverlayColumns, Timetable] | None = None
 
     @classmethod
     def of(cls, snapshot: TimetableSnapshot) -> SharedTimetables:
         return cls(Timetables(snapshot))
+
+    @property
+    def published(self) -> OverlayColumns | None:
+        """The overlay searches on this snapshot use: its realtime timetable is built."""
+        current = self._current
+        return None if current is None else current[0]
+
+    def current(self) -> tuple[OverlayColumns, Timetable] | None:
+        """The published overlay and its realtime timetable (one read, so they belong
+        together)."""
+        return self._current
 
     def timetable(self, overlay: Overlay | None = None) -> Timetable:
         if overlay is None:
@@ -264,19 +285,22 @@ class SharedTimetables:
                 return self.inner.timetable(None)
         if isinstance(overlay, OverlayColumns):
             built = self._realtime.get(overlay)
-            if built is not None:
-                return built
-        else:
-            built = self.inner.cached(overlay)
-            if built is not None:
-                return built
+            if built is None:
+                raise TimetableUnavailable
+            return built
+        built = self.inner.cached(overlay)
+        if built is not None:
+            return built
         return self.build(overlay)
 
     def build(self, overlay: Overlay) -> Timetable:
-        """The timetable with ``overlay``, built now unless it is built already."""
+        """The timetable with ``overlay``, built now unless it is built already. The caller
+        holds a realtime timetable until ``publish`` (nothing here keeps it before)."""
         planned = self.timetable(None)
         with self._realtime_lock:
-            if self._dropped or self._failed is overlay:
+            if self._dropped:
+                raise RealtimeDropped
+            if self._failed is overlay:
                 raise TimetableUnavailable
             if not isinstance(overlay, OverlayColumns):
                 try:
@@ -297,18 +321,19 @@ class SharedTimetables:
 
     def publish(self, overlay: OverlayColumns) -> None:
         """Searches on this snapshot use ``overlay`` from now on, when its timetable is built
-        (and realtime timetables are not dropped)."""
+        (and realtime timetables are not dropped). The previously published timetable is let
+        go: it lives on only while searches that picked it run."""
         with self._realtime_lock:
-            if not self._dropped and overlay in self._realtime:
-                self.published = overlay
+            built = self._realtime.get(overlay)
+            if not self._dropped and built is not None:
+                self._current = (overlay, built)
 
     def drop_realtime(self) -> None:
-        """Forget every realtime timetable (searches holding one keep it until they end) and
-        refuse to build another until ``resume_realtime``."""
+        """Let go of the published realtime timetable (searches holding it keep it until they
+        end) and refuse to build another until ``resume_realtime``."""
         with self._realtime_lock:
             self._dropped = True
-            self.published = None
-            self._realtime.clear()
+            self._current = None
 
     def resume_realtime(self) -> None:
         with self._realtime_lock:
@@ -843,8 +868,10 @@ class EngineHost:
                 return
             started = time.perf_counter()
             try:
-                timetables.build(overlay)
-            except TimetableUnavailable:  # failed before, or the engine is being replaced
+                built = timetables.build(overlay)  # held here until it is published
+            except RealtimeDropped:  # a new engine is loading: not a failure of this overlay
+                return
+            except TimetableUnavailable:  # failed before
                 self.overlay.failed(overlay)
                 return
             except Exception as exc:
@@ -855,6 +882,7 @@ class EngineHost:
                 self.overlay.failed(overlay)
                 return
             timetables.publish(overlay)
+            del built
             log.debug("realtime timetable built (%.0f ms)", (time.perf_counter() - started) * 1000)
         except Exception as exc:  # never kill the caller's loop
             log.warning("realtime refresh failed (%s)", type(exc).__name__)
@@ -864,8 +892,14 @@ class EngineHost:
                 self._wake.notify_all()
 
     def _pick(self, loaded: Loaded, now: int) -> OverlayPick:
-        published = None if loaded.timetables is None else loaded.timetables.published
-        return self.overlay.pick(published, loaded.manifest.snapshot_id, now)
+        """The overlay a search on ``loaded`` uses now. A pick of the published overlay holds
+        its realtime timetable: keep the pick while the search runs."""
+        current = None if loaded.timetables is None else loaded.timetables.current()
+        published = None if current is None else current[0]
+        pick = self.overlay.pick(published, loaded.manifest.snapshot_id, now)
+        if current is not None and pick.overlay is published:
+            return replace(pick, timetable=current[1])
+        return pick
 
     # -- calibration per account --------------------------------------------------------------
 
@@ -1587,10 +1621,10 @@ class EngineHost:
         if request.snapshot_id != loaded.manifest.snapshot_id:
             raise ApiProblem(409, "snapshot-changed", "the timetable has changed; search again")
         now = self._clock()
-        overlay = self._pick(loaded, int(now)).overlay
-        if overlay is not None:
+        pick = self._pick(loaded, int(now))  # holds the realtime timetable while it plans
+        if pick.overlay is not None:
             try:
-                return coach.plan(planner.engine, loaded.stations, request, overlay, now)
+                return coach.plan(planner.engine, loaded.stations, request, pick.overlay, now)
             except ApiProblem:
                 raise
             except Exception as exc:

@@ -98,6 +98,14 @@ class StringColumn:
         return cls(codes.copy(), offsets - start, data)
 
 
+def _has_utf8(value: str) -> bool:
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def encode_all(values: Sequence[str]) -> tuple[I64, U8]:
     """``values`` as UTF-8 bytes in one array, with ``len(values) + 1`` offsets."""
     encoded = [v.encode() for v in values]
@@ -182,8 +190,15 @@ class SortedIndex:
         self._order = order
 
     def find(self, values: Sequence[str]) -> I32:
-        """Per value, its row (-1 when the column does not hold it)."""
-        offsets, data = encode_all(values)
+        """Per value, its row (-1 when the column does not hold it, as for a string that has no
+        UTF-8 form, such as one with a lone surrogate)."""
+        try:
+            offsets, data = encode_all(values)
+        except UnicodeEncodeError:
+            encodable = np.array([_has_utf8(v) for v in values], dtype=bool)
+            found = np.full(len(values), -1, dtype=np.int32)
+            found[encodable] = self.find([v for v, ok in zip(values, encodable, strict=True) if ok])
+            return found
         return self.find_encoded(offsets, data)
 
     def find_encoded(self, offsets: I64, data: U8) -> I32:

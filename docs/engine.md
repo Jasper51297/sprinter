@@ -831,13 +831,22 @@ outcome log (decision D19).
   realtime timetable on the engine in service's `SharedTimetables`; only then is the overlay
   *published* there. Searches never read the file or build a realtime timetable: they pass the
   published overlay, so successive searches share one overlay object and its timetable, and
-  until the first overlay is published on an engine they use planned times. A realtime
-  timetable is kept while its overlay is published or a search still uses it.
-  `sprinter_api/overlay.py` decides whether a search uses it: only when it belongs to the
-  engine's snapshot and its `as_of` is at most 10 minutes from the server's clock; a file that
-  cannot be read, or whose timetable cannot be built, leaves the previous overlay in use, marked
-  `notRefreshed`. When a search with the overlay raises, the API runs it again on planned
-  times.
+  until the first overlay is published on an engine they use planned times.
+  - **Which realtime timetables are kept.** `SharedTimetables` holds the published overlay's
+    timetable only (`current()` gives the overlay and its timetable together). A search keeps
+    the pair it picked (`OverlayPick.timetable`) until it ends, and a refresh holds the
+    timetable it builds until it publishes it; a newer publish lets the previous one go, and it
+    is freed once the last search that picked it ends. Other realtime timetables are found only
+    while something holds them (a weak map from overlay to timetable): asking for one that
+    nothing holds raises `TimetableUnavailable` and builds nothing.
+  - `sprinter_api/overlay.py` decides whether a search uses it: only when it belongs to the
+    engine's snapshot and its `as_of` is at most 10 minutes from the server's clock; a file that
+    cannot be read (any error of the reader), or whose timetable cannot be built, leaves the
+    previous overlay in use, marked `notRefreshed`, and is not read again until it changes. A
+    refresh that runs while a new snapshot loads builds nothing and marks nothing; the refresh
+    that follows the load builds the newest overlay's timetable on the engine then in service
+    when the overlay belongs to its snapshot. When a search with the overlay raises, the API
+    runs it again on planned times.
 
 ### Tests, coverage and speed
 
