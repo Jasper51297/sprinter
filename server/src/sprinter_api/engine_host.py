@@ -507,7 +507,9 @@ def _engine_for(
     timetables: SharedTimetables | None = None,
 ) -> tuple[TransferModels, SprinterEngine]:
     models = (
-        base if calibration is None else create_transfer_models(snapshot, stations, calibration)
+        base
+        if calibration is None
+        else create_transfer_models(snapshot, stations, calibration, share=base)
     )
     risk = create_risk_model(snapshot, delay, calibration)
     return models, create_engine(snapshot, models, risk, timetables)

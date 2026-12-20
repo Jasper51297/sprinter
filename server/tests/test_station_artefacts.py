@@ -102,6 +102,40 @@ def test_committed_tables_match_the_artefacts(
         )
 
 
+def test_the_movement_table_is_select_for_every_pair_of_the_station_maps(
+    artefacts: dict[str, StationArtefact], snapshot_dir: Path
+) -> None:
+    """The table the compiled search reads (``PathCatalog.movement``) holds, for every pair
+    within a complex of the bus fixture with the committed station maps, exactly the movement
+    of the path ``select`` chooses."""
+    import numpy as np
+
+    from sprinter_engine.profiles import DEFAULT_PROFILES
+    from sprinter_engine.transfer.conservative import FLOOR_PROFILE
+    from sprinter_engine.transfer.paths import pair_layout
+
+    snapshot = load_snapshot(snapshot_dir)
+    catalog = PathCatalog(snapshot, artefacts)
+    layout = pair_layout(snapshot)
+    members: dict[int, list[int]] = {}
+    for i, p in enumerate(snapshot.platforms):
+        members.setdefault(p.complex_idx, []).append(i)
+    for profile in (FLOOR_PROFILE, *DEFAULT_PROFILES.values()):
+        expected = np.full(layout.pair_count, np.nan)
+        for c, group in members.items():
+            for a in group:
+                for b in group:
+                    sel = catalog.select(a, b, profile)
+                    assert sel is not None
+                    pair = int(layout.pair_base[c]) + int(
+                        layout.local_idx[a] * layout.complex_size[c] + layout.local_idx[b]
+                    )
+                    expected[pair] = sel.on_platform_s + sel.horizontal_s + sel.vertical_s
+        assert np.array_equal(catalog.movement(profile), expected)
+    table = catalog.pair_table()
+    assert len(table.esc_length_m) > 0 and table.lifts.max() > 0  # the maps have both
+
+
 def test_table_seconds_are_what_the_engine_plans_with(
     artefacts: dict[str, StationArtefact], snapshot_dir: Path
 ) -> None:

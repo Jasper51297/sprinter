@@ -677,13 +677,27 @@ alighting, creating a label and marking a station. The visiting order of labels,
 and patterns decides ties, so changing it changes which of two equally good journeys a search
 returns.
 
-- Search state lives in preallocated arrays. When one fills up, the search stops with an
-  overflow code and runs again with four times the room; the search is deterministic, so the
-  answer is the same.
-- Movement times per platform pair are computed once per profile value (profiles are frozen
-  dataclasses, so equal profiles share the cache) for every pair within a complex. This cache,
-  the path choices, the calibration tables and the validated profiles keep the 32 most recently
-  used profiles (`sprinter_engine/lru.py`).
+- Search state lives in preallocated arrays, new for every search. When one fills up, the
+  search stops with an overflow code and runs again with four times the room; the search is
+  deterministic, so the answer is the same.
+- The compiled functions of the search release the GIL (`nogil`). They read the timetable's and
+  the transfer models' arrays and write only the search's own state, so searches in different
+  threads run at the same time, and Python work in other threads (loading a snapshot, building
+  a realtime timetable) goes on while they run.
+- Movement times per platform pair (`PathCatalog.movement`, `transfer/paths.py`) are computed
+  once per profile value (profiles are frozen dataclasses, so equal profiles share the cache) for
+  every pair within a complex, with array operations over the candidate paths' numbers
+  (`PairTable`: per pair its walk along the platforms and its candidates; per candidate its
+  flat metres, stair rises, lifts and escalator lengths; built once per catalog). They equal,
+  number for number, what `select` gives pair by pair (`test_transfer.py`,
+  `test_station_artefacts.py`). The catalog creates a pair's `PairGeometry` and `SelectedPath`
+  objects only for the pairs that Python code asks for (estimates of found journeys,
+  explanations). The movement tables, the path choices, the calibration tables and the validated
+  profiles keep the 32 most recently used profiles (`sprinter_engine/lru.py`).
+- The path catalog and the official rules do not depend on calibration:
+  `create_transfer_models(..., share=models)` builds models that use those of other models of
+  the same snapshot and station artefacts. The API builds every calibrated engine that way, so
+  all engines of one snapshot share one catalog and its movement tables.
 - numba compiles the kernel in each process on first use and keeps nothing on disk, so the first
   search of a process also builds the timetable index and compiles. `make bench` prints its
   time separately; on the development machine it was about 4 s.
@@ -784,10 +798,12 @@ outcome log (decision D19).
     `SPRINTER_CALIBRATED_ENGINES`) accounts that searched most recently. Only a search keeps
     one; the status and the calibration view never build an engine. Every calibrated engine
     searches the timetables of the engine in service (`SharedTimetables`, one per snapshot) and
-    its trip index, so it holds only its transfer and risk models and is built in a few tens of
-    milliseconds. A built timetable is handed out without a lock; builds are serialised, the
-    planned one and the overlay ones under separate locks, and an overlay whose timetable could
-    not be built is not tried again (its searches run on planned times).
+    its trip index, and its transfer models share the path catalog and official rules of the
+    engine in service (`share=`), so it holds only its calibrated models, risk model and
+    per-engine tables, and is built in a few tens of milliseconds. A built timetable is handed
+    out without a lock; builds are serialised, the planned one and the overlay ones under
+    separate locks, and an overlay whose timetable could not be built is not tried again (its
+    searches run on planned times).
   - **Refused states.** A state that is not finite, lies outside the bounds or fails
     `validate_calibration` is refused before the engine sees it; the worker also builds the
     engine once to learn whether the engine accepts the state. Either way the account plans
@@ -823,8 +839,9 @@ outcome log (decision D19).
   numba compile of the first search in the process and builds the planned timetable. Until the
   first engine is in service, a search waits up to 20 s for it and then answers 503.
 - **Concurrency.** Searches and re-estimates run in the threadpool, two at a time; a request
-  that cannot start within 5 s answers 503. The per-profile caches (`lru.py`) are shared by
-  the threads and take a lock.
+  that cannot start within 5 s answers 503. The compiled search releases the GIL, so two
+  searches run in parallel (above, "The compiled search"). The per-profile caches (`lru.py`) are
+  shared by the threads and take a lock.
 - **Realtime.** Every 5 s (`overlay_check_every_s`), and once a new engine is in service, a
   background thread reads the overlay file when its modification time, size or inode changed
   (straight into `OverlayColumns`, `sprinter_data/realtime/overlay_file.py`) and builds its

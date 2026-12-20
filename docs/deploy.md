@@ -375,35 +375,41 @@ survives updates.
   against 162 ms). The container scenario above has not been measured again with trams or
   buses.
 - **Memory with buses.** With buses nationwide (decision D32; a 5-day snapshot of 21,566
-  complexes, 607,049 trips and 11.47 million stop events) one engine was measured outside the
-  container, through `EngineHost` as the API runs it, as macOS's physical footprint (anonymous
-  and compressed memory; `MallocLargeCache=0`, so freed large blocks go back to the system as
-  glibc returns them; the resident size adds about 250 MiB of shared libraries, numba's LLVM
-  among them), with a synthetic overlay
-  that updates every trip running between 07:00 and 10:00 on a Monday (27,936 trips, 548,207
-  stop updates, a 23 MB file):
-  - 1,019 MiB with the engine loaded and warmed up, 1,026 MiB at most while loading (8 s);
-  - 1,269 MiB once the overlay's realtime timetable is built (read and built in the background
-    in about 1 s), 1,270 MiB after 30 searches two at a time. Searches with the overlay took a
-    median 0.79 s for ten rail queries and 0.11 s for eight bus queries, at most 1.4 s;
-  - at most 1,848 MiB while a new snapshot loads next to the engine in service (which keeps
-    searching, without its realtime timetable), until the new engine's realtime timetable is
-    built.
+  complexes, 607,049 trips and 11.47 million stop events) the engine host was measured outside
+  the container, through `EngineHost` as the API runs it, as macOS's physical footprint
+  (anonymous and compressed memory; `MallocLargeCache=0`, so freed large blocks go back to the
+  system as glibc returns them; the resident size adds about 250 MiB of shared libraries,
+  numba's LLVM among them), with a synthetic overlay that updates every trip running between
+  07:00 and 10:00 on a Monday (27,936 trips, 548,207 stop updates, a 23 MB file):
+  - 796 MiB with the engine loaded and warmed up (7–10 s), 895 MiB at most while loading;
+  - 1,045 MiB once the overlay's realtime timetable is built (read and built in the background
+    in about 1 s);
+  - 1,070 MiB once, on top of that, four calibrated engines (`SPRINTER_CALIBRATED_ENGINES`)
+    have searched once each and the engine in service has searched with four more profiles;
+  - 1,101 MiB after ten more overlays, each read, built and published in turn: only the
+    published overlay's realtime timetable is kept, and at most 1,350 MiB is in use while the
+    next one is built next to it;
+  - at most 1,913 MiB during the nightly switch from that state, with two threads searching
+    all the time: the new snapshot loads next to the engine in service (which keeps searching,
+    without its realtime timetable and calibrated engines) until the new engine's realtime
+    timetable is built. The switch took 3.3 s, and 15 searches ran meanwhile.
   - Of the warm engine, the snapshot's stop events take 339 MiB and its trips 44 MiB. The first
-    search adds about 80 MiB for the compiled search and about 220 MiB for the transfer models'
-    caches of every platform pair within a complex (134,179 pairs); every further profile
-    searched with adds about 35 MiB, up to the 32 profiles the caches keep. A realtime timetable
-    adds about 250 MiB (its own times, 184 MiB, the search's pattern index and the realtime
-    flags), 57 MiB more when a stop changes platform and 23 MiB more when a trip is cancelled
-    or a stop skipped.
-  - A calibrated engine holds about 11 MiB when built and about 260 MiB after its first search
-    (its transfer models' own caches of every platform pair).
+    search adds about 80 MiB for the compiled search. The path catalog holds the candidate
+    paths of every platform pair within a complex (134,253 pairs, 140,997 candidates, 9,792
+    escalators) as arrays of 7.5 MiB, and each profile searched with adds a movement table of
+    1 MiB, up to the 32 profiles the caches keep. A realtime timetable adds about 250 MiB (its
+    own times, 184 MiB, the search's pattern index and the realtime flags), 57 MiB more when a
+    stop changes platform and 23 MiB more when a trip is cancelled or a stop skipped.
+  - A calibrated engine shares the timetables, the trip index and the path catalog (with its
+    movement tables) of the engine in service, and holds 4–6 MiB after its first search.
+  - Two searches at the same time take about as long as one (the compiled search releases the
+    GIL): four long rail queries took 0.42–0.88 s each alone and 1.03–1.11 times as long two at
+    a time.
 - **Calibrated engines.** An account whose outcomes give a calibration plans with an engine of
   its own on the same timetable, which searches the timetables of the engine in service
-  (shared, built once). Measured outside the container on the 5-day snapshot without buses
-  with Python's allocation tracing: one calibrated engine holds about 15 MiB (its transfer and
-  risk models and their tables); its first search builds no timetable. With buses it holds much
-  more (above, "Memory with buses"). The API keeps
+  (shared, built once) and shares its path catalog, so it holds only its calibrated transfer
+  and risk models and their tables (4–6 MiB on the nationwide snapshot, above); its first search
+  builds no timetable. The API keeps
   `SPRINTER_CALIBRATED_ENGINES` (4) of them, for the accounts that searched most recently. When
   a new timetable starts loading they are dropped first, so they are not held next to the new
   engine.

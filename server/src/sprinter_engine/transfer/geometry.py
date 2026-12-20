@@ -77,9 +77,12 @@ def same_physical_platform(from_idx: int, to_idx: int, from_: Platform, to: Plat
     )
 
 
-def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> PathFeatures:
-    """The heuristic path between two platforms of one complex: one physical platform, rail ↔
-    rail, two street-level stops (tram or bus, decisions M16 and M19), or any other pair."""
+def heuristic_numbers(
+    from_idx: int, to_idx: int, from_: Platform, to: Platform
+) -> tuple[float, float, float]:
+    """(horizontal metres, stairs up rise, stairs down rise) of the heuristic path between two
+    platforms of one complex: one physical platform, rail ↔ rail, two street-level stops (tram
+    or bus, decisions M16 and M19), or any other pair. The path has no escalator and no lift."""
     straight = straight_m(from_, to)
     if same_physical_platform(from_idx, to_idx, from_, to):
         rule = HEURISTIC_SAME_PLATFORM
@@ -89,11 +92,17 @@ def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) ->
         rule = HEURISTIC_STREET
     else:
         rule = HEURISTIC_OTHER
+    return max(rule.min_m, rule.factor * straight), rule.up_m, rule.down_m
+
+
+def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> PathFeatures:
+    """The heuristic path between two platforms of one complex (``heuristic_numbers``)."""
+    horizontal_m, up_m, down_m = heuristic_numbers(from_idx, to_idx, from_, to)
     # Not validated: a far-away platform gives a long heuristic walk rather than an error.
     return PathFeatures.model_construct(
-        horizontal_m=max(rule.min_m, rule.factor * straight),
-        stairs_up_rise_m=rule.up_m,
-        stairs_down_rise_m=rule.down_m,
+        horizontal_m=horizontal_m,
+        stairs_up_rise_m=up_m,
+        stairs_down_rise_m=down_m,
         escalators=[],
         lifts=0,
         safety_flags=[],

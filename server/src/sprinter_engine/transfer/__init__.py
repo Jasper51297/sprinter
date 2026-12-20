@@ -7,6 +7,10 @@
 ``stations`` maps complex id → station artefact. A missing artefact or pair means heuristic
 geometry, never an error. ``create_transfer_models`` raises ``TransferInputError`` for an invalid
 mode configuration or calibration.
+
+The path catalog and the official rules do not depend on calibration: models built with
+``share=`` other models of the same snapshot and station artefacts use theirs (one catalog, with
+its geometry and per-profile tables, for every calibration of a snapshot).
 """
 
 from __future__ import annotations
@@ -111,13 +115,30 @@ def create_transfer_models(
     snapshot: TimetableSnapshot,
     stations: Mapping[str, StationArtefact] | None = None,
     calibration: CalibrationState | None = None,
+    *,
+    share: TransferModels | None = None,
 ) -> TransferModels:
+    """The models of ``snapshot`` with ``calibration``. ``share``: models of
+    ``create_transfer_models`` built from the same snapshot object and the same ``stations``
+    object (or ``stations`` None), whose path catalog and official rules these models use
+    (``ValueError`` otherwise)."""
     validate_modes(snapshot.modes)
     if calibration is not None:
         validate_calibration(calibration)
-    catalog = PathCatalog(snapshot, stations or {})
+    if share is None:
+        catalog = PathCatalog(snapshot, {} if stations is None else stations)
+        rules = ChangeRuleIndex(snapshot)
+    else:
+        shared = share.conservative
+        if (
+            not isinstance(shared, ConservativeModel)
+            or shared.catalog.snapshot is not snapshot
+            or (stations is not None and stations is not shared.catalog.stations)
+        ):
+            raise ValueError("share: models of another snapshot or other station artefacts")
+        catalog, rules = shared.catalog, shared.rules
     return TransferModels(
-        conservative=ConservativeModel(snapshot, catalog, ChangeRuleIndex(snapshot), calibration),
+        conservative=ConservativeModel(snapshot, catalog, rules, calibration),
         aggressive=PersonalModel(snapshot, catalog, calibration),
     )
 
