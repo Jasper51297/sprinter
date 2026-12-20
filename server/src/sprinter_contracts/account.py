@@ -32,6 +32,7 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     Field,
     JsonValue,
     StrictBool,
@@ -41,7 +42,7 @@ from pydantic import (
 )
 
 from .calibration import CalibrationSettings
-from .common import ApiContract, Epoch, Mode, PlainText, ProfileId
+from .common import ApiContract, Epoch, Mode, PlainText, ProfileId, at_most_one_per_mode
 from .outcome import StoredOutcome
 from .search import MobilityProfile
 
@@ -356,7 +357,9 @@ def _modes_once(value: list[Mode]) -> list[Mode]:
     return value
 
 
-ExcludedModes = Annotated[list[Mode], Field(max_length=len(Mode)), AfterValidator(_modes_once)]
+ExcludedModes = Annotated[
+    list[Mode], BeforeValidator(at_most_one_per_mode), AfterValidator(_modes_once)
+]
 """Modes left out of searches (decision D34): each once, never every mode."""
 
 

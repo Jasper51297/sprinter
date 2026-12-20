@@ -15,9 +15,24 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
-from .common import ApiContract, Contract, Epoch, Mode, PlatformCode, ProfileId
+from .common import (
+    ApiContract,
+    Contract,
+    Epoch,
+    Mode,
+    PlatformCode,
+    ProfileId,
+    at_most_one_per_mode,
+)
 from .station import GeometrySource, PathFeatures, SafetyFlag
 from .texts import Assumption, RiskDriver
 
@@ -37,7 +52,10 @@ def _each_once(value: list[Mode]) -> list[Mode]:
 
 
 ChosenModes = Annotated[
-    list[Mode], Field(min_length=1, max_length=len(Mode)), AfterValidator(_each_once)
+    list[Mode],
+    Field(min_length=1),
+    BeforeValidator(at_most_one_per_mode),
+    AfterValidator(_each_once),
 ]
 """Modes chosen for a search (decision D34): at least one, each once."""
 
