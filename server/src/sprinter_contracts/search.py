@@ -36,7 +36,9 @@ def _each_once(value: list[Mode]) -> list[Mode]:
     return value
 
 
-ChosenModes = Annotated[list[Mode], Field(min_length=1), AfterValidator(_each_once)]
+ChosenModes = Annotated[
+    list[Mode], Field(min_length=1, max_length=len(Mode)), AfterValidator(_each_once)
+]
 """Modes chosen for a search (decision D34): at least one, each once."""
 
 MAX_WINDOW_S = 4 * 3600

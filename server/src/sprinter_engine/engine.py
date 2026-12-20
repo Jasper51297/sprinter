@@ -265,6 +265,8 @@ class SprinterEngine:
     ) -> Itinerary | None:
         """Best conservative continuation if you miss a connection at ``platform_id``, boarding
         only trips of ``modes`` (None: every mode; decision D34)."""
+        if modes is not None:
+            modes = tuple(sorted(set(modes)))
         tt = self.timetable(overlay)
         complex_ = self.complex_index.get(complex_id)
         platform = self.platform_index.get(platform_id)

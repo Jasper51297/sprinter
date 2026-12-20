@@ -848,6 +848,14 @@ def test_finds_the_best_conservative_continuation_skipping_excluded_trips() -> N
     assert trains(it) == ["3"]
     again = ENGINE.fallback_from("stoparea:hub", "hub-5", NET.time("08:03"), "stoparea:b", [])
     assert again is not None and again.arrival == NET.time("08:55")
+    # Modes in any order, or named twice, mean the same choice (decision D34).
+    t = NET.time("08:03")
+    sorted_ = ENGINE.fallback_from("stoparea:hub", "hub-5", t, "stoparea:b", [], modes=("rail",))
+    messy = ENGINE.fallback_from(
+        "stoparea:hub", "hub-5", t, "stoparea:b", [], modes=("rail", "metro", "rail")
+    )
+    assert sorted_ is not None and messy is not None
+    assert (messy.arrival, trains(messy)) == (sorted_.arrival, trains(sorted_))
 
 
 def test_fallback_from_returns_none_when_nothing_or_wrong_input() -> None:

@@ -724,7 +724,8 @@ outcome log (decision D19).
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`):
   `departAfter` or `arriveBy` (exactly one), two different stations, an optional window
   (one hour after `departAfter`, three hours before `arriveBy` when absent) and optional
-  `modes` (decision D34: at least one, each once, all of them modes of the timetable in service,
+  `modes` (decision D34: at least one, each once, at most one entry per mode, all of them modes
+  of the timetable in service,
   `TimetableStatus.modes`; otherwise 422 `invalid-request` naming `body.modes`; absent: every
   mode). It answers a
   `SearchView`: the id of the snapshot the engine searched, which question was asked
@@ -765,7 +766,8 @@ outcome log (decision D19).
 - **Coach advice** (`sprinter_api/coach.py`, decision D30). `POST /api/coach` takes one
   itinerary of a search as the search returned it, the search's snapshot id, deadline,
   `askedAt` (the moment its realtime age was measured against) and modes (a fallback `refine`
-  searches again boards only those; decision D34). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
+  searches again boards only those; decision D34; checked as a search's are, 422 naming
+  `body.modes` for a mode the timetable in service does not hold). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
   422 for rides or changes that do not belong to it) on the timetable with the overlay a search
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary

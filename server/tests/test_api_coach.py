@@ -177,6 +177,11 @@ def test_coach_advice_for_a_bet(
     caplog.set_level(logging.INFO)
     view = search(app, ids_by_code(fixture_snapshot))
     it = rotterdam_bet(view)
+    # Decision D34: the modes must be modes of the timetable, as in a search.
+    for bad in (["ferry"], ["rail", "bus"]):
+        r = app.post("/api/coach", json=coach_body(view, it, modes=bad), headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (422, "invalid-request"), bad
+        assert r.json()["fields"] == ["body.modes"]
     r = app.post("/api/coach", json=coach_body(view, it), headers=AUTH)
     assert r.status_code == 200, r.text
     coach = CoachView.model_validate_json(r.content)  # the contract describes the answer

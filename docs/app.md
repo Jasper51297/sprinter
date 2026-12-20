@@ -849,7 +849,8 @@ id. The form appears once the account's profiles have arrived; a save the server
   (`TimetableStatus.modes`, in the order Train, Metro, Tram, Bus), all on until the account
   turns one off. The last mode on cannot be turned off ("At least one mode stays on."). A change
   is stored with the account at once (`PUT /api/account/settings` with `excludedModes`: the modes
-  left out, so a mode the timetable gains later is on); a refusal says "Not changed:" with the
+  left out, so a mode the timetable gains later is on; the server refuses a list that leaves out
+  every mode of the timetable in service, 422 naming `body.excludedModes`); a refusal says "Not changed:" with the
   reason and the switches stay as they were. Every search then sends the timetable's other modes
   (`SearchRequest.modes`; when the stored choice would leave none of the timetable's modes, all of
   them), and the station fields, the recent stations and "Use my location" offer only stations a

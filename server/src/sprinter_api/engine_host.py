@@ -91,7 +91,7 @@ import threading
 import time
 import weakref
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -437,6 +437,23 @@ class Planner:
     def calibration(self) -> CalibrationState | None:
         """What the engine plans with."""
         return None if self.summary is None else self.summary.state
+
+
+def chosen_modes(loaded: Loaded, modes: Sequence[str] | None) -> tuple[str, ...] | None:
+    """The modes a request chose, sorted (None: every mode). Decision D34: they must be modes of
+    the timetable in service (the contract checks that there is at least one, each once);
+    422 otherwise."""
+    if modes is None:
+        return None
+    chosen = tuple(sorted(str(m) for m in modes))
+    if not set(chosen) <= set(loaded.modes):
+        raise ApiProblem(
+            422,
+            "invalid-request",
+            "the timetable has no trips of a mode chosen",
+            fields=["body.modes"],
+        )
+    return chosen
 
 
 def base_planner(loaded: Loaded, summary: FitSummary | None = None) -> Planner:
@@ -1487,16 +1504,7 @@ class EngineHost:
                 raise ApiProblem(
                     422, "unknown-station", "the current timetable has no station with this id"
                 )
-        # Decision D34: the modes chosen must be modes of the timetable (the contract checks
-        # that there is at least one, each once).
-        modes = None if request.modes is None else tuple(sorted(str(m) for m in request.modes))
-        if modes is not None and not set(modes) <= set(loaded.modes):
-            raise ApiProblem(
-                422,
-                "invalid-request",
-                "the timetable has no trips of a mode chosen",
-                fields=["body.modes"],
-            )
+        modes = chosen_modes(loaded, request.modes)
         query = Query(
             from_=request.from_,
             to=request.to,
@@ -1601,6 +1609,7 @@ class EngineHost:
         loaded = planner.loaded
         if request.snapshot_id != loaded.manifest.snapshot_id:
             raise ApiProblem(409, "snapshot-changed", "the timetable has changed; search again")
+        chosen_modes(loaded, request.modes)
         now = self._clock()
         overlay = self._pick(loaded, int(now)).overlay
         if overlay is not None:

@@ -793,6 +793,20 @@ def account_router() -> APIRouter:
     ) -> Response:
         svc = services(request)
         _limited(svc.limits.write_account.hit(current.account.id))
+        loaded = svc.host.loaded()
+        # Decision D34: at least one mode of the timetable in service stays on (the contract
+        # checks the modes there are; the timetable may hold fewer).
+        if (
+            loaded is not None
+            and body.excluded_modes is not None
+            and set(loaded.modes) <= {str(m) for m in body.excluded_modes}
+        ):
+            raise ApiProblem(
+                422,
+                "invalid-request",
+                "at least one mode of the timetable stays on",
+                fields=["body.excludedModes"],
+            )
         return json_response(store_call(svc.accounts.put_settings, current.account.id, body))
 
     @router.post("/delete", status_code=204)

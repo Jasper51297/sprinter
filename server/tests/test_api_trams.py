@@ -277,13 +277,15 @@ def test_a_search_boards_only_the_modes_chosen(client: TestClient) -> None:
     assert _ridden(trains) == {"rail"}
     no_trams = _search(client, ids["asd"], MUSEUMPLEIN, modes=["metro", "rail"])
     assert "tram" not in _ridden(no_trams)
-    for bad in (["bus"], ["rail", "ferry"], [], ["rail", "rail"], ["boat"], "rail"):
+    too_long = ["boat"] * 6000  # at most one entry per mode: the error stays small
+    for bad in (["bus"], ["rail", "ferry"], [], ["rail", "rail"], ["boat"], "rail", too_long):
         body = {"from": ids["asd"], "to": MUSEUMPLEIN, "departAfter": MONDAY_0800}
         r = client.post(
             "/api/search", json={**body, "profileId": "running", "modes": bad}, headers=AUTH
         )
         assert (r.status_code, r.json()["code"]) == (422, "invalid-request"), bad
         assert r.json()["fields"][0].startswith("body.modes"), r.json()
+        assert len(r.json()["fields"]) <= 5
 
 
 def test_rides_name_their_line_a_train_only_when_it_holds_a_digit(client: TestClient) -> None:

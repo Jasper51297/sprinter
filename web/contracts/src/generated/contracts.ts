@@ -570,8 +570,16 @@ export interface SessionView {
 export interface AccountSettings {
   /**
    * The modes the account leaves out of its searches (decision D34), sorted; empty: every mode. The app sends the timetable's other modes with each search (SearchRequest.modes).
+   *
+   * @maxItems 5
    */
-  excludedModes?: Mode[];
+  excludedModes?:
+    | []
+    | [Mode]
+    | [Mode, Mode]
+    | [Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode, Mode];
   /**
    * True once the account has seen the first-run walkthrough.
    */
@@ -588,7 +596,14 @@ export interface AccountSettingsUpdate {
   /**
    * The modes to leave out of searches (decision D34); empty: every mode.
    */
-  excludedModes?: Mode[] | null;
+  excludedModes?:
+    | []
+    | [Mode]
+    | [Mode, Mode]
+    | [Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode, Mode]
+    | null;
   /**
    * True once the account has seen the first-run walkthrough.
    */
@@ -1436,7 +1451,13 @@ export interface CoachRequest {
   /**
    * The search's query.modes (decision D34): a fallback the server searches again boards only trips of these modes. Null or absent: every mode.
    */
-  modes: [Mode, ...Mode[]] | null;
+  modes:
+    | [Mode]
+    | [Mode, Mode]
+    | [Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode, Mode]
+    | null;
   profileId: ProfileId;
   snapshotId: string;
 }
@@ -3024,7 +3045,13 @@ export interface SearchRequest {
   /**
    * Board only trips of these modes (decision D34), each once; they must be modes of the server's timetable (TimetableStatus.modes; 422 otherwise). Null or absent: every mode.
    */
-  modes?: [Mode, ...Mode[]] | null;
+  modes?:
+    | [Mode]
+    | [Mode, Mode]
+    | [Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode]
+    | [Mode, Mode, Mode, Mode, Mode]
+    | null;
   profileId: ProfileId;
   to: string;
   /**

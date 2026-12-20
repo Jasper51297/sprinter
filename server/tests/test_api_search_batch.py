@@ -18,6 +18,8 @@ import yaml
 from api_helpers import (
     AUTH,
     FIXTURE_GTFS,
+    SAMPLE,
+    SAMPLE_ID,
     account_id,
     install_delay_model,
     install_snapshot,
@@ -539,9 +541,12 @@ def test_the_modes_left_out_are_per_account_and_change_only_when_named(tmp_path:
         use_session(client, other)
         assert client.get("/api/account/settings", headers=AUTH).json() == NO_SETTINGS
         every = ["rail", "metro", "tram", "bus", "ferry"]
-        for bad in (["bus", "bus"], ["boat"], every, "bus", [1]):
+        # 400 entries fit the 4 KiB body limit of the route; the answer stays small.
+        for bad in (["bus", "bus"], ["boat"], every, "bus", [1], ["boat"] * 400):
             r = client.put("/api/account/settings", json={"excludedModes": bad}, headers=AUTH)
             assert (r.status_code, r.json()["code"]) == (422, "invalid-request"), bad
+            assert len(r.json().get("fields") or []) <= 5
+        assert client.get("/api/account/settings", headers=AUTH).json() == NO_SETTINGS
         # A stored value the contract refuses reads as none left out (every mode searched).
         svc.outcomes.run(
             lambda db: db.execute(
@@ -550,6 +555,24 @@ def test_the_modes_left_out_are_per_account_and_change_only_when_named(tmp_path:
             )
         )
         assert svc.accounts.settings(me).excluded_modes == []
+
+
+def test_at_least_one_mode_of_the_timetable_in_service_stays_on(tmp_path: Path) -> None:
+    """Decision D34: leaving out every mode the timetable holds is refused, even when the
+    contract's other modes would remain."""
+    install_snapshot(tmp_path, SAMPLE, SAMPLE_ID)
+    with running_app(tmp_path) as (client, host):
+        loaded = host.loaded()
+        assert loaded is not None
+        timetable = sorted(loaded.modes)
+        assert timetable and set(timetable) < {"rail", "metro", "tram", "bus", "ferry"}
+        r = client.put("/api/account/settings", json={"excludedModes": timetable}, headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (422, "invalid-request")
+        assert r.json()["fields"] == ["body.excludedModes"]
+        assert client.get("/api/account/settings", headers=AUTH).json() == NO_SETTINGS
+        kept = timetable[1:]
+        r = client.put("/api/account/settings", json={"excludedModes": kept}, headers=AUTH)
+        assert r.status_code == 200 and r.json()["excludedModes"] == kept
 
 
 def test_routes_need_a_session(tmp_path: Path) -> None:

@@ -356,7 +356,7 @@ def _modes_once(value: list[Mode]) -> list[Mode]:
     return value
 
 
-ExcludedModes = Annotated[list[Mode], AfterValidator(_modes_once)]
+ExcludedModes = Annotated[list[Mode], Field(max_length=len(Mode)), AfterValidator(_modes_once)]
 """Modes left out of searches (decision D34): each once, never every mode."""
 
 

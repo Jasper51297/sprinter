@@ -253,6 +253,7 @@
           "items": {
             "$ref": "#/$defs/Mode"
           },
+          "maxItems": 5,
           "type": "array"
         },
         "onboarded": {
@@ -276,6 +277,7 @@
               "items": {
                 "$ref": "#/$defs/Mode"
               },
+              "maxItems": 5,
               "type": "array"
             },
             {
@@ -1993,6 +1995,7 @@
               "items": {
                 "$ref": "#/$defs/Mode"
               },
+              "maxItems": 5,
               "minItems": 1,
               "type": "array"
             },
@@ -5998,6 +6001,7 @@
               "items": {
                 "$ref": "#/$defs/Mode"
               },
+              "maxItems": 5,
               "minItems": 1,
               "type": "array"
             },
