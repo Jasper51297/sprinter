@@ -23,6 +23,13 @@ export type Outcome = 'room' | 'just' | 'missed';
  */
 export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
 /**
+ * Transport modes. config/modes.yaml decides which of them are enabled.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Mode".
+ */
+export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
+/**
  * An assumption of a transfer estimate: ``code``, ``params`` and the English ``text`` (one
  * model per code).
  *
@@ -46,13 +53,6 @@ export type Assumption =
   | AssumptionOfficialDefaultForMode
   | AssumptionOfficialDefaultBetweenModes
   | AssumptionOfficialRelaxedFloor;
-/**
- * Transport modes. config/modes.yaml decides which of them are enabled.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Mode".
- */
-export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "JsonValue".
@@ -561,16 +561,38 @@ export interface SessionView {
   recoveryOnly: boolean;
 }
 /**
- * ``GET``/``PUT /api/account/settings``: the account's settings of the app.
+ * ``GET /api/account/settings``, and the answer to ``PUT``: the account's settings of the
+ * app.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "AccountSettings".
  */
 export interface AccountSettings {
   /**
+   * The modes the account leaves out of its searches (decision D34), sorted; empty: every mode. The app sends the timetable's other modes with each search (SearchRequest.modes).
+   */
+  excludedModes?: Mode[];
+  /**
    * True once the account has seen the first-run walkthrough.
    */
   onboarded: boolean;
+}
+/**
+ * ``PUT /api/account/settings``: the settings to change. A field left out (or null) keeps
+ * its stored value; the answer is the whole ``AccountSettings``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccountSettingsUpdate".
+ */
+export interface AccountSettingsUpdate {
+  /**
+   * The modes to leave out of searches (decision D34); empty: every mode.
+   */
+  excludedModes?: Mode[] | null;
+  /**
+   * True once the account has seen the first-run walkthrough.
+   */
+  onboarded?: boolean | null;
 }
 /**
  * ``PUT /api/profiles/active``.
@@ -1411,6 +1433,10 @@ export interface CoachRequest {
    */
   deadline: number | null;
   itinerary: Itinerary;
+  /**
+   * The search's query.modes (decision D34): a fallback the server searches again boards only trips of these modes. Null or absent: every mode.
+   */
+  modes: [Mode, ...Mode[]] | null;
   profileId: ProfileId;
   snapshotId: string;
 }
@@ -2742,6 +2768,10 @@ export interface Query {
    */
   from: string;
   maxTransfers: number;
+  /**
+   * The modes whose trips the search may board, sorted (decision D34); null: every mode.
+   */
+  modes: Mode[] | null;
   profile: MobilityProfile;
   to: string;
   /**
@@ -2963,7 +2993,7 @@ export interface TripInfo {
   headsign: string | null;
   id: string;
   /**
-   * The line's public name (GTFS route_short_name: '12' for a bus, 'E' for a metro); null when the timetable has none.
+   * The line's public name, from GTFS route_short_name (decision D33): for a metro, tram or bus its short name ('E', '9', '12'); for a train its short name only when that holds a digit ('IC37', 'S47', 'RB51'), since a short name without one ('Sprinter', 'Intercity') is a product name. Null when there is none.
    */
   line: string | null;
   mode: Mode;
@@ -2991,6 +3021,10 @@ export interface SearchRequest {
   earlierS?: number | null;
   from: string;
   maxTransfers?: number;
+  /**
+   * Board only trips of these modes (decision D34), each once; they must be modes of the server's timetable (TimetableStatus.modes; 422 otherwise). Null or absent: every mode.
+   */
+  modes?: [Mode, ...Mode[]] | null;
   profileId: ProfileId;
   to: string;
   /**
@@ -3278,7 +3312,7 @@ export interface StationOption {
    */
   lon: number | null;
   /**
-   * The modes of the station's stops and of the trips that call there, each once, sorted by name: ['bus', 'rail'] for a station with bus stops.
+   * The modes of the trips that let passengers board or alight at the station, each once, sorted by name: ['bus', 'rail'] for a station with bus stops (a bus at a stop served by tram and bus counts as bus). The list holds only stations where some trip lets passengers board or alight.
    */
   modes: Mode[];
   name: string;
@@ -3334,6 +3368,10 @@ export interface StatusView {
 export interface TimetableStatus {
   ageS: number | null;
   builtAt: number | null;
+  /**
+   * The modes of the timetable's trips, sorted by name: what a search may choose from (SearchRequest.modes, decision D34). Empty without a timetable.
+   */
+  modes: Mode[];
   /**
    * Service days covered (YYYYMMDD, Amsterdam).
    */

@@ -142,6 +142,13 @@ freeBet                 = every F_i exists and F_i ≤ baselineArrival
 An itinerary without a `baselineArrival` has no bet (`null`). In a depart-after query
 `lateIfMissedS` is always null.
 
+**A fallback carries no risk.** `F_i` is the arrival of the fallback's journey as planned; its own
+changes are official-style ones (the conservative model) and get no chance, so the bet counts a
+fallback as certain. In particular, a fallback whose first boarding is a bus at a stop that is
+not a timing point (where an onward bus would get `bus-time-approximate`) is not flagged: neither
+the fallback nor the bet says that this bus may leave that stop early. A fallback boards only
+trips of the modes the search chose (decision D34).
+
 **Arrive by** (decision D24). The reference is the latest official option: the latest pass-1
 departure `baselineDeparture` arriving by the `deadline`, with its arrival `baselineArrival`. For
 an aggressive itinerary leaving at `departure` (later than `baselineDeparture`):
@@ -165,7 +172,7 @@ Without an official option arriving in time, `savingIfMadeS`, `costIfMissedVsBas
 of the estimate that uses the positions, and the bet is computed again with the formulas above
 (the same code). The fallbacks `F_i` are those the search found; a change that needs one and had
 none (it became tight or official-only) gets the conservative continuation the search would
-find. The reference is the one the search used: `baselineArrival` = the itinerary's arrival + its `savingS` (leaving after), or,
+find, on the modes the search chose (the request's `modes`, decision D34). The reference is the one the search used: `baselineArrival` = the itinerary's arrival + its `savingS` (leaving after), or,
 arriving by, `baselineDeparture` = its departure − its `savingS` and `baselineArrival` = a
 fallback's arrival − its `costVsBaselineS` (unknown, and so `costIfMissedVsBaselineS` null, when
 no fallback has both). A change that the positions make longer than the time available, while

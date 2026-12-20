@@ -136,12 +136,13 @@ def test_patterns_equal_the_reference_and_sharing_changes_nothing(
             assert x.dtype == y.dtype and np.array_equal(x, y), name
             assert not x.flags.writeable, name
         graph = ride_graph(shared)
-        start, to, seconds = reference_ride_graph(shared)
-        assert (graph.start.tolist(), graph.to.tolist(), graph.seconds.tolist()) == (
-            start,
-            to,
-            seconds,
-        )
+        start, to, mode, seconds = reference_ride_graph(shared)
+        assert (
+            graph.start.tolist(),
+            graph.to.tolist(),
+            graph.mode.tolist(),
+            graph.seconds.tolist(),
+        ) == (start, to, mode, seconds)
 
 
 def test_unchanged_arrays_are_shared_with_the_planned_timetable() -> None:

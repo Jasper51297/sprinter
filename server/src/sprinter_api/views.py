@@ -1,6 +1,8 @@
-"""JSON views the API builds around engine results: names for a result's indices, and the
-station picker list with positions, other names, modes and the nearest-station flag. The shapes
-are the contracts in ``sprinter_contracts.search`` (``SearchLookup``, ``StationOption``)."""
+"""JSON views the API builds around engine results: names for a result's indices (with each
+ride's line, decision D33), the station picker list with positions, other names, modes and the
+nearest-station flag, and the modes of the timetable (decision D34). The shapes are the
+contracts in ``sprinter_contracts.search`` (``SearchLookup``, ``StationOption``,
+``TimetableStatus``)."""
 
 from __future__ import annotations
 
@@ -11,7 +13,6 @@ from typing import Any
 
 import numpy as np
 
-from sprinter_engine.transfer.modes import trip_modes_of
 from sprinter_engine.types import (
     Complex,
     Itinerary,
@@ -20,6 +21,16 @@ from sprinter_engine.types import (
     SearchResult,
     TimetableSnapshot,
 )
+
+
+def line_of(mode: str, short_name: str | None) -> str | None:
+    """The line a ride shows (decision D33): a metro's, tram's or bus's route short name; a
+    train's only when it holds a digit ('IC37', 'RB51'), since one without ('Sprinter',
+    'Intercity', 'Eurostar') names the product, not a line. None for an empty name."""
+    name = (short_name or "").strip()
+    if not name or (mode == "rail" and not any(ch.isdigit() for ch in name)):
+        return None
+    return name
 
 
 def build_lookup(snapshot: TimetableSnapshot, result: SearchResult) -> dict[str, Any]:
@@ -50,13 +61,14 @@ def build_lookup(snapshot: TimetableSnapshot, result: SearchResult) -> dict[str,
             return
         t = snapshot.trips[idx]
         route = snapshot.routes[t.route_idx] if 0 <= t.route_idx < len(snapshot.routes) else None
+        mode = route.mode if route is not None else "rail"
         trips[idx] = {
             "id": t.id,
             "trainNumber": t.train_number,
             "product": t.product,
-            "line": route.short_name if route is not None else None,
+            "line": None if route is None else line_of(str(mode), route.short_name),
             "headsign": t.headsign,
-            "mode": route.mode if route is not None else "rail",
+            "mode": mode,
             "serviceDate": t.service_date,
         }
 
@@ -107,22 +119,42 @@ EVENT_CHUNK = 1 << 20
 """Stop events read at a time by ``complex_modes`` (keeps its temporary arrays small)."""
 
 
+def timetable_modes(snapshot: TimetableSnapshot) -> list[str]:
+    """The modes of the snapshot's trips, sorted by name (``TimetableStatus.modes``)."""
+    used = np.unique(snapshot.trips.route_idx)
+    return sorted({str(snapshot.routes[int(r)].mode) for r in used})
+
+
 def complex_modes(snapshot: TimetableSnapshot) -> list[list[str]]:
-    """Per complex, its modes sorted by name: the modes of its platforms and of the trips that
-    call at them (a GTFS-NL stop served by tram and bus is a tram platform, and its complex
-    holds bus too)."""
+    """Per complex, its modes sorted by name: the modes of the trips that let passengers board
+    or alight at one of its platforms (board: pickup 0 at a stop before the trip's last;
+    alight: drop-off 0 at a stop after its first), as the search does. A bus at a GTFS-NL stop
+    served by tram and bus (a tram platform) counts as bus. Empty for a complex where no trip
+    lets anyone board or alight (stops served only on demand, pickup and drop-off type 2 or
+    3)."""
     platforms = snapshot.platforms
-    trip_modes = trip_modes_of(snapshot)
-    names = sorted({*trip_modes, *(str(p.mode) for p in platforms)})
+    trips = snapshot.trips
+    route_mode = [str(r.mode) for r in snapshot.routes]
+    names = timetable_modes(snapshot)
     ids = {m: i for i, m in enumerate(names)}
+    per_route = np.fromiter(
+        (ids.get(m, 0) for m in route_mode), dtype=np.uint8, count=len(route_mode)
+    )
+    per_trip = (
+        per_route[trips.route_idx] if len(per_route) else np.zeros(len(trips), dtype=np.uint8)
+    )
     served = np.zeros((len(platforms), len(names)), dtype=bool)
-    own = np.fromiter((ids[str(p.mode)] for p in platforms), dtype=np.intp, count=len(platforms))
-    served[np.arange(len(platforms)), own] = True
-    per_trip = np.fromiter((ids[m] for m in trip_modes), dtype=np.uint8, count=len(trip_modes))
     events = snapshot.events
+    first_event = trips.first_event
+    last_event = first_event + trips.event_count - 1
     for lo in range(0, events.length, EVENT_CHUNK):
-        hi = lo + EVENT_CHUNK
-        served[events.platform_idx[lo:hi], per_trip[events.trip_idx[lo:hi]]] = True
+        hi = min(lo + EVENT_CHUNK, events.length)
+        trip = events.trip_idx[lo:hi]
+        at = np.arange(lo, hi)
+        usable = ((events.pickup[lo:hi] == 0) & (at != last_event[trip])) | (
+            (events.drop_off[lo:hi] == 0) & (at != first_event[trip])
+        )
+        served[events.platform_idx[lo:hi][usable], per_trip[trip[usable]]] = True
     held = np.zeros((len(snapshot.complexes), len(names)), dtype=bool)
     complex_of = np.fromiter(
         (p.complex_idx for p in platforms), dtype=np.intp, count=len(platforms)
@@ -134,15 +166,18 @@ def complex_modes(snapshot: TimetableSnapshot) -> list[list[str]]:
 def station_options(
     snapshot: TimetableSnapshot, aliases: Mapping[str, Sequence[str]] | None = None
 ) -> list[dict[str, Any]]:
-    """Every station complex of the snapshot, sorted by name (``StationOption``): its position,
-    its other names (``aliases``: those configured for its lower-case NS code, then the names of
-    the stop areas merged into it, each once and never its own name), its modes
-    (``complex_modes``) and whether the app must never offer it as the nearest station (no
-    position, or no real name)."""
+    """Every station complex of the snapshot where some trip lets passengers board or alight,
+    sorted by name (``StationOption``): its position, its other names (``aliases``: those
+    configured for its lower-case NS code, then the names of the stop areas merged into it,
+    each once and never its own name), its modes (``complex_modes``) and whether the app must
+    never offer it as the nearest station (no position, or no real name). A complex served only
+    on demand is left out, so the app neither offers it nor finds it nearest."""
     known = aliases or {}
     modes = complex_modes(snapshot)
     options = []
     for idx, c in enumerate(snapshot.complexes):
+        if not modes[idx]:
+            continue
         lat, lon = _position(c)
         code = c.iff_code
         others: list[str] = []

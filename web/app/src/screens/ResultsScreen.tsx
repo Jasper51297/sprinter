@@ -1,7 +1,10 @@
 /**
  * Screen 2: Sprinter bets first, then the official-style options, clearly separated. Both
  * lists are in departure order, and leaving after a time they also show the departures from
- * up to half an hour before it that have not left yet (decision M17).
+ * up to half an hour before it that have not left yet (decision M17). "Earlier" and "Later"
+ * add the hour before the first or after the last departure shown (decision M20): each press is
+ * one more search, whose options join both lists without repeating one already shown; each
+ * option keeps the answer it came from (`domain/pages.ts`).
  * Arriving by a time (decision D24), the official options are the latest that arrive in time,
  * and a bet says how much later you can leave and how late you arrive if you miss it.
  * The top says whether the server applied live delays to this search. Each option counts down to
@@ -9,22 +12,80 @@
  * question is asked again every minute with the server's current live data
  * (`live/auto-refresh.ts`); "Refresh" asks at once.
  */
+import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
 import { RefreshStatus } from '../components/RefreshStatus.tsx';
+import { SlowSearchNote } from '../components/SlowSearchNote.tsx';
+import { failureText } from '../engine/http.ts';
 import { useAutoRefresh, useTicker } from '../live/auto-refresh.ts';
+import { considered, earlierPossible, ridesKey, type Direction } from '../domain/pages.ts';
 import { profileLabel } from '../domain/profiles.ts';
 import { estimateLabel } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
 import { formatClock, formatDateTime } from '../domain/time.ts';
 import { t } from '../i18n/index.ts';
 import { href } from '../routes.ts';
-import { useApp } from '../state.tsx';
+import { useApp, type PageAdded } from '../state.tsx';
+
+/** What the latest press of "Earlier" or "Later" found, written when drawn. */
+type Said =
+  | { readonly direction: Direction; readonly kind: 'found'; readonly found: PageAdded }
+  | { readonly direction: Direction; readonly kind: 'failed'; readonly error: unknown };
+
+function saidText(said: Said): string {
+  if (said.kind === 'failed') {
+    return failureText(said.error);
+  }
+  const { added, window, cut } = said.found;
+  if (added > 0) {
+    return t('results.more.added', { count: added });
+  }
+  if (said.direction === 'earlier' && cut) {
+    return t('results.more.earlierLeft');
+  }
+  return window === null
+    ? t('results.more.nothingAtAll')
+    : t('results.more.nothing', { from: formatClock(window.start), to: formatClock(window.end) });
+}
+
+/** "Earlier" or "Later", and what its latest press found (a status line, always in place). */
+function MoreButton(props: {
+  readonly direction: Direction;
+  readonly loading: Direction | null;
+  readonly blocked: boolean;
+  readonly said: Said | null;
+  readonly onPress: (direction: Direction) => void;
+}) {
+  const { direction, loading, said } = props;
+  const mine = said !== null && said.direction === direction ? said : null;
+  return (
+    <div className={`more-options more-${direction}`}>
+      <button
+        type="button"
+        className="button subtle"
+        disabled={loading !== null || props.blocked}
+        onClick={() => props.onPress(direction)}
+      >
+        {loading === direction
+          ? t('search.searching')
+          : direction === 'earlier'
+            ? t('results.more.earlier')
+            : t('results.more.later')}
+      </button>
+      <p className={mine?.kind === 'failed' ? 'error' : 'sub'} role="status">
+        {props.blocked ? t('results.more.earlierLeft') : mine === null ? '' : saidText(mine)}
+      </p>
+    </div>
+  );
+}
 
 export function ResultsScreen() {
   const app = useApp();
   useTicker(5000);
   const now = app.now();
-  const ahead = [...app.ranked, ...app.baseline].some((it) => it.departure > now);
+  const [loading, setLoading] = useState<Direction | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
+  const ahead = [...app.ranked, ...app.baseline].some((o) => o.it.departure > now);
   const auto = useAutoRefresh({
     refresh: app.refreshSearch,
     now: app.now,
@@ -52,6 +113,19 @@ export function ResultsScreen() {
     app.server.stations.find((s) => s.id === id)?.name ??
     Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
     id;
+  // Decision M20: no buttons when there are no departures to go from (no window).
+  const more = empty === null && considered(app.pages) !== null;
+  const press = (direction: Direction): void => {
+    setLoading(direction);
+    setSaid(null);
+    app
+      .addPage(direction)
+      .then(
+        (found) => setSaid({ direction, kind: 'found', found }),
+        (error: unknown) => setSaid({ direction, kind: 'failed', error }),
+      )
+      .finally(() => setLoading(null));
+  };
   return (
     <section className="screen results-screen" aria-labelledby="results-title">
       <h2 id="results-title">
@@ -103,6 +177,15 @@ export function ResultsScreen() {
         hasOptions={app.ranked.length + app.baseline.length > 0}
       />
 
+      {more && (
+        <MoreButton
+          direction="earlier"
+          loading={loading}
+          blocked={!earlierPossible(app.pages)}
+          said={said}
+          onPress={press}
+        />
+      )}
       {empty === null && (
         <>
           <section className="bets-section" aria-labelledby="bets-title">
@@ -115,9 +198,15 @@ export function ResultsScreen() {
               <p>{arriveBy ? t('results.noBetsArriveBy') : t('results.noBets')}</p>
             ) : (
               <ol className="bet-list">
-                {app.ranked.map((it, i) => (
-                  <li key={`${it.departure}-${i}`}>
-                    <BetCard it={it} index={i} lookup={lookup} now={now} mode={view.timeMode} />
+                {app.ranked.map((o, i) => (
+                  <li key={ridesKey(o.it, o.view.lookup)}>
+                    <BetCard
+                      it={o.it}
+                      index={i}
+                      lookup={o.view.lookup}
+                      now={now}
+                      mode={o.view.timeMode}
+                    />
                   </li>
                 ))}
               </ol>
@@ -136,9 +225,9 @@ export function ResultsScreen() {
               </p>
             ) : (
               <ol className="baseline-list">
-                {app.baseline.map((it, i) => (
-                  <li key={`${it.departure}-${i}`}>
-                    <BaselineRow it={it} index={i} lookup={lookup} now={now} />
+                {app.baseline.map((o, i) => (
+                  <li key={ridesKey(o.it, o.view.lookup)}>
+                    <BaselineRow it={o.it} index={i} lookup={o.view.lookup} now={now} />
                   </li>
                 ))}
               </ol>
@@ -146,6 +235,16 @@ export function ResultsScreen() {
           </section>
         </>
       )}
+      {more && (
+        <MoreButton
+          direction="later"
+          loading={loading}
+          blocked={false}
+          said={said}
+          onPress={press}
+        />
+      )}
+      <SlowSearchNote busy={loading !== null} />
     </section>
   );
 }

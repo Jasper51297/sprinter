@@ -13,7 +13,8 @@
   ``DeleteAccount``.
 - **Profiles**: ``ProfilesView``, ``ProfilesUpdate``, ``ActiveProfile``.
 - **Favourites** (decision D25): ``FavouritesView``, ``FavouritesUpdate``.
-- **Settings**: ``AccountSettings`` (the first-run walkthrough seen).
+- **Settings**: ``AccountSettings`` (the first-run walkthrough seen, the modes left out of
+  searches), changed with ``AccountSettingsUpdate``.
 - **Admin**: ``AdminAccount``, ``SignUpSettings``, ``LinkCreated``, ``LinkView``, ``AuditPage``.
 
 Usernames are 3–24 characters ``a–z 0–9 _ -``. A request may send capitals; the server stores
@@ -30,6 +31,7 @@ from __future__ import annotations
 from typing import Annotated, Final, Literal, Self
 
 from pydantic import (
+    AfterValidator,
     Field,
     JsonValue,
     StrictBool,
@@ -39,7 +41,7 @@ from pydantic import (
 )
 
 from .calibration import CalibrationSettings
-from .common import ApiContract, Epoch, PlainText, ProfileId
+from .common import ApiContract, Epoch, Mode, PlainText, ProfileId
 from .outcome import StoredOutcome
 from .search import MobilityProfile
 
@@ -346,12 +348,50 @@ class FavouritesView(ApiContract):
     favourites: list[FavouriteView]
 
 
+def _modes_once(value: list[Mode]) -> list[Mode]:
+    if len(set(value)) != len(value):
+        raise ValueError("each mode once")
+    if len(value) == len(Mode):
+        raise ValueError("at least one mode stays on")
+    return value
+
+
+ExcludedModes = Annotated[list[Mode], AfterValidator(_modes_once)]
+"""Modes left out of searches (decision D34): each once, never every mode."""
+
+
 class AccountSettings(ApiContract):
-    """``GET``/``PUT /api/account/settings``: the account's settings of the app."""
+    """``GET /api/account/settings``, and the answer to ``PUT``: the account's settings of the
+    app."""
 
     onboarded: StrictBool = Field(
         description="True once the account has seen the first-run walkthrough."
     )
+    excluded_modes: ExcludedModes = Field(
+        default_factory=list,
+        description="The modes the account leaves out of its searches (decision D34), sorted; "
+        "empty: every mode. The app sends the timetable's other modes with each search "
+        "(SearchRequest.modes).",
+    )
+
+
+class AccountSettingsUpdate(ApiContract):
+    """``PUT /api/account/settings``: the settings to change. A field left out (or null) keeps
+    its stored value; the answer is the whole ``AccountSettings``."""
+
+    onboarded: StrictBool | None = Field(
+        default=None, description="True once the account has seen the first-run walkthrough."
+    )
+    excluded_modes: ExcludedModes | None = Field(
+        default=None,
+        description="The modes to leave out of searches (decision D34); empty: every mode.",
+    )
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.onboarded is None and self.excluded_modes is None:
+            raise ValueError("give a setting to change")
+        return self
 
 
 # ---------------------------------------------------------------------------------------------

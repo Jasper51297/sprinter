@@ -18,6 +18,12 @@ export const settings = {
   'settings.language.notKept':
     'Language changed, but this phone could not keep the choice: it applies until the app closes.',
 
+  'settings.modes.title': 'Modes of transport',
+  'settings.modes.about':
+    'Searches use only the modes switched on here, for the official options, the bets and what you can do if you miss a change. The station list offers only stops they serve.',
+  'settings.modes.lastOne': 'At least one mode stays on.',
+  'settings.modes.notSaved': 'Not changed: {reason}',
+
   'settings.server.title': 'Your Sprinter server',
   'settings.server.connecting': 'Connecting…',
   'settings.server.engine': 'Routing engine',

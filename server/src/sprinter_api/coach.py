@@ -23,7 +23,9 @@ train whose next change advises a coach counts the walk to a door of that coach'
 by NS's unit number), or of that coach itself when the units cannot be told apart. The
 itinerary is then built again by the engine's own code (``SprinterEngine.refine``): a bet with
 its estimates, slack, risk and bet, an official option with your estimate, required pace and
-official-only check. When no position was used, the itinerary is answered as it was sent.
+official-only check; a fallback it searches again (a change that became tight) boards only trips
+of the request's ``modes`` (the search's, decision D34). When no position was used, the
+itinerary is answered as it was sent.
 
 Train numbers stay in POST bodies and in memory; nothing here logs them.
 """
@@ -512,6 +514,8 @@ def answer(
     original = request.itinerary
     itinerary: Any = original.model_dump(mode="json", by_alias=True, exclude_unset=True)
     refine = used and not p.blocked
+    # Decision D34: a fallback searched again keeps to the search's modes.
+    modes = None if request.modes is None else tuple(sorted(str(m) for m in request.modes))
     if refine and original.kind == "aggressive":
         transfers = [leg for leg in original.legs if isinstance(leg, TransferLeg)]
         saving = original.saving_s
@@ -537,6 +541,7 @@ def answer(
             else original.arrival + saving,
             deadline=request.deadline,
             latest=latest,
+            modes=modes,
         )
         itinerary = to_json(refined)
     elif refine:
@@ -547,6 +552,7 @@ def answer(
             overlay=p.overlay,
             asked_at=request.asked_at,
             stage="baseline",
+            modes=modes,
         )
         itinerary = to_json(refined)
     return {"itinerary": itinerary, "changes": out, "updated": refine}

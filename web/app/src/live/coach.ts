@@ -3,7 +3,9 @@
  * itinerary, and the itinerary estimated again from the trains' positions.
  *
  * - The answer is kept per itinerary (the object of the search it came from), so the itinerary,
- *   its changes and live mode share one answer; a new search asks again.
+ *   its changes and live mode share one answer; a new search asks again. The request carries
+ *   that search's snapshot id, profile, deadline, moment and modes (an option added by
+ *   "Earlier" or "Later" uses its own answer's; decision M20).
  * - `useCoach` asks once when the itinerary is first shown; live mode passes `everyMs` to ask
  *   again at most that often.
  * - A 503 (no NS key on the server, or busy) hides the advice without a word. A 429 keeps what
@@ -21,6 +23,7 @@ import type {
 import { useEffect, useState } from 'react';
 import type { AppEngine, Epoch } from '../engine/api.ts';
 import { ApiFailure } from '../engine/http.ts';
+import { chosenModes } from '../domain/pages.ts';
 
 export const RETRY_MS = 5_000;
 /** The longest `Retry-After` followed. */
@@ -49,6 +52,8 @@ export function coachRequestFor(search: SearchView, it: Itinerary): CoachRequest
     itinerary: it,
     deadline: search.deadline,
     askedAt: search.result.askedAt,
+    // A fallback the server searches again keeps to the search's modes (decision D34).
+    modes: chosenModes(search.query.modes),
   };
 }
 

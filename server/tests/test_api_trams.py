@@ -32,6 +32,7 @@ from api_helpers import (
     install_snapshot,
     running_app,
 )
+from sprinter_api.views import complex_modes
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.search import SearchView, StationOption
 from sprinter_data.snapshot.build import ensure_snapshot
@@ -70,9 +71,16 @@ def client(tmp_path_factory: pytest.TempPathFactory, tram_snapshot: Path) -> Ite
 
 
 def _search(
-    client: TestClient, frm: str, to: str, depart: int = MONDAY_0800, profile: str = "running"
+    client: TestClient,
+    frm: str,
+    to: str,
+    depart: int = MONDAY_0800,
+    profile: str = "running",
+    modes: list[str] | None = None,
 ) -> dict[str, Any]:
-    body = {"from": frm, "to": to, "departAfter": depart, "profileId": profile}
+    body: dict[str, Any] = {"from": frm, "to": to, "departAfter": depart, "profileId": profile}
+    if modes is not None:
+        body["modes"] = modes
     r = client.post("/api/search", json=body, headers=AUTH)
     assert r.status_code == 200, r.text
     SearchView.model_validate_json(r.content)
@@ -143,12 +151,19 @@ def test_station_options_name_merged_stop_areas_and_keep_the_fixture_complexes(
     utrecht = next(o for o in options if o.code == "ut")
     assert utrecht.name == "Utrecht Centraal"
     assert "Utrecht, CS Jaarbeursplein" in utrecht.aliases
-    # Every complex of the timetable without trams keeps its id and name (favourites store ids).
+    # Every complex of the timetable without trams keeps its id and name (favourites store ids);
+    # the options leave out complexes where no trip lets anyone board or alight.
     frozen = load_snapshot(_snapshot(tmp_path_factory, FIXTURE_GTFS, "tt2027_20261214"))
+    usable = complex_modes(frozen)
     missing = [
-        (c.id, c.name) for c in frozen.complexes if c.id not in by_id or by_id[c.id].name != c.name
+        (c.id, c.name)
+        for c, modes in zip(frozen.complexes, usable, strict=True)
+        if modes and (c.id not in by_id or by_id[c.id].name != c.name)
     ]
     assert missing == []
+    assert not any(
+        c.id in by_id for c, modes in zip(frozen.complexes, usable, strict=True) if not modes
+    )
 
 
 def test_a_platform_change_resolves_rail_platforms_only(
@@ -233,3 +248,53 @@ def test_an_official_time_is_never_shorter_than_the_relaxed_walk(
             assert leg["conservativeNeededS"] >= leg["personalNeeded"]["seconds"]
             assert leg["availableS"] >= leg["conservativeNeededS"]
     assert checked > 0
+
+
+def _ridden(view: dict[str, Any]) -> set[str]:
+    trips = view["lookup"]["trips"]
+    return {
+        trips[str(leg["tripIdx"])]["mode"]
+        for kind in ("baseline", "aggressive")
+        for it in view["result"][kind]
+        for leg in it["legs"]
+        if leg["kind"] == "ride"
+    }
+
+
+def test_a_search_boards_only_the_modes_chosen(client: TestClient) -> None:
+    """Decision D34: the timetable's modes are in the status; a search names a non-empty subset
+    of them (422 otherwise); all of them gives the answer of a search that names none."""
+    status = client.get("/api/status", headers=AUTH).json()
+    assert status["timetable"]["modes"] == ["metro", "rail", "tram"]
+    ids = _ids(client)
+    every = _search(client, ids["asd"], MUSEUMPLEIN)
+    assert every["query"]["modes"] is None
+    assert "tram" in _ridden(every)
+    chosen = _search(client, ids["asd"], MUSEUMPLEIN, modes=["tram", "rail", "metro"])
+    assert chosen["query"]["modes"] == ["metro", "rail", "tram"]
+    assert chosen["result"] == every["result"]
+    trains = _search(client, ids["asd"], ids["ut"], modes=["rail"])
+    assert _ridden(trains) == {"rail"}
+    no_trams = _search(client, ids["asd"], MUSEUMPLEIN, modes=["metro", "rail"])
+    assert "tram" not in _ridden(no_trams)
+    for bad in (["bus"], ["rail", "ferry"], [], ["rail", "rail"], ["boat"], "rail"):
+        body = {"from": ids["asd"], "to": MUSEUMPLEIN, "departAfter": MONDAY_0800}
+        r = client.post(
+            "/api/search", json={**body, "profileId": "running", "modes": bad}, headers=AUTH
+        )
+        assert (r.status_code, r.json()["code"]) == (422, "invalid-request"), bad
+        assert r.json()["fields"][0].startswith("body.modes"), r.json()
+
+
+def test_rides_name_their_line_a_train_only_when_it_holds_a_digit(client: TestClient) -> None:
+    """Decision D33: trams and metros by their route short name; a train's short name only when
+    it holds a digit ('IC37'), never a product name ('Intercity')."""
+    ids = _ids(client)
+    trips = _search(client, ids["asd"], MUSEUMPLEIN)["lookup"]["trips"]
+    trips |= _search(client, ids["rtd"], ids["ut"])["lookup"]["trips"]
+    by_mode: dict[str, set[str | None]] = {}
+    for t in trips.values():
+        by_mode.setdefault(t["mode"], set()).add(t["line"])
+    assert by_mode["tram"] and None not in by_mode["tram"]
+    assert all(line is None or any(ch.isdigit() for ch in line) for line in by_mode["rail"])
+    assert any(line is not None for line in by_mode["rail"])

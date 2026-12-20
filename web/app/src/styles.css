@@ -632,6 +632,15 @@ legend {
   margin-top: 0.5rem;
 }
 
+/* "Earlier options" and "Later options" (decision M20), each with its status line. */
+.more-options {
+  margin: 0.75rem 0;
+}
+
+.more-options p {
+  margin: 0.25rem 0 0;
+}
+
 .card.bet {
   border: 2px solid var(--accent);
   border-radius: 12px;

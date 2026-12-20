@@ -8,6 +8,10 @@ backs up the file, and this module reaches the connection through ``OutcomeStore
   bytes), role (``user`` or ``admin``), created, ``last_seen_day`` (the UTC day number of the
   latest use: only the day is kept), disabled, when the privacy notice was accepted, the active
   profile, and ``onboarded`` (the first-run walkthrough was seen; ``AccountSettings``).
+- ``settings`` (created by ``outcomes.py``; one row per account and key): besides the learning
+  setting (``calibration.py``), ``excluded-modes``, the modes the account leaves out of its
+  searches as a sorted JSON list (``AccountSettings.excludedModes``, decision D34); no row:
+  none.
 - ``passkeys``: random id, credential id, account, COSE public key, signature counter, label,
   whether the authenticator called it backed up, created, last used.
 - ``sessions``: the SHA-256 of the session token, a random id, account, created, last used,
@@ -65,11 +69,13 @@ from sprinter_contracts.account import (
     AccountEventsPage,
     AccountExport,
     AccountSettings,
+    AccountSettingsUpdate,
     AccountView,
     AdminAccount,
     AuditAction,
     AuditEntry,
     AuditPage,
+    ExcludedModes,
     Favourite,
     LinkView,
     PasskeyView,
@@ -80,7 +86,7 @@ from sprinter_contracts.account import (
     SignUpView,
 )
 from sprinter_contracts.calibration import CalibrationSettings
-from sprinter_contracts.common import ProfileId
+from sprinter_contracts.common import Mode, ProfileId
 from sprinter_contracts.outcome import StoredOutcome
 from sprinter_contracts.search import MobilityProfile
 from sprinter_engine.profiles import DEFAULT_PROFILES, PROFILE_ORDER
@@ -402,6 +408,23 @@ def _next_owner(db: sqlite3.Connection, *, table: str, after: str) -> tuple[str,
     owner = str(row[0])
     exists = db.execute("SELECT 1 FROM accounts WHERE id = ?", (owner,)).fetchone() is not None
     return owner, exists
+
+
+EXCLUDED_MODES_KEY = "excluded-modes"
+"""The ``settings`` row of the modes an account leaves out of its searches (decision D34)."""
+_EXCLUDED_MODES: TypeAdapter[list[Mode]] = TypeAdapter(ExcludedModes)
+
+
+def _excluded_modes(raw: str | None) -> list[Mode]:
+    """The stored modes left out; none when there is no row, or (logged without its content)
+    when the row cannot be read, so every mode is searched."""
+    if raw is None:
+        return []
+    try:
+        return _EXCLUDED_MODES.validate_json(raw)
+    except ValidationError:
+        log.warning("an account's excluded modes could not be read: every mode is searched")
+        return []
 
 
 def _delete_settings_of(db: sqlite3.Connection, *, account_id: str) -> None:
@@ -1281,24 +1304,55 @@ class AccountStore:
         self._db.transaction(write)
 
     def settings(self, account_id: str) -> AccountSettings:
-        row = self._db.run(
-            lambda db: db.execute(
+        def read(db: sqlite3.Connection) -> tuple[bool, str | None] | None:
+            row = db.execute(
                 "SELECT onboarded FROM accounts WHERE id = ?", (account_id,)
             ).fetchone()
-        )
-        if row is None:
-            raise AccountGone
-        return AccountSettings(onboarded=bool(row[0]))
+            if row is None:
+                return None
+            modes = db.execute(
+                "SELECT value FROM settings WHERE account_id = ? AND key = ?",
+                (account_id, EXCLUDED_MODES_KEY),
+            ).fetchone()
+            return bool(row[0]), None if modes is None else str(modes[0])
 
-    def put_settings(self, account_id: str, settings: AccountSettings) -> None:
+        found = self._db.run(read)
+        if found is None:
+            raise AccountGone
+        onboarded, modes = found
+        return AccountSettings(onboarded=onboarded, excluded_modes=_excluded_modes(modes))
+
+    def put_settings(self, account_id: str, update: AccountSettingsUpdate) -> AccountSettings:
+        """Stores the settings the update names (the others keep their values) and answers
+        them all."""
+
         def write(db: sqlite3.Connection) -> None:
             _require_account(db, account_id)
-            db.execute(
-                "UPDATE accounts SET onboarded = ? WHERE id = ?",
-                (1 if settings.onboarded else 0, account_id),
-            )
+            if update.onboarded is not None:
+                db.execute(
+                    "UPDATE accounts SET onboarded = ? WHERE id = ?",
+                    (1 if update.onboarded else 0, account_id),
+                )
+            if update.excluded_modes is None:
+                return
+            if update.excluded_modes:
+                db.execute(
+                    "INSERT INTO settings (account_id, key, value) VALUES (?, ?, ?) "
+                    "ON CONFLICT (account_id, key) DO UPDATE SET value = excluded.value",
+                    (
+                        account_id,
+                        EXCLUDED_MODES_KEY,
+                        json.dumps(sorted(str(m) for m in update.excluded_modes)),
+                    ),
+                )
+            else:
+                db.execute(
+                    "DELETE FROM settings WHERE account_id = ? AND key = ?",
+                    (account_id, EXCLUDED_MODES_KEY),
+                )
 
         self._db.transaction(write)
+        return self.settings(account_id)
 
     # -- admin ----------------------------------------------------------------------------------
 

@@ -41,7 +41,7 @@ from sprinter_api.engine_host import (
 from sprinter_api.errors import ApiProblem
 from sprinter_api.limits import Limits, LimitSettings, RateLimiter
 from sprinter_api.overlay import MAX_AGE_S, OverlayPick, OverlaySource
-from sprinter_api.views import collation_key
+from sprinter_api.views import collation_key, complex_modes
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.realtime import (
     OVERLAY_FILE,
@@ -301,12 +301,16 @@ def test_status_and_station_options(fixture_dir: Path, fixture_snapshot: Path) -
         assert "Change times: NS IFF via NDOV Loket, CC0 1.0." in status.attribution
         assert status.server_time == NOW
         assert status.realtime.kind == "planned"
+        assert status.timetable.modes == ["metro", "rail"]  # what a search may choose from
 
         options = client.get("/api/station-options", headers=AUTH)
         assert options.status_code == 200
         assert options.headers["Cache-Control"] == "no-store"
         listed = [StationOption.model_validate(o) for o in options.json()]
-        assert len(listed) == len(load_snapshot(fixture_snapshot).complexes)
+        # Every complex where a trip lets passengers board or alight: the fixture's 38 stations
+        # abroad, where its trips call with pickup and drop-off types 1 and 2, are left out.
+        usable = [m for m in complex_modes(load_snapshot(fixture_snapshot)) if m]
+        assert len(listed) == len(usable) == len(load_snapshot(fixture_snapshot).complexes) - 38
         keys = [collation_key(o.name) for o in listed]
         assert keys == sorted(keys)
         assert collation_key("Bönen") < collation_key("Bonn Hbf")  # accents do not count

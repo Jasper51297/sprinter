@@ -143,7 +143,7 @@ from .calibration import (
 from .errors import ApiProblem
 from .outcomes import OutcomeStore, StoredFit
 from .overlay import OverlayPick, OverlaySource, planned
-from .views import build_lookup, station_options
+from .views import build_lookup, station_options, timetable_modes
 
 log = logging.getLogger("sprinter.engine")
 AMS = ZoneInfo("Europe/Amsterdam")
@@ -337,6 +337,9 @@ class Loaded:
     stations: Mapping[str, StationArtefact] = field(repr=False)
     timetables: SharedTimetables | None = field(default=None, repr=False)
     """The timetables every engine on this snapshot searches."""
+    modes: tuple[str, ...] = ()
+    """The modes of the snapshot's trips, sorted (``TimetableStatus.modes``): what a search may
+    choose from (decision D34)."""
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -532,6 +535,7 @@ def build_loaded(
         platform_by_code=by_code,
         stations=stations,
         timetables=timetables,
+        modes=tuple(timetable_modes(snapshot)),
     )
 
 
@@ -1483,6 +1487,16 @@ class EngineHost:
                 raise ApiProblem(
                     422, "unknown-station", "the current timetable has no station with this id"
                 )
+        # Decision D34: the modes chosen must be modes of the timetable (the contract checks
+        # that there is at least one, each once).
+        modes = None if request.modes is None else tuple(sorted(str(m) for m in request.modes))
+        if modes is not None and not set(modes) <= set(loaded.modes):
+            raise ApiProblem(
+                422,
+                "invalid-request",
+                "the timetable has no trips of a mode chosen",
+                fields=["body.modes"],
+            )
         query = Query(
             from_=request.from_,
             to=request.to,
@@ -1492,6 +1506,7 @@ class EngineHost:
             max_transfers=request.max_transfers,
             arrive_by=request.arrive_by,
             earlier_s=request.earlier(),
+            modes=modes,
         )
         now = int(self._clock())
         pick = self._pick(loaded, now)
@@ -1636,6 +1651,7 @@ class EngineHost:
                     "validFrom": None,
                     "validTo": None,
                     "serviceDates": [],
+                    "modes": [],
                 },
                 "stations": dataset("missing", None),
                 "delays": dataset("missing", None),
@@ -1653,6 +1669,7 @@ class EngineHost:
                 "validFrom": m.valid_from,
                 "validTo": m.valid_to,
                 "serviceDates": list(m.service_dates),
+                "modes": list(loaded.modes),
             },
             "stations": dataset("network" if loaded.has_station_maps else "missing", None),
             "delays": dataset(

@@ -1,18 +1,20 @@
 /**
  * Screen 6b: your account (links to the account and admin screens and the privacy notice), the
- * app's language, the server's data and engine status, learning from your outcomes, app version,
- * attribution.
+ * app's language, the modes of transport searches use (decision D34), the server's data and
+ * engine status, learning from your outcomes, app version, attribution.
  */
 import type {
   CalibrationSettings,
   CalibrationView,
   DatasetStatus,
+  Mode,
   StatusView,
 } from '@sprinter/contracts';
 import { useState } from 'react';
 import { useCalibrationView } from '../calibration-view.ts';
 import { calibrationPendingText, failureText } from '../engine/http.ts';
 import { leftOutText, outcomesText, refusedText, speedLine } from '../domain/calibration.ts';
+import { MODE_ORDER, modeText } from '../domain/present.ts';
 import { realtimeHeaderText } from '../domain/realtime.ts';
 import { formatAge, formatDateTime } from '../domain/time.ts';
 import {
@@ -125,6 +127,70 @@ function Language() {
       {notKept && (
         <p className="error" role="alert">
           {t('settings.language.notKept')}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The modes searches use (decision D34): one switch per mode of the server's timetable, all on
+ * until the account turns one off; the last one on cannot be turned off. The choice is stored
+ * with the account; a switch shows its new state at once and goes back when storing fails.
+ */
+function Modes() {
+  const app = useApp();
+  /** The modes on while a change is being stored; null otherwise. */
+  const [pending, setPending] = useState<readonly Mode[] | null>(null);
+  /** Why the latest change was not stored (the error itself). */
+  const [failure, setFailure] = useState<unknown>(null);
+  const modes = MODE_ORDER.filter((m) => app.server.status?.timetable.modes.includes(m) === true);
+  if (modes.length === 0) {
+    return null;
+  }
+  const on = pending ?? app.chosenModes;
+  const busy = pending !== null;
+  const change = async (mode: Mode, checked: boolean): Promise<void> => {
+    const next = checked ? [...on, mode] : on.filter((m) => m !== mode);
+    // The timetable's modes not switched on, and any mode left out that it does not hold.
+    const excluded = [
+      ...modes.filter((m) => !next.includes(m)),
+      ...app.excludedModes.filter((m) => !modes.includes(m)),
+    ].sort();
+    setPending(next);
+    setFailure(null);
+    try {
+      await app.setExcludedModes(excluded);
+    } catch (e) {
+      setFailure(e);
+    } finally {
+      setPending(null);
+    }
+  };
+  return (
+    <section aria-labelledby="modes-title">
+      <h3 id="modes-title">{t('settings.modes.title')}</h3>
+      <p className="sub">{t('settings.modes.about')}</p>
+      <fieldset aria-labelledby="modes-title">
+        {modes.map((m) => {
+          const checked = on.includes(m);
+          return (
+            <label key={m} className="field checkbox">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={busy || (checked && on.length === 1)}
+                onChange={(e) => void change(m, e.target.checked)}
+              />
+              <span>{modeText(m)}</span>
+            </label>
+          );
+        })}
+      </fieldset>
+      {on.length === 1 && <p className="sub">{t('settings.modes.lastOne')}</p>}
+      {failure !== null && (
+        <p className="error" role="alert">
+          {t('settings.modes.notSaved', { reason: failureText(failure) })}
         </p>
       )}
     </section>
@@ -305,6 +371,8 @@ export function SettingsScreen(props: {
       </section>
 
       <Language />
+
+      <Modes />
 
       {props.onIntroduction !== undefined && (
         <p>

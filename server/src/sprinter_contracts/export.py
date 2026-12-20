@@ -26,6 +26,7 @@ from .account import (
     AccountEventsPage,
     AccountExport,
     AccountSettings,
+    AccountSettingsUpdate,
     ActiveProfile,
     AdminAccountList,
     AuditPage,
@@ -131,6 +132,7 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (FavouritesView, "serialization"),
     (FavouritesUpdate, "validation"),
     (AccountSettings, "validation"),
+    (AccountSettingsUpdate, "validation"),
     # Holds outcome records: the one (validation) shape the outcome log uses everywhere.
     (AccountExport, "validation"),
     (AdminAccountList, "serialization"),

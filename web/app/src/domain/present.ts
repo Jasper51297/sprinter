@@ -133,8 +133,8 @@ export const MODE_LABEL: Readonly<Record<Mode, string>> = {
   },
 };
 
-/** The order in which a stop's modes are named. */
-const MODE_ORDER: readonly Mode[] = ['rail', 'metro', 'tram', 'bus', 'ferry'];
+/** The order in which modes are named and listed. */
+export const MODE_ORDER: readonly Mode[] = ['rail', 'metro', 'tram', 'bus', 'ferry'];
 
 /**
  * The modes of a station or stop in words, in a fixed order: 'Tram · Bus'. A mode the app has
@@ -236,35 +236,60 @@ export function tripMode(lookup: SearchLookup, tripIdx: number): Mode | undefine
   return lookup.trips[tripIdx]?.mode;
 }
 
+/** A trip's line (decision D33: the server gives a train's only when it holds a digit); null
+ * without one, and for a search saved by an earlier app version, which has none. */
+function lineOf(trip: { readonly line?: unknown }): string | null {
+  const line = trip.line;
+  return typeof line === 'string' && line !== '' ? line : null;
+}
+
 /**
- * 'IC 2811' style label for a trip; a bus by its line, 'Bus 12' ('Bus' when the timetable gives
- * no line).
+ * A trip's short label, as lists, live mode and logged outcomes show it (decision D33): a metro,
+ * tram or bus by its line ('Metro A', 'Tram 9', 'Bus 12'; the mode alone without one); a train
+ * by its line and number when the timetable gives a line ('IC37 3718'), else by its product and
+ * number ('Intercity 2811').
  */
 export function tripLabel(lookup: SearchLookup, tripIdx: number): string {
   const trip = lookup.trips[tripIdx];
   if (trip === undefined) {
     return t('results.unknownTrain');
   }
-  if (trip.mode === 'bus') {
-    // A search saved by an earlier app version has no line.
-    const line: unknown = trip.line;
-    return typeof line === 'string' && line !== ''
-      ? t('results.busLine', { line })
-      : modeText('bus');
+  const line = lineOf(trip);
+  if (trip.mode !== 'rail') {
+    return line === null
+      ? modeText(trip.mode)
+      : t('results.modeLine', { mode: modeText(trip.mode), line });
+  }
+  if (line !== null) {
+    return trip.trainNumber === null
+      ? line
+      : t('results.trainLine', { line, number: trip.trainNumber });
   }
   const product = trip.product ?? modeText(trip.mode);
   return trip.trainNumber === null ? product : `${product} ${trip.trainNumber}`;
 }
 
 /**
- * A ride's label as a journey's legs show it: a bus with where it is going, 'Bus 12 → Zeist
- * Busstation' (at a stop, its line and direction tell buses apart); every other ride as
- * `tripLabel`.
+ * A ride's label as a journey's legs show it: where it is going after its label ('Tram 9 →
+ * Scheveningen Noord', 'Bus 12 → Zeist Busstation'; at a stop, the line and direction tell
+ * rides apart), and a train with a line by its product, line and number ('Intercity IC37 3718 →
+ * Enkhuizen'). No arrow without a headsign.
  */
 export function rideLabel(lookup: SearchLookup, tripIdx: number): string {
-  const label = tripLabel(lookup, tripIdx);
   const trip = lookup.trips[tripIdx];
-  return trip?.mode === 'bus' && trip.headsign !== null && trip.headsign !== ''
+  if (trip === undefined) {
+    return t('results.unknownTrain');
+  }
+  const line = lineOf(trip);
+  const label =
+    trip.mode === 'rail' && line !== null && trip.trainNumber !== null
+      ? t('results.trainLineProduct', {
+          product: trip.product ?? modeText('rail'),
+          line,
+          number: trip.trainNumber,
+        })
+      : tripLabel(lookup, tripIdx);
+  return trip.headsign !== null && trip.headsign !== ''
     ? t('results.rideToward', { ride: label, headsign: trip.headsign })
     : label;
 }

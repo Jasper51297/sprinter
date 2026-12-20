@@ -543,9 +543,10 @@ class RiskInput:
     unvalidated_positions: tuple[PositionSource, ...] = ()
     """The sources of train positions the estimate used that do not give a known risk
     (``transfer.vehicle.position_trusted``; decision D30)."""
-    onward_timepoint: bool = True
+    onward_timepoint: bool = field(kw_only=True)
     """False when the onward trip's published departure where it is boarded is an estimate
-    (``StopEvents.timepoint`` 0; decision D32)."""
+    (``StopEvents.timepoint`` 0; decision D32). Required (keyword only), so no caller can
+    leave it out and have an approximate bus time count as exact."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -601,12 +602,19 @@ class Query:
     earlier_s: int = 0
     """Leaving after: also consider departures up to this many seconds before ``depart_after``,
     but none before the caller's clock (decision M17). Ignored when arriving by."""
+    modes: tuple[Mode, ...] | None = None
+    """The modes whose trips the search may board (decision D34), sorted and each once; None:
+    every mode. The official options, the bets and their fallbacks all keep to them."""
 
     def __post_init__(self) -> None:
         if (self.depart_after is None) == (self.arrive_by is None):
             raise ValueError("a query has either depart_after or arrive_by, not both or neither")
         if self.earlier_s < 0:
             raise ValueError("earlier_s must not be negative")
+        if self.modes is not None and (
+            not self.modes or list(self.modes) != sorted(set(self.modes))
+        ):
+            raise ValueError("modes must be None or a non-empty sorted tuple, each mode once")
 
 
 @dataclass(frozen=True, slots=True)

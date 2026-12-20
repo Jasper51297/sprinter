@@ -48,7 +48,7 @@ export const results = {
   'results.emptyPast':
     'Niets dat nu of later vertrekt, komt uiterlijk {time} aan. Kies een latere tijd, of zoek op vertrek.',
   'results.emptyUnreachable':
-    'Geen treinen, metro’s, trams of bussen verbinden deze twee stations.',
+    'Geen ritten met de vervoerswijzen uit Instellingen verbinden deze twee stations.',
   'results.noBets': 'Geen krappere overstappen voor dit profiel.',
 
   'results.direct': 'direct',
@@ -183,8 +183,17 @@ export const results = {
   'results.tramStopCode': 'perron {code}',
   'results.busStop': 'bushalte',
   'results.busStopCode': 'halte {code}',
-  'results.busLine': 'Bus {line}',
+  'results.modeLine': '{mode} {line}',
+  'results.trainLine': '{line} {number}',
+  'results.trainLineProduct': '{product} {line} {number}',
   'results.rideToward': '{ride} → {headsign}',
+
+  'results.more.earlier': 'Eerdere opties',
+  'results.more.later': 'Latere opties',
+  'results.more.added': { one: '{count} optie erbij.', other: '{count} opties erbij.' },
+  'results.more.nothing': 'Tussen {from} en {to} vertrekt verder niets.',
+  'results.more.nothingAtAll': 'Geen opties meer gevonden.',
+  'results.more.earlierLeft': 'Eerdere vertrekken zijn al weg.',
 
   'results.realtime.unavailable': 'live-gegevens niet beschikbaar',
   'results.realtime.mismatch': 'live-gegevens horen bij een andere dienstregeling',
