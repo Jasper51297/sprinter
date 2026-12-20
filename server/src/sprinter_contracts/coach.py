@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, StringConstraints, model_validator
 
 from .common import ApiContract, ProfileId
-from .search import MAX_TRANSFERS, Itinerary, RideLeg, StrictEpoch, TransferLeg
+from .search import MAX_TRANSFERS, ChosenModes, Itinerary, RideLeg, StrictEpoch, TransferLeg
 
 MAX_LEGS = 2 * (MAX_TRANSFERS + 1) - 1
 """Rides and changes of the longest itinerary a search returns."""
@@ -62,6 +62,11 @@ class CoachRequest(ApiContract):
     asked_at: StrictEpoch = Field(
         description="The search's result.askedAt: realtime data is as old as at that moment, "
         "as in the search."
+    )
+    modes: ChosenModes | None = Field(
+        default=None,
+        description="The search's query.modes (decision D34): a fallback the server searches "
+        "again boards only trips of these modes. Null or absent: every mode.",
     )
 
     @model_validator(mode="after")

@@ -20,6 +20,12 @@ export const settings = {
   'settings.language.notKept':
     'De taal is gewijzigd, maar deze telefoon kon de keuze niet bewaren: hij geldt tot je de app sluit.',
 
+  'settings.modes.title': 'Vervoerswijzen',
+  'settings.modes.about':
+    'Zoekopdrachten gebruiken alleen de vervoerswijzen die hier aan staan, voor de officiële opties, de gokken en wat je kunt doen als je een overstap mist. De stationslijst toont alleen haltes waar ze stoppen.',
+  'settings.modes.lastOne': 'Er blijft altijd minstens één vervoerswijze aan.',
+  'settings.modes.notSaved': 'Niet gewijzigd: {reason}',
+
   'settings.server.title': 'Je Sprinter-server',
   'settings.server.connecting': 'Verbinden…',
   'settings.server.engine': 'Routeplanner',

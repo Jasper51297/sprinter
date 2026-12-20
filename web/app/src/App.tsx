@@ -345,33 +345,6 @@ function SignedInApp(
     };
   }, [props.engine, props.outcomes, props.account, props.admin, signedOut, accountChanged, stepUp]);
 
-  // The first-run walkthrough: asked for once per signed-in account (this component is keyed by
-  // it), shown when the account has not seen it, never in live mode; Settings opens it again.
-  const [introduction, setIntroduction] = useState(false);
-  const asked = useRef(false);
-  const settingsApi = server.account;
-  const signedInUser = props.user !== null;
-  useEffect(() => {
-    if (!signedInUser || asked.current) {
-      return;
-    }
-    asked.current = true;
-    settingsApi.settings().then(
-      (settings) => {
-        if (!settings.onboarded) {
-          setIntroduction(true);
-        }
-      },
-      () => undefined, // nothing shown: it is asked again at the next visit
-    );
-  }, [signedInUser, settingsApi]);
-  const finishIntroduction = useCallback(() => {
-    setIntroduction(false);
-    // Seen: stored with the account. A failure shows it again at the next visit.
-    settingsApi.saveSettings({ onboarded: true }).catch(() => undefined);
-  }, [settingsApi]);
-  const openIntroduction = useCallback(() => setIntroduction(true), []);
-
   const state = useAppState({
     engine: server.engine,
     outcomes: server.outcomes,
@@ -385,6 +358,27 @@ function SignedInApp(
     reconnected,
     accountChanged,
   });
+
+  // The first-run walkthrough: shown once per signed-in account (this component is keyed by it)
+  // when its settings, which arrive with the server's state, say it has not seen it; never in
+  // live mode. Settings opens it again.
+  const ready = state.kind === 'ready' ? state.value : null;
+  const unseen = props.user !== null && ready?.settings?.onboarded === false;
+  const saveSettings = ready?.saveSettings;
+  const [introduction, setIntroduction] = useState(false);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (unseen && !shown.current) {
+      shown.current = true;
+      setIntroduction(true);
+    }
+  }, [unseen]);
+  const finishIntroduction = useCallback(() => {
+    setIntroduction(false);
+    // Seen: stored with the account. A failure shows it again at the next visit.
+    saveSettings?.({ onboarded: true }).catch(() => undefined);
+  }, [saveSettings]);
+  const openIntroduction = useCallback(() => setIntroduction(true), []);
 
   if (state.kind === 'loading') {
     return <Message text={t('app.starting')} />;

@@ -104,6 +104,7 @@ ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
 DIAGNOSIS_CODES: Final[dict[str, dict[str, Any]]] = {
     "no-path.unknown-station": {"complexId": str},
     "no-path.cancelled": _TRAIN,
+    "no-path.mode-not-chosen": {**_TRAIN, "mode": Mode},
     "no-path.does-not-call": {**_TRAIN, **_STATION},
     "no-path.no-alighting": {**_TRAIN, **_STATION},
     "no-path.no-boarding": {**_TRAIN, **_STATION},

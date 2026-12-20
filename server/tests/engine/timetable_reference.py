@@ -182,23 +182,31 @@ def reference_patterns(snapshot: TimetableSnapshot, ev: EffectiveEvents) -> dict
     }
 
 
-def reference_ride_graph(tt: Any) -> tuple[list[int], list[int], list[float]]:
-    """The ride graph from every pair of consecutive stop events of one trip."""
+def reference_ride_graph(tt: Any) -> tuple[list[int], list[int], list[int], list[float]]:
+    """The ride graph from every pair of consecutive stop events of one trip: per complex left,
+    complex reached and mode, the shortest ride."""
     a = tt.a
     n_complexes = len(tt.snapshot.complexes)
     trip_of = tt.snapshot.events.trip_idx
     same = trip_of[1:] == trip_of[:-1]
     frm = a.platform_complex[a.platform_idx[:-1]][same].astype(np.int64)
     to = a.platform_complex[a.platform_idx[1:]][same].astype(np.int64)
+    mode = a.trip_mode_idx[trip_of[:-1]][same].astype(np.int64)
     ride = np.maximum(0.0, a.arrival[1:] - a.departure[:-1])[same]
     moves = frm != to
-    frm, to, ride = frm[moves], to[moves], ride[moves]
-    key = frm * n_complexes + to
+    frm, to, mode, ride = frm[moves], to[moves], mode[moves], ride[moves]
+    key = (frm * n_complexes + to) * 256 + mode
     order = np.lexsort((ride, key))
     key, ride = key[order], ride[order]
     first = np.ones(len(key), dtype=bool)
     first[1:] = key[1:] != key[:-1]
     key, ride = key[first], ride[first]
+    pair = key // 256
     start = np.zeros(n_complexes + 1, dtype=np.int32)
-    np.add.at(start, key // n_complexes + 1, 1)
-    return np.cumsum(start).tolist(), (key % n_complexes).tolist(), ride.tolist()
+    np.add.at(start, pair // n_complexes + 1, 1)
+    return (
+        np.cumsum(start).tolist(),
+        (pair % n_complexes).tolist(),
+        (key % 256).tolist(),
+        ride.tolist(),
+    )

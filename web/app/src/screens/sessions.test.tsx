@@ -405,8 +405,11 @@ describe('the sample search still works signed in', () => {
     await renderApp({ store });
     await searchSample(user);
     await act(tick);
-    const saved = (await store.get('lastSearch')) as { accountId: string; view: unknown };
+    const saved = (await store.get('lastSearch')) as {
+      accountId: string;
+      pages: { view: unknown }[];
+    };
     expect(saved.accountId).toBe(ACCOUNT_ID);
-    expect(saved.view).toMatchObject({ snapshotId: SAMPLE.snapshotId });
+    expect(saved.pages[0]?.view).toMatchObject({ snapshotId: SAMPLE.snapshotId });
   });
 });

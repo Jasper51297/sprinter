@@ -18,6 +18,7 @@ import type {
   AuthState,
   BulkAction,
   AccountSettings,
+  AccountSettingsUpdate,
   BulkResult,
   CalibrationSettings,
   Favourite,
@@ -176,9 +177,11 @@ export interface AccountApi {
   favourites(): Promise<FavouritesView>;
   /** Replaces the whole ordered list (`PUT /api/favourites`). */
   saveFavourites(favourites: readonly Favourite[]): Promise<FavouritesView>;
-  /** The account's app settings: whether the first-run walkthrough was seen. */
+  /** The account's app settings: whether the first-run walkthrough was seen, and the modes it
+   * leaves out of searches (decision D34). */
   settings(): Promise<AccountSettings>;
-  saveSettings(settings: AccountSettings): Promise<AccountSettings>;
+  /** Changes the settings the update names; answers them all. */
+  saveSettings(settings: AccountSettingsUpdate): Promise<AccountSettings>;
 }
 
 /** The admin routes (`/api/admin`): account metadata, links, sign-up, audit. */

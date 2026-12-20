@@ -18,6 +18,8 @@
   between the run's start and ``board_until``; patterns without such trips are skipped, and a
   platform's patterns (numbered by first departure) are not scanned past the first that starts
   after ``board_until``.
+- Modes: the patterns of a mode left out (``SearchSpec.modes_left_out``, decision D34) are never
+  queued, so their trips are never boarded; a pattern's trips share one mode.
 - Destination pruning: a label is dropped when a destination label with no more trains and no
   worse band arrives no later.
 The order in which labels, route entries and patterns are visited decides ties, so changing it
@@ -102,6 +104,8 @@ class Options(NamedTuple):
     board_until: float
     single_run: bool
     """One run stands for every departure from its seed time on (see ``SearchSpec``)."""
+    mode_allowed: U8
+    """Per value of ``TTArrays.trip_mode_idx``: 1 = its trips may be boarded (decision D34)."""
 
 
 class State(NamedTuple):
@@ -396,6 +400,7 @@ def _kernel(
     horizon = o.horizon
     board_until = o.board_until
     single_run = o.single_run
+    mode_allowed = o.mode_allowed
     # -- the state
     ints = s.ints
     lab_arr = s.lab_arr
@@ -532,6 +537,9 @@ def _kernel(
                         # A platform's patterns are in order of their first departure.
                         if pat_start[pat] > board_until:
                             break
+                        # Decision D34: a pattern's trips share one mode; skip a mode left out.
+                        if mode_allowed[trip_mode_idx[pat_trips[pat_trip_start[pat]]]] == 0:
+                            continue
                         # Only patterns with a trip in this run's time range (computed once per
                         # run: the trips from the first that still leaves at or after the run's
                         # start somewhere, to the last that leaves at or before board_until
@@ -1171,6 +1179,16 @@ class SearchSpec:
     """One run stands for every departure from its seed time on (the run after the query
     window), so at the origin it boards as after a transfer: also later trips that an official
     rule further along can make better."""
+    modes_left_out: tuple[int, ...] = ()
+    """Values of ``TTArrays.trip_mode_idx`` whose trips are never boarded (decision D34)."""
+
+
+def mode_allowed(left_out: tuple[int, ...]) -> U8:
+    """Per mode index (``TTArrays.trip_mode_idx`` is uint8): 1 unless the index is left out."""
+    allowed = np.ones(256, dtype=np.uint8)
+    for m in left_out:
+        allowed[m] = 0
+    return allowed
 
 
 def search(
@@ -1195,6 +1213,7 @@ def search(
         horizon=float(spec.rule_horizon_s),
         board_until=float(spec.board_until),
         single_run=spec.single_run,
+        mode_allowed=mode_allowed(spec.modes_left_out),
     )
     platforms = np.array([sd.platform for sd in seeds], dtype=np.int32)
     times = np.array([sd.time for sd in seeds], dtype=np.float64)

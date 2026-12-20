@@ -49,7 +49,8 @@ export const results = {
   'results.window': 'searched departures {from}–{to}',
   'results.emptyPast':
     'Nothing leaving now or later arrives by {time}. Choose a later time, or leave after a time instead.',
-  'results.emptyUnreachable': 'No trains, metros, trams or buses connect these two stations.',
+  'results.emptyUnreachable':
+    'No rides of the modes chosen in Settings connect these two stations.',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).
@@ -185,8 +186,18 @@ export const results = {
   'results.tramStopCode': 'stop {code}',
   'results.busStop': 'bus stop',
   'results.busStopCode': 'stop {code}',
-  'results.busLine': 'Bus {line}',
+  'results.modeLine': '{mode} {line}',
+  'results.trainLine': '{line} {number}',
+  'results.trainLineProduct': '{product} {line} {number}',
   'results.rideToward': '{ride} → {headsign}',
+
+  // Earlier and later options (decision M20).
+  'results.more.earlier': 'Earlier options',
+  'results.more.later': 'Later options',
+  'results.more.added': { one: '{count} more option.', other: '{count} more options.' },
+  'results.more.nothing': 'Nothing more leaves between {from} and {to}.',
+  'results.more.nothingAtAll': 'No more options found.',
+  'results.more.earlierLeft': 'Earlier departures have left.',
 
   // Realtime (domain/realtime.ts).
   'results.realtime.unavailable': 'live data unavailable',

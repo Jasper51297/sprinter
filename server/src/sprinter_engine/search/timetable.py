@@ -75,6 +75,8 @@ class Timetable:
     overlay: Overlay | None
     ev: EffectiveEvents
     trip_mode: tuple[str, ...]
+    mode_names: tuple[str, ...]
+    """The mode of each value of ``a.trip_mode_idx`` (``mode_names[trip_mode_idx[t]]``)."""
     pattern_count: int
     a: TTArrays
     cache: dict[str, object] = field(default_factory=dict, repr=False)
@@ -113,6 +115,9 @@ class TimetableBase:
 
     trip_mode: tuple[str, ...]
     trip_mode_idx: U8
+    mode_names: tuple[str, ...]
+    """The mode of each value of ``trip_mode_idx``, in order of first appearance among the
+    trips."""
     platform_complex: I32
     complex_plat_start: I32
     complex_plats: I32
@@ -165,6 +170,7 @@ def timetable_base(snapshot: TimetableSnapshot) -> TimetableBase:
     base = TimetableBase(
         trip_mode=trip_mode,
         trip_mode_idx=_frozen(np.ascontiguousarray(trip_mode_idx, dtype=np.uint8)),
+        mode_names=tuple(mode_ids),
         platform_complex=_frozen(platform_complex),
         complex_plat_start=_frozen(complex_plat_start),
         complex_plats=_frozen(complex_plats),
@@ -530,6 +536,7 @@ def build_timetable(
         overlay=overlay,
         ev=ev,
         trip_mode=base.trip_mode,
+        mode_names=base.mode_names,
         pattern_count=pats.n_patterns,
         a=arrays,
     )

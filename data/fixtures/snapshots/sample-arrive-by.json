@@ -25,7 +25,8 @@
     },
     "maxTransfers": 3,
     "arriveBy": 1797235200,
-    "earlierS": 0
+    "earlierS": 0,
+    "modes": null
   },
   "result": {
     "baseline": [

@@ -126,6 +126,14 @@ class RideCall:
     arrival: float
 
 
+def modes_left_out(tt: Timetable, modes: Sequence[str] | None) -> tuple[int, ...]:
+    """The mode indices of ``tt`` (``Timetable.mode_names``) not in ``modes``; none when
+    ``modes`` is None (every mode; decision D34)."""
+    if modes is None:
+        return ()
+    return tuple(i for i, name in enumerate(tt.mode_names) if name not in modes)
+
+
 def leg_band(slack_s: float) -> int:
     """A change's slack band: ``slack_band`` (0–3), and 4 below 0 s, a change that does not fit
     (only in an itinerary refined with the trains' positions; live mode says NO-GO)."""
@@ -253,8 +261,10 @@ class SprinterEngine:
         to: str,
         exclude_trip_ids: list[str],
         overlay: Overlay | None = None,
+        modes: tuple[str, ...] | None = None,
     ) -> Itinerary | None:
-        """Best conservative continuation if you miss a connection at ``platform_id``."""
+        """Best conservative continuation if you miss a connection at ``platform_id``, boarding
+        only trips of ``modes`` (None: every mode; decision D34)."""
         tt = self.timetable(overlay)
         complex_ = self.complex_index.get(complex_id)
         platform = self.platform_index.get(platform_id)
@@ -272,7 +282,16 @@ class SprinterEngine:
         profile = DEFAULT_PROFILES["relaxed"]
         stats = Stats()
         best = self._continuation(
-            tt, platform, time, -1, exclude, target, DEFAULT_MAX_TRIPS, profile, stats
+            tt,
+            platform,
+            time,
+            -1,
+            exclude,
+            target,
+            DEFAULT_MAX_TRIPS,
+            profile,
+            stats,
+            modes_left_out(tt, modes),
         )
         if best is None:
             return None
@@ -283,6 +302,7 @@ class SprinterEngine:
             window_s=0,
             profile=profile,
             max_transfers=DEFAULT_MAX_TRIPS - 1,
+            modes=modes,
         )
         return self._builder(tt, query, target, (), stats).itinerary(best, "baseline")
 
@@ -422,6 +442,7 @@ class SprinterEngine:
         reference: float | None = None,
         deadline: Epoch | None = None,
         latest: tuple[float, float | None] | None = None,
+        modes: tuple[str, ...] | None = None,
     ) -> Itinerary:
         """An itinerary built again for ``rides`` with the trains' positions at each change
         (``vehicles``, one per change; decision D30), by the search's own code: the same legs,
@@ -433,6 +454,8 @@ class SprinterEngine:
         continuation the search would find (``DEFAULT_MAX_TRIPS`` rides). The bet is measured as
         in the search: leaving after, against the official ``reference`` arrival; arriving by
         ``deadline``, against ``latest`` (the latest official journey's departure and arrival).
+        A continuation it searches boards only trips of the search's ``modes`` (None: every
+        mode; decision D34).
         A change your estimate no longer fits in the time available keeps that estimate with its
         negative slack, the driver ``estimate-short`` and the slack band 4.
 
@@ -454,6 +477,7 @@ class SprinterEngine:
         cost_reference = reference if deadline is None else (None if latest is None else latest[1])
         found: dict[tuple[int, int], Journey | None] = {}
         stats = Stats()
+        left_out = modes_left_out(tt, modes)
 
         def fallback_of(i: int) -> Fallback | None:
             given = None if fallbacks is None else fallbacks[i]
@@ -470,6 +494,7 @@ class SprinterEngine:
                 cost_reference,
                 stats,
                 found,
+                left_out,
             )
 
         legs: list[Leg] = []
@@ -527,10 +552,15 @@ class SprinterEngine:
         return idx
 
     def _origin_departures(
-        self, tt: Timetable, from_: int, depart_after: float, window_s: float
+        self,
+        tt: Timetable,
+        from_: int,
+        depart_after: float,
+        window_s: float,
+        left_out: tuple[int, ...] = (),
     ) -> list[float]:
-        """Distinct departure times from the origin within the window, latest first; just
-        ``depart_after`` when there are none."""
+        """Distinct departure times from the origin within the window of the trips whose mode
+        is not ``left_out``, latest first; just ``depart_after`` when there are none."""
         a = tt.a
         times: dict[float, None] = {}
         end_time = depart_after + window_s
@@ -540,6 +570,8 @@ class SprinterEngine:
                 pat = int(a.plat_pat_pattern[j])
                 if a.pat_start[pat] > end_time:
                     break
+                if int(a.trip_mode_idx[a.pat_trips[a.pat_trip_start[pat]]]) in left_out:
+                    continue
                 pos = int(a.plat_pat_pos[j])
                 lo = int(a.pat_trip_start[pat])
                 hi = int(a.pat_trip_start[pat + 1])
@@ -578,13 +610,14 @@ class SprinterEngine:
         after_window: bool = False,
         keep_trips: tuple[int, ...] = (),
         board_until: float | None = None,
+        left_out: tuple[int, ...] = (),
         stats: Stats,
     ) -> list[_Found]:
         """One McRAPTOR range search from ``from_``; destination labels of all runs, in order.
         The window's runs board origin trains only inside it; with ``after_window``, a separate
         run from just after the window finds references for "time saved" (never shown). No
         train leaving after ``board_until`` is boarded (default: ``JOURNEY_HORIZON_S`` after
-        the window)."""
+        the window), nor a trip of a mode ``left_out`` (``modes_left_out``)."""
         start = int(tt.a.complex_plat_start[from_])
         if start == int(tt.a.complex_plat_start[from_ + 1]):
             return []
@@ -600,6 +633,7 @@ class SprinterEngine:
             last_origin_departure=window_end,
             rule_horizon_s=self.rule_horizon_s,
             board_until=window_end + JOURNEY_HORIZON_S if board_until is None else board_until,
+            modes_left_out=left_out,
         )
         n_complexes = len(self.snapshot.complexes)
         seeds = [Seed(seed_platform, t, -1, False) for t in departures]
@@ -627,6 +661,7 @@ class SprinterEngine:
         stats = Stats()
         max_trips = max(1, query.max_transfers + 1)
         deadline = query.arrive_by
+        left_out = modes_left_out(tt, query.modes)
         empty: Literal["past", "unreachable"] | None = None
         clipped = False  # arrive by: the caller's clock moved the window's start
         window_start: float
@@ -646,7 +681,8 @@ class SprinterEngine:
         else:
             # Decision D24: nothing leaving after the deadline minus the shortest travel time
             # can arrive in time, and nothing leaving before the caller's clock can be taken.
-            shortest = shortest_ride_s(tt, from_, to)
+            # The shortest ride uses only the modes searched (decision D34).
+            shortest = shortest_ride_s(tt, from_, to, left_out)
             window_end = deadline - shortest
             window_start = window_end - query.window_s
             if now is not None and now > window_start:
@@ -658,7 +694,7 @@ class SprinterEngine:
             searchable = from_ != to and empty is None
             asked_at = window_start
         departures = (
-            self._origin_departures(tt, from_, window_start, window_end - window_start)
+            self._origin_departures(tt, from_, window_start, window_end - window_start, left_out)
             if searchable
             else []
         )
@@ -679,6 +715,7 @@ class SprinterEngine:
                 # train leaving after the deadline can be part of a journey arriving by it.
                 after_window=deadline is None,
                 board_until=deadline,
+                left_out=left_out,
                 stats=stats,
             )
             return [f.journey() for f in found]
@@ -797,8 +834,10 @@ class SprinterEngine:
         max_trips: int,
         profile: MobilityProfile,
         stats: Stats,
+        left_out: tuple[int, ...] = (),
     ) -> Journey | None:
-        """Best conservative continuation after arriving at ``platform`` at ``time`` (D9)."""
+        """Best conservative continuation after arriving at ``platform`` at ``time`` (D9),
+        boarding no trip of a mode ``left_out``."""
         spec = SearchSpec(
             use_band=False,
             max_trips=max_trips,
@@ -807,6 +846,7 @@ class SprinterEngine:
             exclude_trips=exclude,
             rule_horizon_s=self.rule_horizon_s,
             board_until=time + JOURNEY_HORIZON_S,
+            modes_left_out=left_out,
         )
         outcome = search(
             tt.a,
@@ -843,6 +883,7 @@ class SprinterEngine:
         its ``as_of`` before ``asked_at`` (``SearchResult.asked_at``; default ``depart_after``)."""
         deadline = query.arrive_by
         fallbacks: dict[tuple[int, int], Journey | None] = {}
+        left_out = modes_left_out(tt, query.modes)
         if asked_at is None:
             assert query.depart_after is not None  # a depart-after query
             asked_at = query.depart_after
@@ -880,6 +921,7 @@ class SprinterEngine:
                 reference,
                 stats,
                 fallbacks,
+                left_out,
             )
 
         def transfer_leg(
@@ -942,10 +984,12 @@ class SprinterEngine:
         reference: float | None,
         stats: Stats,
         cache: dict[tuple[int, int], Journey | None],
+        left_out: tuple[int, ...] = (),
     ) -> Fallback:
         """Decision D9: the best conservative continuation after missing ``out_ride``, standing
-        where ``in_ride`` arrives at its arrival (both trips excluded), with its cost against the
-        plan's arrival and the official ``reference`` arrival; cached in ``cache``."""
+        where ``in_ride`` arrives at its arrival (both trips excluded, and every trip of a mode
+        ``left_out``), with its cost against the plan's arrival and the official ``reference``
+        arrival; cached in ``cache``."""
         key = (in_ride.alight_event, out_ride.trip)
         if key in cache:
             j = cache[key]
@@ -960,6 +1004,7 @@ class SprinterEngine:
                 max_trips,
                 profile,
                 stats,
+                left_out,
             )
             cache[key] = j
         summary = (
@@ -1148,6 +1193,16 @@ class SprinterEngine:
                 return _detail(
                     "no-path", "no-path.cancelled", train(t), f"{name(t)} is cancelled (realtime)"
                 )
+        left_out = modes_left_out(tt, query.modes)
+        for t in (in_trip, out_trip):
+            mode = tt.trip_mode[t]
+            if query.modes is not None and mode not in query.modes:
+                return _detail(
+                    "no-path",
+                    "no-path.mode-not-chosen",
+                    train(t) | {"mode": mode},
+                    f"{name(t)} is a {mode} trip, and the query leaves {mode} out",
+                )
         in_row = snapshot.trips[in_trip]
         out_row = snapshot.trips[out_trip]
         alight = -1
@@ -1222,6 +1277,7 @@ class SprinterEngine:
                 window_end=window_end,
                 target_event=alight,
                 keep_trips=(in_trip,),
+                left_out=left_out,
                 stats=stats,
             )
             if window_start <= f.label.dep <= window_end
@@ -1249,6 +1305,7 @@ class SprinterEngine:
                 first_round_trips=(out_trip,),
                 rule_horizon_s=self.rule_horizon_s,
                 board_until=window_end + JOURNEY_HORIZON_S,
+                modes_left_out=left_out,
             ),
             [Seed(ctx.from_platform_idx, ctx.at, in_trip, True)],
         )

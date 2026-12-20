@@ -21,7 +21,7 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Delay model (optional) | `data/models/delay-model.json` |
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.arrow`, read as `OverlayColumns`) when it belongs to the snapshot and is at most 10 minutes old. The engine also takes it as a `RealtimeOverlay` (objects, for tests and tools). |
-| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers |
+| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers, `modes` (the modes whose trips the search may board, sorted, each once; None: every mode; decision D34) |
 | Clock (optional) | Per search, `now`: the caller's time. No departure before it is searched in an arrive-by query, nor before `depart_after` − `earlier_s` in a depart-after query. Realtime data is as old as its distance to `SearchResult.asked_at`: `depart_after`, or `now` when that is later, in a depart-after query; the window's start in an arrive-by query |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
@@ -259,6 +259,15 @@ Journeys leaving after the window are never shown, and they never hide a journey
 the window: SPR 1 leaving at 08:50 and arriving 10:00 is shown even though IC 2, leaving at 09:10
 (outside an 08:00–09:00 window), arrives at the same time.
 
+**Modes chosen (decision D34).** A query's `modes` lists the modes whose trips may be boarded
+(None: every mode). The trips of one pattern share their mode (`TTArrays.trip_mode_idx`, whose
+values `Timetable.mode_names` names), so the search never queues a pattern of a mode left out
+(`SearchSpec.modes_left_out`), and a departure of such a trip gives no run of its own at the
+origin. Both passes, the run after the window, the fallbacks and the diagnosis searches of
+`explain_transfer` keep to the query's modes; with every mode chosen a search is exactly the
+search without a choice. A change to or from a trip of a mode left out cannot happen, since that
+trip is never boarded.
+
 **Destination pruning.** Once something has reached the destination at 08:42, any label that
 arrives somewhere at 08:42 or later, with no fewer trains and no better band, cannot lead
 anywhere better and is dropped.
@@ -311,8 +320,9 @@ only way on leaves more than 24 hours after the window gets no journey.
    earlier than this option. If there is none, the saving and the bet are `null`.
 5. **Fallbacks (D9).** For every tight (or official-only) transfer of an aggressive option the
    engine asks: if I miss it, standing on the platform where I got off at my arrival time, what
-   is the best *conservative* way on? The missed train and the train I got off are excluded.
-   The fallback is cached per transfer.
+   is the best *conservative* way on? The missed train and the train I got off are excluded,
+   and so is every trip of a mode the query leaves out (decision D34). The fallback is cached
+   per transfer.
 6. **The bet** (formula in `docs/risk-model.md`) covers all tight and official-only transfers in
    order:
    - the expected arrival is "miss the first, take its fallback" + "make the first, miss the
@@ -346,19 +356,25 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 
 1. **The window.** No journey from the origin to the destination takes less than the shortest
    ride between them (`search/bounds`): a shortest path over the complexes, each edge the
-   shortest ride between two consecutive stops of any trip in the timetable searched (planned,
-   or with realtime times), changes and dwell times left out. Nothing leaving after `deadline −
-   shortest ride` can arrive in time, so the window ends there and holds the `window_s` seconds
-   before it; a journey longer than the window is found. When the caller passes `now`, the
-   window starts no earlier than `now`: a train that has left is neither an option nor the
-   reference of a bet. The edges are computed once per timetable (about 25 ms on the fixture
-   snapshot, 65–110 ms on five days), under one lock so that two searches never build the
-   same graph, and kept with it; the shortest path takes under 1 ms. `SearchResult.window`
+   shortest ride between two consecutive stops of any trip of one mode in the timetable searched
+   (planned, or with realtime times), changes and dwell times left out. The path uses only the
+   edges of the query's modes (decision D34), so it is never shorter than over every mode and
+   still never longer than a journey on those modes: leaving out a fast mode (a bus of 10 minutes)
+   moves the window back to where a slower journey on the other modes (a train of 90 minutes) can
+   still leave, where a bound over every mode would have searched too late. Nothing leaving after
+   `deadline − shortest ride` can arrive in time, so the window ends there and holds the
+   `window_s` seconds before it; a journey longer than the window is found. When the caller
+   passes `now`, the window starts no earlier than `now`: a train that has left is neither an
+   option nor the reference of a bet. The edges (one per pair of complexes and mode) are
+   computed once per timetable (about 25 ms on the fixture snapshot, 65–110 ms on five days),
+   under one lock so that two searches never build the same graph, and kept with it; the
+   shortest path takes under 1 ms. `SearchResult.window`
    gives the window searched. When nothing is found, `arrive_by_empty` says why:
    - `past`: nothing leaving at `now` or later arrives by the deadline (no train you can still
      take arrives by then). Either the window would end before `now` (the window is null), or
      `now` cut the window's start and what is left of it holds no journey in time;
-   - `unreachable`: no rides connect the two stations (the window is null);
+   - `unreachable`: no rides of the query's modes connect the two stations (the window is
+     null);
    - null: a window that `now` did not cut holds no journey in time.
 2. **The search.** Both passes run the range search above over the origin's departures in the
    window. No train leaving after the deadline is boarded (the search's `board_until` is the
@@ -467,7 +483,7 @@ possible answers:
 |---|---|
 | `found` | The transfer is in the baseline or aggressive results. |
 | `trip-not-in-snapshot` | A train id is not in this timetable. |
-| `no-path` | Unknown station; a train does not call there; a train does not let passengers off or on there; it is cancelled (realtime); or no legal walking path exists. |
+| `no-path` | Unknown station; a train does not call there; a train does not let passengers off or on there; it is cancelled (realtime); it is of a mode the query leaves out (decision D34); or no legal walking path exists. |
 | `infeasible` | Needed > available, with the full time breakdown of your personal model (of the conservative model when yours has no path). |
 | `outside-window` | The inbound train cannot be reached from the origin leaving inside the window, or the destination cannot be reached after the onward train. |
 | `max-transfers` | A journey through this transfer needs more transfers than allowed (says how many). |
@@ -476,7 +492,8 @@ possible answers:
 | `below-confidence-floor` | The pass-2 journey that matches or beats the best journey through it is a bet whose chance of making all its transfers is below the profile's confidence floor, so it is not shown. That bet's itinerary (it need not use the transfer itself), its chance (`pMake`) and the floor are returned. |
 
 The detail of `no-path` and `outside-window` has a code (see "Codes of the explanations"):
-`no-path.unknown-station`, `no-path.cancelled`, `no-path.does-not-call`, `no-path.no-alighting`,
+`no-path.unknown-station`, `no-path.cancelled`, `no-path.mode-not-chosen` (a train of a mode the
+query leaves out), `no-path.does-not-call`, `no-path.no-alighting`,
 `no-path.no-boarding`, `no-path.no-walking-path`, `outside-window.inbound-unreachable`,
 `outside-window.destination-unreachable` and `outside-window.not-returned`.
 
@@ -518,7 +535,11 @@ searches with the same pass-2 rules:
   changes involving a bus: the gates by the trips' modes (also at a stop served by tram and bus,
   in the Python models and the search), the street heuristic, the official-style times and an
   onward bus at a stop that is not a timing point (the DSL's `trip(..., approximate=...)` names
-  the stations where a trip's times are an estimate).
+  the stations where a trip's times are an estimate). `test_modes.py` covers a query's modes
+  (decision D34): a mode left out is never boarded (the options, the bets, their fallbacks, the
+  departures from the origin), every mode chosen gives exactly the result without a choice, the
+  arrive-by window over the chosen modes' rides (`unreachable` when none connect the stations),
+  and `fallback_from`, `refine` and `explain_transfer` with modes.
 - **A brute-force reference** (`testing/reference`) answers the same question by plain recursion
   over stop events:
   - "from every departure in the window, what is the earliest arrival with 1, 2, … trains,
@@ -528,8 +549,10 @@ searches with the same pass-2 rules:
   Property tests (hypothesis, `test_properties.py`) build 1,000 random networks per run, with
   trips anchored to each other's arrivals (so tight connections are common). They include
   trip-specific official rules, realtime overlays (delays, skipped stops, cancellations, platform
-  changes), calibration, trips after midnight and on the next service date, and both whistle
-  settings. The tests check that:
+  changes), calibration, trips after midnight and on the next service date, both whistle
+  settings, trips of every mode (buses also at tram stops) and, in a third of them, a choice of
+  modes (the reference then boards only trips of those modes, and no journey of either pass
+  rides another). The tests check that:
   - pass 1 finds **exactly** the reference's best journeys (departure, arrival, trains);
   - pass 2 finds every best journey of a second reference that changes wherever your personal
     model *or* the official rules allow (the exhaustive pass-2 reference);
@@ -575,7 +598,8 @@ searches with the same pass-2 rules:
   departures before `now`, `past` and `unreachable`, a deadline after midnight with trips over
   24:00 and of the next service date, both DST days (the window counts elapsed seconds),
   origin = destination, and the age of realtime data. A property (300 networks) checks that the
-  shortest ride never exceeds any journey of the exhaustive reference.
+  shortest ride never exceeds any journey of the exhaustive reference, and with modes left out
+  never any journey on the modes chosen, nor falls below the bound over every mode.
 - **Benchmark.** `make bench` times ten one-hour, four-transfer queries (Monday 14 December 2026
   08:00, Running profile) and five arrive-by queries (arrive by 10:00 that day, three-hour window,
   four transfers) and two long arrive-by journeys (Maastricht → Groningen and Vlissingen →
@@ -613,7 +637,8 @@ results, caches and benchmark do not depend on them.
   you would need and the official-only check from it). A bet's change keeps the fallback it
   had: missing it still leads there. A change that needs a fallback and has none (it became
   tight or official-only) gets the conservative continuation the search's fallback code finds
-  (`_fallback`, decision D9, with up to `DEFAULT_MAX_TRIPS` rides). The bet uses the search's
+  (`_fallback`, decision D9, with up to `DEFAULT_MAX_TRIPS` rides, boarding only the `modes`
+  given: the search's, decision D34). The bet uses the search's
   formulas (`bet_of`, and the deadline bet with the latest official journey's departure and
   arrival; the probability and lateness sums are one shared helper). `refine` raises
   `ValueError` when the rides do not meet or one of them cannot be taken (`unusable_rides`).
@@ -697,21 +722,30 @@ directory), the station maps (`SPRINTER_STATIONS_DIR`) and the delay model
 outcome log (decision D19).
 
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`):
-  `departAfter` or `arriveBy` (exactly one), two different stations, and an optional window
-  (one hour after `departAfter`, three hours before `arriveBy` when absent). It answers a
+  `departAfter` or `arriveBy` (exactly one), two different stations, an optional window
+  (one hour after `departAfter`, three hours before `arriveBy` when absent) and optional
+  `modes` (decision D34: at least one, each once, all of them modes of the timetable in service,
+  `TimetableStatus.modes`; otherwise 422 `invalid-request` naming `body.modes`; absent: every
+  mode). It answers a
   `SearchView`: the id of the snapshot the engine searched, which question was asked
   (`timeMode`) and the deadline, the query as planned, the engine's result as `to_json` writes
   it, a lookup that names every station, platform and trip index the result uses (a trip with
-  its train number, product, line (GTFS `route_short_name`), headsign and mode), and whether
-  realtime data and calibration were applied. The API passes its clock as `now`.
+  its train number, product, line, headsign and mode), and whether
+  realtime data and calibration were applied. The API passes its clock as `now`. A trip's line
+  (`views.line_of`, decision D33) is its route's GTFS `route_short_name`; for a train only when
+  that holds a digit ("IC37", "RB51"), since one without ("Sprinter", "Intercity") is a product
+  name; null for an empty name.
 - **Station options.** `GET /api/station-options` lists every station complex of the timetable
-  in service, sorted by name (`views.station_options`, built once per timetable): id, name, NS
+  in service where some trip lets passengers board or alight, sorted by name
+  (`views.station_options`, built once per timetable): id, name, NS
   code, position to 5 decimals (none for the position 0, 0, which GTFS-NL gives the stations
   abroad), other names from `config/station-aliases.yaml` (by lower-case NS code, read with
   `sprinter_contracts.yamlio` and checked by the `StationAliases` contract; a file that cannot be
   read gives none and a warning in the log) and then the names of the stop areas merged into
-  it, its `modes` (`views.complex_modes`: the modes of its platforms and of the trips that call
-  at them, sorted, so a stop served by tram and bus, a tram platform in the snapshot, holds both),
+  it, its `modes` (`views.complex_modes`: the modes of the trips that let passengers board at one
+  of its platforms, at a stop before the trip's last, or alight, at a stop after its first,
+  sorted, so a stop served by tram and bus, a tram platform in the snapshot, holds both when
+  both stop there; a complex with none, served only on demand, is left out of the list),
   and `nearestExcluded` for a station without a position or named "Onbekend" (RET metro stop
   areas). `complex_modes` reads the stop events in slices of `EVENT_CHUNK` (2^20) to keep its
   temporary arrays small. The app works out the nearest stop and the nearest train station on
@@ -729,8 +763,9 @@ outcome log (decision D19).
   numbers and service date, the re-estimate places the trains with the compositions the server
   already holds for coach advice (never a new NS call).
 - **Coach advice** (`sprinter_api/coach.py`, decision D30). `POST /api/coach` takes one
-  itinerary of a search as the search returned it, the search's snapshot id, deadline and
-  `askedAt` (the moment its realtime age was measured against). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
+  itinerary of a search as the search returned it, the search's snapshot id, deadline,
+  `askedAt` (the moment its realtime age was measured against) and modes (a fallback `refine`
+  searches again boards only those; decision D34). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
   422 for rides or changes that do not belong to it) on the timetable with the overlay a search
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary

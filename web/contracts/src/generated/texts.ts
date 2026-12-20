@@ -131,6 +131,11 @@ export const DIAGNOSIS_PARAMS = {
     "trainNumber",
     "tripId"
   ],
+  "no-path.mode-not-chosen": [
+    "trainNumber",
+    "tripId",
+    "mode"
+  ],
   "no-path.does-not-call": [
     "trainNumber",
     "tripId",

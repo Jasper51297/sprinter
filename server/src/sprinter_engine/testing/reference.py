@@ -6,7 +6,7 @@ times."""
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 from ..realtime.overlay import EffectiveEvents
 from ..types import TimetableSnapshot
@@ -27,14 +27,17 @@ def reference_front(
     window_end: float,
     max_rides: int,
     board_until: float = math.inf,
+    modes: Collection[str] | None = None,
 ) -> Front:
     """Every journey that boards at the origin inside the window, rides, changes only where
     ``needed`` allows (needed ≤ departure − arrival, boarding and alighting permitted, never to
-    the same trip), boards no train leaving after ``board_until``, never gets off at the origin
-    again, and ends at the destination. Returns the Pareto front over (leave later, arrive
-    earlier, fewer rides)."""
+    the same trip), boards no train leaving after ``board_until`` and no trip whose mode is not
+    in ``modes`` (None: every mode), never gets off at the origin again, and ends at the
+    destination. Returns the Pareto front over (leave later, arrive earlier, fewer rides)."""
     trip_of = snap.events.trip_idx
     platform_complex = [p.complex_idx for p in snap.platforms]
+    route_mode = [str(r.mode) for r in snap.routes]
+    trip_route = snap.trips.route_idx
 
     def complex_of(e: int) -> int:
         return platform_complex[int(ev.platform_idx[e])]
@@ -43,9 +46,12 @@ def reference_front(
         t = snap.trips[int(trip_of[e])]
         return t.first_event + t.event_count - 1
 
+    def allowed(e: int) -> bool:
+        return modes is None or route_mode[int(trip_route[int(trip_of[e])])] in modes
+
     boardable: list[list[int]] = [[] for _ in snap.complexes]
     for e in range(snap.events.length):
-        if ev.pickup[e] == 0 and e < last_of(e):
+        if ev.pickup[e] == 0 and e < last_of(e) and allowed(e):
             boardable[complex_of(e)].append(e)
     memo: dict[tuple[int, int], float] = {}
 

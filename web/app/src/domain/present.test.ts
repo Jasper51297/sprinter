@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Platform and ride labels for every mode, in both languages: a rail platform by its code, a metro
 // platform without one, a tram or bus stop with or without its code, and an unknown platform; a
-// bus ride by its line and where it goes.
+// metro, tram or bus ride by its line and where it goes, and a train with its line (decision D33).
 import type { SearchLookup, TripInfo } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { setLanguageChoice } from '../i18n/index.ts';
@@ -83,19 +83,31 @@ describe('platform labels', () => {
     expect(platformLabel(LOOKUP, 2, 'bus')).toBe('halte A');
   });
 
-  it('names a tram ride by its mode when it has no product or number', () => {
-    expect(tripLabel(LOOKUP, 0)).toBe('Tram');
-    expect(rideLabel(LOOKUP, 0)).toBe('Tram');
+  it('names a tram or metro ride by its line, and its leg with where it goes', () => {
+    expect(tripLabel(LOOKUP, 0)).toBe('Tram 9');
+    expect(rideLabel(LOOKUP, 0)).toBe('Tram 9 → Scheveningen');
+    const metro = { ...LOOKUP, trips: { 0: { ...TRAM, mode: 'metro', line: 'A' } as TripInfo } };
+    expect(tripLabel(metro, 0)).toBe('Metro A');
+    expect(rideLabel(metro, 0)).toBe('Metro A → Scheveningen');
+    const plain = { ...LOOKUP, trips: { 0: { ...TRAM, line: null, headsign: null } } };
+    expect([tripLabel(plain, 0), rideLabel(plain, 0)]).toEqual(['Tram', 'Tram']);
+  });
+
+  it('names a train by its line and number, and its leg with its product and direction', () => {
+    expect(tripLabel(LOOKUP, 3)).toBe('IC28 2811');
+    expect(rideLabel(LOOKUP, 3)).toBe('Intercity IC28 2811 → Utrecht Centraal');
+    // Without a line (the server gives none for a short name without a digit): as before.
+    const old = { ...LOOKUP, trips: { 0: { ...LOOKUP.trips[3], line: null } as TripInfo } };
+    expect(tripLabel(old, 0)).toBe('Intercity 2811');
+    expect(rideLabel(old, 0)).toBe('Intercity 2811 → Utrecht Centraal');
+    setLanguageChoice('nl');
+    expect(rideLabel(LOOKUP, 3)).toBe('Intercity IC28 2811 → Utrecht Centraal');
   });
 
   it('names a bus ride by its line, and a bus leg with where it goes', () => {
     expect(tripLabel(LOOKUP, 1)).toBe('Bus 12');
     expect(rideLabel(LOOKUP, 1)).toBe('Bus 12 → Zeist Busstation');
     expect([tripLabel(LOOKUP, 2), rideLabel(LOOKUP, 2)]).toEqual(['Bus', 'Bus']);
-    expect([tripLabel(LOOKUP, 3), rideLabel(LOOKUP, 3)]).toEqual([
-      'Intercity 2811',
-      'Intercity 2811',
-    ]);
     expect(tripLabel(LOOKUP, 7)).toBe('Unknown train');
     // A search saved by an earlier app version has no line.
     const saved = { ...LOOKUP, trips: { 0: { ...TRAM, mode: 'bus' } as TripInfo } };

@@ -20,12 +20,12 @@ learning setting. Decisions D3, D16–D20 and CLAUDE.md rules 4, 9 and 10 set th
 | Accounts | `accounts`: random id, username, WebAuthn user handle, role, created, last day of use, disabled, when the privacy notice was accepted, active profile | Usernames are chosen by people and may identify them. |
 | Outcome logs | `outcomes`, per account; in `/data/sprinter.db` (SQLite, mode 0600) | Personal: which trains someone took, where and when. |
 | Learning settings, profiles | `settings` and `profiles`, per account | Little by themselves; they travel with the account. |
-| Favourites, app settings | `favourites` (the ordered list of from–to station pairs with the account's own labels, decision D25) and `accounts.onboarded`, per account | Favourites show which journeys someone makes often; their labels are free text. |
+| Favourites, app settings | `favourites` (the ordered list of from–to station pairs with the account's own labels, decision D25), `accounts.onboarded` and the modes left out of searches (`settings`, key `excluded-modes`, decision D34), per account | Favourites show which journeys someone makes often; their labels are free text. |
 | What was learned | the API process's memory only, per account: speed factors, corrections per platform pair and time bucket, the history per station and pair, and up to 4 engines built with them | Derived from an outcome log: it shows which stations someone uses. |
 | Audit log | `audit`: time, actor id, action, target id | Who did what to which account; no journeys, usernames or addresses. |
 | Pre-migration copies | `/data/sprinter.schema<version>.db` (mode 0600) | The database as it was before a schema migration, deleted rows included. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
-| The phone | the session cookie, and the latest search result in IndexedDB; on a phone the single-user app was used on, its device token, until the claim or until the app sees that an admin exists | The cookie is the account's credential in that browser. |
+| The phone | the session cookie, and the latest search's answers (with the pages "Earlier" and "Later" added) in IndexedDB; on a phone the single-user app was used on, its device token, until the claim or until the app sees that an admin exists | The cookie is the account's credential in that browser. |
 
 ## Accounts
 

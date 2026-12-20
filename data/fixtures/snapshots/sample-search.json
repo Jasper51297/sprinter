@@ -25,7 +25,8 @@
     },
     "maxTransfers": 3,
     "arriveBy": null,
-    "earlierS": 0
+    "earlierS": 0,
+    "modes": null
   },
   "result": {
     "baseline": [
@@ -3942,7 +3943,7 @@
         "id": "403994104@20261214",
         "trainNumber": "28529",
         "product": "Intercity",
-        "line": "Intercity",
+        "line": null,
         "headsign": "Groningen",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3969,7 +3970,7 @@
         "id": "403999781@20261214",
         "trainNumber": "28533",
         "product": "Intercity",
-        "line": "Intercity",
+        "line": null,
         "headsign": "Groningen",
         "mode": "rail",
         "serviceDate": "20261214"
@@ -3978,7 +3979,7 @@
         "id": "404002614@20261214",
         "trainNumber": "28531",
         "product": "Intercity",
-        "line": "Intercity",
+        "line": null,
         "headsign": "Leeuwarden",
         "mode": "rail",
         "serviceDate": "20261214"

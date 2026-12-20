@@ -246,8 +246,15 @@
     },
     "AccountSettings": {
       "additionalProperties": false,
-      "description": "``GET``/``PUT /api/account/settings``: the account's settings of the app.",
+      "description": "``GET /api/account/settings``, and the answer to ``PUT``: the account's settings of the\napp.",
       "properties": {
+        "excludedModes": {
+          "description": "The modes the account leaves out of its searches (decision D34), sorted; empty: every mode. The app sends the timetable's other modes with each search (SearchRequest.modes).",
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
+        },
         "onboarded": {
           "description": "True once the account has seen the first-run walkthrough.",
           "type": "boolean"
@@ -257,6 +264,41 @@
         "onboarded"
       ],
       "title": "AccountSettings",
+      "type": "object"
+    },
+    "AccountSettingsUpdate": {
+      "additionalProperties": false,
+      "description": "``PUT /api/account/settings``: the settings to change. A field left out (or null) keeps\nits stored value; the answer is the whole ``AccountSettings``.",
+      "properties": {
+        "excludedModes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The modes to leave out of searches (decision D34); empty: every mode."
+        },
+        "onboarded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "True once the account has seen the first-run walkthrough."
+        }
+      },
+      "title": "AccountSettingsUpdate",
       "type": "object"
     },
     "AccountView": {
@@ -1945,6 +1987,22 @@
         "itinerary": {
           "$ref": "#/$defs/Itinerary"
         },
+        "modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The search's query.modes (decision D34): a fallback the server searches again boards only trips of these modes. Null or absent: every mode."
+        },
         "profileId": {
           "$ref": "#/$defs/ProfileId"
         },
@@ -1959,7 +2017,8 @@
         "profileId",
         "itinerary",
         "deadline",
-        "askedAt"
+        "askedAt",
+        "modes"
       ],
       "title": "CoachRequest",
       "type": "object"
@@ -4229,6 +4288,21 @@
           "minimum": 0,
           "type": "integer"
         },
+        "modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The modes whose trips the search may board, sorted (decision D34); null: every mode."
+        },
         "profile": {
           "$ref": "#/$defs/MobilityProfile"
         },
@@ -4249,7 +4323,8 @@
         "profile",
         "maxTransfers",
         "arriveBy",
-        "earlierS"
+        "earlierS",
+        "modes"
       ],
       "title": "Query",
       "type": "object"
@@ -5917,6 +5992,22 @@
           "minimum": 0,
           "type": "integer"
         },
+        "modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Board only trips of these modes (decision D34), each once; they must be modes of the server's timetable (TimetableStatus.modes; 422 otherwise). Null or absent: every mode."
+        },
         "profileId": {
           "$ref": "#/$defs/ProfileId"
         },
@@ -6651,7 +6742,7 @@
           "description": "Longitude (WGS84, 5 decimals); null likewise."
         },
         "modes": {
-          "description": "The modes of the station's stops and of the trips that call there, each once, sorted by name: ['bus', 'rail'] for a station with bus stops.",
+          "description": "The modes of the trips that let passengers board or alight at the station, each once, sorted by name: ['bus', 'rail'] for a station with bus stops (a bus at a stop served by tram and bus counts as bus). The list holds only stations where some trip lets passengers board or alight.",
           "items": {
             "$ref": "#/$defs/Mode"
           },
@@ -7029,6 +7120,13 @@
             }
           ]
         },
+        "modes": {
+          "description": "The modes of the timetable's trips, sorted by name: what a search may choose from (SearchRequest.modes, decision D34). Empty without a timetable.",
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
+        },
         "serviceDates": {
           "description": "Service days covered (YYYYMMDD, Amsterdam).",
           "items": {
@@ -7076,7 +7174,8 @@
         "ageS",
         "validFrom",
         "validTo",
-        "serviceDates"
+        "serviceDates",
+        "modes"
       ],
       "title": "TimetableStatus",
       "type": "object"
@@ -7357,7 +7456,7 @@
               "type": "null"
             }
           ],
-          "description": "The line's public name (GTFS route_short_name: '12' for a bus, 'E' for a metro); null when the timetable has none."
+          "description": "The line's public name, from GTFS route_short_name (decision D33): for a metro, tram or bus its short name ('E', '9', '12'); for a train its short name only when that holds a digit ('IC37', 'S47', 'RB51'), since a short name without one ('Sprinter', 'Intercity') is a product name. Null when there is none."
         },
         "mode": {
           "$ref": "#/$defs/Mode"

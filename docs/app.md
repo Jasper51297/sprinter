@@ -97,8 +97,10 @@ wait for "Try again" or a new sign-in, so a refused request never adds failed at
 itself.
 
 **What the app keeps on the phone** (IndexedDB database `sprinter`, store `kv`,
-`web/app/src/storage/db.ts`): the latest search result with the time it arrived and the id of
-the account it belongs to, so results and live mode survive a restart, and the stations of that
+`web/app/src/storage/db.ts`): the latest search's answers (its pages: the first answer and those
+"Earlier" and "Later" added, each with the time it arrived; a search saved by an earlier version,
+one answer, is read as one page) and the id of the account they belong to, so results and live
+mode survive a restart, and the stations of that
 account's latest searches (`recentStations`, at most 8 ids). Both are shown again only to that
 account, and deleted whenever the server says nobody is signed in (at start, after signing out,
 after the session ended by itself, after deleting the account). The phone also keeps the
@@ -400,7 +402,8 @@ so typing replaces it. Typing shows up to eight matching stations from the serve
 with Enter (the field is an ARIA combobox and its list a listbox, so focus stays in the field).
 How many stations match is announced to screen readers (the live region is always in the page,
 so its first count is read out too). The list holds train stations and metro, tram and bus
-stops (each a complex of the server's timetable). Each entry shows the name, the name it matched
+stops (each a complex of the server's timetable where some trip lets passengers board or alight,
+and served by a mode chosen in Settings: decision D34). Each entry shows the name, the name it matched
 in brackets when that is another name ("Stadhuis (Weena)"), and a train station's code ("UT");
 a stop that is not a train station shows its modes instead, in the order train, metro, tram,
 bus, ferry ("Amsterdam, Leidseplein Tram · Bus"), from the option's `modes`. With nothing typed,
@@ -410,9 +413,10 @@ field that already has focus opens its list again.
 
 **Use my location** (decision D26, `web/app/src/domain/location.ts`). The browser asks you once
 whether Sprinter may use your position; the app asks for it once per tap (a position up to a
-minute old will do, within 15 s). The nearest stop of any mode and the nearest train station
-(an option whose `modes` holds rail) are worked out on the phone, from the positions in the
-station list, skipping stations without a position and those the server flags
+minute old will do, within 15 s). The nearest stop served by a chosen mode and the nearest train
+station (an option whose `modes` holds rail, when trains are chosen) are worked out on the phone,
+from the positions in the station list, skipping stations without a position and those the
+server flags
 (`nearestExcluded`: stations abroad, RET "Onbekend" stop areas). The field shows the nearest
 stop, and a line under it says "Nearest station: Schiedam Centrum, 350 m away." for a train
 station, or "Nearest stop: Schiedam, Broersvest, 10 m away." for another stop; then a button
@@ -475,11 +479,12 @@ Running (decision M10); the chosen profile is stored with the account
 (`PUT /api/profiles/active`), and a refused change is undone with the reason. The Search button
 sits at the bottom of the screen, within reach of your thumb.
 
-A search asks `POST /api/search` with at most three changes and your active profile's id (the
-server plans with the profile stored under that id): leaving, for departures in the hour after
+A search asks `POST /api/search` with at most three changes, your active profile's id (the
+server plans with the profile stored under that id) and the modes chosen in Settings (`modes`,
+decision D34): leaving, for departures in the hour after
 the time (`departAfter`, `SEARCH_LIMITS.defaultWindowS`); arriving, for journeys arriving by the
 time that depart in the 3 hours before it (`arriveBy`, `SEARCH_LIMITS.defaultArriveByWindowS`).
-A request carries one of the two, never both.
+A request carries one of the two, never both. A favourite searches with the modes chosen too.
 
 Under the time choice the screen shows which days the server's timetable covers ("Timetable on
 your server: Mon 14 Dec – Tue 15 Dec.", from `GET /api/status`; the server's
@@ -502,9 +507,12 @@ At the top, one line says whether the server applied its live data to this searc
   unavailable", "live data is for another timetable" or "live data too old".
 
 **Refreshing by itself.** While the results are visible and an option they show still departs
-ahead, the app asks the same question again every 60 s (same stations, departure time, window
-and profile; the server uses its current live data), within the server's rate limits
-(`web/app/src/live/auto-refresh.ts`). A line says how fresh the answer is ("Updated 12 s ago. It
+ahead, the app asks the same question again every 60 s (same stations, departure time, window,
+earlier departures, profile and modes; the server uses its current live data), within the
+server's rate limits (`web/app/src/live/auto-refresh.ts`). With pages added by "Earlier" or
+"Later", it asks every page's question again, one request after another, and shows the new
+answers together once all arrived (a failure keeps them all as they were); the minute counts
+from the oldest page's answer. A line says how fresh the answer is ("Updated 12 s ago. It
 updates by itself every minute while this screen is open."). It pauses while the page is hidden
 and asks at once when the page is shown again a minute or more after the last answer. After a
 failure the line says why and the next attempt waits the server's `Retry-After` (a rate limit),
@@ -562,8 +570,9 @@ later than the latest official option and still arrives in time if you make its 
 An arrive-by answer can be empty for a reason the server names (`result.arriveByEmpty`); the
 screen then says it instead of showing the two lists: `past`, "Nothing leaving now or later
 arrives by 09:00. Choose a later time, or leave after a time instead." (also when the clock cut
-the window and nothing left in it arrives in time), or `unreachable`, "No trains, metros, trams or
-buses connect these two stations." An empty answer without a reason shows the lists' own empty lines.
+the window and nothing left in it arrives in time), or `unreachable`, "No rides of the modes
+chosen in Settings connect these two stations." (decision D34). An empty answer without a
+reason shows the lists' own empty lines.
 An answer without options has nothing to keep current, so the refresh line says only how fresh
 it is.
 
@@ -571,17 +580,49 @@ Both lists are in the server's order: by departure, then arrival, then fewer cha
 M17), whatever the chance. With a confidence floor in your profile, the server leaves out bets
 with a known chance below it.
 
+**Earlier and later options** (decision M20, `web/app/src/domain/pages.ts`). Above the bets is
+an **"Earlier options"** button, below the official options a **"Later options"** button. Each
+press is one more search (`POST /api/search`, counted by the server's rate limits like any
+search), for the first search's stations, profile, changes and modes, leaving after a time:
+
+- Later: the hour after the last departure considered: the latest departure of an option shown,
+  or the end of a leaving-after answer's window when that is later (`departAfter` there,
+  `earlierS` 0, `windowS` one hour);
+- Earlier: the hour before the first departure considered (the earliest option shown, or the
+  start of a leaving-after answer's window): `departAfter` there, `earlierS` one hour and
+  `windowS` 0, so the server starts the hour no earlier than its clock (decision M17).
+
+An arrive-by search adds leave-after hours around its options in the same way (its own window
+counts only when it has no option). The new answer's options join both lists in departure order
+(a page keeps the server's own order; of two options that compare equal, the earlier page's
+first), without repeating an itinerary already shown: one with the same trips between the same
+platforms (by their ids, so answers from two timetables compare). Each option keeps the answer it
+came from: its card, its legs, transfer detail, re-estimates, live mode and coach advice use that
+answer's lookup, time mode, profile, snapshot id and moment, so an option added after the server
+switched timetables still works. While a page loads, both buttons are disabled and the pressed
+one reads "Searching…" (after 1.5 s, the note that searching with buses can take a few seconds).
+Under the pressed button a status line says what it found: "4 more options.", "Nothing more
+leaves between 09:00 and 10:00." (the hour the server searched), or why the search failed. Once
+the server's clock cut an hour that Earlier asked for (or the first answer's window) at or after
+the first departure considered, nothing earlier can still be taken: "Earlier options" stays
+disabled with "Earlier departures have left." An answer without a window (no rides connect the
+stations, or nothing arrives in time) has no buttons.
+
 Tapping an option opens it leg by leg: each ride with times and platforms, and each change with
 its platforms, available time and slack. A rail platform reads "platform 5a", a metro platform
 "metro platform", a tram stop "stop A" when GTFS-NL gives it a code and "tram stop" otherwise,
 a bus stop "stop B" or "bus stop" (Dutch: "spoor 5a", "metroperron", "perron A", "tramhalte",
 "halte B", "bushalte"). A stop served by both tram and bus is a tram stop in the timetable; for
 a bus ride, or a change to or from one, it reads as a bus stop (`platformLabel` takes the ride's
-mode). A bus ride reads "Bus 12 → Zeist Busstation": its line (`TripInfo.line`, GTFS
-`route_short_name`) and its headsign, so it can be told apart from the other buses at the stop
-("Bus" without a line, no arrow without a headsign). Elsewhere (the official options' list, live
-mode, logged outcomes) a bus is "Bus 12". A train is named by its product and number ("Intercity
-2811"); another ride without a product name or number by its mode ("Tram"). Every change has a
+mode). A ride reads with its line and where it is going (decision D33; `TripInfo.line`, which
+the server gives from GTFS `route_short_name`, for a train only when it holds a digit): "Tram 9 →
+Scheveningen Noord", "Metro A → Schiedam Centrum", "Bus 12 → Zeist Busstation", and a train
+"Intercity IC37 3718 → Enkhuizen" (its product, line and number), so it can be told apart from
+the others at the stop or platform. Without a line a metro, tram or bus is named by its mode
+("Bus"), and a train by its product and number ("Intercity 2811 → Groningen"); no arrow without a
+headsign. Elsewhere (the official options' list, live mode, logged outcomes) the label is short:
+"Tram 9", "Bus 12", "IC37 3718", or "Intercity 2811" for a train without a line. The train
+number stays wherever it was shown; live mode and coach advice use it. Every change has a
 "Transfer details" button. Tight
 changes also show the chance (with the slack and risk icons) and a "Live mode" button, and a
 bottom button goes live for the tight change with the least slack. The option counts down to its
@@ -804,6 +845,15 @@ id. The form appears once the account's profiles have arrived; a save the server
   kept on this phone (see "Languages"); when the phone cannot store it, the screen says so and
   the language still changes for this visit;
 - **"Show the introduction again"**, which opens the first-run walkthrough (see below);
+- **modes of transport** (decision D34): a switch per mode the server's timetable holds
+  (`TimetableStatus.modes`, in the order Train, Metro, Tram, Bus), all on until the account
+  turns one off. The last mode on cannot be turned off ("At least one mode stays on."). A change
+  is stored with the account at once (`PUT /api/account/settings` with `excludedModes`: the modes
+  left out, so a mode the timetable gains later is on); a refusal says "Not changed:" with the
+  reason and the switches stay as they were. Every search then sends the timetable's other modes
+  (`SearchRequest.modes`; when the stored choice would leave none of the timetable's modes, all of
+  them), and the station fields, the recent stations and "Use my location" offer only stations a
+  chosen mode serves (an option whose `modes` holds one);
 - **your account**: who is signed in, and links to the account screen, the admin screen (admins
   only) and the privacy notice;
 - **your Sprinter server**: the routing engine's state, when the timetable and the delay history
@@ -835,12 +885,14 @@ the reason and leaves the list as it was. Favourites are stored with the account
 included in its export and deleted with it.
 
 **First-run walkthrough** (`components/Walkthrough.tsx`). After sign-in, when the account's
-settings (`GET /api/account/settings`) say `onboarded: false`, a dialog walks through three
+settings (`GET /api/account/settings`, asked for with the profiles after the server's status)
+say `onboarded: false`, a dialog walks through three
 short steps: what a bet is (slack, chance, fallback; never a promise; a Sprinter estimate, not NS
 information), live mode (its verdict words in the active language), and picking a mobility
 profile (the profile chips). It says "Step 1 of 3"; Skip is on every step and Escape skips; Back,
 Next and Done move through it. Done or Skip stores `onboarded: true`
-(`PUT /api/account/settings`), so the walkthrough appears once per account, on any phone; when
+(`PUT /api/account/settings` with only that field: the server changes only the settings a
+request names), so the walkthrough appears once per account, on any phone; when
 that fails it closes anyway and appears again next time. It never opens in live mode or over the
 step-up dialog. Settings can show it again.
 
@@ -955,6 +1007,15 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   (`screens/calibration.test.tsx`): History's summary, the Settings switch and reset (with a
   refusal), the learned correction's note, and the inbound arrival in a logged outcome. The
   in-memory `OutcomeLog` answers `/api/calibration` with a view the test chooses.
+- **Earlier and later options, modes and lines**: the pages of one search merged in departure
+  order without repeats, the span they considered, the next page's request (never before the
+  server's clock) and a page asked again (`domain/pages.test.ts`); the buttons on the results
+  screen, disabled while a page loads, what a press found or why it failed, an added option
+  asking coach advice with its own answer's snapshot, and the pages across a restart and a
+  refresh (`screens/more-options.test.tsx`); the modes in Settings, stored with the account, at
+  least one on, a refusal said, each search naming the modes chosen and the station picker
+  offering only stations they serve (`screens/modes.test.tsx`); ride labels with lines for every
+  mode in both languages (`domain/present.test.ts`).
 - **Tabs, links and sessions** (`screens/sessions.test.tsx`, `link.test.ts`): a link token
   gone from the address before the first request, never pushed into the history (going back
   never finds it), with a trailing "." dropped, an incomplete one said, and one opened while
@@ -1056,7 +1117,9 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   sign-out and sign-in without a username, and the claim with the device token left in
   IndexedDB, all with Chromium's virtual authenticator (CDP `WebAuthn`, discoverable credentials,
   user verification), the stand-in checking each answer's challenge, origin and ceremony type and
-  at sign-in the credential and user handle; a search (the request body, the results); realtime
+  at sign-in the credential and user handle; a search (the request body, the results); "Later
+  options" adding the next hour to the lists, and a mode turned off in Settings stored with the
+  account and left out of the next search (`more.spec.ts`); realtime
   in a result (live data 20 s old and a delayed arrival, then planned times after Refresh); signed
   out, the sign-in screen with nothing asked but the auth state; no connection, then "Try again";
   with the service worker

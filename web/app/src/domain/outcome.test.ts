@@ -72,7 +72,7 @@ describe('buildOutcomeRecord', () => {
       station: 'Rotterdam Centraal',
       fromPlatform: 'platform 6',
       toPlatform: 'platform 14',
-      inbound: 'Sprinter 5019',
+      inbound: 'S51 5019',
       onward: 'Intercity 28531',
     });
     // What the app builds is what the server accepts.

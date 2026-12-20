@@ -19,6 +19,7 @@ from sprinter_engine.transfer import TransferModels
 from sprinter_engine.types import (
     MobilityProfile,
     Query,
+    RideLeg,
     SearchResult,
     TimetableSnapshot,
     TransferContext,
@@ -198,11 +199,17 @@ def check_arrive_by(
     rides = max(1, query.max_transfers + 1)
     o, d = complex_idx[query.from_], complex_idx[query.to]
 
+    modes = query.modes
+
     def in_time(first: float, last: float, needed: Any) -> Any:
         return deadline_points(
-            reference_front(snap, ev, needed, o, d, first, last, rides), deadline
+            reference_front(snap, ev, needed, o, d, first, last, rides, modes=modes), deadline
         )
 
+    # Decision D34: no itinerary rides a mode the query leaves out.
+    for it in (*result.baseline, *result.aggressive):
+        ridden = [leg for leg in it.legs if isinstance(leg, RideLeg)]
+        assert modes is None or all(leg.mode in modes for leg in ridden)
     window = result.window
     earliest = -math.inf if now is None else now
     if window is None:
@@ -222,13 +229,14 @@ def check_arrive_by(
     # Nothing leaving after the window arrives by the deadline, whatever the change rules.
     assert in_time(end + 1, deadline, lambda *_: 0) == []
     expected = deadline_points(
-        reference_front(snap, ev, official, o, d, start, deadline, rides), deadline
+        reference_front(snap, ev, official, o, d, start, deadline, rides, modes=modes), deadline
     )
     baseline = sorted((it.departure, it.arrival, it.transfers + 1) for it in result.baseline)
     assert baseline == expected
     latest = max(expected, default=None)
     best2 = deadline_points(
-        reference_front(snap, ev, personal_or_official, o, d, start, deadline, rides), deadline
+        reference_front(snap, ev, personal_or_official, o, d, start, deadline, rides, modes=modes),
+        deadline,
     )
     for it in result.aggressive:
         assert start <= it.departure <= deadline and it.arrival <= deadline

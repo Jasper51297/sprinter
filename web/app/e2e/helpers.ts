@@ -19,6 +19,7 @@ import {
   DEFAULT_PROFILES,
   PROFILE_ORDER,
   type AccountSettings,
+  type AccountSettingsUpdate,
   type AuthState,
   type Favourite,
   type FavouriteView,
@@ -88,6 +89,7 @@ export function status(now: number): StatusView {
       validFrom: null,
       validTo: null,
       serviceDates: ['20261214', '20261215'],
+      modes: ['bus', 'metro', 'rail', 'tram'],
     },
     stations: { source: 'network', builtAt: null, ageS: null },
     delays: { source: 'network', builtAt: now - 7 * 86400, ageS: 7 * 86400 },
@@ -123,6 +125,11 @@ export function sampleFor(request: SearchRequest): SearchView {
       departAfter: arriveBy === null ? (request.departAfter ?? null) : null,
       arriveBy,
       profile: DEFAULT_PROFILES[request.profileId],
+      // As the server: 30 min of earlier departures unless the request names them (decision
+      // M17), and the modes the request chose (decision D34).
+      earlierS: arriveBy === null ? (request.earlierS ?? 1800) : 0,
+      windowS: request.windowS ?? view.query.windowS,
+      modes: request.modes ?? null,
     },
   };
 }
@@ -325,9 +332,15 @@ export async function fakeServer(
       }
       case 'GET /api/account/settings':
         return route.fulfill({ json: server.settings });
-      case 'PUT /api/account/settings':
-        server.settings = body as AccountSettings;
+      case 'PUT /api/account/settings': {
+        // The server changes only the settings the update names.
+        const update = body as AccountSettingsUpdate;
+        server.settings = {
+          onboarded: update.onboarded ?? server.settings.onboarded,
+          excludedModes: update.excludedModes ?? server.settings.excludedModes ?? [],
+        };
         return route.fulfill({ json: server.settings });
+      }
       case 'GET /api/status':
         return route.fulfill({ json: status(now) });
       case 'GET /api/station-options':

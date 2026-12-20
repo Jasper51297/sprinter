@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import yaml
 
@@ -30,8 +31,14 @@ from sprinter_api.app import accepts_gzip
 from sprinter_api.engine_host import _station_aliases
 from sprinter_api.limits import Limits, LimitSettings
 from sprinter_api.outcomes import SCHEMA_VERSION, OutcomeStore, backup_path
-from sprinter_api.views import station_options
-from sprinter_contracts.account import AccountExport, AccountSettings, Favourite, FavouritesView
+from sprinter_api.views import line_of, station_options
+from sprinter_contracts.account import (
+    AccountExport,
+    AccountSettings,
+    AccountSettingsUpdate,
+    Favourite,
+    FavouritesView,
+)
 from sprinter_contracts.aliases import StationAliases, load_station_aliases
 from sprinter_contracts.modes import load_mode_config
 from sprinter_contracts.search import SearchView, StationOption
@@ -238,6 +245,7 @@ def test_station_options_without_a_position_or_name_and_with_aliases_by_code() -
         .station("a", "Onbekend", ["1"])
         .station("b", "Bergen", ["1"], iff_code="BGN")
         .station("c", "Cuijk", ["1"])
+        .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "08:10"), ("c", "1", "08:20")])
         .build()
     )
     snap = net.snapshot
@@ -268,27 +276,48 @@ def test_station_options_without_a_position_or_name_and_with_aliases_by_code() -
     assert {o["id"]: o["lat"] for o in station_options(nan)}["stoparea:b"] is None
 
 
-def test_station_options_list_the_modes_of_the_stops_and_of_the_trips_that_call() -> None:
-    """A station with bus stops holds bus; a stop served by tram and bus (a tram stop in the
-    snapshot) holds both when a bus calls there; a stop where nothing calls keeps its own mode."""
+def test_station_options_list_the_modes_of_the_trips_that_let_passengers_on_or_off() -> None:
+    """A station's modes are those of the trips that let passengers board or alight there: a
+    bus at a stop served by tram and bus (a tram stop in the snapshot) is a bus; a train that
+    calls at Utrecht Centraal adds rail, the station's tram stop where nothing calls adds
+    nothing. A stop where nothing calls, or every trip calls only on demand (pickup and drop-off
+    type 2 or 3), is not offered at all (decision D32)."""
     net = (
         network(modes=ALL_MODES)
         .station("ut", "Utrecht Centraal", ["5", (None, "tram"), ("A", "bus")])
         .station("nd", "Utrecht, Neude", [(None, "tram")])
         .station("dw", "Utrecht, Dorpsweg", [("A", "bus")])
         .station("lp", "Utrecht, Leeg", [(None, "tram")])
+        .station("od", "Utrecht, Op afroep", [("A", "bus")])
+        .station("am", "Amersfoort", ["1"])
+        .trip("IC 1", [("am", "1", "07:30"), ("ut", "5", "07:50")])
         .trip("BUS 2", [("ut", "A", "08:00"), ("nd", (None, "tram"), "08:10")], mode="bus")
-        .trip("BUS 3", [("nd", (None, "tram"), "08:20"), ("dw", "A", "08:30")], mode="bus")
+        .trip(
+            "BUS 3",
+            [("nd", (None, "tram"), "08:20"), ("od", "A", "08:25"), ("dw", "A", "08:30")],
+            mode="bus",
+        )
         .build()
     )
-    modes = {o["id"]: o["modes"] for o in station_options(net.snapshot)}
+    snap = net.snapshot
+    on_demand = net.platform_idx("od", ("A", "bus"))
+    calls = snap.events.platform_idx == on_demand
+    events = replace(
+        snap.events,
+        pickup=np.where(calls, 2, snap.events.pickup),
+        drop_off=np.where(calls, 3, snap.events.drop_off),
+    )
+    modes = {o["id"]: o["modes"] for o in station_options(replace(snap, events=events))}
     assert modes == {
-        "stoparea:ut": ["bus", "rail", "tram"],
-        "stoparea:nd": ["bus", "tram"],
+        "stoparea:ut": ["bus", "rail"],
+        "stoparea:nd": ["bus"],
         "stoparea:dw": ["bus"],
-        "stoparea:lp": ["tram"],
+        "stoparea:am": ["rail"],
     }
+    # Without the on-demand flags the stop is offered.
+    assert {o["id"]: o["modes"] for o in station_options(snap)}["stoparea:od"] == ["bus"]
     assert station_options(network().build().snapshot) == []
+    assert station_options(network().station("x", "X", ["1"]).build().snapshot) == []
 
 
 def test_the_alias_file_is_valid_and_names_stations_the_fixture_has(
@@ -467,19 +496,60 @@ def test_stored_favourites_the_contract_refuses_read_as_none(tmp_path: Path) -> 
 # ---- onboarding --------------------------------------------------------------------------------
 
 
+NO_SETTINGS = {"onboarded": False, "excludedModes": []}
+
+
 def test_the_onboarding_setting_is_per_account(tmp_path: Path) -> None:
     with running_app(tmp_path) as (client, _):
-        assert client.get("/api/account/settings", headers=AUTH).json() == {"onboarded": False}
+        assert client.get("/api/account/settings", headers=AUTH).json() == NO_SETTINGS
         r = client.put("/api/account/settings", json={"onboarded": True}, headers=AUTH)
-        assert r.status_code == 200 and r.json() == {"onboarded": True}
+        seen = {**NO_SETTINGS, "onboarded": True}
+        assert r.status_code == 200 and r.json() == seen
         AccountSettings.model_validate_json(r.content)
-        assert client.get("/api/account/settings", headers=AUTH).json() == {"onboarded": True}
+        assert client.get("/api/account/settings", headers=AUTH).json() == seen
         _, other = make_account(client, "other")
         use_session(client, other)
-        assert client.get("/api/account/settings", headers=AUTH).json() == {"onboarded": False}
+        assert client.get("/api/account/settings", headers=AUTH).json() == NO_SETTINGS
         for bad in ({"onboarded": "true"}, {"onboarded": 1}, {}, {"onboarded": True, "x": 1}):
             r = client.put("/api/account/settings", json=bad, headers=AUTH)
             assert (r.status_code, r.json()["code"]) == (422, "invalid-request")
+
+
+def test_the_modes_left_out_are_per_account_and_change_only_when_named(tmp_path: Path) -> None:
+    """Decision D34: the modes an account leaves out of its searches are stored with it; a
+    ``PUT`` changes only the settings it names, and at least one mode stays on."""
+    with running_app(tmp_path) as (client, _):
+        svc = services(client)
+        me = account_id(client)
+        r = client.put(
+            "/api/account/settings", json={"excludedModes": ["tram", "bus"]}, headers=AUTH
+        )
+        assert r.status_code == 200
+        assert r.json() == {"onboarded": False, "excludedModes": ["bus", "tram"]}
+        # Finishing the walkthrough keeps the modes; the modes keep the walkthrough.
+        r = client.put("/api/account/settings", json={"onboarded": True}, headers=AUTH)
+        assert r.json() == {"onboarded": True, "excludedModes": ["bus", "tram"]}
+        r = client.put("/api/account/settings", json={"excludedModes": []}, headers=AUTH)
+        assert r.json() == {"onboarded": True, "excludedModes": []}
+        assert svc.accounts.row_counts(me)["settings"] == 0  # no row for "every mode"
+        client.put("/api/account/settings", json={"excludedModes": ["metro"]}, headers=AUTH)
+        export = AccountExport.model_validate_json(client.get("/api/account/export").content)
+        assert export.settings.excluded_modes == ["metro"]
+        _, other = make_account(client, "other")
+        use_session(client, other)
+        assert client.get("/api/account/settings", headers=AUTH).json() == NO_SETTINGS
+        every = ["rail", "metro", "tram", "bus", "ferry"]
+        for bad in (["bus", "bus"], ["boat"], every, "bus", [1]):
+            r = client.put("/api/account/settings", json={"excludedModes": bad}, headers=AUTH)
+            assert (r.status_code, r.json()["code"]) == (422, "invalid-request"), bad
+        # A stored value the contract refuses reads as none left out (every mode searched).
+        svc.outcomes.run(
+            lambda db: db.execute(
+                "UPDATE settings SET value = ? WHERE account_id = ? AND key = 'excluded-modes'",
+                ('["boat"]', me),
+            )
+        )
+        assert svc.accounts.settings(me).excluded_modes == []
 
 
 def test_routes_need_a_session(tmp_path: Path) -> None:
@@ -536,9 +606,18 @@ def test_the_app_may_ask_for_the_position_on_its_own_pages_only(tmp_path: Path) 
 
 
 def test_station_option_model_accepts_what_the_view_writes() -> None:
-    snap = network().station("a", "A", ["1"]).build().snapshot
-    complex_ = Complex("stoparea:a", "A", 52.0, 5.0, "a", None)
-    for option in station_options(replace(snap, complexes=(complex_,))):
+    snap = (
+        network()
+        .station("a", "A", ["1"])
+        .station("b", "B", ["1"])
+        .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "08:10")])
+        .build()
+        .snapshot
+    )
+    complexes = (Complex("stoparea:a", "A", 52.0, 5.0, "a", None), snap.complexes[1])
+    options = station_options(replace(snap, complexes=complexes))
+    assert len(options) == 2
+    for option in options:
         StationOption.model_validate(option)
 
 
@@ -574,8 +653,12 @@ def test_deleting_an_account_deletes_its_favourites_and_settings(tmp_path: Path)
             svc.accounts.put_favourites(
                 who.id, [Favourite(from_id="stoparea:a", to_id="stoparea:b")]
             )
-            svc.accounts.put_settings(who.id, AccountSettings(onboarded=True))
+            svc.accounts.put_settings(
+                who.id, AccountSettingsUpdate(onboarded=True, excluded_modes=["bus"])
+            )
+        assert svc.accounts.row_counts(gone.id)["settings"] == 1
         assert svc.accounts.delete_account(None, gone.id, svc.now())
+        assert svc.accounts.row_counts(gone.id)["settings"] == 0
         assert svc.accounts.row_counts(gone.id)["favourites"] == 0
         assert svc.accounts.row_counts(kept.id)["favourites"] == 1
         assert svc.accounts.settings(kept.id).onboarded is True
@@ -591,7 +674,7 @@ def test_an_account_with_favourites_or_the_walkthrough_seen_is_not_unused(tmp_pa
         keeps, _ = make_account(client, "keeps")
         seen, _ = make_account(client, "seen")
         svc.accounts.put_favourites(keeps.id, [Favourite(from_id="stoparea:a", to_id="stoparea:b")])
-        svc.accounts.put_settings(seen.id, AccountSettings(onboarded=True))
+        svc.accounts.put_settings(seen.id, AccountSettingsUpdate(onboarded=True))
         assert svc.accounts.bulk(admin, "disable", 0, 2**40, svc.now()) == [plain.id]
         assert svc.accounts.bulk(admin, "delete", 0, 2**40, svc.now()) == [plain.id]
         svc.accounts.put_favourites(keeps.id, [])  # an emptied list is no favourites
@@ -660,7 +743,13 @@ def test_duplicate_keys_and_deep_nesting_in_yaml(tmp_path: Path) -> None:
 def test_station_options_add_the_names_of_merged_stop_areas() -> None:
     """Decision D31: a complex's other names follow its configured aliases, each once, and never
     repeat its own name."""
-    net = network().station("b", "Bergen", ["1"], iff_code="BGN").build()
+    net = (
+        network()
+        .station("b", "Bergen", ["1"], iff_code="BGN")
+        .station("a", "Alkmaar", ["1"])
+        .trip("SPR 1", [("b", "1", "08:00"), ("a", "1", "08:10")])
+        .build()
+    )
     snap = net.snapshot
     named = replace(
         snap,
@@ -671,7 +760,22 @@ def test_station_options_add_the_names_of_merged_stop_areas() -> None:
                 lon=4.5,
                 other_names=("Bergen Busstation", "berg", "Bergen", "Bergen Busstation"),
             ),
+            snap.complexes[1],
         ),
     )
-    (option,) = station_options(named, {"bgn": ["Berg"]})
+    (option,) = [o for o in station_options(named, {"bgn": ["Berg"]}) if o["name"] == "Bergen"]
     assert option["aliases"] == ["Berg", "Bergen Busstation"]
+
+
+def test_a_ride_shows_its_line_and_a_train_only_one_with_a_digit() -> None:
+    """Decision D33: GTFS route_short_name; a train's only when it holds a digit."""
+    assert line_of("rail", "IC37") == "IC37"
+    assert line_of("rail", "RB51") == "RB51"
+    assert line_of("rail", "Sprinter") is None
+    assert line_of("rail", "Intercity") is None
+    assert line_of("rail", "ICE") is None
+    assert line_of("metro", "A") == "A"
+    assert line_of("tram", " 9 ") == "9"
+    assert line_of("bus", "Flex") == "Flex"
+    assert line_of("bus", "") is None
+    assert line_of("bus", None) is None

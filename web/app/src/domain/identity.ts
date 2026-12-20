@@ -2,10 +2,12 @@
  * Which option is which across two answers to the same question. Times move with delays and the
  * server's order can change, so an option is recognised by its trains (trip ids) and the
  * stations where it changes. After a refresh, a screen showing an option (itinerary, transfer
- * detail, live mode) keeps showing the same option at its new place in the list.
+ * detail, live mode) keeps showing the same option at its new place in the merged lists
+ * (`domain/pages.ts`).
  */
-import type { Itinerary, SearchLookup, SearchView } from '@sprinter/contracts';
+import type { Itinerary, SearchLookup } from '@sprinter/contracts';
 import type { Group } from '../routes.ts';
+import type { Merged } from './pages.ts';
 
 /** The trains and change stations of an option, as one string. */
 export function optionKey(it: Itinerary, lookup: SearchLookup): string {
@@ -18,24 +20,16 @@ export function optionKey(it: Itinerary, lookup: SearchLookup): string {
     .join('|');
 }
 
-function list(view: SearchView, group: Group): readonly Itinerary[] {
-  return group === 'bet' ? view.result.aggressive : view.result.baseline;
-}
-
-/** The option at `group`/`index` of `view`; null when there is none. */
-export function optionAt(view: SearchView, group: Group, index: number): Itinerary | null {
-  return list(view, group)[index] ?? null;
-}
-
-/** Where the option with `key` is in `view`: its own group first, then the other. */
+/** Where the option with `key` is in `merged`: its own group first, then the other. */
 export function findOption(
-  view: SearchView,
+  merged: Merged,
   key: string,
   group: Group,
 ): { readonly group: Group; readonly index: number } | null {
   const other: Group = group === 'bet' ? 'base' : 'bet';
   for (const g of [group, other]) {
-    const index = list(view, g).findIndex((it) => optionKey(it, view.lookup) === key);
+    const list = g === 'bet' ? merged.bets : merged.official;
+    const index = list.findIndex((o) => optionKey(o.it, o.view.lookup) === key);
     if (index >= 0) {
       return { group: g, index };
     }

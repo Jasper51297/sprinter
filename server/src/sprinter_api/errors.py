@@ -18,13 +18,21 @@ class ApiProblem(Exception):
     """Raised by route code; the app turns it into a JSON error answer."""
 
     def __init__(
-        self, status: int, code: ErrorCode, detail: str, *, retry_after_s: int | None = None
+        self,
+        status: int,
+        code: ErrorCode,
+        detail: str,
+        *,
+        retry_after_s: int | None = None,
+        fields: list[str] | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = status
         self.code = code
         self.detail = detail
         self.retry_after_s = retry_after_s
+        self.fields = fields
+        """The request fields the refusal names (``ApiError.fields``), never their values."""
 
 
 def error_response(
@@ -45,7 +53,9 @@ def error_response(
 
 def problem_response(problem: ApiProblem) -> JSONResponse:
     headers = None if problem.retry_after_s is None else {"Retry-After": str(problem.retry_after_s)}
-    return error_response(problem.status, problem.detail, code=problem.code, headers=headers)
+    return error_response(
+        problem.status, problem.detail, code=problem.code, fields=problem.fields, headers=headers
+    )
 
 
 LOCATIONS = frozenset({"body", "path", "query", "header"})

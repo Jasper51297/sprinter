@@ -95,6 +95,7 @@ def inp(**over: Any) -> RiskInput:
         inbound_trip_idx=NET.trip_idx("SPR 5015"),
         onward_trip_idx=NET.trip_idx("SPR 28527"),
         at=PEAK,
+        onward_timepoint=True,
     )
     return replace(base, **over)
 

@@ -4,10 +4,14 @@
  * the default when leaving, or a day and a time in 5-minute steps), and the profile. The
  * stations and the days the timetable covers come from your Sprinter server.
  *
- * "Use my location" works out the nearest stop of any mode on the phone (`domain/location.ts`)
- * and offers the nearest train station when that is another one; the position never leaves the
- * phone, only the station chosen goes into the search. A search that runs for a while says that
- * searching with buses can take a few seconds.
+ * "Use my location" works out the nearest stop on the phone (`domain/location.ts`) and offers
+ * the nearest train station when that is another one; the position never leaves the phone, only
+ * the station chosen goes into the search. A search that runs for a while says that searching
+ * with buses can take a few seconds.
+ *
+ * The station fields, the recent stations and "Use my location" offer only stations a mode
+ * chosen in Settings serves (decision D34; `searchableStations`); a favourite or the last
+ * search's station is shown as it is.
  */
 import {
   FAVOURITE_LIMITS,
@@ -138,11 +142,12 @@ export function SearchScreen() {
   // The station list arrives after the screen: pick up the last search's stations then.
   const shownFrom = from ?? byId(app.search?.query.from);
   const shownTo = to ?? byId(app.search?.query.to);
+  const searchable = app.searchableStations;
   const recent = app.recentStations
-    .map((id) => byId(id))
+    .map((id) => searchable.find((s) => s.id === id) ?? null)
     .filter((s): s is StationOption => s !== null);
   const favourites = app.favourites ?? [];
-  const locatable = canLocate() && stations.some((s) => s.lat !== null && !s.nearestExcluded);
+  const locatable = canLocate() && searchable.some((s) => s.lat !== null && !s.nearestExcluded);
 
   const changeWhen = (next: When, source: 'day' | 'time'): void => {
     if (next.kind === 'now') {
@@ -182,7 +187,7 @@ export function SearchScreen() {
     setNotes((n) => ({ ...n, [field]: { kind: 'locating' } }));
     locate().then(
       (here) => {
-        const nearest = nearestStops(stations, here);
+        const nearest = nearestStops(searchable, here);
         if (nearest === null) {
           setNotes((n) => ({ ...n, [field]: { kind: 'none' } }));
           return;
@@ -317,7 +322,7 @@ export function SearchScreen() {
         <div className="stations">
           <StationPicker
             label={t('search.from')}
-            stations={stations}
+            stations={searchable}
             value={shownFrom}
             onChange={(s) => {
               setFrom(s);
@@ -346,7 +351,7 @@ export function SearchScreen() {
           </button>
           <StationPicker
             label={t('search.to')}
-            stations={stations}
+            stations={searchable}
             value={shownTo}
             onChange={(s) => {
               setTo(s);
