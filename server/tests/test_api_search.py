@@ -12,6 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
 import pytest
 
 from api_helpers import (
@@ -551,6 +552,27 @@ def test_overlay_rules(tmp_path: Path) -> None:
     source.failed(newer)
     assert source.pick(first, SAMPLE_ID, now).status["notRefreshed"] == "unavailable"
 
+    # Any error of the reader (pyarrow's own, MemoryError) is a failed read, and the same file
+    # is not read again until it changes.
+    for error in (pa.ArrowNotImplementedError("codec"), pa.ArrowKeyError("x"), MemoryError()):
+        write_overlay(tmp_path, overlay(now - 10))
+        source.refresh()
+        assert source.pick(first, SAMPLE_ID, now).status["notRefreshed"] is None
+        calls: list[Path] = []
+
+        def fails(path: Path, error: BaseException = error, calls: list[Path] = calls) -> Any:
+            calls.append(path)
+            raise error
+
+        write_overlay(tmp_path, overlay(now - 5))
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr("sprinter_api.overlay.read_overlay", fails)
+            held = source.latest()
+            assert source.refresh() is held
+            assert source.refresh() is held
+        assert len(calls) == 1
+        assert source.pick(first, SAMPLE_ID, now).status["notRefreshed"] == "unavailable"
+
     write_overlay(tmp_path, overlay(now - MAX_AGE_S - 1))
     assert status() == {"kind": "planned", "reason": "stale"}
     write_overlay(tmp_path, overlay(now + 60))
@@ -691,6 +713,33 @@ def test_realtime_timetables_are_built_in_the_background_and_follow_the_engine(
         assert host.check_overlay()
         host.wait_idle(60)
         assert realtime()["asOf"] == NOW - 10
+
+
+def test_an_overlay_read_while_a_snapshot_loads_is_not_a_failed_one(tmp_path: Path) -> None:
+    """A refresh that finds realtime timetables dropped (a new engine is loading) builds
+    nothing and leaves the overlay unmarked: the status does not say "not refreshed", and the
+    overlay is built once realtime timetables are back."""
+    install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
+    with running_app(tmp_path) as (_client, host):
+        a = host.loaded()
+        assert a is not None and a.timetables is not None
+        write_overlay(tmp_path, overlay(NOW - 40, snapshot_id="sample-a"))
+        assert host.check_overlay()
+        host.wait_idle(60)
+        published = a.timetables.published
+        assert published is not None
+
+        a.timetables.drop_realtime()  # as ``_load`` does first
+        write_overlay(tmp_path, overlay(NOW - 30, snapshot_id="sample-a"))
+        host._refresh_overlay(a)
+        assert a.timetables.published is None
+        assert host.overlay.pick(published, "sample-a", NOW).status["notRefreshed"] is None
+
+        a.timetables.resume_realtime()  # the load failed: the engine keeps serving
+        assert host.check_overlay()
+        host.wait_idle(60)
+        newer = a.timetables.published
+        assert newer is not None and newer.as_of == NOW - 30
 
 
 def test_no_overlay_refresh_without_an_engine(tmp_path: Path) -> None:

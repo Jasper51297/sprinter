@@ -293,11 +293,11 @@ def test_keeps_per_profile_caches_bounded_without_changing_answers() -> None:
     for i in range(40):
         profile = replace(RUNNING, id=f"edited-{i}", flat_pace_mps=3 + i / 100)
         engine.search(replace(q, profile=profile))
-    assert len(engine.needed._movement) == PROFILE_CACHE_SIZE
+    assert len(engine.personal.catalog._movements) == PROFILE_CACHE_SIZE
     assert len(engine.personal.catalog._selections) == PROFILE_CACHE_SIZE
     assert len(engine.personal._alphas) == PROFILE_CACHE_SIZE
     assert len(validate._CHECKED) == PROFILE_CACHE_SIZE
-    assert RUNNING not in engine.needed._movement
+    assert RUNNING not in engine.personal.catalog._movements
     assert to_json(engine.search(q)) == first
 
 

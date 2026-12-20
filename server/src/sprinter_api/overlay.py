@@ -32,8 +32,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sprinter_data.realtime.overlay_file import MAX_OVERLAY_BYTES, OverlayFileError, read_overlay
+from sprinter_data.realtime.overlay_file import MAX_OVERLAY_BYTES, read_overlay
 from sprinter_engine.realtime.overlay import OverlayColumns
+from sprinter_engine.search.timetable import Timetable
 
 MAX_AGE_S = 600
 """An overlay is never used when its ``as_of`` is further than this from now (either way)."""
@@ -49,6 +50,9 @@ class OverlayPick:
     overlay: OverlayColumns | None
     status: dict[str, Any]
     """A ``RealtimeStatus`` (camelCase JSON)."""
+    timetable: Timetable | None = None
+    """The overlay's realtime timetable, when the caller added it: a search that keeps the pick
+    keeps the timetable alive."""
 
 
 def planned(reason: str) -> OverlayPick:
@@ -86,7 +90,8 @@ class OverlaySource:
     def refresh(self) -> OverlayColumns | None:
         """Read the file when it changed since the last read; the newest overlay read
         successfully (None when there is none). A file that cannot be read or does not meet
-        the contract counts as a failure (``pick``) and keeps the overlay read before."""
+        the contract (any exception while reading it) counts as a failure (``pick``), keeps the
+        overlay read before, and is not read again until it changes."""
         try:
             st = self._path.stat()
         except OSError:
@@ -101,7 +106,7 @@ class OverlaySource:
             self._key = key
         try:
             overlay = read_overlay(self._path)
-        except (OSError, OverlayFileError, ValueError) as exc:
+        except Exception as exc:  # any reader error (pyarrow's, MemoryError too) is a failed read
             with self._lock:
                 if not self._failed:
                     log.warning("realtime overlay not usable (%s)", type(exc).__name__)

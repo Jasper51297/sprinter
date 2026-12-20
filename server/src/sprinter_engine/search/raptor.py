@@ -83,7 +83,7 @@ def slack_band(slack_s: float) -> int:
     return 0 if slack_s >= 120 else 1 if slack_s >= 60 else 2 if slack_s >= 30 else 3
 
 
-_slack_band = njit(cache=False)(slack_band)
+_slack_band = njit(cache=False, nogil=True)(slack_band)
 
 
 class Options(NamedTuple):
@@ -219,7 +219,7 @@ def new_state(tt: TTArrays, n_complexes: int, max_trips: int, room: int) -> Stat
 # ---------------------------------------------------------------------------------------------
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _days_from_civil(year: float, month: float, day: float) -> float:
     y = year - 1 if month <= 2 else year
     era = math.floor(y / 400)
@@ -229,7 +229,7 @@ def _days_from_civil(year: float, month: float, day: float) -> float:
     return era * 146097 + doe - 719468
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _year_of_days(days: float) -> float:
     z = days + 719468
     era = math.floor(z / 146097)
@@ -243,7 +243,7 @@ def _year_of_days(days: float) -> float:
     return yoe + era * 400 + (1 if month <= 2 else 0)
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _last_sunday(year: float, month: float) -> float:
     last_day = (
         _days_from_civil(year + 1 if month == 12 else year, 1 if month == 12 else month + 1, 1) - 1
@@ -251,7 +251,7 @@ def _last_sunday(year: float, month: float) -> float:
     return last_day - (last_day + 4) % 7
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _offset(epoch: float) -> float:
     year = _year_of_days(math.floor(epoch / DAY_S))
     start = _last_sunday(year, 3) * DAY_S + 3600
@@ -259,7 +259,7 @@ def _offset(epoch: float) -> float:
     return 7200.0 if start <= epoch < end else 3600.0
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _local(epoch: float) -> tuple[float, float]:
     """(weekday, second of day) in Europe/Amsterdam."""
     local = epoch + _offset(epoch)
@@ -267,7 +267,7 @@ def _local(epoch: float) -> tuple[float, float]:
     return (days + 4) % 7, local - days * DAY_S
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def bucket_index(epoch: float) -> int:
     """0 weekday-peak, 1 weekday-offpeak, 2 weekend (time_ams.time_bucket)."""
     weekday, s = _local(epoch)
@@ -278,7 +278,7 @@ def bucket_index(epoch: float) -> int:
     return 1
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def next_mark(epoch: float) -> float:
     weekday, s = _local(epoch)
     if weekday == 0 or weekday == 6:
@@ -309,7 +309,7 @@ def next_mark(epoch: float) -> float:
 # ---------------------------------------------------------------------------------------------
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _comparable(
     a_cls: int, a_trip: int, a_flags: int, a_arr: float,
     b_cls: int, b_trip: int, b_flags: int, b_arr: float, horizon: float,
@@ -323,7 +323,7 @@ def _comparable(
     )
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _kernel(
     tt: TTArrays, n: NeedArrays, o: Options, s: State,
     seed_platform: I32, seed_time: F64, seed_trip: I32, seed_via: U8,
