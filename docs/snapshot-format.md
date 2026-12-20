@@ -185,7 +185,7 @@ where the contract allows none, rows of one trip that are not consecutive, stops
 and delays out of range. It returns the engine's
 `OverlayColumns` straight from the Arrow columns. A synthetic overlay with every trip running
 between 07:00 and 10:00 on a weekday nationwide (27,936 trips, 548,207 stop updates) is a
-23 MB file, read in about 0.1 s.
+23 MB file, read and validated in about 25 ms on the development machine.
 
 ## Contract sample
 

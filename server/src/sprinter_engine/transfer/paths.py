@@ -73,14 +73,12 @@ def pair_layout(snapshot: TimetableSnapshot) -> PairLayout:
     )
     sizes = np.bincount(platform_complex, minlength=len(snapshot.complexes)).astype(np.int64)
     first = np.zeros(len(sizes), dtype=np.int64)
-    if len(sizes):
-        np.cumsum(sizes[:-1], out=first[1:])
+    np.cumsum(sizes[:-1], out=first[1:])
     order = np.argsort(platform_complex, kind="stable")
     local_idx = np.zeros(len(platforms), dtype=np.int32)
     local_idx[order] = np.arange(len(platforms), dtype=np.int64) - first[platform_complex[order]]
     pair_base = np.zeros(len(sizes), dtype=np.int64)
-    if len(sizes):
-        np.cumsum((sizes**2)[:-1], out=pair_base[1:])
+    np.cumsum((sizes**2)[:-1], out=pair_base[1:])
     layout = PairLayout(
         platform_complex=platform_complex,
         local_idx=local_idx,
@@ -243,13 +241,10 @@ class PathCatalog:
 
     def pair_table(self) -> PairTable:
         """The candidates of every pair within a complex as numbers (built once)."""
-        table = self._table
-        if table is None:
-            with self._table_lock:
-                table = self._table
-                if table is None:
-                    table = self._table = self._build_table()
-        return table
+        with self._table_lock:
+            if self._table is None:
+                self._table = self._build_table()
+            return self._table
 
     def _build_table(self) -> PairTable:
         platforms = self.snapshot.platforms
