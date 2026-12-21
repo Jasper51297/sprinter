@@ -19,6 +19,7 @@ import {
   requestOf,
   ridesKey,
   toRefresh,
+  withPage,
   type Page,
 } from './pages.ts';
 
@@ -214,6 +215,11 @@ describe('how many pages, and which a refresh asks again', () => {
     expect(pagesFull(pages(7))).toBe(true);
     // A full search asks for no further page.
     expect(pagesFull([])).toBe(false);
+    // An answer that arrives after the search filled up meanwhile is not added.
+    const extra = page(hourLater(SAMPLE, 9 * HOUR));
+    expect(withPage(pages(5), extra)).toHaveLength(6);
+    expect(withPage(pages(5), extra)?.[5]).toBe(extra);
+    expect(withPage(pages(6), extra)).toBeNull();
   });
 
   it('asks again only the pages that still hold an option leaving at or after now', () => {

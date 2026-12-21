@@ -321,6 +321,8 @@ volume, and an export someone downloaded.
   The API reads it in a background thread when its modification time, size or inode changed
   (compared every 5 s), never during a search, and treats it as untrusted (`read_overlay`,
   `sprinter_data/realtime/overlay_file.py`):
+  - a regular file only: it is opened without blocking and checked on the open descriptor, so a
+    FIFO (which would block the reader thread) or another special file is refused at once;
   - one read of at most 64 MiB + 1 byte; a larger file is refused;
   - before any record batch is decoded: the schema and the header (from the file's footer, and
     the same schema at the start of its stream), and, from the metadata alone of the schema
@@ -469,6 +471,10 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   searches wait and may get 503 `busy`. With sign-up `open`, one person can create those
   accounts (3 per address per hour, 20 a day overall). The admin can set sign-up to `invite` or
   `closed` (decision D17) and disable the accounts.
+- A request cancelled while its engine call runs would give back its slot and its account's
+  turn while the call goes on in its thread, so more calls could run than there are slots. No
+  route handler is cancelled today: Starlette and uvicorn do not cancel a handler when its
+  client disconnects, and no middleware does.
 - Data is not encrypted at rest: anyone who can read the `sprinter-data` volume (or a backup of
   it) can read `sprinter.db`. Deleted accounts and outcomes stay in pre-migration copies
   (`sprinter.schema<version>.db`) until those are deleted by hand, and in volume backups for as

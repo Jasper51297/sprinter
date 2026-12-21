@@ -4,16 +4,16 @@ The file is one Arrow IPC file: the table ``sprinter_contracts.realtime.OVERLAY_
 per stop update, sorted by trip id and seq) with ``OverlayHeader`` as JSON in the schema
 metadata. ``write_overlay`` checks a ``RealtimeOverlay`` against the contract (each trip once,
 each seq once per trip) and replaces the file atomically; its bytes are deterministic.
-``read_overlay`` reads the file with one read of at most ``MAX_OVERLAY_BYTES`` + 1 bytes
-(refusing a longer file) and checks it before it decodes anything: the schema and header (from
-the file's footer, and the stream's schema message), then the metadata of the schema message
-and of every record batch message: metadata version V5 and no message custom metadata (a V4
-message can name a legacy body compression there), at most ``MAX_OVERLAY_BATCHES`` batches and
-``MAX_OVERLAY_ROWS`` rows in total, and no compressed body (the writer never compresses, and a
-compressed body would be inflated before any other check). Only the messages checked are
-decoded, then every Arrow buffer is checked in
-full, then nulls, row layout and delay range; it returns the engine's ``OverlayColumns``
-straight from the Arrow columns, with no Python object per row.
+``read_overlay`` reads the file, a regular file only, with one read of at most
+``MAX_OVERLAY_BYTES`` + 1 bytes (refusing a longer file) and checks it before it decodes
+anything: the schema and header (from the file's footer, and the stream's schema message), then
+the metadata of the schema message and of every record batch message: metadata version V5 and
+no message custom metadata (a V4 message can name a legacy body compression there), at most
+``MAX_OVERLAY_BATCHES`` batches and ``MAX_OVERLAY_ROWS`` rows in total, and no compressed body
+(the writer never compresses, and a compressed body would be inflated before any other check).
+Only the messages checked are decoded, then every Arrow buffer is checked in full, then nulls,
+row layout and delay range; it returns the engine's ``OverlayColumns`` straight from the Arrow
+columns, with no Python object per row.
 ``read_overlay_model`` reads the file back as a ``RealtimeOverlay`` (tests and tools).
 """
 
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import stat
 from pathlib import Path
 
 import numpy as np
@@ -264,8 +265,12 @@ def _checked(data: bytes) -> tuple[OverlayHeader, pa.Table]:
 
 
 def _read_bounded(path: Path) -> bytes:
-    """The file's bytes, read once and at most ``MAX_OVERLAY_BYTES`` + 1 of them."""
-    with path.open("rb") as f:
+    """The file's bytes, read once and at most ``MAX_OVERLAY_BYTES`` + 1 of them. Only a
+    regular file is read: it is opened without blocking (a FIFO would wait for a writer) and
+    checked on the open descriptor, so it cannot be swapped between the check and the read."""
+    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise OverlayFileError("overlay file is not a regular file")
         data = f.read(MAX_OVERLAY_BYTES + 1)
     if len(data) > MAX_OVERLAY_BYTES:
         raise OverlayFileError("overlay file too large")

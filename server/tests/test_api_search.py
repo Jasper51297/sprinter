@@ -688,6 +688,48 @@ def test_overlay_rules(tmp_path: Path) -> None:
     assert source.latest() is not None
 
 
+def test_an_overlay_path_that_is_not_a_regular_file_is_a_failed_read(tmp_path: Path) -> None:
+    """A FIFO (which would block a reader until something writes to it) or a directory at the
+    overlay's path is refused at once, and the overlay read before stays in use."""
+    import os
+
+    from sprinter_data.realtime.overlay_file import OverlayFileError, read_overlay
+
+    source = OverlaySource(tmp_path / "runtime" / OVERLAY_FILE)
+    now = 1_797_000_000
+    path = write_overlay(tmp_path, overlay(now - 30))
+    held = source.refresh()
+    assert held is not None
+
+    def in_thread(fn: Any) -> Any:
+        """``fn()``'s result or exception, from a thread that must end within 10 s."""
+        out: list[Any] = []
+
+        def run() -> None:
+            try:
+                out.append(fn())
+            except Exception as exc:  # the test looks at it
+                out.append(exc)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(10)
+        assert not thread.is_alive(), "the reader blocked"
+        return out[0]
+
+    path.unlink()
+    os.mkfifo(path)
+    error = in_thread(lambda: read_overlay(path))
+    assert isinstance(error, OverlayFileError) and "not a regular file" in str(error)
+    assert in_thread(source.refresh) is held
+    assert source.pick(held, SAMPLE_ID, now).status["notRefreshed"] == "unavailable"
+    # A directory cannot even be opened as a file (OSError, a failed read as well).
+    path.unlink()
+    path.mkdir()
+    assert isinstance(in_thread(lambda: read_overlay(path)), OSError | OverlayFileError)
+    assert in_thread(source.refresh) is held
+
+
 @pytest.mark.allows_server_errors
 def test_search_applies_the_overlay_and_never_fails_because_of_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

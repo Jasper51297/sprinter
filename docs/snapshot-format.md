@@ -197,8 +197,9 @@ they were fetched) as JSON in the schema metadata under `sprinter.overlay`.
 One row per stop update, sorted by trip id and seq; each trip appears once and each seq once per
 trip, and a trip update without stop updates (a cancelled trip) is one row with seq -1. The
 writer (`sprinter_data/realtime/overlay_file.write_overlay`) refuses an overlay that breaks these
-rules. The reader (`read_overlay`) reads the file with one read of at most 64 MiB + 1 byte and
-refuses a file larger than 64 MiB. Before it decodes any record batch it refuses a schema or
+rules. The reader (`read_overlay`) reads only a regular file (opened without blocking and
+checked on the open descriptor, so a FIFO is refused at once), with one read of at most 64 MiB +
+1 byte, and refuses a file larger than 64 MiB. Before it decodes any record batch it refuses a schema or
 header that does not match (from the file's footer, and the same schema at the start of its
 stream), and, from the metadata alone of the schema message and each record batch message, a
 metadata version other than V5 or any message custom metadata (a V4 message can name a body

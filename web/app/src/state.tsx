@@ -94,6 +94,7 @@ import {
   pagesFull,
   requestOf,
   toRefresh,
+  withPage,
   type Direction,
   type Merged,
   type Option,
@@ -676,7 +677,10 @@ export function useAppState(deps: AppDeps): LoadState {
       const view = await engine.search(request);
       const page: Page = { view, receivedAt: now() };
       const before = mergePages(pagesNow.current);
-      const pages = [...pagesNow.current, page];
+      const pages = withPage(pagesNow.current, page);
+      if (pages === null) {
+        return { added: 0, window: null, cut: false };
+      }
       const outcome: PageAdded = {
         added: addedBy(before, mergePages(pages)),
         window: view.result.window,
