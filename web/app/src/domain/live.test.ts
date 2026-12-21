@@ -309,9 +309,14 @@ describe('liveObservationOf (what an outcome logged in live mode records)', () =
   });
 
   it('leaves out a platform code the server would refuse', () => {
-    const a = assessLive({ target, response: response(NOW, { platform: '5 a' }), now: NOW });
+    const a = assessLive({ target, response: response(NOW, { platform: '5a ' }), now: NOW });
     expect(liveObservationOf(a).context.platform_code).toBeNull();
     expect(liveObservationOf(a).context.platform_changed).toBe(true);
+  });
+
+  it('keeps a bus platform range such as B5 - B7', () => {
+    const a = assessLive({ target, response: response(NOW, { platform: 'B5 - B7' }), now: NOW });
+    expect(liveObservationOf(a).context.platform_code).toBe('B5 - B7');
   });
 });
 

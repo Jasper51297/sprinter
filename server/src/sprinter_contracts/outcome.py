@@ -17,8 +17,9 @@ Limits:
   ``: @ . _ ~ + / -``, starting with a letter or digit (the snapshot's ids look like
   ``stoparea:17894``, ``2860697``, ``399185453@20261214``).
 - Display names: 1–60 characters, no control characters.
-- Platform codes (``PLATFORM_CODE``): 1–16 characters ``A–Z a–z 0–9`` and ``. _ / -``,
-  starting with a letter or digit (``5a``, ``1-2``).
+- Platform codes (``PLATFORM_CODE``): 1–16 characters ``A–Z a–z 0–9``, ``. _ / -`` and
+  spaces, starting with a letter or digit and not ending with a space (``5a``, ``1-2``, the bus
+  platforms ``B5 - B7``).
 - Numbers are JSON numbers (never text), finite, and seconds lie within one day (``DAY_S``):
   available times and breakdown terms from -86,400 to 86,400; times needed and the parts of a
   personal estimate from 0 to 86,400. The breakdown holds only the
@@ -42,7 +43,7 @@ SPARE_LIMIT_S: Final = 600
 DAY_S: Final = 86_400
 """The physical bound on every number of seconds in a record."""
 OUTCOME_ID: Final = r"^[A-Za-z0-9_-]{1,64}$"
-PLATFORM_CODE: Final = r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$"
+PLATFORM_CODE: Final = r"^[A-Za-z0-9](?:[A-Za-z0-9._/ -]{0,14}[A-Za-z0-9._/-])?$"
 REF_ID: Final = r"^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$"
 OutcomeId = Annotated[str, StringConstraints(pattern=OUTCOME_ID)]
 RefId = Annotated[str, StringConstraints(pattern=REF_ID)]

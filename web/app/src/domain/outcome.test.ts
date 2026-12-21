@@ -295,7 +295,8 @@ describe('live context (OutcomeRecord.live)', () => {
   });
 
   it.each([
-    ['a platform code with a space', { ...LIVE, platform_code: '12 b' }],
+    ['a platform code starting with a space', { ...LIVE, platform_code: ' 12' }],
+    ['a platform code ending with a space', { ...LIVE, platform_code: '12 ' }],
     ['a negative time needed', { ...LIVE, needed_s: -1 }],
     ['a missing field', { platform_code: '12', platform_changed: true, available_s: 95 }],
     ['an unknown field', { ...LIVE, extra: 1 }],

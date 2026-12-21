@@ -3027,7 +3027,7 @@
         "platform_code": {
           "anyOf": [
             {
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$",
+              "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._/ -]{0,14}[A-Za-z0-9._/-])?$",
               "type": "string"
             },
             {

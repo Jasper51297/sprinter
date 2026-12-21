@@ -208,10 +208,24 @@ def test_live_context_is_stored_exported_and_imported(tmp_path: Path) -> None:
         assert [o["record"]["live"] for o in listed] == [stored, None]
 
 
+def test_a_bus_platform_code_with_spaces_is_stored_and_exported(tmp_path: Path) -> None:
+    """Bus stations name some platforms as a range ("B5 - B7"): such a code is kept as it is."""
+    live = {**LIVE, "platform_code": "B5 - B7"}
+    with running_app(tmp_path) as (client, _):
+        r = client.post(
+            "/api/outcomes", json={"record": record("bus", live=live), "display": None}, headers=AUTH
+        )
+        assert (r.status_code, r.json()["record"]["live"]["platform_code"]) == (201, "B5 - B7")
+        export = client.get("/api/outcomes/export", headers=AUTH).json()
+        assert [x["live"]["platform_code"] for x in export["records"]] == ["B5 - B7"]
+
+
 @pytest.mark.parametrize(
     ("live", "field"),
     [
-        ({**LIVE, "platform_code": "12 b"}, "body.record.live.platform_code"),
+        ({**LIVE, "platform_code": " 12"}, "body.record.live.platform_code"),
+        ({**LIVE, "platform_code": "12 "}, "body.record.live.platform_code"),
+        ({**LIVE, "platform_code": "B5\tB7"}, "body.record.live.platform_code"),
         ({**LIVE, "platform_code": "x" * 17}, "body.record.live.platform_code"),
         ({**LIVE, "needed_s": -1}, "body.record.live.needed_s"),
         ({**LIVE, "available_s": "95"}, "body.record.live.available_s"),
