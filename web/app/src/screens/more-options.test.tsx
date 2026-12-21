@@ -84,7 +84,7 @@ describe('earlier and later options', () => {
       formatClock(it.departure),
     );
     expect(cards()).toEqual(shown);
-    expect(screen.getByRole('button', { name: 'Later options' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Later options' })).toBeEnabled();
   });
 
   it('says when an hour holds nothing more, and goes on from there', async () => {
@@ -134,7 +134,8 @@ describe('earlier and later options', () => {
       windowS: 0,
     });
     expect(await screen.findByText('Earlier departures have left.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Earlier options' })).toBeDisabled();
+    // The status line can show before the button is back from "Searching…".
+    expect(await screen.findByRole('button', { name: 'Earlier options' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Later options' })).toBeEnabled();
   });
 
@@ -206,14 +207,17 @@ describe('earlier and later options', () => {
     await openResults(engine);
     for (let press = 1; press < MAX_PAGES; press++) {
       expect(screen.queryByTestId('more-full')).toBeNull();
-      await user.click(screen.getByRole('button', { name: 'Later options' }));
+      // The button is back from "Searching…" once the previous page is in.
+      const later = await screen.findByRole('button', { name: 'Later options' });
+      await waitFor(() => expect(later).toBeEnabled());
+      await user.click(later);
       await waitFor(() => expect(engine.searches).toHaveLength(press));
       await screen.findByText(/more options?\./);
     }
     expect(await screen.findByTestId('more-full')).toHaveTextContent(
       'That is as much as one search shows: 5 more hours. Plan a new search for other times.',
     );
-    expect(screen.getByRole('button', { name: 'Later options' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Later options' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Earlier options' })).toBeDisabled();
     expect(engine.searches).toHaveLength(MAX_PAGES - 1);
   });
