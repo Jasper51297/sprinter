@@ -67,6 +67,7 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
     refresh: app.refreshSearch,
     now: app.now,
     answeredAt: app.searchAt,
+    stopped: app.autoRefreshStopped,
     ahead: it !== null && it.departure > now,
   });
   if (it === null || view === null) {

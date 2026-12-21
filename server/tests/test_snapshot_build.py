@@ -910,6 +910,51 @@ def test_feed_names_that_are_not_plain_text_never_reach_the_station_picker(
     assert all(build.usable_name(n) for c in snap.complexes for n in (c.name, *c.other_names))
 
 
+def test_feed_texts_that_are_not_plain_text_never_reach_a_ride(tmp_path: Path) -> None:
+    """A route short name (a ride's line), a headsign and a product (trip_long_name) reach every
+    search's lookup and the app's labels: plain text of at most 24 code points for a line and
+    60 for the others, or null. Each distinct value left out is counted in the report."""
+    files = dict(NETWORK)
+    files["routes.txt"] = (
+        NETWORK["routes.txt"]
+        .replace("R_IC,NS,IC,", "R_IC,NS,IC\u202e,")  # a bidi override
+        .replace("R_SPR,NS,SPR,", f"R_SPR,NS,{'S' * 25},")
+        .replace("R_BUS,BUS,10,", "R_BUS,BUS,Stopbus ipv trein,")  # 17: kept
+        .rstrip()
+        + f"\nR_M2,RET,{'M' * 24},,1\n"
+    )
+    files["trips.txt"] = (
+        NETWORK["trips.txt"]
+        .replace(",Dordrecht,5015,Sprinter,", ",Dord\u200brecht,5015,Sprinter,")  # zero width
+        .replace(",Leeuwarden,28527,Intercity,", f",{'L' * 61},28527,Intercity,")
+        .replace(",Elsewhere,999,Intercity,", f",{'E' * 60},999,Inter\x07city,")  # a control
+        .replace(",Rotterdam Centraal,777,Intercity,", ",Rotterdam Centraal,777, Intercity,")
+        .replace("R_M,S1,TM2,", "R_M2,S1,TM2,")
+    )
+    feed = write_feed(tmp_path / "feed.zip", files)
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    snap = load_snapshot(tmp_path / "snap")
+    lines = {r.id: r.short_name for r in snap.routes}
+    assert lines == {
+        "R_BUS": "Stopbus ipv trein",
+        "R_IC": None,
+        "R_M": "E",
+        "R_M2": "M" * 24,
+        "R_SPR": None,
+    }
+    trips = {t.id.split("@")[0]: (t.headsign, t.product) for t in snap.trips}
+    assert trips["T5015"] == (None, "Sprinter")
+    assert trips["T28527"] == (None, "Intercity")
+    assert trips["T999"] == ("E" * 60, None)
+    assert trips["TLATE"] == ("Rotterdam Centraal", None)
+    assert report.unusable_texts == {"headsign": 2, "line": 2, "product": 2}
+    # Without anything to leave out, the report is empty and the columns are the feed's.
+    plain = build.build_snapshot(
+        write_feed(tmp_path / "plain.zip", NETWORK), tmp_path / "plain", modes=MODES
+    )
+    assert plain.unusable_texts == {}
+
+
 def test_a_complex_keeps_at_most_the_alias_maximum_of_other_names(tmp_path: Path) -> None:
     areas = [
         (f"stoparea:t{k:02d}", f"Tram stop {k:02d}", 51.9222, 4.4690 + k * 0.00001)

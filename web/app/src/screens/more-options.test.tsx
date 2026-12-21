@@ -2,15 +2,25 @@
 // the hour after the last or before the first departure shown, whose new options join both lists
 // in departure order; a button is disabled while its page loads; an hour without anything new
 // says so; options added keep their own answer (coach advice uses its snapshot); refreshing asks
-// every page again; the pages survive a restart.
+// every page that still holds an option ahead again; the pages survive a restart; a search
+// holds at most six pages.
 import type { SearchRequest, SearchView } from '@sprinter/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { MAX_PAGES } from '../domain/pages.ts';
 import { formatClock } from '../domain/time.ts';
 import { ApiFailure } from '../engine/http.ts';
+import { setLanguageChoice } from '../i18n/index.ts';
 import { shiftAnswer } from '../test/fixtures.ts';
-import { freshStore, renderApp, SAMPLE, SAMPLE_NOW, saveSearch } from '../test/helpers.tsx';
+import {
+  ACCOUNT_ID,
+  freshStore,
+  renderApp,
+  SAMPLE,
+  SAMPLE_NOW,
+  saveSearch,
+} from '../test/helpers.tsx';
 import { fixtureEngine } from '../test/server.ts';
 
 const HOUR = 3600;
@@ -74,7 +84,7 @@ describe('earlier and later options', () => {
       formatClock(it.departure),
     );
     expect(cards()).toEqual(shown);
-    expect(screen.getByRole('button', { name: 'Later options' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Later options' })).toBeEnabled();
   });
 
   it('says when an hour holds nothing more, and goes on from there', async () => {
@@ -124,7 +134,8 @@ describe('earlier and later options', () => {
       windowS: 0,
     });
     expect(await screen.findByText('Earlier departures have left.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Earlier options' })).toBeDisabled();
+    // The status line can show before the button is back from "Searching…".
+    expect(await screen.findByRole('button', { name: 'Earlier options' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Later options' })).toBeEnabled();
   });
 
@@ -185,5 +196,72 @@ describe('earlier and later options', () => {
       SAMPLE.query.departAfter,
       next.query.departAfter,
     ]);
+  });
+
+  it('holds at most six pages: after five presses both buttons stay disabled and say why', async () => {
+    const user = userEvent.setup();
+    // Each press finds the hour it asked for, on other trips.
+    const engine = answers((request) =>
+      shiftAnswer(SAMPLE, (request.departAfter ?? 0) - (SAMPLE.query.departAfter ?? 0)),
+    );
+    await openResults(engine);
+    for (let press = 1; press < MAX_PAGES; press++) {
+      expect(screen.queryByTestId('more-full')).toBeNull();
+      // The button is back from "Searching…" once the previous page is in.
+      const later = await screen.findByRole('button', { name: 'Later options' });
+      await waitFor(() => expect(later).toBeEnabled());
+      await user.click(later);
+      await waitFor(() => expect(engine.searches).toHaveLength(press));
+      await screen.findByText(/more options?\./);
+    }
+    expect(await screen.findByTestId('more-full')).toHaveTextContent(
+      'That is as much as one search shows: 5 more hours. Plan a new search for other times.',
+    );
+    expect(await screen.findByRole('button', { name: 'Later options' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Earlier options' })).toBeDisabled();
+    expect(engine.searches).toHaveLength(MAX_PAGES - 1);
+  });
+
+  it('a saved search keeps its first six pages, and says so in Dutch too', async () => {
+    setLanguageChoice('nl');
+    const store = await freshStore();
+    const pages = Array.from({ length: MAX_PAGES + 2 }, (_, i) => ({
+      view: i === 0 ? SAMPLE : shiftAnswer(SAMPLE, i * HOUR),
+      receivedAt: SAMPLE_NOW,
+    }));
+    await store.set('lastSearch', { pages, accountId: ACCOUNT_ID });
+    await renderApp({ engine: fixtureEngine(), store, hash: '#/results' });
+    const full = await screen.findByTestId('more-full');
+    expect(full).toHaveTextContent(
+      'Meer laat één zoekopdracht niet zien: 5 uur extra. Plan een nieuwe reis voor andere tijden.',
+    );
+    // The bets of six pages (each bet is an article).
+    expect(screen.getAllByRole('article')).toHaveLength(
+      MAX_PAGES * SAMPLE.result.aggressive.length,
+    );
+  });
+
+  it('refresh asks again only the pages that still hold an option ahead', async () => {
+    const user = userEvent.setup();
+    const next = shiftAnswer(SAMPLE, HOUR);
+    const all = [...SAMPLE.result.aggressive, ...SAMPLE.result.baseline];
+    // Every option of the first page has left; the second page's still leave.
+    const clock = Math.max(...all.map((it) => it.departure)) + 60;
+    const store = await freshStore();
+    await store.set('lastSearch', {
+      pages: [
+        { view: SAMPLE, receivedAt: clock - 120 },
+        { view: next, receivedAt: clock - 30 },
+      ],
+      accountId: ACCOUNT_ID,
+    });
+    const engine = fixtureEngine({ view: () => next });
+    await renderApp({ engine, store, now: () => clock, hash: '#/results' });
+    await screen.findByRole('region', { name: 'Sprinter bets' });
+    // The lists are as fresh as the pages still to be asked again.
+    expect(screen.getByTestId('updated')).toHaveTextContent('Updated 30 s ago.');
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(engine.searches).toHaveLength(1));
+    expect(engine.searches[0]?.departAfter).toBe(next.query.departAfter);
   });
 });

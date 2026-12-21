@@ -16,9 +16,12 @@
  *   `domain/recents.ts`). Signing out removes both. Before saving it the app asks the server who is signed in: when
  *   another tab changed the account meanwhile, nothing is saved and the app switches to it.
  * - A search's results are pages (decision M20, `domain/pages.ts`): the answer to the question,
- *   then one answer per press of "Earlier" or "Later". The lists merge them; each option keeps
- *   the answer it came from. Refreshing asks every page's question again, one page after
- *   another, and replaces them together once all answered (a failure keeps them all).
+ *   then one answer per press of "Earlier" or "Later", at most `MAX_PAGES` in all. The lists
+ *   merge them; each option keeps the answer it came from. Refreshing asks again the questions
+ *   of the pages that still hold an option leaving at or after now (`toRefresh`), one page
+ *   after another, and replaces those together once all answered (a failure keeps them all).
+ *   A refresh refused for its rate (429) stops refreshing by itself (`autoRefreshStopped`)
+ *   until a refresh works again or a new search is made.
  * - The account's settings (`/api/account/settings`) arrive with the profiles: whether it saw the
  *   first-run walkthrough, and the modes it leaves out (decision D34). Every search sends the
  *   timetable's other modes; the station picker offers only stations a chosen mode serves.
@@ -81,12 +84,16 @@ import type { Store } from './storage/db.ts';
 import { findOption, optionKey } from './domain/identity.ts';
 import {
   addedBy,
+  answeredAt,
   chosenModes,
   cutByClock,
+  MAX_PAGES,
   mergePages,
   optionIn,
   pageRequest,
+  pagesFull,
   requestOf,
+  toRefresh,
   type Direction,
   type Merged,
   type Option,
@@ -140,8 +147,12 @@ export interface AppValue {
   readonly search: SearchView | null;
   /** The answers of the current search: the first, then those "Earlier" and "Later" added. */
   readonly pages: readonly Page[];
-  /** Phone time when the oldest of `pages` arrived (the lists are at least this fresh). */
+  /** Phone time when the oldest of the pages a refresh asks again arrived (`answeredAt`): the
+   * options still to leave are at least this fresh. */
   readonly searchAt: Epoch | null;
+  /** A refresh was refused for its rate (429): nothing refreshes by itself until a refresh
+   * works again or a new search is made. */
+  readonly autoRefreshStopped: boolean;
   /** The newest realtime status: of the latest answer, or of the latest status answer. */
   readonly live: LiveNow | null;
   /** The bets of every page, in departure order (decision M17), each once (decision M20). */
@@ -173,9 +184,11 @@ export interface AppValue {
   saveFavourites(list: readonly Favourite[]): Promise<void>;
   /** Search from `from` to `to`, leaving after or arriving by a time. */
   runSearch(from: string, to: string, time: SearchTime): Promise<void>;
-  /** Ask the current search's questions again (same stations, times, profile and modes). */
+  /** Ask the current search's questions again (same stations, times, profile and modes), of
+   * the pages that still hold an option ahead (`toRefresh`). Throws `ApiFailure`. */
   refreshSearch(): Promise<void>;
-  /** Adds the hour before or after the departures shown (decision M20). Throws `ApiFailure`. */
+  /** Adds the hour before or after the departures shown (decision M20); nothing once the
+   * search holds `MAX_PAGES` pages. Throws `ApiFailure`. */
   addPage(direction: Direction): Promise<PageAdded>;
   /** Stores the settings the update names (the others keep their values). Throws. */
   saveSettings(update: AccountSettingsUpdate): Promise<void>;
@@ -268,7 +281,7 @@ function savedPages(v: unknown, accountId: string | null): readonly Page[] {
     return NO_PAGES;
   }
   const raw: readonly unknown[] = Array.isArray(saved['pages']) ? saved['pages'] : [saved];
-  const pages = raw.map(savedPage);
+  const pages = raw.slice(0, MAX_PAGES).map(savedPage);
   return pages.length > 0 && pages.every((p) => p !== null) ? (pages as Page[]) : NO_PAGES;
 }
 
@@ -348,6 +361,7 @@ export function useAppState(deps: AppDeps): LoadState {
   const [favourites, setFavourites] = useState<readonly FavouriteView[] | null>(null);
   const [settings, setSettings] = useState<AccountSettings | null>(null);
   const [selectionGone, setSelectionGone] = useState(false);
+  const [autoRefreshStopped, setAutoRefreshStopped] = useState(false);
   const [favouritesFailure, setFavouritesFailure] = useState<unknown>(null);
   /** Counts refreshes, so an older answer never overwrites a newer one. */
   const generation = useRef(0);
@@ -593,7 +607,9 @@ export function useAppState(deps: AppDeps): LoadState {
       }
       const recents = withSearch(recentsNow.current, request.from, request.to);
       const page: Page = { view, receivedAt: now() };
-      await commit([page], recents, [page]);
+      if (await commit([page], recents, [page])) {
+        setAutoRefreshStopped(false);
+      }
     },
     [engine, now, commit],
   );
@@ -624,25 +640,36 @@ export function useAppState(deps: AppDeps): LoadState {
   const refreshSearch = useCallback(async () => {
     const mine = question.current;
     const fresh = new Map<Page, Page>();
-    // One page after another: each is one search request (the server's limits count each).
-    for (const page of pagesNow.current) {
-      const view = await engine.search(requestOf(page.view));
-      fresh.set(page, { view, receivedAt: now() });
+    try {
+      // One page after another: each is one search request (the server's limits count each).
+      for (const page of toRefresh(pagesNow.current, now())) {
+        const view = await engine.search(requestOf(page.view));
+        fresh.set(page, { view, receivedAt: now() });
+      }
+    } catch (e) {
+      if (e instanceof ApiFailure && e.kind === 'rate-limited' && mine === question.current) {
+        setAutoRefreshStopped(true);
+      }
+      throw e;
     }
     if (mine !== question.current || fresh.size === 0) {
       return;
     }
-    await commit(
-      pagesNow.current.map((p) => fresh.get(p) ?? p),
-      recentsNow.current,
-      [...fresh.values()],
-    );
+    if (
+      await commit(
+        pagesNow.current.map((p) => fresh.get(p) ?? p),
+        recentsNow.current,
+        [...fresh.values()],
+      )
+    ) {
+      setAutoRefreshStopped(false);
+    }
   }, [engine, now, commit]);
 
   const addPage = useCallback(
     async (direction: Direction): Promise<PageAdded> => {
       const mine = question.current;
-      const request = pageRequest(pagesNow.current, direction);
+      const request = pagesFull(pagesNow.current) ? null : pageRequest(pagesNow.current, direction);
       if (request === null) {
         return { added: 0, window: null, cut: false };
       }
@@ -718,6 +745,7 @@ export function useAppState(deps: AppDeps): LoadState {
   const forgetSearch = useCallback(async () => {
     question.current += 1;
     setLocal({ pages: NO_PAGES, recents: [] });
+    setAutoRefreshStopped(false);
     try {
       await Promise.all([store.remove('lastSearch'), store.remove('recentStations')]);
     } catch {
@@ -748,7 +776,7 @@ export function useAppState(deps: AppDeps): LoadState {
 
   const pages = local?.pages ?? NO_PAGES;
   const search = pages[0]?.view ?? null;
-  const searchAt = pages.length === 0 ? null : Math.min(...pages.map((p) => p.receivedAt));
+  const searchAt = answeredAt(pages, now());
   const merged = useMemo(() => mergePages(pages), [pages]);
   const live = useMemo((): LiveNow | null => {
     const { status, statusAt } = server;
@@ -793,6 +821,7 @@ export function useAppState(deps: AppDeps): LoadState {
       search,
       pages,
       searchAt,
+      autoRefreshStopped,
       live,
       ranked: merged.bets,
       baseline: merged.official,

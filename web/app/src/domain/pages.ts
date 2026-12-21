@@ -16,6 +16,9 @@
  *   by the clock at or after the first departure considered, nothing earlier is left to find.
  * - An arrive-by question adds leave-after hours around its options in the same way; its own
  *   window is used only when it has no option.
+ * - A search holds at most `MAX_PAGES` pages: the first answer and five presses.
+ * - A refresh asks again only the pages that still hold an option leaving at or after now
+ *   (`toRefresh`); the lists' freshness (`answeredAt`) is that of those pages.
  */
 import type {
   DepartureWindow,
@@ -30,6 +33,13 @@ import type { Group } from '../routes.ts';
 
 /** One hour of departures: what one press of "Earlier" or "Later" searches. */
 export const PAGE_S = 3600;
+
+/**
+ * The most pages one search holds: the first answer and five presses of "Earlier" or "Later".
+ * Every page a refresh asks again is one search request, counted against the server's limit of
+ * 30 a minute per account.
+ */
+export const MAX_PAGES = 6;
 
 /** One answer of the server, and the phone time it arrived. */
 export interface Page {
@@ -229,6 +239,30 @@ export function pageRequest(pages: readonly Page[], direction: Direction): Searc
   return direction === 'later'
     ? { ...question, departAfter: span.end, earlierS: 0, windowS: PAGE_S }
     : { ...question, departAfter: span.start, earlierS: PAGE_S, windowS: 0 };
+}
+
+/** Whether the search holds as many pages as it may (`MAX_PAGES`): no more can be added. */
+export function pagesFull(pages: readonly Page[]): boolean {
+  return pages.length >= MAX_PAGES;
+}
+
+/**
+ * The pages a refresh asks again: those holding an option that leaves at or after `now`, in
+ * their order. When none does, only the first page, so that Refresh still asks the question.
+ */
+export function toRefresh(pages: readonly Page[], now: Epoch): readonly Page[] {
+  const ahead = pages.filter(({ view }) => options(view).some((it) => it.departure >= now));
+  if (ahead.length > 0) {
+    return ahead;
+  }
+  return pages.slice(0, 1);
+}
+
+/** When the pages a refresh would ask again (`toRefresh`) were answered, the oldest of them;
+ * null without pages. Pages whose options have all left do not age the lists. */
+export function answeredAt(pages: readonly Page[], now: Epoch): Epoch | null {
+  const asked = toRefresh(pages, now);
+  return asked.length === 0 ? null : Math.min(...asked.map((p) => p.receivedAt));
 }
 
 /** What a new page added: how many options the lists did not hold yet. */

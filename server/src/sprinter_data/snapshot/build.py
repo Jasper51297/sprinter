@@ -10,8 +10,11 @@ Steps:
 5. Give each complex with an NS/IFF code NS's standard change time from the official
    change-times file (``data/official/ns-change-times.csv``, decision D28), when the caller passes
    it in; every other complex gets -1 (unknown).
-6. Map official change rules (transfers.txt) onto platform and trip-instance indices.
-7. Hand everything to ``write_snapshot``, which validates the full contract.
+6. Leave out (null) each route short name, trip headsign and trip long name that is not plain
+   text of a bounded length (``trip_texts``): they reach every search's lookup and the app's
+   labels.
+7. Map official change rules (transfers.txt) onto platform and trip-instance indices.
+8. Hand everything to ``write_snapshot``, which validates the full contract.
 
 Usage:
     uv run python -m sprinter_data.snapshot.build --gtfs FEED.zip --out DIR [--dates 20261214,...]
@@ -35,14 +38,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import polars as pl
 import pyarrow as pa
-from pydantic import TypeAdapter, ValidationError
+from pydantic import StringConstraints, TypeAdapter, ValidationError
 
 from sprinter_contracts.aliases import MAX_ALIASES, AliasName
-from sprinter_contracts.common import Mode
+from sprinter_contracts.common import Mode, PlainText
 from sprinter_contracts.modes import ModeConfig, load_mode_config
 from sprinter_contracts.snapshot import SnapshotManifest, SnapshotSource
 from sprinter_data.gtfs.reader import active_services, read_member, stream_stop_times
@@ -54,7 +57,7 @@ from sprinter_data.settings import CHANGE_TIMES_FILE
 from .arrow_io import MANIFEST_NAME, Column, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "10"
+BUILDER_VERSION = "11"
 MAX_DEFAULT_DAYS = 14
 UINT32_MAX = 2**32 - 1
 STOP_TIME_COLUMNS = (
@@ -122,6 +125,24 @@ hostile feed cannot make the merge quadratic. GTFS-NL of 2026-12-11 with buses (
 MAX_OTHER_NAMES = MAX_ALIASES
 """Other names per complex at most, as for the curated aliases of a station."""
 _ALIAS_NAME: TypeAdapter[str] = TypeAdapter(AliasName)
+MAX_LINE_LENGTH = 24
+"""A route short name (a ride's line, decision D33) of more code points is left out. The
+longest in GTFS-NL of 2026-12-11 have 17: the replacement buses' "Stopbus ipv trein",
+"Snelbus ipv trein", "Taxibus ipv trein" and NS's "Toegankelijke bus"."""
+TRIP_TEXTS: dict[str, tuple[str, TypeAdapter[str]]] = {
+    "route_short_name": (
+        "line",
+        TypeAdapter(
+            Annotated[PlainText, StringConstraints(min_length=1, max_length=MAX_LINE_LENGTH)]
+        ),
+    ),
+    "trip_headsign": ("headsign", _ALIAS_NAME),
+    "trip_long_name": ("product", _ALIAS_NAME),
+}
+"""The feed's texts a ride shows (by GTFS column: the name the build report gives it, and its
+rule): plain text (``sprinter_contracts.common.plain_text``) of 1-24 code points
+(``MAX_LINE_LENGTH``) for a line, 1-60 for a headsign and a product, as ``usable_name`` for a
+stop-area name."""
 ATTRIBUTION = ["Timetable: GTFS-NL by OVapi, from NDOV Loket data, CC0 1.0."]
 CHANGE_TIMES_ATTRIBUTION = "Change times: NS IFF via NDOV Loket, CC0 1.0."
 _MODE_PRIORITY = [Mode.RAIL, Mode.METRO, Mode.TRAM, Mode.BUS, Mode.FERRY]
@@ -188,6 +209,9 @@ class BuildReport:
     """Complexes that got NS's standard change time from the change-times file."""
     without_change_time: list[str] = field(default_factory=list)
     """IFF codes of complexes the change-times file has no time for (sorted)."""
+    unusable_texts: dict[str, int] = field(default_factory=dict)
+    """Per text a ride shows ("line", "headsign", "product"): the number of distinct feed
+    values left out (``trip_texts``)."""
 
 
 def file_sha256(path: Path) -> str:
@@ -238,6 +262,30 @@ def usable_name(name: str) -> bool:
     except ValidationError:
         return False
     return True
+
+
+def trip_texts(df: pl.DataFrame, report: dict[str, int]) -> pl.DataFrame:
+    """``df`` (routes or trips) with every value of a ``TRIP_TEXTS`` column that fails its
+    rule made null; ``report`` counts the distinct values left out, by the text's name. Each
+    distinct value is checked once."""
+    for column, (name, rule) in TRIP_TEXTS.items():
+        if column not in df.columns:
+            continue
+        bad: list[str] = []
+        for value in df[column].drop_nulls().unique().sort().to_list():
+            try:
+                rule.validate_python(value)
+            except ValidationError:
+                bad.append(value)
+        if bad:
+            report[name] = report.get(name, 0) + len(bad)
+            df = df.with_columns(
+                pl.when(pl.col(column).is_in(bad))
+                .then(None)
+                .otherwise(pl.col(column))
+                .alias(column)
+            )
+    return df
 
 
 def is_placeholder_name(name: str | None) -> bool:
@@ -716,6 +764,9 @@ def build_snapshot(
     routes = routes.join(trips.select("route_id").unique(), on="route_id", how="semi").sort(
         "route_id"
     )
+    unusable_texts: dict[str, int] = {}
+    routes = trip_texts(routes, unusable_texts)
+    trips = trip_texts(trips, unusable_texts)
     route_idx = {rid: i for i, rid in enumerate(routes["route_id"].to_list())}
     number = pl.col("trip_short_name") if "trip_short_name" in trips.columns else pl.lit(None)
     trips = (
@@ -848,6 +899,7 @@ def build_snapshot(
             for code, s in zip(iff_codes, standard_change_s, strict=True)
             if code is not None and s < 0
         ),
+        unusable_texts=dict(sorted(unusable_texts.items())),
     )
 
 
@@ -1008,6 +1060,7 @@ def main(argv: list[str] | None = None) -> int:
         "skipped_transfer_rows": report.skipped_transfer_rows,
         "complexes_with_change_time": report.with_change_time,
         "iff_codes_without_change_time": report.without_change_time,
+        "unusable_texts": report.unusable_texts,
     }
     print(json.dumps(summary, indent=2))
     return 0

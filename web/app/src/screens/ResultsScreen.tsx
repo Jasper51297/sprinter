@@ -4,13 +4,15 @@
  * up to half an hour before it that have not left yet (decision M17). "Earlier" and "Later"
  * add the hour before the first or after the last departure shown (decision M20): each press is
  * one more search, whose options join both lists without repeating one already shown; each
- * option keeps the answer it came from (`domain/pages.ts`).
+ * option keeps the answer it came from (`domain/pages.ts`). After five presses (`MAX_PAGES`)
+ * both buttons stay disabled and the screen says why.
  * Arriving by a time (decision D24), the official options are the latest that arrive in time,
  * and a bet says how much later you can leave and how late you arrive if you miss it.
  * The top says whether the server applied live delays to this search. Each option counts down to
  * its departure. While the screen is visible and an option still departs ahead, the same
- * question is asked again every minute with the server's current live data
- * (`live/auto-refresh.ts`); "Refresh" asks at once.
+ * question is asked again every minute with the server's current live data, for the pages
+ * that still hold an option ahead (`live/auto-refresh.ts`); "Refresh" asks at once. After a
+ * refresh refused for its rate it waits for "Refresh" or a new search.
  */
 import { useState } from 'react';
 import { BaselineRow, BetCard } from '../components/Options.tsx';
@@ -18,7 +20,14 @@ import { RefreshStatus } from '../components/RefreshStatus.tsx';
 import { SlowSearchNote } from '../components/SlowSearchNote.tsx';
 import { failureText } from '../engine/http.ts';
 import { useAutoRefresh, useTicker } from '../live/auto-refresh.ts';
-import { considered, earlierPossible, ridesKey, type Direction } from '../domain/pages.ts';
+import {
+  considered,
+  earlierPossible,
+  MAX_PAGES,
+  pagesFull,
+  ridesKey,
+  type Direction,
+} from '../domain/pages.ts';
 import { profileLabel } from '../domain/profiles.ts';
 import { estimateLabel } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
@@ -52,7 +61,10 @@ function saidText(said: Said): string {
 function MoreButton(props: {
   readonly direction: Direction;
   readonly loading: Direction | null;
+  /** Earlier departures have left (the server's clock cut an Earlier hour). */
   readonly blocked: boolean;
+  /** The search holds as many pages as it may (`MAX_PAGES`): disabled, and said below. */
+  readonly full: boolean;
   readonly said: Said | null;
   readonly onPress: (direction: Direction) => void;
 }) {
@@ -63,7 +75,7 @@ function MoreButton(props: {
       <button
         type="button"
         className="button subtle"
-        disabled={loading !== null || props.blocked}
+        disabled={loading !== null || props.blocked || props.full}
         onClick={() => props.onPress(direction)}
       >
         {loading === direction
@@ -90,6 +102,7 @@ export function ResultsScreen() {
     refresh: app.refreshSearch,
     now: app.now,
     answeredAt: app.searchAt,
+    stopped: app.autoRefreshStopped,
     ahead,
   });
   const view = app.search;
@@ -113,8 +126,10 @@ export function ResultsScreen() {
     app.server.stations.find((s) => s.id === id)?.name ??
     Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
     id;
-  // Decision M20: no buttons when there are no departures to go from (no window).
+  // Decision M20: no buttons when there are no departures to go from (no window), and both
+  // disabled once the search holds as many pages as it may.
   const more = empty === null && considered(app.pages) !== null;
+  const full = pagesFull(app.pages);
   const press = (direction: Direction): void => {
     setLoading(direction);
     setSaid(null);
@@ -182,6 +197,7 @@ export function ResultsScreen() {
           direction="earlier"
           loading={loading}
           blocked={!earlierPossible(app.pages)}
+          full={full}
           said={said}
           onPress={press}
         />
@@ -240,9 +256,15 @@ export function ResultsScreen() {
           direction="later"
           loading={loading}
           blocked={false}
+          full={full}
           said={said}
           onPress={press}
         />
+      )}
+      {more && full && (
+        <p className="note" role="status" data-testid="more-full">
+          {t('results.more.full', { count: MAX_PAGES - 1 })}
+        </p>
       )}
       <SlowSearchNote busy={loading !== null} />
     </section>

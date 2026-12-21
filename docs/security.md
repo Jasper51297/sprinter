@@ -25,7 +25,7 @@ learning setting. Decisions D3, D16–D20 and CLAUDE.md rules 4, 9 and 10 set th
 | Audit log | `audit`: time, actor id, action, target id | Who did what to which account; no journeys, usernames or addresses. |
 | Pre-migration copies | `/data/sprinter.schema<version>.db` (mode 0600) | The database as it was before a schema migration, deleted rows included. |
 | Journeys asked for | request bodies of `/api/search` and `/api/reestimate`, in memory while planning | Personal; not stored and not logged. |
-| The phone | the session cookie, and the latest search's answers (with the pages "Earlier" and "Later" added) in IndexedDB; on a phone the single-user app was used on, its device token, until the claim or until the app sees that an admin exists | The cookie is the account's credential in that browser. |
+| The phone | the session cookie, and the latest search's answers (with the pages "Earlier" and "Later" added, at most six) in IndexedDB; on a phone the single-user app was used on, its device token, until the claim or until the app sees that an admin exists | The cookie is the account's credential in that browser. |
 
 ## Accounts
 
@@ -194,13 +194,23 @@ volume, and an export someone downloaded.
   that slot and is parsed record by record, an export is streamed page by page, and the
   outcome list answers pages of at most 500, so neither holds a whole log as objects. The store's
   lock is held for each page or chunk only. Searches and re-estimates are limited to 30 per
-  account and 60 per address per minute, and at most two run at a time (503 `busy` after 5 s).
+  account and 60 per address per minute, and at most two run at a time, one per account (503
+  `busy` after 5 s).
   A search considers at most 4 hours of departures (leaving after: the earlier departures
   `earlierS` adds and the window `windowS` together) and at most 5 transfers (422 otherwise).
   Fits of the learning loop run in one background worker, one at a time and once per account;
   status and the calibration view never fit or build an engine. At most 4 calibrated engines are
-  kept (each about 15 MiB on a 5-day snapshot: they share the timetables of the engine in
-  service), and only searches keep them.
+  kept (each 4–6 MiB on the nationwide 5-day snapshot with buses, measured outside a container
+  on macOS: they share the timetables of the engine in service), and only searches keep them.
+- **Search cost and fair turns.** With buses nationwide a search takes up to about 1.8 s
+  (decision D32; measured on the development machine under macOS, outside a container). The
+  engine host (`sprinter_api/engine_host.py`, `EngineHost.run`) runs at most two searches,
+  re-estimates and coach-advice computations at a time for the server and one at a time per
+  account: an account's request first waits for the account's previous one, then for a slot, so
+  one account never holds both slots and its waiting requests hold none. Waiting for both
+  together lasts at most 5 s, then 503 `busy`. Within its 30 requests a minute one account can
+  keep one slot busy most of the time; it takes two accounts to keep both busy (residual risk,
+  below).
 - **Account takeover through recovery codes and links.** A code has about 59 bits. Each attempt
   is counted as a failure before its code is hashed, and one client address has one attempt in
   flight at a time, so concurrent requests cannot all pass the check. Only a verified code clears
@@ -293,10 +303,49 @@ volume, and an export someone downloaded.
   for every other request. A
   `Content-Length` above the limit gets 413 before the body is read; the guard also counts the
   bytes actually read, chunked bodies included.
-- **Memory.** `compose.yaml` limits the api container to 1 GiB (`mem_limit`). Measured in the
-  container with 30 accounts of 20,000 outcomes each: at most 695 MiB (`docker stats`) through
-  their fits, 30 searches at once, a reload while searching, and an import with exports and
-  searches; no OOM event (`docs/deploy.md`, "Memory").
+- **Memory.** `compose.yaml` limits the api container to 3 GB (`mem_limit: 3g`) and the worker
+  to 4 GB (`4g`). With buses nationwide (a 5-day snapshot of 11.47 million stop events), the
+  engine host measured outside a container on macOS (physical footprint; `docs/deploy.md`,
+  "Memory with buses") holds about 800 MiB warm, about 1,050 MiB with a realtime timetable, at
+  most 1,350 MiB while the next overlay's timetable is built next to it, and at most 1,913 MiB
+  during the nightly switch to a new snapshot; the worker's snapshot build of the same five days
+  peaked at 2.5–2.8 GiB resident on the same machine. In the container, with a timetable
+  without trams and buses and a 1 GiB limit, 30 accounts of 20,000 outcomes each stayed at or
+  below 695 MiB (`docker stats`) through their fits, 30 searches at once, a reload while
+  searching, and an import with exports and searches. What a client can make the API hold is
+  bounded by the request body limits, two engine slots (one per account), at most 4 calibrated
+  engines, one published realtime timetable (and one being built) and the overlay reader's caps
+  (below).
+- **The realtime overlay (worker → API).** The worker turns OVapi's realtime feeds (third-party
+  data) into `/data/runtime/overlay.arrow` and replaces the file atomically about once a minute.
+  The API reads it in a background thread when its modification time, size or inode changed
+  (compared every 5 s), never during a search, and treats it as untrusted (`read_overlay`,
+  `sprinter_data/realtime/overlay_file.py`):
+  - one read of at most 64 MiB + 1 byte; a larger file is refused;
+  - before any record batch is decoded: the schema and the header (from the file's footer, and
+    the same schema at the start of its stream), and, from each record batch message's metadata
+    alone, no compressed body (the worker writes none; a compressed body would be inflated
+    before any other check), at most 64 batches and 2,000,000 rows (all trips of a busy weekday
+    morning updated at every stop give about 0.55 million rows for 3 hours), and as many batches
+    as the footer lists; only the messages checked are decoded;
+  - then Arrow's full validation of every buffer (string offsets, UTF-8) before any column is
+    read, no null where the contract allows none, each trip's rows together and its stops in
+    order, and delays within −3,600 to 86,400 s.
+  A refused file, or one whose realtime timetable cannot be built, leaves the overlay published
+  before in use (marked as not refreshed), or planned times; a search never fails because of
+  live data. A realtime timetable is sized by the snapshot (about 250 MiB on the nationwide one,
+  up to about 330 MiB with platform changes and cancellations, measured outside a container on
+  macOS), and the API holds only the published one and, while it is built, the next.
+- **Requests the app makes by itself.** While the results or an option are on screen and an
+  option still leaves ahead, the app asks the search again every minute
+  (`web/app/src/live/auto-refresh.ts`), one search request per page. A search holds at most six
+  pages (the first answer and five presses of "Earlier" or "Later", `MAX_PAGES` in
+  `web/app/src/domain/pages.ts`), and a refresh asks again only the pages that still hold an
+  option leaving at or after now, so one open screen sends at most six searches a minute,
+  within the account's 30. After a refresh the server refuses for its rate (429), the app stops
+  refreshing by itself until a refresh asked for with Refresh works or a new search is made.
+  Each tab or phone of an account refreshes on its own; the per-account limit bounds them
+  together.
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
   image), are `SecretStr` in code, and are never logged or sent to the client. Nothing reaches
   a `VITE_*` variable. The session token reaches the browser only in the HttpOnly cookie.
@@ -345,8 +394,13 @@ volume, and an export someone downloaded.
     represents is named by its stop-area id). A complex keeps at most 10 other names, the first
     by name. The build report lists the stop areas without a usable name and counts the other
     names left out;
+  - a route's short name (a ride's line), a trip's headsign and its product (`trip_long_name`)
+    reach every search's lookup and the app's labels. Each must be plain text as above, of
+    1–24 code points for a line and 1–60 for a headsign or a product (`trip_texts`); any other
+    value is null, and the build report counts the distinct values left out. The app shows them
+    as text;
   - merging stop areas compares each one only with those in its own and the eight neighbouring
-    cells of a 320 m grid, and the build fails when more than 1,000 stop areas lie in one such
+    cells of a 400 m grid, and the build fails when more than 1,000 stop areas lie in one such
     neighbourhood, or a stop area has no finite position, so the work grows linearly with the
     feed;
   - `read_snapshot` (`sprinter_data/snapshot/arrow_io.py`), which the API, the worker and every
@@ -399,6 +453,13 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
 - Recovery codes written down or stored carelessly are as good as a passkey for one recovery
   each. Regenerating them invalidates the old set.
 - Sign-up tells whether a username is taken (bounded by the sign-up option limit).
+- The worker and the API share the `sprinter-data` volume, both with write access. The API's
+  checks of the overlay and the snapshot guard against faulty or hostile feed data that passes
+  through the worker, not against a compromised worker, which could also change `sprinter.db`.
+- Two accounts searching without pause can keep both engine slots busy, so other accounts'
+  searches wait and may get 503 `busy`. With sign-up `open`, one person can create those
+  accounts (3 per address per hour, 20 a day overall). The admin can set sign-up to `invite` or
+  `closed` (decision D17) and disable the accounts.
 - Data is not encrypted at rest: anyone who can read the `sprinter-data` volume (or a backup of
   it) can read `sprinter.db`. Deleted accounts and outcomes stay in pre-migration copies
   (`sprinter.schema<version>.db`) until those are deleted by hand, and in volume backups for as
