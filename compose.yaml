@@ -29,9 +29,10 @@ services:
       FORWARDED_ALLOW_IPS: ${SPRINTER_PROXY_IPS:-127.0.0.1}
     expose: ["8000"]
     networks: [default, proxy]
-    # With buses nationwide (decision D32) one engine with realtime holds about 1.3 GiB and an
-    # engine reload peaks at about 1.9 GiB, before calibrated engines and accounts
-    # (docs/deploy.md, "Memory with buses").
+    # Measured in this container with buses nationwide (decision D32), realtime updates, 30
+    # accounts of 20,000 outcomes, a snapshot reload and an outcome import: at most 2.1 GiB in
+    # docker stats and 2.2 GiB in the cgroup's memory.peak, no OOM event (docs/deploy.md,
+    # "Memory").
     mem_limit: 3g
 
   worker:
