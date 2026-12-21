@@ -309,10 +309,11 @@ volume, and an export someone downloaded.
   "Memory with buses") holds about 800 MiB warm, about 1,050 MiB with a realtime timetable, at
   most 1,350 MiB while the next overlay's timetable is built next to it, and at most 1,913 MiB
   during the nightly switch to a new snapshot; the worker's snapshot build of the same five days
-  peaked at 2.5–2.8 GiB resident on the same machine. In the container, with a timetable
-  without trams and buses and a 1 GiB limit, 30 accounts of 20,000 outcomes each stayed at or
-  below 695 MiB (`docker stats`) through their fits, 30 searches at once, a reload while
-  searching, and an import with exports and searches. What a client can make the API hold is
+  peaked at 2.5–2.8 GiB resident on the same machine. In the container, with buses nationwide
+  and the 3 GB limit, 30 accounts of 20,000 outcomes each stayed at or below 2,151 MiB
+  (`docker stats`; the cgroup's `memory.peak` at most 2,268 MiB, no OOM event) through their
+  fits, 30 searches at once, a new realtime overlay every 20 s, a reload while searching, and an
+  import with exports and searches (`docs/deploy.md`, "Memory"). What a client can make the API hold is
   bounded by the request body limits, two engine slots (one per account), at most 4 calibrated
   engines, one published realtime timetable (and one being built) and the overlay reader's caps
   (below).
