@@ -179,8 +179,8 @@ server's English sentence. Boarding after the whistle keeps its one sentence eve
 names; usernames, passkey names and favourites' names; the detail of an error code the app does
 not know, which is English. Default profile names are shown in the active language while the account's profile still
 carries the default English label (`profileLabel` in `domain/profiles.ts`); a label the account
-changed is shown as stored. The operator's details in the privacy notice (`operator.ts`) may be
-one text or one per language.
+changed is shown as stored. The operator's details in the privacy notice come from the server in
+both languages (`operator` in `GET /api/auth/state`).
 
 ## Accounts and signing in
 
@@ -360,10 +360,13 @@ outcomes. The first visit asks for one step-up.
   back.
 
 **Privacy notice** (`#/privacy`; linked from the sign-in screens and Settings, and readable inside
-the sign-up and claim forms). It is a template: who runs the server and how to reach them, how
-long backups are kept and what the proxy in front of the server logs come from
-`web/app/src/operator.ts`, which shows placeholders in square brackets (`[operator name]`,
-`[contact address]`, …) until the operator fills it in and rebuilds the app. The notice says
+the sign-up and claim forms). Who runs the server and how to reach them, how long backups are kept
+and what the proxy in front of the server logs come from the server's settings
+(`SPRINTER_OPERATOR_NAME`, `SPRINTER_OPERATOR_CONTACT`, `SPRINTER_BACKUP_RETENTION`,
+`SPRINTER_PROXY_LOGS`, each with an optional `_NL` variant) through `operator` in
+`GET /api/auth/state`, shown as plain text in the active language. A text the server does not
+send (not set, or the server unreachable) shows as a placeholder in square brackets
+(`[operator name]`, `[contact address]`, …; `web/app/src/operator.ts`). The notice says
 what the server stores per account and what it does not (journeys searched, e-mail address, real
 name, location, analytics), that network addresses are used in memory only for limits, how long
 data is kept (the account's inactivity limit and the session lengths come from

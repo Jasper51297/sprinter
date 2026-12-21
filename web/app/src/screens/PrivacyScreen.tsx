@@ -1,19 +1,19 @@
 /**
- * The privacy notice, in the active language: who runs the server (`operator.ts`, placeholders
- * until the operator fills them in), what the server stores per account and what it does not, how long it keeps it
- * (the numbers come from the server's `GET /api/auth/state`), what an admin can do (including
+ * The privacy notice, in the active language: who runs the server (the server's `operator` texts,
+ * placeholders while it sends none: `operator.ts`), what the server stores per account and what
+ * it does not, how long it keeps it (the numbers come from the server's `GET /api/auth/state`), what an admin can do (including
  * recovering any account with a recovery link), export and deletion, and the safety note. Shown
  * at `#/privacy` signed in or not, and inside the sign-up and claim forms.
  */
 import type { AuthState } from '@sprinter/contracts';
 import { t } from '../i18n/index.ts';
-import { OPERATOR, operatorText } from '../operator.ts';
+import { operatorText } from '../operator.ts';
 import { href } from '../routes.ts';
 import { useApp } from '../state.tsx';
 
 export type Retention = Pick<
   AuthState,
-  'inactiveDays' | 'sessionIdleDays' | 'sessionMaxDays' | 'auditDays'
+  'inactiveDays' | 'sessionIdleDays' | 'sessionMaxDays' | 'auditDays' | 'operator'
 >;
 
 function days(n: number | undefined, fallback: string): string {
@@ -27,8 +27,8 @@ export function PrivacyNotice(props: { readonly retention: Retention | null }) {
       <h3>{t('privacy.who.title')}</h3>
       <p>
         {t('privacy.who.text', {
-          name: operatorText(OPERATOR.name),
-          contact: operatorText(OPERATOR.contact),
+          name: operatorText(r?.operator, 'name'),
+          contact: operatorText(r?.operator, 'contact'),
         })}
       </p>
 
@@ -49,7 +49,9 @@ export function PrivacyNotice(props: { readonly retention: Retention | null }) {
       <ul>
         <li>{t('privacy.notStored.journeys')}</li>
         <li>{t('privacy.notStored.personal')}</li>
-        <li>{t('privacy.notStored.address', { proxyLogs: operatorText(OPERATOR.proxyLogs) })}</li>
+        <li>
+          {t('privacy.notStored.address', { proxyLogs: operatorText(r?.operator, 'proxyLogs') })}
+        </li>
         <li>{t('privacy.notStored.location')}</li>
         <li>{t('privacy.notStored.phone')}</li>
       </ul>
@@ -70,7 +72,9 @@ export function PrivacyNotice(props: { readonly retention: Retention | null }) {
         <li>
           {t('privacy.howLong.audit', { audit: days(r?.auditDays, t('privacy.periodServer')) })}
         </li>
-        <li>{t('privacy.howLong.backups', { backups: operatorText(OPERATOR.backupRetention) })}</li>
+        <li>
+          {t('privacy.howLong.backups', { backups: operatorText(r?.operator, 'backupRetention') })}
+        </li>
       </ul>
 
       <h3>{t('privacy.admin.title')}</h3>

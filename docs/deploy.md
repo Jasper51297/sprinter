@@ -47,6 +47,9 @@ Copy `.env.example` to `.env` next to `compose.yaml` and fill in:
   per-address limit becomes one limit for everybody. The API logs a warning once when
   `X-Forwarded-For` arrives from a peer uvicorn does not trust.
 - `SPRINTER_SNAPSHOT_DAYS` (optional): service days per nightly timetable, see "Notes".
+- The privacy notice's texts: `SPRINTER_OPERATOR_NAME`, `SPRINTER_OPERATOR_CONTACT`,
+  `SPRINTER_BACKUP_RETENTION`, `SPRINTER_PROXY_LOGS`, each with an optional `_NL` variant, see
+  "First admin account".
 - Accounts and limits (optional; the defaults in brackets):
   - `SPRINTER_INACTIVE_DAYS` (548): accounts not used for this many days are deleted (30–3650).
     The privacy notice states it.
@@ -96,11 +99,17 @@ docker compose up -d api
 The claimed account takes over the outcome log and the learning setting the server held before
 accounts existed.
 
-The privacy notice in the app names the operator and says how long backups are kept: fill in
-`web/app/src/operator.ts` (until then it shows placeholders in square brackets) and build the
-image from that checkout before others sign up. From the admin screen the admin chooses the sign-up mode (`open`, `invite`,
-`closed`) and caps, issues invite and recovery links, and manages accounts; admin actions need a
-passkey check within the last 5 minutes.
+The privacy notice in the app names the operator, how to reach them, how long backups are kept
+and what the proxy logs. Set these in `.env` before others sign up: `SPRINTER_OPERATOR_NAME`,
+`SPRINTER_OPERATOR_CONTACT`, `SPRINTER_BACKUP_RETENTION` and `SPRINTER_PROXY_LOGS`, each used in
+both languages, with an optional `_NL` variant for Dutch (`.env.example`). The api reads them at
+start and serves them in `GET /api/auth/state`; an unset text shows as a placeholder in square
+brackets, and an invalid one (not plain text, or longer than 120 characters for the name and 200
+for the others) stops the api and the worker with the variable's name in their logs.
+
+From the admin screen the admin chooses the sign-up mode (`open`, `invite`, `closed`) and caps,
+issues invite and recovery links, and manages accounts; admin actions need a passkey check within
+the last 5 minutes.
 
 ### Upgrading from the single-user version
 

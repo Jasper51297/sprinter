@@ -13,6 +13,7 @@ import {
   type AdminAccount,
   type AuditEntry,
   type AuthState,
+  type OperatorTexts,
   type CalibrationSettings,
   type CalibrationView,
   type CoachRequest,
@@ -429,6 +430,14 @@ export function favouritesRefusal(list: readonly Favourite[]): string | null {
   return null;
 }
 
+/** A server whose operator has set none of the privacy notice's texts. */
+export const NO_OPERATOR: OperatorTexts = {
+  name: null,
+  contact: null,
+  backupRetention: null,
+  proxyLogs: null,
+};
+
 export interface AccountsOptions {
   /** Signed in at start (default true). */
   readonly signedIn?: boolean;
@@ -444,6 +453,8 @@ export interface AccountsOptions {
   readonly favourites?: readonly Favourite[];
   /** Whether the first-run walkthrough was seen (default true). */
   readonly onboarded?: boolean;
+  /** The operator's privacy-notice texts the server sends (default: none set). */
+  readonly operator?: OperatorTexts;
   /** The modes the account leaves out of its searches (default none). */
   readonly excludedModes?: readonly Mode[];
 }
@@ -504,6 +515,7 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
     sessionIdleDays: 30,
     sessionMaxDays: 180,
     auditDays: 365,
+    operator: options.operator ?? NO_OPERATOR,
   };
   const profileSet = { ...DEFAULT_PROFILES, ...options.profiles };
   const fake: AccountsFake = {

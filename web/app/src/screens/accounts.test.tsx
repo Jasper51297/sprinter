@@ -680,6 +680,22 @@ describe('privacy notice', () => {
     expect(screen.getByText(/not NS information/)).toBeInTheDocument();
   });
 
+  it("shows the operator's texts the server sends, as plain text", async () => {
+    const operator = {
+      name: { en: 'Stichting <b>Voorbeeld</b>', nl: 'Stichting <b>Voorbeeld</b>' },
+      contact: { en: 'privacy@example.org', nl: 'privacy@example.org' },
+      backupRetention: { en: '30 days', nl: '30 dagen' },
+      proxyLogs: null,
+    };
+    await renderApp({ accounts: memoryAccounts({ signedIn: false, operator }), hash: '#/privacy' });
+    expect(await screen.findByText(/run by Stichting <b>Voorbeeld<\/b>/)).toBeInTheDocument();
+    expect(document.querySelector('.privacy b')).toBeNull();
+    expect(screen.getByText(/contact privacy@example\.org/)).toBeInTheDocument();
+    expect(screen.getByText(/until they are deleted: 30 days/)).toBeInTheDocument();
+    // A text the server does not send keeps its placeholder.
+    expect(screen.getByText(/\[what the proxy in front of the server logs/)).toBeInTheDocument();
+  });
+
   it('is reachable from Settings when signed in', async () => {
     const user = userEvent.setup();
     await renderApp({ hash: '#/settings' });

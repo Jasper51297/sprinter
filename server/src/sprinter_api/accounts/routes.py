@@ -162,6 +162,7 @@ def auth_state(svc: Services, current: Session | None) -> AuthState:
         audit_days=svc.settings.sprinter_audit_days,
         session_idle_days=SESSION_IDLE_S // 86_400,
         session_max_days=SESSION_MAX_S // 86_400,
+        operator=svc.settings.operator_texts(),
     )
 
 

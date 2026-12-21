@@ -255,6 +255,7 @@ export async function fakeServer(
       sessionIdleDays: 30,
       sessionMaxDays: 180,
       auditDays: 365,
+      operator: { name: null, contact: null, backupRetention: null, proxyLogs: null },
     },
     profiles: { profiles: PROFILE_ORDER.map((id) => DEFAULT_PROFILES[id]), active: 'running' },
     favourites: [],

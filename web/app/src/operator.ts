@@ -1,27 +1,19 @@
 /**
  * Who runs this Sprinter server, for the privacy notice (`screens/PrivacyScreen.tsx`).
  *
- * The operator fills these in before deploying, then rebuilds the app. Each field is one text
- * for both languages (a name, an e-mail address) or a text per language (`{ en, nl }`), which
- * the notice shows in the active language (`operatorText`). Until then the notice shows the
- * placeholders in square brackets, so an unfinished notice is easy to see. Nothing here is
- * secret: it is shown to everyone who opens the app.
+ * The server sends the operator's texts with its auth state (`operator` in
+ * `GET /api/auth/state`), each in English and Dutch, from its settings
+ * (`SPRINTER_OPERATOR_NAME`, `SPRINTER_OPERATOR_CONTACT`, `SPRINTER_BACKUP_RETENTION`,
+ * `SPRINTER_PROXY_LOGS`, each with an optional `_NL` variant). A text the server does not send
+ * (not set, or the server unreachable) shows as its placeholder in square brackets, so an
+ * unfinished notice is easy to see. The notice renders every text as plain text.
  */
+import type { OperatorText, OperatorTexts } from '@sprinter/contracts';
 import { getLocale } from './i18n/index.ts';
 
-/** One text for every language, or one per language. */
-export type OperatorText = string | { readonly en: string; readonly nl: string };
+export type OperatorField = keyof OperatorTexts;
 
-export const OPERATOR: {
-  /** The person or organisation responsible for this server and its data. */
-  readonly name: OperatorText;
-  /** How people reach the operator about their data (an e-mail address, for example). */
-  readonly contact: OperatorText;
-  /** How long backups of the server's data volume are kept, in words ("30 days"). */
-  readonly backupRetention: OperatorText;
-  /** What the proxy in front of the server (Nginx Proxy Manager) logs, and for how long. */
-  readonly proxyLogs: OperatorText;
-} = {
+const PLACEHOLDERS: Readonly<Record<OperatorField, OperatorText>> = {
   name: { en: '[operator name]', nl: '[naam van de verantwoordelijke]' },
   contact: { en: '[contact address]', nl: '[contactadres]' },
   backupRetention: { en: '[how long backups are kept]', nl: '[hoe lang back-ups bewaard blijven]' },
@@ -31,7 +23,10 @@ export const OPERATOR: {
   },
 };
 
-/** An operator's text in the active language. */
-export function operatorText(value: OperatorText): string {
-  return typeof value === 'string' ? value : value[getLocale()];
+/** The operator's text for `field` in the active language, or its placeholder. */
+export function operatorText(
+  texts: OperatorTexts | null | undefined,
+  field: OperatorField,
+): string {
+  return (texts?.[field] ?? PLACEHOLDERS[field])[getLocale()];
 }

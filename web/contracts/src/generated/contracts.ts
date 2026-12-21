@@ -1030,6 +1030,7 @@ export interface AuthState {
    * An account not used for this many days is deleted (privacy notice).
    */
   inactiveDays: number;
+  operator: OperatorTexts;
   /**
    * True in a recovery session: the only thing it can do is register a passkey.
    */
@@ -1044,6 +1045,37 @@ export interface AuthState {
    * Admin routes and the sensitive account routes are open until this time; null: they need a passkey check (step-up) first.
    */
   stepUpUntil: number | null;
+}
+/**
+ * Who runs this server (privacy notice).
+ */
+export interface OperatorTexts {
+  /**
+   * How long backups of the server's data are kept, in words.
+   */
+  backupRetention: OperatorText | null;
+  /**
+   * How people reach the operator about their data.
+   */
+  contact: OperatorText | null;
+  /**
+   * The person or organisation responsible for this server and its data.
+   */
+  name: OperatorText | null;
+  /**
+   * What the proxy in front of the server logs, and for how long.
+   */
+  proxyLogs: OperatorText | null;
+}
+/**
+ * One of the operator's privacy-notice texts, in English and Dutch.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OperatorText".
+ */
+export interface OperatorText {
+  en: string;
+  nl: string;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2636,6 +2668,33 @@ export interface Observation {
    * Seconds to spare when you boarded (negative = missed by).
    */
   spare_s: number | null;
+}
+/**
+ * Who runs this server, for the privacy notice: from the server's settings
+ * (``SPRINTER_OPERATOR_NAME``, ``SPRINTER_OPERATOR_CONTACT``, ``SPRINTER_BACKUP_RETENTION``,
+ * ``SPRINTER_PROXY_LOGS``, each with an optional ``_NL`` variant). Null: not set; the app shows
+ * a placeholder.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OperatorTexts".
+ */
+export interface OperatorTexts1 {
+  /**
+   * How long backups of the server's data are kept, in words.
+   */
+  backupRetention: OperatorText | null;
+  /**
+   * How people reach the operator about their data.
+   */
+  contact: OperatorText | null;
+  /**
+   * The person or organisation responsible for this server and its data.
+   */
+  name: OperatorText | null;
+  /**
+   * What the proxy in front of the server logs, and for how long.
+   */
+  proxyLogs: OperatorText | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
