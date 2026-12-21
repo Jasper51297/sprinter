@@ -23,6 +23,8 @@ export const results = {
   'results.updating': 'Updating…',
   'results.autoOn': 'It updates by itself every minute while this screen is open.',
   'results.autoOff': 'It no longer updates by itself: every option shown has left.',
+  'results.autoStopped':
+    'It does not update by itself after too many requests: press Refresh to update it.',
   'results.autoPaused': 'Not updated: {reason} It tries again by itself.',
   'results.refreshFailed': 'Not updated: {reason}',
   'results.arriveByTime': 'Arrive by {time} · profile {profile}',
@@ -198,6 +200,8 @@ export const results = {
   'results.more.nothing': 'Nothing more leaves between {from} and {to}.',
   'results.more.nothingAtAll': 'No more options found.',
   'results.more.earlierLeft': 'Earlier departures have left.',
+  'results.more.full':
+    'That is as much as one search shows: {count} more hours. Plan a new search for other times.',
 
   // Realtime (domain/realtime.ts).
   'results.realtime.unavailable': 'live data unavailable',

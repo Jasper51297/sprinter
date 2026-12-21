@@ -36,7 +36,9 @@ export function RefreshStatus(props: {
           ? null
           : auto.running
             ? t('results.autoOn')
-            : t('results.autoOff')}
+            : auto.stopped
+              ? t('results.autoStopped')
+              : t('results.autoOff')}
       </p>
       <button
         type="button"

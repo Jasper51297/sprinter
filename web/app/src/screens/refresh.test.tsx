@@ -118,7 +118,24 @@ describe('results that refresh themselves', () => {
     expect(engine.searches).toHaveLength(1);
   });
 
-  it("waits the server's Retry-After after a rate limit, and says so", async () => {
+  it("waits the server's Retry-After after another failure, and says so", async () => {
+    const engine = await openResults();
+    expect(screen.getByText('Sprinter bets')).toBeInTheDocument();
+    engine.failure = new ApiFailure('unavailable', 'The server is busy.', 503, 'busy', 120);
+    await advance(60);
+    expect(engine.searches).toHaveLength(1);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Not updated: The server is busy. It tries again by itself.',
+    );
+    engine.failure = null;
+    await advance(119);
+    expect(engine.searches).toHaveLength(1);
+    await advance(1);
+    expect(engine.searches).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('stops after a rate limit until Refresh works again', async () => {
     const engine = await openResults();
     expect(screen.getByText('Sprinter bets')).toBeInTheDocument();
     engine.failure = new ApiFailure(
@@ -131,14 +148,49 @@ describe('results that refresh themselves', () => {
     await advance(60);
     expect(engine.searches).toHaveLength(1);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Not updated: Too many requests: try again in 2 min. It tries again by itself.',
+      'Not updated: Too many requests: try again in 2 min.',
     );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('It tries again by itself.');
+    expect(screen.getByTestId('updated')).toHaveTextContent(
+      'It does not update by itself after too many requests: press Refresh to update it.',
+    );
+    // Nothing is asked by itself, however long it waits.
     engine.failure = null;
-    await advance(119);
+    await advance(600);
     expect(engine.searches).toHaveLength(1);
-    await advance(1);
+    // Refresh asks at once; once it worked, it refreshes by itself again.
+    act(() => screen.getByRole('button', { name: 'Refresh' }).click());
+    await settle();
     expect(engine.searches).toHaveLength(2);
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('updated')).toHaveTextContent(
+      'It updates by itself every minute while this screen is open.',
+    );
+    await advance(60);
+    expect(engine.searches).toHaveLength(3);
+  });
+
+  it('a Refresh refused for its rate stops it too, and a new search starts it again', async () => {
+    const engine = await openResults();
+    engine.failure = new ApiFailure('rate-limited', 'Too many requests.', 429, 'rate-limited', 5);
+    act(() => screen.getByRole('button', { name: 'Refresh' }).click());
+    await settle();
+    expect(engine.searches).toHaveLength(1);
+    engine.failure = null;
+    await advance(300);
+    expect(engine.searches).toHaveLength(1);
+    // A new search (from the search screen) clears the stop.
+    act(() => {
+      window.location.hash = '#/search';
+    });
+    await settle();
+    act(() => screen.getByRole('button', { name: 'Search' }).click());
+    await settle();
+    expect(engine.searches).toHaveLength(2);
+    await settle();
+    expect(window.location.hash).toBe('#/results');
+    await advance(60);
+    expect(engine.searches).toHaveLength(3);
   });
 
   it('stops once every option shown has left', async () => {

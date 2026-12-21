@@ -98,8 +98,8 @@ itself.
 
 **What the app keeps on the phone** (IndexedDB database `sprinter`, store `kv`,
 `web/app/src/storage/db.ts`): the latest search's answers (its pages: the first answer and those
-"Earlier" and "Later" added, each with the time it arrived; a search saved by an earlier version,
-one answer, is read as one page) and the id of the account they belong to, so results and live
+"Earlier" and "Later" added, at most six, each with the time it arrived; a search saved by an
+earlier version, one answer, is read as one page) and the id of the account they belong to, so results and live
 mode survive a restart, and the stations of that
 account's latest searches (`recentStations`, at most 8 ids). Both are shown again only to that
 account, and deleted whenever the server says nobody is signed in (at start, after signing out,
@@ -510,14 +510,19 @@ At the top, one line says whether the server applied its live data to this searc
 ahead, the app asks the same question again every 60 s (same stations, departure time, window,
 earlier departures, profile and modes; the server uses its current live data), within the
 server's rate limits (`web/app/src/live/auto-refresh.ts`). With pages added by "Earlier" or
-"Later", it asks every page's question again, one request after another, and shows the new
-answers together once all arrived (a failure keeps them all as they were); the minute counts
-from the oldest page's answer. A line says how fresh the answer is ("Updated 12 s ago. It
-updates by itself every minute while this screen is open."). It pauses while the page is hidden
-and asks at once when the page is shown again a minute or more after the last answer. After a
-failure the line says why and the next attempt waits the server's `Retry-After` (a rate limit),
-or 60 s; a refusal (signed out, another account) stops it. Once every option shown has left, it
-stops and says so. **Refresh** asks at once.
+"Later", it asks again the question of every page that still holds an option leaving at or
+after now (`toRefresh` in `web/app/src/domain/pages.ts`; when none does, the first page's), one
+request after another, and shows the new answers together once all arrived (a failure keeps them
+all as they were); a page whose options have all left keeps its answer and is not asked again.
+The minute counts from the oldest answer among the pages it asks again (`answeredAt`). A line
+says how fresh the answer is ("Updated 12 s ago. It updates by itself every minute while this
+screen is open."). It pauses while the page is hidden and asks at once when the page is shown
+again a minute or more after the last answer. After a failure the line says why and the next
+attempt waits the server's `Retry-After`, or 60 s; a refusal (signed out, another account) stops
+it. A refresh the server refuses for its rate (429 `rate-limited`), by itself or asked for, stops
+it until a refresh asked for with **Refresh** works or a new search is made: the line says "It
+does not update by itself after too many requests: press Refresh to update it." Once every
+option shown has left, it stops and says so. **Refresh** asks at once.
 
 Each option counts down to its departure: "departs in 7 min" (whole minutes, rounded down; "1 h
 04 min" from an hour), "departs now" in its last minute, "departed" afterwards.
@@ -606,7 +611,11 @@ leaves between 09:00 and 10:00." (the hour the server searched), or why the sear
 the server's clock cut an hour that Earlier asked for (or the first answer's window) at or after
 the first departure considered, nothing earlier can still be taken: "Earlier options" stays
 disabled with "Earlier departures have left." An answer without a window (no rides connect the
-stations, or nothing arrives in time) has no buttons.
+stations, or nothing arrives in time) has no buttons. A search holds at most six pages
+(`MAX_PAGES`: the first answer and five presses): then both buttons stay disabled and a note
+below the lists says "That is as much as one search shows: 5 more hours. Plan a new search for
+other times." (Dutch: "Meer laat één zoekopdracht niet zien: 5 uur extra. Plan een nieuwe reis
+voor andere tijden."). A search saved with more pages is read with its first six.
 
 Tapping an option opens it leg by leg: each ride with times and platforms, and each change with
 its platforms, available time and slack. A rail platform reads "platform 5a", a metro platform
@@ -1010,10 +1019,12 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   in-memory `OutcomeLog` answers `/api/calibration` with a view the test chooses.
 - **Earlier and later options, modes and lines**: the pages of one search merged in departure
   order without repeats, the span they considered, the next page's request (never before the
-  server's clock) and a page asked again (`domain/pages.test.ts`); the buttons on the results
-  screen, disabled while a page loads, what a press found or why it failed, an added option
-  asking coach advice with its own answer's snapshot, and the pages across a restart and a
-  refresh (`screens/more-options.test.tsx`); the modes in Settings, stored with the account, at
+  server's clock), a page asked again, the cap of six pages and which pages a refresh asks again
+  (`domain/pages.test.ts`); the buttons on the results screen, disabled while a page loads, what
+  a press found or why it failed, an added option asking coach advice with its own answer's
+  snapshot, the pages across a restart and a refresh, both buttons disabled with the note after
+  five presses (in English and Dutch), and a refresh that leaves out a page whose options have
+  all left (`screens/more-options.test.tsx`); the modes in Settings, stored with the account, at
   least one on, a refusal said, each search naming the modes chosen and the station picker
   offering only stations they serve (`screens/modes.test.tsx`); ride labels with lines for every
   mode in both languages (`domain/present.test.ts`).
@@ -1082,7 +1093,8 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   5-minute steps, its start at
   the next mark (also across midnight), days and DST; "Now" sending the exact time; swap; recent
   stations per account, removed at sign-out; countdowns, the refresh every 60 s with fake timers,
-  its pause while hidden, the `Retry-After` after a rate limit, its stop after the last departure,
+  its pause while hidden, the `Retry-After` after another failure, its stop after a rate limit
+  until Refresh works or a new search, its stop after the last departure,
   and the selected option kept after a refresh; the update banner, the install hint (which
   browsers, once, dismissed for good), the step-up dialog's focus, and the skip link.
 - **Arrive by, favourites, location, explanations and the walkthrough**

@@ -6,15 +6,19 @@ import type { Itinerary, SearchView } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE, SAMPLE_ARRIVE_BY, shiftAnswer, shiftItinerary } from '../test/fixtures.ts';
 import {
+  MAX_PAGES,
   PAGE_S,
+  answeredAt,
   chosenModes,
   considered,
   cutByClock,
   earlierPossible,
   mergePages,
   pageRequest,
+  pagesFull,
   requestOf,
   ridesKey,
+  toRefresh,
   type Page,
 } from './pages.ts';
 
@@ -193,5 +197,52 @@ describe('asking a page again', () => {
     expect(chosenModes(['rail'])).toEqual(['rail']);
     expect(chosenModes([])).toBeNull();
     expect(chosenModes(undefined)).toBeNull();
+  });
+});
+
+describe('how many pages, and which a refresh asks again', () => {
+  const options = (view: SearchView) => [...view.result.baseline, ...view.result.aggressive];
+  const lastDeparture = (view: SearchView) => Math.max(...options(view).map((it) => it.departure));
+  const firstDeparture = (view: SearchView) => Math.min(...options(view).map((it) => it.departure));
+
+  it('holds the first answer and five more', () => {
+    expect(MAX_PAGES).toBe(6);
+    const pages = (n: number) =>
+      Array.from({ length: n }, (_, i) => page(hourLater(SAMPLE, i * HOUR)));
+    expect(pagesFull(pages(5))).toBe(false);
+    expect(pagesFull(pages(6))).toBe(true);
+    expect(pagesFull(pages(7))).toBe(true);
+    // A full search asks for no further page.
+    expect(pagesFull([])).toBe(false);
+  });
+
+  it('asks again only the pages that still hold an option leaving at or after now', () => {
+    const first = page(SAMPLE, 100);
+    const second = page(hourLater(), 200);
+    const third = page(hourLater(SAMPLE, 2 * HOUR), 300);
+    const pages = [first, second, third];
+    const early = firstDeparture(SAMPLE) - 60;
+    expect(toRefresh(pages, early)).toEqual(pages);
+    expect(answeredAt(pages, early)).toBe(100);
+    // Every option of the first page has left: only the others are asked, and only they age
+    // the lists.
+    const gone = lastDeparture(SAMPLE) + 1;
+    expect(toRefresh(pages, gone)).toEqual([second, third]);
+    expect(answeredAt(pages, gone)).toBe(200);
+    // An option leaving exactly now still counts.
+    expect(toRefresh(pages, lastDeparture(SAMPLE))).toEqual(pages);
+    // A page without any option is asked only when nothing else is.
+    const empty = page({ ...SAMPLE, result: { ...SAMPLE.result, baseline: [], aggressive: [] } });
+    expect(toRefresh([first, empty], early)).toEqual([first]);
+  });
+
+  it('asks the first page alone when every option has left, so Refresh still asks', () => {
+    const first = page(SAMPLE, 100);
+    const second = page(hourLater(), 200);
+    const after = lastDeparture(hourLater()) + 1;
+    expect(toRefresh([first, second], after)).toEqual([first]);
+    expect(answeredAt([first, second], after)).toBe(100);
+    expect(toRefresh([], after)).toEqual([]);
+    expect(answeredAt([], after)).toBeNull();
   });
 });
