@@ -457,7 +457,7 @@ def create_app(
         def plan() -> bytes:
             return host.search(host.planner(account_id, loaded), body, profile)
 
-        return json_bytes(await host.run(guarded(plan, "search")))
+        return json_bytes(await host.run(guarded(plan, "search"), account=account_id))
 
     @api.post("/reestimate", dependencies=[Depends(routing_limits)])
     async def reestimate(body: ReestimateRequest, current: Account) -> Response:
@@ -478,7 +478,7 @@ def create_app(
         def estimate() -> bytes:
             return host.reestimate(host.planner(account_id, loaded), body, profile, held)
 
-        return json_bytes(await host.run(guarded(estimate, "re-estimate")))
+        return json_bytes(await host.run(guarded(estimate, "re-estimate"), account=account_id))
 
     @api.post("/coach", dependencies=[Depends(routing_limits)])
     async def coach(request: Request, current: Account) -> Response:
@@ -494,7 +494,9 @@ def create_app(
         loaded = await host.ready()
         await host.fit_for(account_id, loaded)
         planner = host.planner(account_id, loaded)
-        plan = await host.run(guarded(host.coach_plan, "coach advice"), planner, body)
+        plan = await host.run(
+            guarded(host.coach_plan, "coach advice"), planner, body, account=account_id
+        )
         try:
             trains = await service.trains(plan.keys, account_id)
         except CoachBudgetSpent as exc:
@@ -505,7 +507,7 @@ def create_app(
                 retry_after_s=exc.retry_after_s,
             ) from None
         answer = guarded(host.coach_answer, "coach advice")
-        return json_bytes(await host.run(answer, plan, trains, profile))
+        return json_bytes(await host.run(answer, plan, trains, profile, account=account_id))
 
     @api.get("/status")
     def status(current: Account) -> JSONResponse:

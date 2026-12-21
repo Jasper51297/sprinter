@@ -194,13 +194,23 @@ volume, and an export someone downloaded.
   that slot and is parsed record by record, an export is streamed page by page, and the
   outcome list answers pages of at most 500, so neither holds a whole log as objects. The store's
   lock is held for each page or chunk only. Searches and re-estimates are limited to 30 per
-  account and 60 per address per minute, and at most two run at a time (503 `busy` after 5 s).
+  account and 60 per address per minute, and at most two run at a time, one per account (503
+  `busy` after 5 s).
   A search considers at most 4 hours of departures (leaving after: the earlier departures
   `earlierS` adds and the window `windowS` together) and at most 5 transfers (422 otherwise).
   Fits of the learning loop run in one background worker, one at a time and once per account;
   status and the calibration view never fit or build an engine. At most 4 calibrated engines are
   kept (each about 15 MiB on a 5-day snapshot: they share the timetables of the engine in
   service), and only searches keep them.
+- **Search cost and fair turns.** With buses nationwide a search takes up to about 1.8 s
+  (decision D32; measured on the development machine under macOS, outside a container). The
+  engine host (`sprinter_api/engine_host.py`, `EngineHost.run`) runs at most two searches,
+  re-estimates and coach-advice computations at a time for the server and one at a time per
+  account: an account's request first waits for the account's previous one, then for a slot, so
+  one account never holds both slots and its waiting requests hold none. Waiting for both
+  together lasts at most 5 s, then 503 `busy`. Within its 30 requests a minute one account can
+  keep one slot busy most of the time; it takes two accounts to keep both busy (residual risk,
+  below).
 - **Account takeover through recovery codes and links.** A code has about 59 bits. Each attempt
   is counted as a failure before its code is hashed, and one client address has one attempt in
   flight at a time, so concurrent requests cannot all pass the check. Only a verified code clears
@@ -399,6 +409,10 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
 - Recovery codes written down or stored carelessly are as good as a passkey for one recovery
   each. Regenerating them invalidates the old set.
 - Sign-up tells whether a username is taken (bounded by the sign-up option limit).
+- Two accounts searching without pause can keep both engine slots busy, so other accounts'
+  searches wait and may get 503 `busy`. With sign-up `open`, one person can create those
+  accounts (3 per address per hour, 20 a day overall). The admin can set sign-up to `invite` or
+  `closed` (decision D17) and disable the accounts.
 - Data is not encrypted at rest: anyone who can read the `sprinter-data` volume (or a backup of
   it) can read `sprinter.db`. Deleted accounts and outcomes stay in pre-migration copies
   (`sprinter.schema<version>.db`) until those are deleted by hand, and in volume backups for as

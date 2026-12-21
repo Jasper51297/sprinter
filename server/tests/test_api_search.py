@@ -461,6 +461,110 @@ def test_slots_bound_concurrency_and_answer_busy(tmp_path: Path) -> None:
     assert asyncio.run(scenario()) == ("done", 503)
 
 
+class _Probe:
+    """Records how many calls run at once, in total and per account."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.running: dict[str, int] = {}
+        self.most: dict[str, int] = {}
+        self.most_total = 0
+        self.release = threading.Event()
+        self.started = threading.Semaphore(0)
+
+    def call(self, account: str) -> str:
+        with self.lock:
+            self.running[account] = self.running.get(account, 0) + 1
+            self.most[account] = max(self.most.get(account, 0), self.running[account])
+            self.most_total = max(self.most_total, sum(self.running.values()))
+        self.started.release()
+        self.release.wait(10)
+        with self.lock:
+            self.running[account] -= 1
+        return account
+
+
+def test_one_account_holds_at_most_one_slot(tmp_path: Path) -> None:
+    """Two concurrent requests of one account never run at once, even with a slot free; the
+    second waits its turn and runs after the first, and never holds a slot while waiting."""
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=2, slot_wait_s=5))
+    probe = _Probe()
+
+    async def scenario() -> list[str]:
+        first = asyncio.create_task(host.run(probe.call, "a", account="a"))
+        second = asyncio.create_task(host.run(probe.call, "a", account="a"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        # The second request of "a" waits for its turn; another account still gets a slot.
+        other = asyncio.create_task(host.run(probe.call, "b", account="b"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        assert probe.running == {"a": 1, "b": 1}
+        probe.release.set()
+        return list(await asyncio.gather(first, second, other))
+
+    assert asyncio.run(scenario()) == ["a", "a", "b"]
+    assert probe.most == {"a": 1, "b": 1}
+    assert probe.most_total == 2
+    assert host._turns == {}  # every turn is dropped once its requests have ended
+
+
+def test_two_accounts_run_at_once(tmp_path: Path) -> None:
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=2, slot_wait_s=5))
+    probe = _Probe()
+
+    async def scenario() -> list[str]:
+        tasks = [asyncio.create_task(host.run(probe.call, n, account=n)) for n in ("a", "b")]
+        for _ in tasks:
+            await asyncio.to_thread(probe.started.acquire, True, 10)
+        assert probe.running == {"a": 1, "b": 1}
+        probe.release.set()
+        return list(await asyncio.gather(*tasks))
+
+    assert asyncio.run(scenario()) == ["a", "b"]
+    assert probe.most_total == 2
+
+
+def test_an_accounts_second_request_gets_busy_after_the_wait(tmp_path: Path) -> None:
+    """The account's turn and the slot share one wait: a request of an account whose other
+    request holds a slot gets 503 ``busy`` after ``slot_wait_s``, though a slot is free, and
+    its turn is not left held."""
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=2, slot_wait_s=0.1))
+    probe = _Probe()
+
+    async def scenario() -> tuple[int, str, str]:
+        first = asyncio.create_task(host.run(probe.call, "a", account="a"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        with pytest.raises(ApiProblem) as caught:
+            await host.run(probe.call, "a", account="a")
+        probe.release.set()
+        done = await first
+        again = await host.run(lambda: "again", account="a")
+        return caught.value.status, caught.value.code, done + again
+
+    assert asyncio.run(scenario()) == (503, "busy", "aagain")
+    assert probe.most == {"a": 1}
+    assert host._turns == {}
+
+
+def test_a_request_waiting_for_a_slot_gives_its_turn_back(tmp_path: Path) -> None:
+    """A request that has its account's turn but finds no slot answers busy and frees the
+    turn for the account's next request."""
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=1, slot_wait_s=0.1))
+    probe = _Probe()
+
+    async def scenario() -> tuple[int, str]:
+        held = asyncio.create_task(host.run(probe.call, "b", account="b"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        with pytest.raises(ApiProblem) as caught:
+            await host.run(probe.call, "a", account="a")
+        assert "a" not in host._turns
+        probe.release.set()
+        await held
+        return caught.value.status, await host.run(lambda: "a ran", account="a")
+
+    assert asyncio.run(scenario()) == (503, "a ran")
+    assert host._turns == {}
+
+
 def test_engine_profile_check_answers_422() -> None:
     """The contract's ranges come first; the engine's own check still guards the engine."""
     profile = MobilityProfileContract.model_construct(

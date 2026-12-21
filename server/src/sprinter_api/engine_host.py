@@ -64,8 +64,12 @@ engine serves requests. Until the first engine is in service, a search waits up 
 ``warmup_wait_s`` for it, then answers 503 (``warming-up``). Without a snapshot it answers 503
 (``no-data``) at once.
 
-**Concurrency.** Searches and re-estimates run in the threadpool, at most ``slots`` at a time.
-A request that waits longer than ``slot_wait_s`` for a slot answers 503 (``busy``).
+**Concurrency.** Searches, re-estimates and coach advice run in the threadpool, at most
+``slots`` at a time for the server and one at a time per account: an account's request first
+waits for the account's turn, then for a slot, so one account never holds more than one slot
+and the waiting requests of one account hold none. A request that has neither after
+``slot_wait_s`` answers 503 (``busy``). The slots and turns belong to the event loop that
+awaits ``run`` (only route handlers do), so only that loop's thread touches them.
 
 **Realtime.** ``check_overlay`` (every ``overlay_check_every_s``, from the app's background
 task, and once a new engine is in service) reads a changed overlay file in a background thread
@@ -158,6 +162,17 @@ WARMUP_PAIRS = (("sdm", "ut"), ("rtd", "asd"), ("ut", "asd"))
 T = TypeVar("T")
 
 
+class _Turn:
+    """One account's turn in ``EngineHost.run``: held while one of its requests waits for or
+    holds a slot; ``users`` counts its requests in ``run``, and the turn is dropped at 0."""
+
+    __slots__ = ("lock", "users")
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.users = 0
+
+
 @dataclass(frozen=True, slots=True)
 class HostOptions:
     """The engine host's limits (docs/deploy.md lists them)."""
@@ -167,9 +182,9 @@ class HostOptions:
     warmup_wait_s: float = 20.0
     """How long a search waits for the first engine to be in service."""
     slots: int = 2
-    """Searches and re-estimates running at the same time."""
+    """Searches, re-estimates and coach advice running at the same time (one per account)."""
     slot_wait_s: float = 5.0
-    """How long a request waits for a free slot."""
+    """How long a request waits for its account's turn and a free slot together."""
     calibration_debounce_s: float = 2.0
     """How long after the latest change to the outcomes or the setting the fit runs again."""
     calibration_retry_s: float = 60.0
@@ -704,6 +719,8 @@ class EngineHost:
         self._thread: threading.Thread | None = None
         self._slots: asyncio.Semaphore | None = None
         self._slots_loop: asyncio.AbstractEventLoop | None = None
+        self._turns: dict[str, _Turn] = {}
+        """Per account with a request in ``run``: its turn (on ``_slots_loop`` only)."""
         self._outcomes: OutcomeStore | None = None
         # Per account: the generation of changes, the fit summary, a few views, the engine.
         self._generation: dict[str, int] = {}
@@ -1509,25 +1526,49 @@ class EngineHost:
                 raise self.unavailable()
             await asyncio.sleep(0.05)
 
-    async def run(self, fn: Callable[..., T], *args: Any) -> T:
-        """Run ``fn`` in the threadpool once one of the ``slots`` is free (503 ``busy`` after
-        ``slot_wait_s``)."""
+    async def run(self, fn: Callable[..., T], *args: Any, account: str | None = None) -> T:
+        """Run ``fn`` in the threadpool once ``account`` has its turn (one request of an
+        account at a time) and one of the ``slots`` is free; 503 ``busy`` when both have not
+        come within ``slot_wait_s``."""
         loop = asyncio.get_running_loop()
         if self._slots is None or self._slots_loop is not loop:
             self._slots = asyncio.Semaphore(self.options.slots)
             self._slots_loop = loop
+            self._turns = {}
         slots = self._slots
+        turns = self._turns
+        turn: _Turn | None = None
+        if account is not None:
+            turn = turns.get(account)
+            if turn is None:
+                turn = turns[account] = _Turn()
+            turn.users += 1
         try:
-            async with asyncio.timeout(self.options.slot_wait_s):
-                await slots.acquire()
-        except TimeoutError:
-            raise ApiProblem(
-                503, "busy", "the server is busy; try again shortly", retry_after_s=2
-            ) from None
-        try:
-            return await run_in_threadpool(fn, *args)
+            try:
+                async with asyncio.timeout(self.options.slot_wait_s):
+                    if turn is not None:
+                        await turn.lock.acquire()
+                    try:
+                        await slots.acquire()
+                    except BaseException:
+                        if turn is not None:
+                            turn.lock.release()
+                        raise
+            except TimeoutError:
+                raise ApiProblem(
+                    503, "busy", "the server is busy; try again shortly", retry_after_s=2
+                ) from None
+            try:
+                return await run_in_threadpool(fn, *args)
+            finally:
+                slots.release()
+                if turn is not None:
+                    turn.lock.release()
         finally:
-            slots.release()
+            if account is not None and turn is not None:
+                turn.users -= 1
+                if turn.users == 0 and turns.get(account) is turn:
+                    del turns[account]
 
     def search(self, planner: Planner, request: SearchRequest, profile: ProfileContract) -> bytes:
         """A ``SearchView`` as JSON with the account's ``profile`` (the stored profile of
