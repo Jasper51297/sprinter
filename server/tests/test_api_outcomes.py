@@ -212,9 +212,8 @@ def test_a_bus_platform_code_with_spaces_is_stored_and_exported(tmp_path: Path) 
     """Bus stations name some platforms as a range ("B5 - B7"): such a code is kept as it is."""
     live = {**LIVE, "platform_code": "B5 - B7"}
     with running_app(tmp_path) as (client, _):
-        r = client.post(
-            "/api/outcomes", json={"record": record("bus", live=live), "display": None}, headers=AUTH
-        )
+        body = {"record": record("bus", live=live), "display": None}
+        r = client.post("/api/outcomes", json=body, headers=AUTH)
         assert (r.status_code, r.json()["record"]["live"]["platform_code"]) == (201, "B5 - B7")
         export = client.get("/api/outcomes/export", headers=AUTH).json()
         assert [x["live"]["platform_code"] for x in export["records"]] == ["B5 - B7"]
