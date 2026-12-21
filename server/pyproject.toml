@@ -54,6 +54,9 @@ dev = [
     "cbor2>=6.1.2",
     # Runs the tests on every CPU core (`make test-py`, PYTEST_WORKERS); by the pytest maintainers.
     "pytest-xdist>=3.6",
+    # The HTTP client of Starlette's TestClient (FastAPI's test client), by the httpx author and
+    # maintained by Pydantic; Starlette falls back to httpx with a deprecation warning without it.
+    "httpx2>=2.18.1",
 ]
 
 [build-system]
