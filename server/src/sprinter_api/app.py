@@ -102,7 +102,7 @@ from .accounts.routes import account_router, auth_router, favourites_router, pro
 from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
 from .calibration import read_settings, write_settings
-from .coach import NS_TIMEOUT_S, CoachBudgetSpent, CoachService, TrainKey
+from .coach import NS_TIMEOUT_S, CoachBudgetSpent, CoachPlan, CoachService, TrainKey
 from .deps import Services, client, full_session, store_call
 from .engine_host import CalibrationPending, EngineHost, HostOptions, ViewUnavailable
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
@@ -493,10 +493,12 @@ def create_app(
         )
         loaded = await host.ready()
         await host.fit_for(account_id, loaded)
-        planner = host.planner(account_id, loaded)
-        plan = await host.run(
-            guarded(host.coach_plan, "coach advice"), planner, body, account=account_id
-        )
+
+        def plan_rides() -> CoachPlan:
+            # The planner may build the account's engine: in the threadpool, in its turn.
+            return host.coach_plan(host.planner(account_id, loaded), body)
+
+        plan = await host.run(guarded(plan_rides, "coach advice"), account=account_id)
         try:
             trains = await service.trains(plan.keys, account_id)
         except CoachBudgetSpent as exc:
