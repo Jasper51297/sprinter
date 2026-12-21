@@ -54,6 +54,7 @@ test('a result says the server applied live delays, and Refresh asks again', asy
   await expect(official.getByRole('link').first()).toContainText('08:08 → 09:28');
   const searches = server.requests.filter((r) => r.path === '/api/search');
   expect(searches).toHaveLength(2);
-  expect(searches[1]?.body).toEqual(searches[0]?.body);
+  // The same question, naming the earlier departures the first answer searched (decision M17).
+  expect(searches[1]?.body).toEqual({ ...(searches[0]?.body as object), earlierS: 1800 });
   expect(csp).toEqual([]);
 });

@@ -18,6 +18,7 @@ import {
   safetyFlagText,
   segmentText,
   stationName,
+  tripMode,
   whistleWarning,
 } from '../domain/present.ts';
 import {
@@ -33,7 +34,7 @@ import { RiskIcon, SlackIcon, slackBandOf } from '../components/Indicators.tsx';
 import { assumptionText } from '../domain/explain.ts';
 import { formatFixed, t } from '../i18n/index.ts';
 import { href, type Group } from '../routes.ts';
-import { pickItinerary, useApp } from '../state.tsx';
+import { pickOption, useApp } from '../state.tsx';
 import { NotFound } from './ItineraryScreen.tsx';
 
 /** 'Next safe option arrives 09:57 (+15 min vs this plan, +5 min vs the official option).' */
@@ -57,15 +58,18 @@ export function TransferScreen(props: {
   readonly leg: number;
 }) {
   const app = useApp();
-  const it = pickItinerary(app, props.group, props.index);
-  const coach = useCoach(app.engine, app.search, it, app.now);
+  // The option with the answer it came from (decision M20).
+  const option = pickOption(app, props.group, props.index);
+  const it = option?.it ?? null;
+  const view = option?.view ?? null;
+  const coach = useCoach(app.engine, view, it, app.now);
   const leg = it === null ? undefined : shownItinerary(it, coach).legs[props.leg];
   const advice = adviceFor(coach, props.leg);
-  if (it === null || app.search === null || leg === undefined || leg.kind !== 'transfer') {
+  if (it === null || view === null || leg === undefined || leg.kind !== 'transfer') {
     return <NotFound />;
   }
   const tr: TransferLeg = leg;
-  const { lookup, query } = app.search;
+  const { lookup, query } = view;
   const n = tr.needed;
   const flags = n.safetyFlags;
   // A search saved by an earlier app version has no `learned`.
@@ -78,7 +82,8 @@ export function TransferScreen(props: {
         {t('results.changeAt', { station: stationName(lookup, tr.complexIdx) })}
       </h2>
       <p className="platform-pair">
-        {platformLabel(lookup, tr.from.plannedIdx)} → {platformLabel(lookup, tr.to.plannedIdx)}
+        {platformLabel(lookup, tr.from.plannedIdx, tripMode(lookup, tr.inboundTripIdx))} →{' '}
+        {platformLabel(lookup, tr.to.plannedIdx, tripMode(lookup, tr.onwardTripIdx))}
       </p>
       {it.kind === 'aggressive' && <p className="estimate-label">{estimateLabel()}</p>}
       {boardsAfterWhistle(tr) && (

@@ -2,22 +2,27 @@
  "format_version": 1,
  "complex_id": "stoparea:17777",
  "name": "Hollandsche Rading",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993115","code":"1","mode":"rail","length_m":218.8,"access_points":[{"id":"node/9868993879","position_m":218.8,"lat":52.1777541,"lon":5.1790288,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1759085,"lon":5.1778721},"axis_end":{"lat":52.1777589,"lon":5.1790117},"stop_boards":[{"position_m":13.0,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":47.8,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":103.8,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":157.9,"carriages":[2],"direction":"decreasing","track_ref":null}]},
-  {"platform_id":"2993116","code":"2","mode":"rail","length_m":225.8,"access_points":[{"id":"node/14433766712","position_m":4.4,"lat":52.1782728,"lon":5.1795385,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1782371,"lon":5.1795103},"axis_end":{"lat":52.1801484,"lon":5.1806759},"stop_boards":[{"position_m":63.0,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":118.9,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":167.8,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":210.9,"carriages":[8],"direction":"increasing","track_ref":null}]}
+  {"platform_id":"2993116","code":"2","mode":"rail","length_m":225.8,"access_points":[{"id":"node/14433766712","position_m":4.4,"lat":52.1782728,"lon":5.1795385,"level":null,"kind":"walk"}],"axis_start":{"lat":52.1782371,"lon":5.1795103},"axis_end":{"lat":52.1801484,"lon":5.1806759},"stop_boards":[{"position_m":63.0,"carriages":[2],"direction":"increasing","track_ref":null},{"position_m":118.9,"carriages":[4],"direction":"increasing","track_ref":null},{"position_m":167.8,"carriages":[6],"direction":"increasing","track_ref":null},{"position_m":210.9,"carriages":[8],"direction":"increasing","track_ref":null}]},
+  {"platform_id":"4284226","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993115","to_platform_id":"2993116","paths":[{"horizontal_m":155.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":57.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":29.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":12.6,"rise_m":0.0,"label":"Vuursche Dreef (street)","safety_flags":[]},{"kind":"walk","length_m":55.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":218.8,"to_position_m":4.4}]},
   {"from_platform_id":"2993116","to_platform_id":"2993115","paths":[{"horizontal_m":155.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":55.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":12.6,"rise_m":0.0,"label":"Vuursche Dreef (street)","safety_flags":[]},{"kind":"crossing","length_m":29.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":57.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":4.4,"to_position_m":218.8}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4284226"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4284226: unmapped: no OSM bus platform within 150 m.",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4284226, 2->bus 4284226, bus 4284226->1, bus 4284226->2.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
  ]
 }

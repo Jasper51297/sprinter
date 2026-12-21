@@ -2,23 +2,33 @@
  "format_version": 1,
  "complex_id": "stoparea:615465",
  "name": "Ouderkerkerlaan",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3894867","code":null,"mode":"bus","length_m":24.4,"access_points":[{"id":"node/11901058204","position_m":11.6,"lat":52.2969576,"lon":4.8678829,"level":null,"kind":"walk"}],"axis_start":{"lat":52.2969932,"lon":4.8677223},"axis_end":{"lat":52.2969184,"lon":4.8680593},"stop_boards":[]},
+  {"platform_id":"3894893","code":null,"mode":"bus","length_m":35.9,"access_points":[{"id":"node/11901058201","position_m":22.2,"lat":52.2966088,"lon":4.8678242,"level":null,"kind":"walk"}],"axis_start":{"lat":52.2966781,"lon":4.8675175},"axis_end":{"lat":52.2965668,"lon":4.8680125},"stop_boards":[]},
   {"platform_id":"3980310","code":null,"mode":"tram","length_m":126.1,"access_points":[{"id":"node/1923339501","position_m":80.3,"lat":52.2964902,"lon":4.8676887,"level":null,"kind":"stairs"},{"id":"node/1923339521","position_m":86.4,"lat":52.2965302,"lon":4.867764,"level":null,"kind":"walk"},{"id":"node/1923339484@area way/181982928","position_m":88.1,"lat":52.2965433,"lon":4.8677785,"level":"area way/181982928","kind":"lift"}],"axis_start":{"lat":52.2958136,"lon":4.867258},"axis_end":{"lat":52.2968668,"lon":4.8679689},"stop_boards":[]},
   {"platform_id":"3980990","code":null,"mode":"tram","length_m":126.1,"access_points":[{"id":"node/1923339501","position_m":80.3,"lat":52.2964902,"lon":4.8676887,"level":null,"kind":"stairs"},{"id":"node/1923339521","position_m":86.4,"lat":52.2965302,"lon":4.867764,"level":null,"kind":"walk"},{"id":"node/1923339484@area way/181982928","position_m":88.1,"lat":52.2965433,"lon":4.8677785,"level":"area way/181982928","kind":"lift"}],"axis_start":{"lat":52.2958136,"lon":4.867258},"axis_end":{"lat":52.2968668,"lon":4.8679689},"stop_boards":[]}
  ],
  "pairs": [
+  {"from_platform_id":"3894893","to_platform_id":"3980310","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":1,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":5.5,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"lift","length_m":0.0,"rise_m":0.0,"label":"lift (way 181982915 -> area way/181982928)","safety_flags":[]}],"from_position_m":22.2,"to_position_m":88.1}]},
+  {"from_platform_id":"3894893","to_platform_id":"3980990","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":1,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":5.5,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"lift","length_m":0.0,"rise_m":0.0,"label":"lift (way 181982915 -> area way/181982928)","safety_flags":[]}],"from_position_m":22.2,"to_position_m":88.1}]},
+  {"from_platform_id":"3980310","to_platform_id":"3894893","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":1,"safety_flags":[],"geometry":"osm","segments":[{"kind":"lift","length_m":0.0,"rise_m":0.0,"label":"lift (area way/181982928 -> way 181982915)","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":5.5,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]}],"from_position_m":88.1,"to_position_m":22.2}]},
   {"from_platform_id":"3980310","to_platform_id":"3980990","paths":[{"horizontal_m":106.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":106.4,"rise_m":0.0,"label":"same platform (Ouderkerkerlaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
+  {"from_platform_id":"3980990","to_platform_id":"3894893","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":1,"safety_flags":[],"geometry":"osm","segments":[{"kind":"lift","length_m":0.0,"rise_m":0.0,"label":"lift (area way/181982928 -> way 181982915)","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":5.5,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]}],"from_position_m":88.1,"to_position_m":22.2}]},
   {"from_platform_id":"3980990","to_platform_id":"3980310","paths":[{"horizontal_m":106.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":106.4,"rise_m":0.0,"label":"same platform (Ouderkerkerlaan): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3894867: GTFS has no platform code for bus; matched by mode and proximity to way/566420914 (nearest bus platform (7 m)).",
+  "bus 3894893: GTFS has no platform code for bus; matched by mode and proximity to way/566420913 (nearest bus platform (10 m)).",
   "tram 3980310: GTFS has no platform code for tram; matched by mode and proximity to way/181982928 (nearest tram platform (1 m)).",
-  "tram 3980990: GTFS has no platform code for tram; matched by mode and proximity to way/181982928 (nearest tram platform (0 m))."
+  "tram 3980990: GTFS has no platform code for tram; matched by mode and proximity to way/181982928 (nearest tram platform (0 m)).",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3894867->tram 3980310, bus 3894867->tram 3980990, tram 3980310->bus 3894867, tram 3980990->bus 3894867.",
+  "4 pairs are only connected by a lift in OSM (risk unknown): bus 3894893->tram 3980310, bus 3894893->tram 3980990, tram 3980310->bus 3894893, tram 3980990->bus 3894893."
  ]
 }

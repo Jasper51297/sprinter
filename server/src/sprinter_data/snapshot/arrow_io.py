@@ -17,7 +17,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import numpy.typing as npt
 import pyarrow as pa
+import pyarrow.compute as pc
 
 from sprinter_contracts.modes import ModeConfig
 from sprinter_contracts.snapshot import (
@@ -50,8 +53,27 @@ def arrow_schema(spec: ArrowTableSpec) -> pa.Schema:
     )
 
 
-def build_table(spec: ArrowTableSpec, columns: Mapping[str, Sequence[Any]]) -> pa.Table:
-    """Build an Arrow table from plain columns, enforcing the contract."""
+type Column = Sequence[Any] | pa.Array | pa.ChunkedArray
+"""A column to write: plain values, or an Arrow array of any type that casts safely to the
+contract's type (a large string, a wider integer within range)."""
+
+
+def _to_array(values: Column, type_: pa.DataType) -> pa.Array:
+    """The column as an array of the contract's type. Null strings hold no characters, as when
+    the column is built from plain values, so the bytes written depend only on the values."""
+    if isinstance(values, pa.ChunkedArray):
+        values = values.combine_chunks()
+    if not isinstance(values, pa.Array):
+        return pa.array(values, type=type_)
+    if values.null_count and (
+        pa.types.is_string(values.type) or pa.types.is_large_string(values.type)
+    ):
+        return pa.array(values.to_pylist(), type=type_)
+    return values if values.type == type_ else values.cast(type_)  # safe: checks the range
+
+
+def build_table(spec: ArrowTableSpec, columns: Mapping[str, Column]) -> pa.Table:
+    """Build an Arrow table from columns (``Column``), enforcing the contract."""
     expected = [c.name for c in spec.columns]
     if sorted(columns) != sorted(expected):
         raise SnapshotError(
@@ -60,12 +82,9 @@ def build_table(spec: ArrowTableSpec, columns: Mapping[str, Sequence[Any]]) -> p
     lengths = {len(v) for v in columns.values()}
     if len(lengths) > 1:
         raise SnapshotError(f"{spec.name}: columns have different lengths {sorted(lengths)}")
-    for col in spec.columns:
-        if not col.nullable and any(v is None for v in columns[col.name]):
-            raise SnapshotError(f"{spec.name}.{col.name}: null in a non-nullable column")
     try:
-        arrays = [pa.array(columns[c.name], type=PA_TYPES[c.type]) for c in spec.columns]
-    except (pa.ArrowInvalid, pa.ArrowTypeError, OverflowError) as exc:
+        arrays = [_to_array(columns[c.name], PA_TYPES[c.type]) for c in spec.columns]
+    except (pa.ArrowInvalid, pa.ArrowTypeError, pa.ArrowNotImplementedError, OverflowError) as exc:
         raise SnapshotError(f"{spec.name}: {exc}") from exc
     table = pa.Table.from_arrays(arrays, schema=arrow_schema(spec))
     check_not_null(spec, table)
@@ -82,19 +101,40 @@ def check_not_null(spec: ArrowTableSpec, table: pa.Table) -> None:
 
 
 def _check_sorted(spec: ArrowTableSpec, table: pa.Table) -> None:
-    if not spec.sort_key or table.num_rows < 2:
+    """Each row's sort key is at least the previous row's (compared column by column, as
+    tuples compare; strings by code point)."""
+    n = table.num_rows
+    if not spec.sort_key or n < 2:
         return
-    keys = list(zip(*(table.column(k).to_pylist() for k in spec.sort_key), strict=True))
-    for i in range(1, len(keys)):
-        if keys[i] < keys[i - 1]:
-            raise SnapshotError(f"{spec.name}: not sorted by {spec.sort_key} at row {i}")
+    tied = np.ones(n - 1, dtype=bool)  # rows whose earlier key columns equal the previous row's
+    before = np.zeros(n - 1, dtype=bool)  # rows that sort before the previous row
+    for key in spec.sort_key:
+        column = table.column(key)
+        here, previous = column.slice(1), column.slice(0, n - 1)
+        less = pc.fill_null(pc.less(here, previous), False)
+        before |= tied & np.asarray(less.to_numpy(zero_copy_only=False), dtype=bool)
+        equal = pc.fill_null(pc.equal(here, previous), False)
+        tied &= np.asarray(equal.to_numpy(zero_copy_only=False), dtype=bool)
+    bad = np.flatnonzero(before)
+    if bad.size:
+        raise SnapshotError(f"{spec.name}: not sorted by {spec.sort_key} at row {bad[0] + 1}")
 
 
-def _ipc_bytes(table: pa.Table) -> bytes:
-    sink = pa.BufferOutputStream()
-    with pa.ipc.new_file(sink, table.schema) as writer:
+def release_arrow_memory() -> None:
+    """Return the memory Arrow's allocator holds for freed buffers to the system (it keeps it
+    for reuse otherwise). Called after Arrow tables were converted and dropped."""
+    pa.default_memory_pool().release_unused()
+
+
+def _write_ipc(table: pa.Table, path: Path) -> tuple[str, int]:
+    """Write ``table`` as an Arrow IPC file straight to ``path``; returns its sha256 and size."""
+    with pa.OSFile(str(path), "wb") as sink, pa.ipc.new_file(sink, table.schema) as writer:
         writer.write_table(table)
-    return bytes(sink.getvalue().to_pybytes())
+    sha = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(16 * 1024 * 1024), b""):
+            sha.update(chunk)
+    return sha.hexdigest(), path.stat().st_size
 
 
 @dataclass(frozen=True)
@@ -107,16 +147,22 @@ class SnapshotTables:
         return self.tables[name]
 
 
+def _column(table: pa.Table, column: str) -> npt.NDArray[Any]:
+    """An integer column as numpy, in its own type (no copy for a column in one chunk)."""
+    return np.asarray(table.column(column).to_numpy())
+
+
 def validate_references(tables: SnapshotTables) -> None:
-    """Check cross-table invariants the engine relies on."""
+    """Check cross-table invariants the engine relies on (vectorised: a nationwide timetable
+    has millions of stop events)."""
     n = {name: t.num_rows for name, t in tables.tables.items()}
 
     def in_range(table: str, column: str, target: str, allow_minus_one: bool = False) -> None:
-        values = tables[table].column(column).to_pylist()
+        values = _column(tables[table], column)
         lo = -1 if allow_minus_one else 0
-        bad = [v for v in values if not (lo <= v < n[target])]
+        bad = int(np.count_nonzero((values < lo) | (values >= n[target])))
         if bad:
-            raise SnapshotError(f"{table}.{column}: {len(bad)} values out of range for {target}")
+            raise SnapshotError(f"{table}.{column}: {bad} values out of range for {target}")
 
     in_range("platforms", "complex_idx", "complexes")
     if "complex_names" in tables.tables:
@@ -128,25 +174,57 @@ def validate_references(tables: SnapshotTables) -> None:
     in_range("change_rules", "to_platform_idx", "platforms")
     in_range("change_rules", "from_trip_idx", "trips", allow_minus_one=True)
     in_range("change_rules", "to_trip_idx", "trips", allow_minus_one=True)
+    _check_trip_events(tables)
 
-    ev = tables["stop_events"]
-    ev_trip = ev.column("trip_idx").to_pylist()
-    arrival = ev.column("arrival").to_pylist()
-    departure = ev.column("departure").to_pylist()
-    trips = tables["trips"]
-    first = trips.column("first_event").to_pylist()
-    count = trips.column("event_count").to_pylist()
-    for t, (f, c) in enumerate(zip(first, count, strict=True)):
-        if c < 2:
+
+def _check_trip_events(tables: SnapshotTables) -> None:
+    """Every trip has at least 2 stop events; trip t owns the rows ``first_event ..
+    first_event + event_count - 1`` and they belong to it; at each of its rows the departure
+    is not before the arrival, and no row arrives before the previous row of its trip departs;
+    every stop event belongs to a trip. The first trip that breaks a rule is reported (at its
+    first such row)."""
+    ev, trips = tables["stop_events"], tables["trips"]
+    rows = ev.num_rows
+    ev_trip = _column(ev, "trip_idx")  # in range (``validate_references``)
+    arrival, departure = _column(ev, "arrival"), _column(ev, "departure")
+    first = _column(trips, "first_event").astype(np.int64)
+    count = _column(trips, "event_count").astype(np.int64)
+    end = first + count
+    trip_ids = np.arange(len(first), dtype=np.int64)
+    too_short = count < 2
+    in_bounds = (first >= 0) & (end <= rows)
+    # How many rows of each trip's span belong to it.
+    if rows < 2 or bool(np.all(ev_trip[1:] >= ev_trip[:-1])):
+        starts = np.searchsorted(ev_trip, trip_ids, "left")
+        stops = np.searchsorted(ev_trip, trip_ids, "right")
+        own = np.maximum(np.minimum(stops, end) - np.maximum(starts, first), 0)
+    else:  # rows of a trip scattered: count them by trip, then position
+        order = np.argsort(ev_trip, kind="stable")
+        key = ev_trip[order].astype(np.int64) * (rows + 1) + order
+        own = np.searchsorted(key, trip_ids * (rows + 1) + end) - np.searchsorted(
+            key, trip_ids * (rows + 1) + first
+        )
+    mismatch = ~too_short & (~in_bounds | (own != count))
+    # The time rules, on the rows of the trips whose spans are right.
+    checked = (~too_short & ~mismatch)[ev_trip]
+    early_departure = checked & (departure < arrival)
+    time_travel = np.zeros(rows, dtype=bool)
+    time_travel[1:] = checked[1:] & (ev_trip[1:] == ev_trip[:-1]) & (arrival[1:] < departure[:-1])
+    bad_rows = np.flatnonzero(early_departure | time_travel)
+    bad_time = np.zeros(len(first), dtype=bool)
+    bad_time[ev_trip[bad_rows]] = True
+    failing = np.flatnonzero(too_short | mismatch | bad_time)
+    if failing.size:
+        t = int(failing[0])
+        if too_short[t]:
             raise SnapshotError(f"trips row {t}: a trip needs at least 2 stop events")
-        if f < 0 or f + c > ev.num_rows or any(ev_trip[i] != t for i in range(f, f + c)):
+        if mismatch[t]:
             raise SnapshotError(f"trips row {t}: first_event/event_count do not match stop_events")
-        for i in range(f, f + c):
-            if departure[i] < arrival[i]:
-                raise SnapshotError(f"stop_events row {i}: departure before arrival")
-            if i > f and arrival[i] < departure[i - 1]:
-                raise SnapshotError(f"stop_events row {i}: arrives before previous departure")
-    if sum(count) != ev.num_rows:
+        i = int(bad_rows[ev_trip[bad_rows] == t][0])
+        if early_departure[i]:
+            raise SnapshotError(f"stop_events row {i}: departure before arrival")
+        raise SnapshotError(f"stop_events row {i}: arrives before previous departure")
+    if int(count.sum()) != rows:
         raise SnapshotError("stop_events has rows that belong to no trip")
 
 
@@ -165,7 +243,7 @@ def write_snapshot(
     source: SnapshotSource,
     modes: ModeConfig,
     attribution: list[str],
-    columns: Mapping[str, Mapping[str, Sequence[Any]]],
+    columns: Mapping[str, Mapping[str, Column]],
 ) -> SnapshotManifest:
     """Validate and write a complete snapshot. Returns the manifest that was written."""
     if sorted(columns) != sorted(SPECS):
@@ -176,16 +254,11 @@ def write_snapshot(
     out_dir.mkdir(parents=True, exist_ok=True)
     files: list[SnapshotFile] = []
     for name in sorted(SPECS):
-        data = _ipc_bytes(tables[name])
         file_name = f"{name}.arrow"
-        (out_dir / file_name).write_bytes(data)
+        sha256, size = _write_ipc(tables[name], out_dir / file_name)
         files.append(
             SnapshotFile(
-                table=name,
-                file=file_name,
-                sha256=_sha256(data),
-                bytes=len(data),
-                rows=tables[name].num_rows,
+                table=name, file=file_name, sha256=sha256, bytes=size, rows=tables[name].num_rows
             )
         )
     manifest = SnapshotManifest(

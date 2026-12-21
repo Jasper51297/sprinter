@@ -17,8 +17,8 @@ t_needed = alight + onPlatform + path + gates + doorLead + reserve + calibration
 | `alight` | `profile.alightS` |
 | `onPlatform` | The walk along the platforms at `profile.flatPaceMps`: door → where the path leaves platform A, plus where it reaches platform B → door. Without the trains' positions (every search) it is `artefact.on_platform_default_m`, the "best door" assumption; with no artefact for the station, 20 m. With them (an opened itinerary, decision D30) it is the walk from the trains' doors (below, "Trains on the platform"). |
 | `path` | the minimum over the candidate paths P of `pathTime(P)` (below) |
-| `gates` | `GATE_S` (10 s) when the inbound and onward modes differ and both belong to `GATED_MODES` (rail, metro, tram): check-out plus check-in at the ticket gates or card readers (rail ↔ metro: decision M7; tram ↔ rail or metro: decision M16). 0 within one mode, and for any change to or from another mode. The search reads the same values from a table built with `gates_s` (`NeededTables.gates`, by inbound and onward mode). |
-| `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s; tram: 10 s, not verified, decision M16) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
+| `gates` | `GATE_S` (10 s) when the inbound and onward modes differ and both belong to `GATED_MODES` (rail, metro, tram, bus): check-out plus check-in at the ticket gates, a card reader pole or the bus's card reader (rail ↔ metro: decision M7; tram ↔ rail or metro: decision M16; bus ↔ rail, metro or tram: decision M19). 0 within one mode (bus ↔ bus included), and for any change to or from another mode. The modes are the trips' (the vehicles'), not the platforms': a bus at a stop the snapshot calls a tram stop is a bus. The search reads the same values from a table built with `gates_s` (`NeededTables.gates`, by inbound and onward trip mode). |
+| `doorLead` | A profile option (decision M11): `door_close_lead_s` from ModeConfig for the **onward** trip's mode (NS: 20 s; tram and bus: 10 s, not verified, decisions M16 and M19) when `profile.respectDoorCloseLead` is on; 0 when it is off, **the default**. With it off, a transfer whose slack is shorter than that lead (you would board after the whistle) always gets the risk driver `boards-after-whistle`; its probability is kept. The conservative model (pass 1) and every fallback do not depend on this option. When it is on, no profile value or calibration can reduce it. |
 | `reserve` | `profile.personalReserveS` |
 | `calibration` | `wait + max(0, α × (onPlatform + path) + β(pair, bucket at the start of the walk)) − (onPlatform + path)`. Zero without calibration. It rescales only the movement and never makes it negative, so it can never eat into `alight`, `gates`, `doorLead` or `reserve`. `wait` is explained below; it is 0 unless the pair's calibration depends on the time of day. |
 
@@ -75,9 +75,10 @@ pathTime(P) = P.horizontal_m / flatPaceMps
 | `ESCALATOR_ENTRY_S` | 3 | stepping on/off, short queue |
 | `LIFT_COST_S` | 90 | wait + travel; deliberately pessimistic |
 | `HEURISTIC_ON_PLATFORM_M` | 20 | when no artefact |
-| `GATE_S` | 10 | check-out + check-in between two different `GATED_MODES` (M7, M16) |
-| `GATED_MODES` | rail, metro, tram | modes whose changes with each other include `GATE_S` |
-| `HEURISTIC_STREET` | min 30 m, 1.5 × straight line, no stairs | tram ↔ tram without a station map (M16); below, "Heuristic fallback" |
+| `GATE_S` | 10 | check-out + check-in between two different `GATED_MODES` (M7, M16, M19) |
+| `GATED_MODES` | rail, metro, tram, bus | modes whose changes with each other include `GATE_S` |
+| `STREET_MODES` | tram, bus | modes whose stops are at street level |
+| `HEURISTIC_STREET` | min 30 m, 1.5 × straight line, no stairs | between two stops of `STREET_MODES` without a station map (M16, M19); below, "Heuristic fallback" |
 | `HEURISTIC_MAX_STRAIGHT_M` | 1000 | the most straight-line distance the heuristic counts between two platforms of one complex, m |
 | `DOOR_FRACTIONS` | ¼, ¾ | a coach's doors, as fractions of its length from its front end (D30) |
 | `STOP_BOARD_SIGMA_M` | 10 m | uncertainty of a stop-board position, per side (D30) |
@@ -395,11 +396,17 @@ finite and within its bounds.
 |---|---|---|---|
 | Same platform stop, or stops of one mode whose codes have the same base number (`5`, `5a`, `5b`) | max(10, straight-line distance between the platform coordinates) | none | same physical platform |
 | Different platforms, both rail | max(150, 1.5 × straight-line) | 6 m down + 6 m up | tunnel or bridge assumed |
-| Different stops, both tram (`HEURISTIC_STREET`, decision M16) | max(30, 1.5 × straight-line) | none | street level |
-| Any other pair: rail ↔ metro, metro ↔ metro, rail or metro ↔ tram | max(200, 1.5 × straight-line) | 8 m down + 8 m up | metro usually deeper |
+| Different stops, both tram or bus (`STREET_MODES`, `HEURISTIC_STREET`, decisions M16 and M19) | max(30, 1.5 × straight-line) | none | street level |
+| Any other pair: rail ↔ metro, metro ↔ metro, rail or metro ↔ tram or bus | max(200, 1.5 × straight-line) | 8 m down + 8 m up | metro usually deeper |
 
 Stops of different modes never count as one physical platform, even with the same code (rail
 platform 1 and tram stop 1 of one complex).
+
+The rows read the stops' own modes (`Platform.mode`), not the modes of the trips that call there:
+they describe the stops. A GTFS-NL stop served by both tram and bus is a tram stop in the
+snapshot, so a bus at tram stop 5a and a tram at tram stop 5b use one physical platform. The
+street row takes tram and bus stops alike, so it is the same whichever of those vehicles a change
+uses. The gates, the door lead and the conservative defaults follow the trips' modes.
 
 The straight-line distance is at most `HEURISTIC_MAX_STRAIGHT_M` (1,000 m). A platform without a
 usable position (coordinates that are not finite, outside WGS84, or 0, 0, which GTFS-NL gives
@@ -427,8 +434,9 @@ baseline pass and for every fallback.
    IFF code; complexes the file does not list, and complexes without an IFF code, get `-1`
    (unknown) and go to step 3.
 3. Otherwise the **default**: the mode's ModeConfig `conservative_change_s` within one mode
-   (rail 180 s, metro and tram 120 s), `cross_mode_change_s` across modes or for a mode the
-   configuration does not list; but **never less than the relaxed walk** (decision M18):
+   (rail and bus 180 s, metro and tram 120 s), `cross_mode_change_s` (300 s) across modes (bus
+   ↔ train, metro or tram included) or for a mode the configuration does not list; but **never
+   less than the relaxed walk** (decision M18):
    `FLOOR_PROFILE`'s full personal `t_needed` for this platform pair, where `FLOOR_PROFILE` is
    the default relaxed profile counting the onward mode's door-close lead. That is
    `alight + onPlatform + path + gates + doorLead + reserve` of the personal model, with the
@@ -465,7 +473,7 @@ Each assumption of an estimate is an object: a stable `code`, its `params` and t
 | `onward-door` | `source`, `unit` (null when no unit is needed or known), `units`, `coach` (the coach the next change advises when the units cannot be told apart; null otherwise) | assumes you board the onward train at its door nearest the path (of unit 2 of 2, which your next change needs); … |
 | `heuristic-geometry` | none | estimated geometry: no station map for this platform pair |
 | `lift` | none | uses a lift: no path with stairs or escalators exists |
-| `gates` | `seconds` | includes 10 s to check out and in at the ticket gates or card readers (a change between train, metro or tram) |
+| `gates` | `seconds` | includes 10 s to check out and in at the ticket gates or card readers (a change between train, metro, tram or bus) |
 | `learned.speed` | `speedFactor` (2 decimals), `speedOutcomes` | includes a correction learned from your logged outcomes: speed ×… |
 | `learned.speed-and-pair` | as above, `pairCorrectionS` (signed), `pairOutcomes`, `bucket` (the time bucket of the pair's correction) | … ; this platform pair at this time of day ±N s … |
 | `calibration-wait` | `waitS`, `until` (epoch) | includes N s waiting until HH:MM … |

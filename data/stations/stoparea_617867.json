@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:617867",
  "name": "Waterkant",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3989909","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3990417","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3990506","code":null,"mode":"tram","length_m":33.9,"access_points":[{"id":"node/6338016862","position_m":0.0,"lat":51.8451411,"lon":4.5006081,"level":null,"kind":"walk"},{"id":"node/6338016866","position_m":33.9,"lat":51.8454477,"lon":4.500636,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8451411,"lon":4.5006081},"axis_end":{"lat":51.8454477,"lon":4.500636},"stop_boards":[]},
   {"platform_id":"3990507","code":null,"mode":"tram","length_m":34.5,"access_points":[{"id":"node/6338016860","position_m":0.0,"lat":51.8451376,"lon":4.5007335,"level":null,"kind":"walk"},{"id":"node/12585341905","position_m":12.9,"lat":51.8452543,"lon":4.5007437,"level":null,"kind":"walk"},{"id":"node/6338016865","position_m":34.5,"lat":51.8454495,"lon":4.5007608,"level":null,"kind":"walk"}],"axis_start":{"lat":51.8451376,"lon":4.5007335},"axis_end":{"lat":51.8454495,"lon":4.5007608},"stop_boards":[]}
  ],
@@ -15,11 +17,17 @@
   {"from_platform_id":"3990506","to_platform_id":"3990507","paths":[{"horizontal_m":14.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":33.9,"to_position_m":34.5}]},
   {"from_platform_id":"3990507","to_platform_id":"3990506","paths":[{"horizontal_m":14.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":34.5,"to_position_m":33.9}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3989909",
+  "3990417"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3989909: unmapped: no OSM bus platform within 150 m.",
+  "bus 3990417: unmapped: no OSM bus platform within 150 m.",
   "tram 3990506: GTFS has no platform code for tram; matched by mode and proximity to way/676838053 (nearest tram platform (1 m)).",
   "tram 3990507: GTFS has no platform code for tram; matched by mode and proximity to way/676838054 (nearest tram platform (1 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3989909->tram 3990506, bus 3989909->tram 3990507, bus 3990417->tram 3990506, bus 3990417->tram 3990507, tram 3990506->bus 3989909, tram 3990506->bus 3990417, tram 3990507->bus 3989909, tram 3990507->bus 3990417.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3990506->tram 3990507, tram 3990507->tram 3990506."
  ]
 }

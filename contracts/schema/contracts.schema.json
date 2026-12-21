@@ -246,8 +246,15 @@
     },
     "AccountSettings": {
       "additionalProperties": false,
-      "description": "``GET``/``PUT /api/account/settings``: the account's settings of the app.",
+      "description": "``GET /api/account/settings``, and the answer to ``PUT``: the account's settings of the\napp.",
       "properties": {
+        "excludedModes": {
+          "description": "The modes the account leaves out of its searches (decision D34), sorted; empty: every mode. The app sends the timetable's other modes with each search (SearchRequest.modes).",
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
+        },
         "onboarded": {
           "description": "True once the account has seen the first-run walkthrough.",
           "type": "boolean"
@@ -257,6 +264,41 @@
         "onboarded"
       ],
       "title": "AccountSettings",
+      "type": "object"
+    },
+    "AccountSettingsUpdate": {
+      "additionalProperties": false,
+      "description": "``PUT /api/account/settings``: the settings to change. A field left out (or null) keeps\nits stored value; the answer is the whole ``AccountSettings``.",
+      "properties": {
+        "excludedModes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The modes to leave out of searches (decision D34); empty: every mode."
+        },
+        "onboarded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "True once the account has seen the first-run walkthrough."
+        }
+      },
+      "title": "AccountSettingsUpdate",
       "type": "object"
     },
     "AccountView": {
@@ -1945,6 +1987,22 @@
         "itinerary": {
           "$ref": "#/$defs/Itinerary"
         },
+        "modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The search's query.modes (decision D34): a fallback the server searches again boards only trips of these modes. Null or absent: every mode."
+        },
         "profileId": {
           "$ref": "#/$defs/ProfileId"
         },
@@ -1959,7 +2017,8 @@
         "profileId",
         "itinerary",
         "deadline",
-        "askedAt"
+        "askedAt",
+        "modes"
       ],
       "title": "CoachRequest",
       "type": "object"
@@ -3549,6 +3608,42 @@
       "title": "OutcomeRecord",
       "type": "object"
     },
+    "OverlayHeader": {
+      "additionalProperties": false,
+      "description": "What the overlay file holds besides its rows: JSON in the Arrow schema's metadata under\n``OVERLAY_METADATA_KEY``.",
+      "properties": {
+        "as_of": {
+          "description": "When the worker built the overlay (server clock).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "snapshot_id": {
+          "description": "The snapshot whose trips the rows name.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/FeedSource"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "format_version",
+        "as_of",
+        "snapshot_id",
+        "sources"
+      ],
+      "title": "OverlayHeader",
+      "type": "object"
+    },
     "PairCorrection": {
       "additionalProperties": false,
       "properties": {
@@ -4193,6 +4288,21 @@
           "minimum": 0,
           "type": "integer"
         },
+        "modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The modes whose trips the search may board, sorted (decision D34); null: every mode."
+        },
         "profile": {
           "$ref": "#/$defs/MobilityProfile"
         },
@@ -4213,7 +4323,8 @@
         "profile",
         "maxTransfers",
         "arriveBy",
-        "earlierS"
+        "earlierS",
+        "modes"
       ],
       "title": "Query",
       "type": "object"
@@ -4260,47 +4371,6 @@
         "notRefreshed"
       ],
       "title": "RealtimeLive",
-      "type": "object"
-    },
-    "RealtimeOverlay": {
-      "additionalProperties": false,
-      "properties": {
-        "as_of": {
-          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
-          "maximum": 4294967295,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "format_version": {
-          "const": 1,
-          "default": 1,
-          "type": "integer"
-        },
-        "snapshot_id": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "sources": {
-          "items": {
-            "$ref": "#/$defs/FeedSource"
-          },
-          "type": "array"
-        },
-        "trips": {
-          "items": {
-            "$ref": "#/$defs/TripUpdate"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "format_version",
-        "as_of",
-        "snapshot_id",
-        "sources",
-        "trips"
-      ],
-      "title": "RealtimeOverlay",
       "type": "object"
     },
     "RealtimePlanned": {
@@ -4758,6 +4828,7 @@
       "discriminator": {
         "mapping": {
           "boards-after-whistle": "#/$defs/RiskDriverBoardsAfterWhistle",
+          "bus-time-approximate": "#/$defs/RiskDriverBusTimeApproximate",
           "estimate-short": "#/$defs/RiskDriverEstimateShort",
           "heuristic-geometry.few-outcomes": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes",
           "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
@@ -4765,6 +4836,7 @@
           "inbound-delay.realtime": "#/$defs/RiskDriverInboundDelayRealtime",
           "lift-required": "#/$defs/RiskDriverLiftRequired",
           "model-uncertainty": "#/$defs/RiskDriverModelUncertainty",
+          "no-delay-history.bus": "#/$defs/RiskDriverNoDelayHistoryBus",
           "no-delay-history.metro": "#/$defs/RiskDriverNoDelayHistoryMetro",
           "no-delay-history.no-entry": "#/$defs/RiskDriverNoDelayHistoryNoEntry",
           "no-delay-history.no-model": "#/$defs/RiskDriverNoDelayHistoryNoModel",
@@ -4807,6 +4879,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryTram"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverNoDelayHistoryBus"
         },
         {
           "$ref": "#/$defs/RiskDriverNoDelayHistoryOtherMode"
@@ -4852,6 +4927,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverPositionUnvalidated"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverBusTimeApproximate"
         }
       ],
       "title": "RiskDriver"
@@ -4899,6 +4977,34 @@
         "leadS"
       ],
       "title": "RiskDriverBoardsAfterWhistleParams",
+      "type": "object"
+    },
+    "RiskDriverBusTimeApproximate": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "bus-time-approximate",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "bus-time-approximate",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverBusTimeApproximate",
       "type": "object"
     },
     "RiskDriverEstimateShort": {
@@ -5171,6 +5277,34 @@
         "geometry"
       ],
       "title": "RiskDriverModelUncertaintyParams",
+      "type": "object"
+    },
+    "RiskDriverNoDelayHistoryBus": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "no-delay-history.bus",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "no-delay-history",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverNoDelayHistoryBus",
       "type": "object"
     },
     "RiskDriverNoDelayHistoryMetro": {
@@ -5857,6 +5991,22 @@
           "maximum": 5,
           "minimum": 0,
           "type": "integer"
+        },
+        "modes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Mode"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Board only trips of these modes (decision D34), each once; they must be modes of the server's timetable (TimetableStatus.modes; 422 otherwise). Null or absent: every mode."
         },
         "profileId": {
           "$ref": "#/$defs/ProfileId"
@@ -6549,7 +6699,7 @@
       "description": "A station picker entry (``GET /api/station-options``).",
       "properties": {
         "aliases": {
-          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).",
+          "description": "Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a metro, tram or bus stop's own name).",
           "items": {
             "type": "string"
           },
@@ -6591,6 +6741,13 @@
           ],
           "description": "Longitude (WGS84, 5 decimals); null likewise."
         },
+        "modes": {
+          "description": "The modes of the trips that let passengers board or alight at the station, each once, sorted by name: ['bus', 'rail'] for a station with bus stops (a bus at a stop served by tram and bus counts as bus). The list holds only stations where some trip lets passengers board or alight.",
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
+        },
         "name": {
           "type": "string"
         },
@@ -6606,7 +6763,8 @@
         "lat",
         "lon",
         "aliases",
-        "nearestExcluded"
+        "nearestExcluded",
+        "modes"
       ],
       "title": "StationOption",
       "type": "object"
@@ -6911,66 +7069,6 @@
       "title": "StopBoard",
       "type": "object"
     },
-    "StopUpdate": {
-      "additionalProperties": false,
-      "properties": {
-        "actual_platform_code": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Currently assigned platform when it differs from planned."
-        },
-        "arrival_delay_s": {
-          "anyOf": [
-            {
-              "maximum": 86400,
-              "minimum": -3600,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "departure_delay_s": {
-          "anyOf": [
-            {
-              "maximum": 86400,
-              "minimum": -3600,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "seq": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "skipped": {
-          "default": false,
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "seq",
-        "arrival_delay_s",
-        "departure_delay_s",
-        "actual_platform_code",
-        "skipped"
-      ],
-      "title": "StopUpdate",
-      "type": "object"
-    },
     "StoredOutcome": {
       "additionalProperties": false,
       "description": "``POST /api/outcomes`` stores one; ``GET /api/outcomes`` lists them, newest first.",
@@ -7022,6 +7120,13 @@
             }
           ]
         },
+        "modes": {
+          "description": "The modes of the timetable's trips, sorted by name: what a search may choose from (SearchRequest.modes, decision D34). Empty without a timetable.",
+          "items": {
+            "$ref": "#/$defs/Mode"
+          },
+          "type": "array"
+        },
         "serviceDates": {
           "description": "Service days covered (YYYYMMDD, Amsterdam).",
           "items": {
@@ -7069,7 +7174,8 @@
         "ageS",
         "validFrom",
         "validTo",
-        "serviceDates"
+        "serviceDates",
+        "modes"
       ],
       "title": "TimetableStatus",
       "type": "object"
@@ -7341,6 +7447,17 @@
         "id": {
           "type": "string"
         },
+        "line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line's public name, from GTFS route_short_name (decision D33): for a metro, tram or bus its short name ('E', '9', '12'); for a train its short name only when that holds a digit ('IC37', 'S47', 'RB51'), since a short name without one ('Sprinter', 'Intercity') is a product name. Null when there is none."
+        },
         "mode": {
           "$ref": "#/$defs/Mode"
         },
@@ -7372,38 +7489,12 @@
         "id",
         "trainNumber",
         "product",
+        "line",
         "headsign",
         "mode",
         "serviceDate"
       ],
       "title": "TripInfo",
-      "type": "object"
-    },
-    "TripUpdate": {
-      "additionalProperties": false,
-      "properties": {
-        "cancelled": {
-          "default": false,
-          "type": "boolean"
-        },
-        "stops": {
-          "items": {
-            "$ref": "#/$defs/StopUpdate"
-          },
-          "type": "array"
-        },
-        "trip_id": {
-          "description": "Snapshot trip instance id ('<gtfs_trip_id>@<date>').",
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "trip_id",
-        "cancelled",
-        "stops"
-      ],
-      "title": "TripUpdate",
       "type": "object"
     }
   },

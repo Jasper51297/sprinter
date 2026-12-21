@@ -68,6 +68,14 @@ class Mode(StrEnum):
     FERRY = "ferry"
 
 
+def at_most_one_per_mode(value: object) -> object:
+    """Refuse a list of modes longer than the number of modes before its entries are read, so a
+    long list gives one validation error (decision D34: each mode at most once)."""
+    if isinstance(value, list) and len(value) > len(Mode):
+        raise ValueError("each mode at most once")
+    return value
+
+
 class ProfileId(StrEnum):
     """The four mobility profiles. Their parameter values live with the engine and are editable."""
 

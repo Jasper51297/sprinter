@@ -2,24 +2,32 @@
  "format_version": 1,
  "complex_id": "stoparea:624400",
  "name": "Madurodam",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031332","code":null,"mode":"tram","length_m":40.9,"access_points":[{"id":"node/4269858533","position_m":0.0,"lat":52.098795,"lon":4.3010468,"level":null,"kind":"walk"}],"axis_start":{"lat":52.098795,"lon":4.3010468},"axis_end":{"lat":52.0985953,"lon":4.3015501},"stop_boards":[]},
-  {"platform_id":"4031334","code":null,"mode":"tram","length_m":40.0,"access_points":[{"id":"node/1554624547","position_m":0.0,"lat":52.0993884,"lon":4.2998063,"level":null,"kind":"walk"},{"id":"node/1554624497","position_m":40.0,"lat":52.0991974,"lon":4.3003033,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0993884,"lon":4.2998063},"axis_end":{"lat":52.0991974,"lon":4.3003033},"stop_boards":[]}
+  {"platform_id":"4031334","code":null,"mode":"tram","length_m":40.0,"access_points":[{"id":"node/1554624547","position_m":0.0,"lat":52.0993884,"lon":4.2998063,"level":null,"kind":"walk"},{"id":"node/1554624497","position_m":40.0,"lat":52.0991974,"lon":4.3003033,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0993884,"lon":4.2998063},"axis_end":{"lat":52.0991974,"lon":4.3003033},"stop_boards":[]},
+  {"platform_id":"4031874","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031875","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4031332","to_platform_id":"4031334","paths":[{"horizontal_m":88.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":30.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":16.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":13.8,"rise_m":0.0,"label":"Koninginnegracht (street)","safety_flags":[]},{"kind":"walk","length_m":5.7,"rise_m":0.0,"label":"George Maduroplein (street)","safety_flags":[]},{"kind":"walk","length_m":6.1,"rise_m":0.0,"label":"George Maduroplein (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":2.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":12.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":40.0}]},
   {"from_platform_id":"4031334","to_platform_id":"4031332","paths":[{"horizontal_m":88.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":12.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":6.1,"rise_m":0.0,"label":"George Maduroplein (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":5.7,"rise_m":0.0,"label":"George Maduroplein (street)","safety_flags":[]},{"kind":"walk","length_m":13.8,"rise_m":0.0,"label":"Koninginnegracht (street)","safety_flags":[]},{"kind":"crossing","length_m":16.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":30.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":40.0,"to_position_m":0.0},{"horizontal_m":123.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":5.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":43.8,"rise_m":0.0,"label":"George Maduroplein (pedestrian area)","safety_flags":[]},{"kind":"walk","length_m":5.7,"rise_m":0.0,"label":"George Maduroplein (street)","safety_flags":[]},{"kind":"walk","length_m":13.8,"rise_m":0.0,"label":"Koninginnegracht (street)","safety_flags":[]},{"kind":"crossing","length_m":16.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":30.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4031874",
+  "4031875"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031332: GTFS has no platform code for tram; matched by mode and proximity to way/427807551 (nearest tram platform (5 m)).",
   "tram 4031334: GTFS has no platform code for tram; matched by mode and proximity to way/142040859 (nearest tram platform (3 m)).",
+  "bus 4031874: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031875: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031332->bus 4031874, tram 4031332->bus 4031875, tram 4031334->bus 4031874, tram 4031334->bus 4031875, bus 4031874->tram 4031332, bus 4031874->tram 4031334, bus 4031875->tram 4031332, bus 4031875->tram 4031334.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031332->tram 4031334, tram 4031334->tram 4031332."
  ]
 }

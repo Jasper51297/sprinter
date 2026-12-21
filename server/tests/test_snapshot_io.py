@@ -105,6 +105,13 @@ def test_rejects_unsorted(tmp_path: Path, cols: dict[str, Any]) -> None:
         _write(tmp_path, cols)
 
 
+def test_rejects_unsorted_numeric_keys(tmp_path: Path, cols: dict[str, Any]) -> None:
+    seq = cols["stop_events"]["seq"]
+    seq[0], seq[1] = seq[1], seq[0]
+    with pytest.raises(arrow_io.SnapshotError, match=r"stop_events: not sorted .* at row 1$"):
+        _write(tmp_path, cols)
+
+
 def test_rejects_index_out_of_range(tmp_path: Path, cols: dict[str, Any]) -> None:
     cols["platforms"]["complex_idx"][0] = 99
     with pytest.raises(arrow_io.SnapshotError, match="out of range"):
@@ -257,3 +264,65 @@ def test_writer_checks_nulls_in_the_arrow_table_too() -> None:
     )
     with pytest.raises(arrow_io.SnapshotError, match=r"complex_names\.name: null"):
         arrow_io.check_not_null(spec, table)
+
+
+def _as_arrow(values: list[Any]) -> Any:
+    """A plain column as the builder hands it over: Arrow from polars (large strings, 64-bit
+    integers), null strings keeping characters in their slot."""
+    import polars as pl
+
+    series = pl.Series(values, strict=False)
+    if series.dtype == pl.String:
+        # A null slot that keeps its characters, as ``pl.when(...).then(...)`` leaves it.
+        filled = series.fill_null("x" * 7)
+        return pl.select(pl.when(series.is_not_null()).then(filled)).to_series().to_arrow()
+    return series.to_arrow()
+
+
+def test_arrow_columns_write_the_same_bytes_as_plain_values(
+    tmp_path: Path, cols: dict[str, Any]
+) -> None:
+    """The builder passes large tables as Arrow arrays; the bytes written depend only on the
+    values, not on how they arrive."""
+    _write(tmp_path / "plain", cols)
+    arrow = {t: {c: _as_arrow(v) for c, v in table.items()} for t, table in cols.items()}
+    _write(tmp_path / "arrow", arrow)
+    for path in sorted((tmp_path / "plain").glob("*.arrow")):
+        assert (tmp_path / "arrow" / path.name).read_bytes() == path.read_bytes(), path.name
+
+
+def test_rejects_an_arrow_column_out_of_its_type_range(
+    tmp_path: Path, cols: dict[str, Any]
+) -> None:
+    import pyarrow as pa
+
+    cols["stop_events"]["arrival"] = pa.array(
+        [-1, *cols["stop_events"]["arrival"][1:]], type=pa.int64()
+    )
+    with pytest.raises(arrow_io.SnapshotError, match="stop_events"):
+        _write(tmp_path, cols)
+
+
+def test_rejects_unsorted_strings_by_code_point(tmp_path: Path, cols: dict[str, Any]) -> None:
+    cols["routes"]["route_id"] = ["b", "aé"][: len(cols["routes"]["route_id"])]
+    with pytest.raises(arrow_io.SnapshotError, match="not sorted by \\['route_id'\\] at row 1"):
+        _write(tmp_path, cols)
+
+
+def test_scattered_trip_rows_are_found_in_an_unsorted_table(cols: dict[str, Any]) -> None:
+    """The reader does not check the sort order, so the reference check finds a trip's rows
+    wherever they are: two rows of different trips swapped no longer match their spans."""
+    import pyarrow as pa
+
+    tables = {
+        name: arrow_io.build_table(arrow_io.SPECS[name], columns) for name, columns in cols.items()
+    }
+    arrow_io.validate_references(arrow_io.SnapshotTables(tables))
+    events = tables["stop_events"]
+    trip = events.column("trip_idx").to_pylist()
+    last = len(trip) - 1
+    assert trip[0] != trip[last]
+    order = [last, *range(1, last), 0]
+    tables["stop_events"] = events.take(pa.array(order))
+    with pytest.raises(arrow_io.SnapshotError, match="do not match stop_events"):
+        arrow_io.validate_references(arrow_io.SnapshotTables(tables))

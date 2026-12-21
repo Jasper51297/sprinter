@@ -343,40 +343,103 @@ survives updates.
 | Failed attempts | passkey sign-ins and step-ups, recovery codes and links (per address) and the device token: 5 failures within 10 minutes lock the key out for 15 minutes; recovery codes per username: 30 failures within 24 hours pause it for an hour (429; this count is not kept for new names once its table is full) | `FailureThrottle`, `sprinter_api/auth.py`, `limits.py` |
 | Sessions | 30 days after the last use, 180 days at most; recovery sessions 15 minutes; a passkey check opens admin and sensitive account routes for 5 minutes | `sprinter_api/accounts/store.py` |
 | Retention | accounts unused for 548 days are deleted (never the last enabled admin), audit entries after 365 days; checked at start and every 6 hours | `SPRINTER_INACTIVE_DAYS`, `SPRINTER_AUDIT_DAYS` |
-| Concurrency | 2 searches, re-estimates or coach-advice computations at a time; a request waiting more than 5 s for a turn gets 503 (`busy`) | `HostOptions`, `sprinter_api/engine_host.py` |
+| Concurrency | 2 searches, re-estimates or coach-advice computations at a time on the server, and one at a time per account: an account's next request waits for its previous one before it waits for a slot, so one account never holds both slots; a request that has neither its account's turn nor a slot after 5 s gets 503 (`busy`). Several accounts can still fill both slots, and with sign-up `open` one person can create several (3 per address per hour); the admin can set sign-up to `invite` or `closed` (decision D17) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
-| Data check | snapshot pointer and delay model compared every 30 s | `HostOptions` |
+| Data check | snapshot pointer and delay model compared every 30 s; the realtime overlay file every 5 s | `HostOptions` |
 | Learning | fits run in one background worker, one at a time for the server: an account's log is fitted again 2 s after its latest change, and no sooner than 10 s after its previous fit. Every fit is stored with the account's calibration view, which is served from there. After a restart an account whose stored fit is current plans with it and is not fitted again; one that changed since, and every account after a new timetable, plans with its stored fit at once while it is fitted again. One request per account waits up to 2 s, on the event loop, for an account's first fit, which goes ahead of fits queued less than 30 s earlier. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines (only searches keep them) and 64 calibration views are kept in memory | `HostOptions`, `SPRINTER_CALIBRATED_ENGINES` |
 | Search size | departures searched at most 4 hours (leaving after: `earlierS` and `windowS` together), at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |
 | Outcome log | at most 20,000 records per account (409 `outcome-log-full` beyond), the most one export or import file holds. An export at the cap is at most 24.99 MiB (records of the largest allowed size, live context, inbound arrival and personal estimate included; about 11.79 MiB for typical ones), within the import limit | `MAX_RECORDS`, `sprinter_contracts/outcome.py` |
-| Memory | `mem_limit: 1g` for the api container | `compose.yaml` |
+| Memory | `mem_limit: 3g` for the api container, `4g` for the worker | `compose.yaml` |
 
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
-  search before it plans (numba compiles the search at that point; about 5 s in the container
-  on the development machine). While a new snapshot loads, the previous engine keeps
-  answering, so for a few seconds after the nightly build the api holds two.
-- **Memory.** Measured in the container (the image run as `compose.yaml` runs it, 1 GiB limit,
-  memory read with `docker stats`, which counts anonymous memory and active page cache) with a
-  5-day snapshot, the delay model and 30 accounts each holding 20,000 outcomes (a 540 MB
-  `sprinter.db`): 339 MiB with the engine warm and idle; 450 MiB while the 30 accounts opened
-  the app and their 30 fits ran; 544 MiB with 30 searches sent at once; 543 MiB through an engine
-  reload while 4 accounts kept searching; 695 MiB with a 20,000-record import, 7 export attempts
-  and 6 searches at once. The kernel kept no OOM event; the cgroup's `memory.peak` reaches the
-  1 GiB limit because reclaimable page cache (the database file) fills what the process leaves
-  free. The image sets `MALLOC_ARENA_MAX=2`: with glibc's default of one malloc arena per busy
-  thread, the same run left 752 MiB of anonymous memory instead of 566 MiB, with a 902 MiB
-  peak. More service days (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again
+  search before it plans (numba compiles the search at that point). With buses nationwide, in
+  the container on the development machine, the first snapshot loads in about 3 s and its
+  warm-up takes about 7 s; a later snapshot in the same process loads in about 2 s and warms up
+  in under 1 s. While a new snapshot loads, the previous engine keeps answering (without its
+  realtime timetable: those searches use planned times), so for a few seconds after the nightly
+  build the api holds two.
+- **Memory.** Measured in the container: the image run as `compose.yaml` runs it (read-only
+  root, `/tmp` on tmpfs, no capabilities, uid 10001, `mem_limit: 3g`, the data on a named
+  volume; without an NS key, so without live mode and coach advice, and with the per-address
+  search limit raised, as every request came from one address), with `docker stats` sampled
+  every 0.5 s (it counts anonymous memory and active page cache) and the cgroup's `memory.peak`
+  (all memory, page cache included, the highest since the container started) and
+  `memory.events` read at the end of each step. The data: a 5-day
+  snapshot with buses nationwide (Monday 11 to Friday 15 January 2027 of the 2026-12-11 feed:
+  20,708 complexes, 587,591 trips, 11.14 million stop events), the delay model, 31 accounts (30
+  holding 20,000 outcomes each, of transfers the engine plans on that snapshot, and one empty
+  account for the import; a 489 MB `sprinter.db`), and a synthetic overlay of every trip running
+  between 07:00 and 10:00 on the Monday (26,910 trips, 0.53 million stop updates, a 22 MB file;
+  0.5 % of the trips cancelled, 0.3 % of the stops skipped, 2 % of the rail stops on another
+  platform), written anew with the current time every 60 s. Peaks in `docker stats`:
+  - 1,606 MiB with the engine warm and idle and the overlay's realtime timetable built;
+  - 1,883 MiB while the 30 accounts opened the app and their 30 fits ran (one at a time, about
+    10 s each);
+  - 1,805 MiB with 30 searches sent at once, one per account (trains, buses, train to bus, tram
+    and metro, arriving by, Earlier and Later pages, some with modes chosen);
+  - 2,151 MiB with a new overlay every 20 s for 5 minutes while 4 clients searched without
+    pause, each in turn as 7 or 8 of the 30 accounts (761 searches, all with live data and
+    calibration). Between two overlays memory fell back to 1,690–1,820 MiB: only the newest
+    realtime timetable is kept;
+  - 2,074 MiB through a snapshot reload while 4 accounts searched as often as their limit
+    allows (30 a minute each); the new engine was in service, with live data, 17 s after the
+    snapshot pointer changed;
+  - 1,878 MiB with a 20,000-record import, 7 export attempts (one ran, six got 503 `busy`) and
+    6 searches at once.
+
+  Over the whole run the cgroup's `memory.peak` reached 2,268 MiB; page cache held 314–332 MiB
+  at the end of each step. `memory.events` counted no `max`, `oom` or `oom_kill` event, and no
+  swap was used. Anonymous memory was 1,308 MiB idle and 1,460–1,558 MiB after the steps with
+  searches. Asked one at a time, the 30 searches took 0.06–1.27 s (median 0.44 s); while four
+  clients searched, a search took up to 7.4 s, the wait for one of the two slots included. Of
+  30 searches sent at once, 11 were answered at the first attempt; the others got 503 `busy`
+  after waiting 5 s, and retries a second later answered every one within 14.4 s of the start.
+
+  The image sets `MALLOC_ARENA_MAX=2`: with glibc's default of one malloc arena per busy thread,
+  a run like this one on a train and metro timetable left 752 MiB of anonymous memory instead of
+  566 MiB. More service days (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again
   before raising them. With trams enabled (decision D31; 1,231 complexes and 1.43 million stop
   events over 5 days, against 679 and 0.53 million without), one engine measured outside the
   container with the 1,061 station maps peaks about 100 MiB higher than without trams (609
   against 510 MiB, loaded, warmed up and after 30 searches six at a time; median search 533
-  against 162 ms). The container scenario above has not been measured again with trams.
+  against 162 ms).
+- **Memory with buses.** With buses nationwide (decision D32; a 5-day snapshot of 21,566
+  complexes, 607,049 trips and 11.47 million stop events) the engine host was measured outside
+  the container, through `EngineHost` as the API runs it, as macOS's physical footprint
+  (anonymous and compressed memory; `MallocLargeCache=0`, so freed large blocks go back to the
+  system as glibc returns them; the resident size adds about 250 MiB of shared libraries,
+  numba's LLVM among them), with a synthetic overlay that updates every trip running between
+  07:00 and 10:00 on a Monday (27,936 trips, 548,207 stop updates, a 23 MB file):
+  - 796 MiB with the engine loaded and warmed up (7–10 s), 895 MiB at most while loading;
+  - 1,045 MiB once the overlay's realtime timetable is built (read and built in the background
+    in about 1 s);
+  - 1,070 MiB once, on top of that, four calibrated engines (`SPRINTER_CALIBRATED_ENGINES`)
+    have searched once each and the engine in service has searched with four more profiles;
+  - 1,101 MiB after ten more overlays, each read, built and published in turn: only the
+    published overlay's realtime timetable is kept, and at most 1,350 MiB is in use while the
+    next one is built next to it;
+  - at most 1,913 MiB during the nightly switch from that state, with two threads searching
+    all the time: the new snapshot loads next to the engine in service (which keeps searching,
+    without its realtime timetable and calibrated engines) until the new engine's realtime
+    timetable is built. The switch took 3.3 s, and 15 searches ran meanwhile.
+  - Of the warm engine, the snapshot's stop events take 339 MiB and its trips 44 MiB. The first
+    search adds about 80 MiB for the compiled search. The path catalog holds the candidate
+    paths of every platform pair within a complex (134,253 pairs, 140,997 candidates, 9,792
+    escalators) as arrays of 7.5 MiB, and each profile searched with adds a movement table of
+    1 MiB, up to the 32 profiles the caches keep. A realtime timetable adds about 250 MiB (its
+    own times, 184 MiB, the search's pattern index and the realtime flags), 57 MiB more when a
+    stop changes platform and 23 MiB more when a trip is cancelled or a stop skipped.
+  - A calibrated engine shares the timetables, the trip index and the path catalog (with its
+    movement tables) of the engine in service, and holds 4–6 MiB after its first search.
+  - Two searches at the same time take about as long as one (the compiled search releases the
+    GIL): four long rail queries took 0.42–0.88 s each alone and 1.03–1.11 times as long two at
+    a time.
 - **Calibrated engines.** An account whose outcomes give a calibration plans with an engine of
   its own on the same timetable, which searches the timetables of the engine in service
-  (shared, built once). Measured outside the container on the 5-day snapshot with Python's
-  allocation tracing: one calibrated engine holds about 15 MiB (its transfer and risk models and
-  their tables); its first search builds no timetable. The API keeps
+  (shared, built once) and shares its path catalog, so it holds only its calibrated transfer
+  and risk models and their tables (4–6 MiB on the nationwide snapshot, above); its first search
+  builds no timetable. The API keeps
   `SPRINTER_CALIBRATED_ENGINES` (4) of them, for the accounts that searched most recently. When
   a new timetable starts loading they are dropped first, so they are not held next to the new
   engine.
@@ -408,7 +471,7 @@ survives updates.
   `config/modes.yaml`, then `-ct` and the change-times file's first 8 hex digits
   (`…-b7-m1a2b3c4d-ct1a2b3c4d`).
 - `config/modes.yaml` (part of the image at `/app/config`) says which modes the timetable holds
-  (train, metro and tram are enabled). The snapshot builder keeps only the routes of enabled
+  (train, metro, tram and bus are enabled). The snapshot builder keeps only the routes of enabled
   modes. Its sha256 is part of the snapshot id, so a new image with another mode configuration
   builds today's snapshot again when the worker starts. When the file cannot be read, the worker
   tries to build, and the build fails with the reason in the worker's log.
@@ -421,8 +484,14 @@ survives updates.
   change time unknown (`-ctnone`): the official options then use the defaults in
   `config/modes.yaml`. Refreshing the file is a maintainer task (`make ns-change-times`, see
   `data/official/README.md`).
-- `compose.yaml` limits the worker to 3 GB of memory (`mem_limit: 3g`), for the nightly
-  snapshot build and the monthly refit.
+- `compose.yaml` limits the worker to 4 GB of memory (`mem_limit: 4g`), for the nightly
+  snapshot build and the monthly refit. The snapshot build of five service days of the whole
+  feed with buses (2026-12-11 feed, Monday 14 to Friday 18 December 2026: 11.5 million stop
+  events, 607,000 trips, 21,557 complexes) peaked at 2.5–2.8 GiB resident memory and took
+  3.4–3.9 s, measured three times on the development machine with `/usr/bin/time -l`
+  (`python -m sprinter_data.snapshot.build`). The builder reads only the stop-time columns it
+  uses, parses each GTFS stop time once, repeats only compact numeric columns per service date,
+  and writes the Arrow files from those columns.
 - The worker keeps the current snapshot and the most recent previous one; older snapshots are
   deleted after each nightly build.
 - Station maps (`data/stations/stoparea_*.json`, built from OSM with `make stations` and reviewed

@@ -1,0 +1,24 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:624325",
+ "name": "Loosduinseweg",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3185844","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031181","code":null,"mode":"tram","length_m":42.1,"access_points":[{"id":"node/14460709583","position_m":42.1,"lat":52.0709967,"lon":4.2846664,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0713695,"lon":4.2845439},"axis_end":{"lat":52.0709968,"lon":4.2846679},"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "3185844"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185844: unmapped: no OSM bus platform within 150 m.",
+  "tram 4031181: GTFS has no platform code for tram; matched by mode and proximity to way/458495503 (nearest tram platform (2 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185844->tram 4031181, tram 4031181->bus 3185844."
+ ]
+}

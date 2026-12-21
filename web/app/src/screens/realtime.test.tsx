@@ -11,7 +11,7 @@ import {
   saveSearch,
   searchSample,
 } from '../test/helpers.tsx';
-import { fixtureEngine, sampleFor } from '../test/server.ts';
+import { DEFAULT_EARLIER_S, fixtureEngine, sampleFor } from '../test/server.ts';
 
 const LIVE: RealtimeStatus = { kind: 'live', asOf: SAMPLE_NOW - 40, ageS: 40, notRefreshed: null };
 
@@ -81,12 +81,16 @@ describe('realtime status on screen (decided by the server)', () => {
       expect(screen.getByTestId('live-status')).toHaveTextContent('Live: 40 s old'),
     );
     expect(engine.searches).toHaveLength(2);
-    expect(engine.searches[1]).toEqual(engine.searches[0]);
+    // The same question, naming the earlier departures the first answer searched.
+    expect(engine.searches[1]).toEqual({ ...engine.searches[0], earlierS: DEFAULT_EARLIER_S });
     expect(screen.getByTestId('realtime-note')).toHaveTextContent(/^Live delays applied/);
     // The saved search carries its status (never the overlay itself).
-    const saved = (await store.get('lastSearch')) as { view: SearchView; receivedAt: number };
-    expect(saved.view.realtime).toEqual(LIVE);
-    expect(saved.receivedAt).toBe(SAMPLE_NOW);
+    const saved = (await store.get('lastSearch')) as {
+      pages: { view: SearchView; receivedAt: number }[];
+    };
+    expect(saved.pages).toHaveLength(1);
+    expect(saved.pages[0]?.view.realtime).toEqual(LIVE);
+    expect(saved.pages[0]?.receivedAt).toBe(SAMPLE_NOW);
   });
 
   it('a saved search survives a restart; one in an older format is dropped', async () => {

@@ -65,7 +65,8 @@ export default defineConfig({
       manifest: {
         name: 'Sprinter',
         short_name: 'Sprinter',
-        description: 'Tight train and metro connections, shown as bets. Not NS information.',
+        description:
+          'Tight train, metro, tram and bus connections, shown as bets. Not NS information.',
         lang: 'en',
         start_url: '/',
         scope: '/',

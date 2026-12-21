@@ -38,10 +38,15 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 
 ## Evaluation (engine)
 
-1. **No delay model loaded**, or the inbound trip is of **any mode but rail** (metro, tram; the
-   delay model covers rail only, decisions R2 and D31) → `pMake = null`, band `unknown`, driver
-   `no-delay-history` (variant `no-model`, `metro`, `tram`, or `other-mode` with the mode as a
-   parameter). This holds in live mode too: a realtime delay never makes such a change known.
+1. **No delay model loaded**, or the inbound trip is of **any mode but rail** (metro, tram,
+   bus; the delay model covers rail only, decisions R2, D31 and D32) → `pMake = null`, band
+   `unknown`, driver `no-delay-history` (variant `no-model`, `metro`, `tram`, `bus`, or
+   `other-mode` with the mode as a parameter). This holds in live mode too: a realtime delay
+   never makes such a change known. **The onward trip is a bus boarded at a stop that is not a
+   timing point** (GTFS `timepoint` 0, `stop_events.timepoint` in the snapshot; decision D32):
+   its published time there is an estimate and it may leave early → `pMake = null`, band
+   `unknown`, driver `bus-time-approximate`, whatever the slack and in live mode too. Only the
+   boarding stop counts; an onward trip of another mode keeps its chance at such a stop.
 2. **Heuristic geometry with fewer than one logged outcome** for the pair: the calibration's
    age-weighted counts summed over the time buckets are below 1 (`KNOWN_GEOMETRY_OUTCOMES`), so one
    years-old outcome is not enough → `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
@@ -73,7 +78,7 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    - `inbound-delay` (when the delay term dominates)
    - `model-uncertainty`
    - `platform-change-likely` (`p_platform_change ≥ 0.15`; an inbound train only: the share
-     comes from NS train statistics, so a metro, tram or other ride never has it)
+     comes from NS train statistics, so a metro, tram, bus or other ride never has it)
    - `platform-not-confirmed` (no realtime covers the inbound arrival, or a realtime platform
      code could not be resolved)
    - `realtime-stale` (realtime older than 60 s)
@@ -105,8 +110,9 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    | `inbound-delay.realtime` | `delayS` |
    | `model-uncertainty` | `sigmaS`, `geometry` |
    | `heuristic-geometry.no-outcomes`, `heuristic-geometry.few-outcomes` | none |
-   | `no-delay-history.no-model`, `no-delay-history.metro`, `no-delay-history.tram`, `no-delay-history.no-entry` | none |
-   | `no-delay-history.other-mode` | `mode` (the inbound trip's mode, e.g. `bus`) |
+   | `no-delay-history.no-model`, `no-delay-history.metro`, `no-delay-history.tram`, `no-delay-history.bus`, `no-delay-history.no-entry` | none |
+   | `no-delay-history.other-mode` | `mode` (the inbound trip's mode, e.g. `ferry`) |
+   | `bus-time-approximate` | none |
    | `platform-not-confirmed`, `lift-required`, `official-change-not-allowed`, `onward-may-wait` | none |
    | `platform-change-likely` | `percent` |
    | `realtime-stale` | `ageS` |
@@ -136,6 +142,13 @@ freeBet                 = every F_i exists and F_i ≤ baselineArrival
 An itinerary without a `baselineArrival` has no bet (`null`). In a depart-after query
 `lateIfMissedS` is always null.
 
+**A fallback carries no risk.** `F_i` is the arrival of the fallback's journey as planned; its own
+changes are official-style ones (the conservative model) and get no chance, so the bet counts a
+fallback as certain. In particular, a fallback whose first boarding is a bus at a stop that is
+not a timing point (where an onward bus would get `bus-time-approximate`) is not flagged: neither
+the fallback nor the bet says that this bus may leave that stop early. A fallback boards only
+trips of the modes the search chose (decision D34).
+
 **Arrive by** (decision D24). The reference is the latest official option: the latest pass-1
 departure `baselineDeparture` arriving by the `deadline`, with its arrival `baselineArrival`. For
 an aggressive itinerary leaving at `departure` (later than `baselineDeparture`):
@@ -159,7 +172,7 @@ Without an official option arriving in time, `savingIfMadeS`, `costIfMissedVsBas
 of the estimate that uses the positions, and the bet is computed again with the formulas above
 (the same code). The fallbacks `F_i` are those the search found; a change that needs one and had
 none (it became tight or official-only) gets the conservative continuation the search would
-find. The reference is the one the search used: `baselineArrival` = the itinerary's arrival + its `savingS` (leaving after), or,
+find, on the modes the search chose (the request's `modes`, decision D34). The reference is the one the search used: `baselineArrival` = the itinerary's arrival + its `savingS` (leaving after), or,
 arriving by, `baselineDeparture` = its departure − its `savingS` and `baselineArrival` = a
 fallback's arrival − its `costVsBaselineS` (unknown, and so `costIfMissedVsBaselineS` null, when
 no fallback has both). A change that the positions make longer than the time available, while

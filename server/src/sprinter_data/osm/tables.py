@@ -1,6 +1,7 @@
 """The station artefacts as readable tables (``data/stations/*.csv``, decisions D29, D30).
 
-- ``transfer-times.csv``: one row per ordered platform pair of every artefact, mapped or not;
+- ``transfer-times.csv``: one row per ordered platform pair of every artefact that a station map
+  routes (``quality.routes_pair``: every pair but two bus stops), mapped or not;
 - ``coverage.csv``: one row per artefact;
 - ``stop-boards.csv``: one row per stop board of every platform.
 
@@ -28,6 +29,8 @@ from .quality import (
     flags,
     marks,
     parse_gate_note,
+    routed_pair_count,
+    routes_pair,
     walking_s,
 )
 
@@ -122,7 +125,7 @@ def transfer_rows(a: StationArtefact, code: str) -> list[dict[str, str]]:
     rows = []
     for x in platforms:
         for y in platforms:
-            if x is y:
+            if x is y or not routes_pair(x.mode, y.mode):
                 continue
             ids = (x.platform_id, y.platform_id)
             row = dict.fromkeys(TRANSFER_COLUMNS, "")
@@ -184,7 +187,7 @@ def coverage_row(a: StationArtefact, code: str) -> dict[str, str]:
         "coverage": str(a.coverage),
         "platforms": str(n),
         "mapped": str(n - len(a.unmapped_platforms)),
-        "pairs": str(n * (n - 1)),
+        "pairs": str(routed_pair_count([p.mode for p in a.platforms])),
         "routed": str(len(a.pairs)),
         "rise_estimated": str(estimated),
         "rise_estimated_share": f"{estimated / len(best):.2f}" if best else "",

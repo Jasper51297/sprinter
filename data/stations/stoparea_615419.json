@@ -2,14 +2,15 @@
  "format_version": 1,
  "complex_id": "stoparea:615419",
  "name": "Rietlandpark",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3980107","code":null,"mode":"tram","length_m":41.1,"access_points":[{"id":"node/2021835262","position_m":0.0,"lat":52.3728725,"lon":4.9344053,"level":null,"kind":"walk"},{"id":"node/2021835266","position_m":41.1,"lat":52.3730254,"lon":4.9349566,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3728725,"lon":4.9344053},"axis_end":{"lat":52.3730254,"lon":4.9349566},"stop_boards":[]},
   {"platform_id":"3980122","code":null,"mode":"tram","length_m":41.7,"access_points":[{"id":"node/2021835263","position_m":0.0,"lat":52.3729317,"lon":4.9343539,"level":null,"kind":"walk"},{"id":"node/2021835268","position_m":41.7,"lat":52.3730892,"lon":4.9349111,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3729317,"lon":4.9343539},"axis_end":{"lat":52.3730892,"lon":4.9349111},"stop_boards":[]},
+  {"platform_id":"3980454","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3980954","code":null,"mode":"tram","length_m":67.1,"access_points":[{"id":"node/2021794491","position_m":18.8,"lat":52.37309,"lon":4.9334951,"level":null,"kind":"stairs"},{"id":"node/12055234851","position_m":23.2,"lat":52.3730709,"lon":4.9335524,"level":null,"kind":"stairs"},{"id":"node/12055234852","position_m":24.6,"lat":52.3730652,"lon":4.9335694,"level":null,"kind":"stairs"},{"id":"node/12055234849","position_m":27.7,"lat":52.3730514,"lon":4.9336106,"level":null,"kind":"stairs"},{"id":"node/12055234850","position_m":29.0,"lat":52.3730458,"lon":4.9336274,"level":null,"kind":"stairs"},{"id":"node/12055234838","position_m":50.4,"lat":52.3729511,"lon":4.9339022,"level":null,"kind":"stairs"},{"id":"node/12055234839","position_m":51.9,"lat":52.3729445,"lon":4.9339203,"level":null,"kind":"stairs"},{"id":"node/12055234840","position_m":54.9,"lat":52.3729303,"lon":4.9339593,"level":null,"kind":"stairs"},{"id":"node/12055234841","position_m":56.1,"lat":52.372925,"lon":4.9339739,"level":null,"kind":"stairs"},{"id":"node/12055234831@area way/737380727","position_m":57.7,"lat":52.3729395,"lon":4.934016,"level":"area way/737380727","kind":"lift"},{"id":"node/2021794475","position_m":59.4,"lat":52.3729097,"lon":4.9340163,"level":null,"kind":"stairs"},{"id":"node/12055226410","position_m":59.8,"lat":52.3729301,"lon":4.934043,"level":null,"kind":"walk"},{"id":"node/12055234837","position_m":59.9,"lat":52.3729082,"lon":4.9340226,"level":null,"kind":"walk"},{"id":"node/12055234827","position_m":60.1,"lat":52.3728867,"lon":4.9340048,"level":null,"kind":"escalator"}],"axis_start":{"lat":52.3731921,"lon":4.933272},"axis_end":{"lat":52.3728774,"lon":4.9341164},"stop_boards":[]},
   {"platform_id":"3981357","code":null,"mode":"tram","length_m":110.3,"access_points":[{"id":"node/12055234860","position_m":6.9,"lat":52.3734166,"lon":4.9330933,"level":null,"kind":"stairs"},{"id":"node/12055234848","position_m":10.8,"lat":52.3733998,"lon":4.9331427,"level":null,"kind":"stairs"},{"id":"node/12055234847","position_m":12.2,"lat":52.3733935,"lon":4.9331613,"level":null,"kind":"stairs"},{"id":"node/12055234846","position_m":15.2,"lat":52.3733804,"lon":4.9331997,"level":null,"kind":"stairs"},{"id":"node/12055234845","position_m":16.5,"lat":52.3733745,"lon":4.9332169,"level":null,"kind":"stairs"},{"id":"node/12055234836","position_m":89.4,"lat":52.3730787,"lon":4.9341749,"level":null,"kind":"stairs"},{"id":"node/12055234835","position_m":90.8,"lat":52.3730719,"lon":4.9341934,"level":null,"kind":"stairs"},{"id":"node/12055234834","position_m":94.9,"lat":52.3730535,"lon":4.9342455,"level":null,"kind":"stairs"},{"id":"node/12055234833","position_m":96.4,"lat":52.3730468,"lon":4.9342644,"level":null,"kind":"stairs"},{"id":"node/12055234832@area way/737380726","position_m":98.0,"lat":52.3730142,"lon":4.9342645,"level":"area way/737380726","kind":"lift"},{"id":"node/12055226414","position_m":100.1,"lat":52.3730049,"lon":4.9342909,"level":null,"kind":"walk"},{"id":"node/12055234853","position_m":100.2,"lat":52.3730296,"lon":4.9343133,"level":null,"kind":"stairs"},{"id":"node/12055234823","position_m":100.4,"lat":52.3730473,"lon":4.934331,"level":null,"kind":"escalator"}],"axis_start":{"lat":52.3734585,"lon":4.9330134},"axis_end":{"lat":52.3730101,"lon":4.9344625},"stop_boards":[]}
  ],
@@ -27,13 +28,17 @@
   {"from_platform_id":"3981357","to_platform_id":"3980122","paths":[{"horizontal_m":13.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":9.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":2.0,"rise_m":0.0,"label":"Fred Petterbaan (footway)","safety_flags":[]},{"kind":"walk","length_m":1.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":100.2,"to_position_m":0.0}]},
   {"from_platform_id":"3981357","to_platform_id":"3980954","paths":[{"horizontal_m":37.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":9.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":20.8,"rise_m":0.0,"label":"Fred Petterbaan (footway)","safety_flags":[]},{"kind":"walk","length_m":6.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":100.2,"to_position_m":59.9}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3980454"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3980107: GTFS has no platform code for tram; matched by mode and proximity to way/191593766 (nearest tram platform (2 m)).",
   "tram 3980122: GTFS has no platform code for tram; matched by mode and proximity to way/191593772 (nearest tram platform (2 m)).",
+  "bus 3980454: unmapped: no OSM bus platform within 150 m.",
   "tram 3980954: GTFS has no platform code for tram; matched by mode and proximity to way/737380727 (nearest tram platform (2 m)).",
   "tram 3981357: GTFS has no platform code for tram; matched by mode and proximity to way/737380726 (nearest tram platform (2 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3980107->bus 3980454, tram 3980122->bus 3980454, bus 3980454->tram 3980107, bus 3980454->tram 3980122, bus 3980454->tram 3980954, bus 3980454->tram 3981357, tram 3980954->bus 3980454, tram 3981357->bus 3980454.",
   "6 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980107->tram 3980122, tram 3980107->tram 3980954, tram 3980107->tram 3981357, tram 3980122->tram 3980107, tram 3980954->tram 3980107, tram 3981357->tram 3980107."
  ]
 }

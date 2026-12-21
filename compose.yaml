@@ -29,10 +29,11 @@ services:
       FORWARDED_ALLOW_IPS: ${SPRINTER_PROXY_IPS:-127.0.0.1}
     expose: ["8000"]
     networks: [default, proxy]
-    # Measured peak 695 MiB (docker stats, anonymous memory and active cache): 5-day snapshot,
-    # 30 accounts with 20,000 outcomes each fitted, 30 searches at once, an engine reload while
-    # searching, an import with exports and searches (docs/deploy.md, "Memory").
-    mem_limit: 1g
+    # Measured in this container with buses nationwide (decision D32), realtime updates, 30
+    # accounts of 20,000 outcomes, a snapshot reload and an outcome import: at most 2.1 GiB in
+    # docker stats and 2.2 GiB in the cgroup's memory.peak, no OOM event (docs/deploy.md,
+    # "Memory").
+    mem_limit: 3g
 
   worker:
     <<: *hardening
@@ -41,8 +42,9 @@ services:
       SPRINTER_DATA_DIR: /data
     healthcheck:
       disable: true
-    # The nightly snapshot build and the monthly delay fit peak at about 1.5 GB.
-    mem_limit: 3g
+    # The nightly snapshot build (5 days, buses included) peaked at 2.8 GiB on the development
+    # machine; the monthly delay fit at about 1.5 GB (docs/deploy.md).
+    mem_limit: 4g
 
 volumes:
   sprinter-data:

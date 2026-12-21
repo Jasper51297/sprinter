@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18106",
+ "name": "Herzogenrath",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2862010","code":null,"mode":"rail","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4261495","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "2862010",
+  "4261495"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "rail 2862010: unmapped: no OSM rail platform within 150 m.",
+  "bus 4261495: unmapped: no OSM bus platform within 150 m.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: rail 2862010->bus 4261495, bus 4261495->rail 2862010."
+ ]
+}

@@ -21,6 +21,8 @@ export const results = {
   'results.updating': 'Bijwerken…',
   'results.autoOn': 'Werkt zichzelf elke minuut bij zolang dit scherm open is.',
   'results.autoOff': 'Werkt zichzelf niet meer bij: alle getoonde opties zijn vertrokken.',
+  'results.autoStopped':
+    'Werkt zichzelf niet meer bij na te veel verzoeken: druk op Vernieuwen om bij te werken.',
   'results.autoPaused': 'Niet bijgewerkt: {reason} Sprinter probeert het zelf opnieuw.',
   'results.refreshFailed': 'Niet bijgewerkt: {reason}',
   'results.arriveByTime': 'Aankomst uiterlijk {time} · profiel {profile}',
@@ -47,7 +49,8 @@ export const results = {
   'results.window': 'gezocht in vertrekken {from}–{to}',
   'results.emptyPast':
     'Niets dat nu of later vertrekt, komt uiterlijk {time} aan. Kies een latere tijd, of zoek op vertrek.',
-  'results.emptyUnreachable': 'Geen treinen, metro’s of trams verbinden deze twee stations.',
+  'results.emptyUnreachable':
+    'Geen ritten met de vervoerswijzen uit Instellingen verbinden deze twee stations.',
   'results.noBets': 'Geen krappere overstappen voor dit profiel.',
 
   'results.direct': 'direct',
@@ -180,6 +183,21 @@ export const results = {
   'results.metroPlatform': 'metroperron',
   'results.tramStop': 'tramhalte',
   'results.tramStopCode': 'perron {code}',
+  'results.busStop': 'bushalte',
+  'results.busStopCode': 'halte {code}',
+  'results.modeLine': '{mode} {line}',
+  'results.trainLine': '{line} {number}',
+  'results.trainLineProduct': '{product} {line} {number}',
+  'results.rideToward': '{ride} → {headsign}',
+
+  'results.more.earlier': 'Eerdere opties',
+  'results.more.later': 'Latere opties',
+  'results.more.added': { one: '{count} optie erbij.', other: '{count} opties erbij.' },
+  'results.more.nothing': 'Tussen {from} en {to} vertrekt verder niets.',
+  'results.more.nothingAtAll': 'Geen opties meer gevonden.',
+  'results.more.earlierLeft': 'Eerdere vertrekken zijn al weg.',
+  'results.more.full':
+    'Meer laat één zoekopdracht niet zien: {count} uur extra. Plan een nieuwe reis voor andere tijden.',
 
   'results.realtime.unavailable': 'live-gegevens niet beschikbaar',
   'results.realtime.mismatch': 'live-gegevens horen bij een andere dienstregeling',

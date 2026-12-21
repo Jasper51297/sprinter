@@ -39,7 +39,7 @@ test('the walkthrough shows once, and Done stores it with the account', async ({
   );
   expect(put).toHaveLength(1);
   expect(put[0]?.body).toEqual({ onboarded: true });
-  expect(server.settings).toEqual({ onboarded: true });
+  expect(server.settings).toEqual({ onboarded: true, excludedModes: [] });
 
   await page.reload();
   await appReady(page);

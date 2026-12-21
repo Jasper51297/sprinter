@@ -64,12 +64,25 @@ engine serves requests. Until the first engine is in service, a search waits up 
 ``warmup_wait_s`` for it, then answers 503 (``warming-up``). Without a snapshot it answers 503
 (``no-data``) at once.
 
-**Concurrency.** Searches and re-estimates run in the threadpool, at most ``slots`` at a time.
-A request that waits longer than ``slot_wait_s`` for a slot answers 503 (``busy``).
+**Concurrency.** Searches, re-estimates and coach advice run in the threadpool, at most
+``slots`` at a time for the server and one at a time per account: an account's request first
+waits for the account's turn, then for a slot, so one account never holds more than one slot
+and the waiting requests of one account hold none. A request that has neither after
+``slot_wait_s`` answers 503 (``busy``). The slots and turns belong to the event loop that
+awaits ``run`` (only route handlers do), so only that loop's thread touches them.
 
-**Realtime.** Each search uses the overlay that ``OverlaySource`` picks (sprinter_api/overlay.py);
-when a search with the overlay raises, it runs again on planned times and reports
-``unavailable``. A search never fails because of live data.
+**Realtime.** ``check_overlay`` (every ``overlay_check_every_s``, from the app's background
+task, and once a new engine is in service) reads a changed overlay file in a background thread
+and builds its realtime timetable on the engine in service's ``SharedTimetables``; only then is
+the overlay *published* there, and searches use it. A search never reads the file or builds a
+realtime timetable: until the first overlay is published on an engine, searches use planned
+times. Each search uses the overlay that ``OverlaySource.pick`` (sprinter_api/overlay.py) judges
+usable; when a search with the overlay raises, it runs again on planned times and reports
+``unavailable``. A search never fails because of live data. Only the published overlay's realtime
+timetable is held; a search holds the one it picked until it ends. When a new snapshot or delay
+model starts loading, the engine in service drops its realtime timetable first, so it is not held
+next to the new engine; until the new engine is in service, searches use planned times, and a
+refresh meanwhile builds nothing and counts as no failure.
 """
 
 from __future__ import annotations
@@ -82,8 +95,9 @@ import logging
 import re
 import threading
 import time
+import weakref
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -95,19 +109,19 @@ from starlette.concurrency import run_in_threadpool
 from sprinter_contracts.aliases import load_station_aliases
 from sprinter_contracts.coach import CoachRequest
 from sprinter_contracts.delay_model import DelayModel
-from sprinter_contracts.realtime import RealtimeOverlay
 from sprinter_contracts.search import EngineState, ReestimateRequest, SearchRequest
 from sprinter_contracts.search import MobilityProfile as ProfileContract
 from sprinter_contracts.snapshot import SnapshotManifest
 from sprinter_contracts.station import StationArtefact
 from sprinter_data.ns.virtual_train import VirtualTrain
 from sprinter_data.settings import DataPaths
-from sprinter_data.snapshot.arrow_io import read_snapshot
+from sprinter_data.snapshot.arrow_io import read_snapshot, release_arrow_memory
 from sprinter_data.verify.load import load_delay_model, load_station_artefacts
 from sprinter_engine import create_risk_model, create_transfer_models
 from sprinter_engine.engine import SprinterEngine, Timetables, create_engine
 from sprinter_engine.profiles import DEFAULT_PROFILES
-from sprinter_engine.search.timetable import Timetable
+from sprinter_engine.realtime.overlay import Overlay, OverlayColumns
+from sprinter_engine.search.timetable import Timetable, build_timetable
 from sprinter_engine.serialize import profile_from_json, to_json
 from sprinter_engine.snapshot import snapshot_from_tables
 from sprinter_engine.transfer import TransferInputError, TransferModels, validate_profile
@@ -134,8 +148,8 @@ from .calibration import (
 )
 from .errors import ApiProblem
 from .outcomes import OutcomeStore, StoredFit
-from .overlay import OverlaySource, planned
-from .views import build_lookup, station_options
+from .overlay import OverlayPick, OverlaySource, planned
+from .views import build_lookup, station_options, timetable_modes
 
 log = logging.getLogger("sprinter.engine")
 AMS = ZoneInfo("Europe/Amsterdam")
@@ -148,6 +162,17 @@ WARMUP_PAIRS = (("sdm", "ut"), ("rtd", "asd"), ("ut", "asd"))
 T = TypeVar("T")
 
 
+class _Turn:
+    """One account's turn in ``EngineHost.run``: held while one of its requests waits for or
+    holds a slot; ``users`` counts its requests in ``run``, and the turn is dropped at 0."""
+
+    __slots__ = ("lock", "users")
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.users = 0
+
+
 @dataclass(frozen=True, slots=True)
 class HostOptions:
     """The engine host's limits (docs/deploy.md lists them)."""
@@ -157,9 +182,9 @@ class HostOptions:
     warmup_wait_s: float = 20.0
     """How long a search waits for the first engine to be in service."""
     slots: int = 2
-    """Searches and re-estimates running at the same time."""
+    """Searches, re-estimates and coach advice running at the same time (one per account)."""
     slot_wait_s: float = 5.0
-    """How long a request waits for a free slot."""
+    """How long a request waits for its account's turn and a free slot together."""
     calibration_debounce_s: float = 2.0
     """How long after the latest change to the outcomes or the setting the fit runs again."""
     calibration_retry_s: float = 60.0
@@ -171,6 +196,8 @@ class HostOptions:
     share the timetables of the engine in service."""
     calibration_min_interval_s: float = 10.0
     """An account's fit runs no sooner than this after its previous fit began."""
+    overlay_check_every_s: float = 5.0
+    """How often the app asks ``check_overlay`` for a new overlay file."""
     fit_wait_s: float = 2.0
     """How long a search, re-estimate or calibration view waits (on the event loop) for the fit
     of an account the host knows nothing about yet; it then goes on without it (the fit stays
@@ -206,7 +233,12 @@ class Sources:
 
 
 class TimetableUnavailable(Exception):
-    """The timetable with this overlay could not be built before; it is not tried again."""
+    """No timetable with this overlay: it could not be built before (it is not tried again), or
+    it is not built and searches never build one."""
+
+
+class RealtimeDropped(TimetableUnavailable):
+    """Realtime timetables are dropped (a new engine is loading): nothing is built."""
 
 
 class SharedTimetables:
@@ -215,40 +247,112 @@ class SharedTimetables:
 
     A built timetable is returned without a lock. Builds are serialised, the planned one and the
     overlay ones under separate locks, so a planned search never waits behind an overlay build;
-    each is built once however many searches ask for it at the same moment. When the timetable
-    with an overlay cannot be built, that overlay is remembered and later asks for it raise
-    ``TimetableUnavailable`` at once (the search then runs on planned times)."""
+    each is built once however many searches ask for it at the same moment.
 
-    __slots__ = ("_failed", "_planned_lock", "_realtime_lock", "inner")
+    Realtime timetables (``OverlayColumns``) are built only by ``build`` (the host's background
+    refresh), never for a search. Each shares the planned one's unchanged arrays. Only the
+    published one (``publish``) is held here; ``current`` gives it with its overlay, and a search
+    that keeps that pair keeps its timetable alive until it ends. Any other realtime timetable is
+    found (``timetable``) only while something else still holds it (the build that has not
+    published it yet, a search that picked it); one that nothing holds is gone, and asking for it
+    raises ``TimetableUnavailable``. When the timetable with an overlay cannot be built, that
+    overlay is remembered and later builds of it raise ``TimetableUnavailable`` at once (the
+    search then runs on planned times). ``drop_realtime`` unpublishes and refuses new builds
+    (``RealtimeDropped``) until ``resume_realtime`` (the engine is being replaced)."""
+
+    __slots__ = (
+        "_current", "_dropped", "_failed", "_planned_lock", "_realtime", "_realtime_lock",
+        "inner",
+    )  # fmt: skip
 
     def __init__(self, inner: Timetables) -> None:
         self.inner = inner
         self._planned_lock = threading.Lock()
         self._realtime_lock = threading.Lock()
-        self._failed: RealtimeOverlay | None = None
+        self._realtime: weakref.WeakValueDictionary[OverlayColumns, Timetable] = (
+            weakref.WeakValueDictionary()
+        )
+        self._failed: Overlay | None = None
+        self._dropped = False
+        self._current: tuple[OverlayColumns, Timetable] | None = None
 
     @classmethod
     def of(cls, snapshot: TimetableSnapshot) -> SharedTimetables:
         return cls(Timetables(snapshot))
 
-    def timetable(self, overlay: RealtimeOverlay | None = None) -> Timetable:
+    @property
+    def published(self) -> OverlayColumns | None:
+        """The overlay searches on this snapshot use: its realtime timetable is built."""
+        current = self._current
+        return None if current is None else current[0]
+
+    def current(self) -> tuple[OverlayColumns, Timetable] | None:
+        """The published overlay and its realtime timetable (one read, so they belong
+        together)."""
+        return self._current
+
+    def timetable(self, overlay: Overlay | None = None) -> Timetable:
+        if overlay is None:
+            built = self.inner.cached(None)
+            if built is not None:
+                return built
+            with self._planned_lock:
+                return self.inner.timetable(None)
+        if isinstance(overlay, OverlayColumns):
+            built = self._realtime.get(overlay)
+            if built is None:
+                raise TimetableUnavailable
+            return built
         built = self.inner.cached(overlay)
         if built is not None:
             return built
-        if overlay is None:
-            with self._planned_lock:
-                return self.inner.timetable(None)
+        return self.build(overlay)
+
+    def build(self, overlay: Overlay) -> Timetable:
+        """The timetable with ``overlay``, built now unless it is built already. The caller
+        holds a realtime timetable until ``publish`` (nothing here keeps it before)."""
+        planned = self.timetable(None)
         with self._realtime_lock:
-            built = self.inner.cached(overlay)
-            if built is not None:
-                return built
+            if self._dropped:
+                raise RealtimeDropped
             if self._failed is overlay:
                 raise TimetableUnavailable
+            if not isinstance(overlay, OverlayColumns):
+                try:
+                    return self.inner.timetable(overlay)
+                except Exception:
+                    self._failed = overlay
+                    raise
+            built = self._realtime.get(overlay)
+            if built is not None:
+                return built
             try:
-                return self.inner.timetable(overlay)
+                built = build_timetable(self.inner.snapshot, None, overlay, planned=planned)
             except Exception:
                 self._failed = overlay
                 raise
+            self._realtime[overlay] = built
+            return built
+
+    def publish(self, overlay: OverlayColumns) -> None:
+        """Searches on this snapshot use ``overlay`` from now on, when its timetable is built
+        (and realtime timetables are not dropped). The previously published timetable is let
+        go: it lives on only while searches that picked it run."""
+        with self._realtime_lock:
+            built = self._realtime.get(overlay)
+            if not self._dropped and built is not None:
+                self._current = (overlay, built)
+
+    def drop_realtime(self) -> None:
+        """Let go of the published realtime timetable (searches holding it keep it until they
+        end) and refuse to build another until ``resume_realtime``."""
+        with self._realtime_lock:
+            self._dropped = True
+            self._current = None
+
+    def resume_realtime(self) -> None:
+        with self._realtime_lock:
+            self._dropped = False
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -273,6 +377,9 @@ class Loaded:
     stations: Mapping[str, StationArtefact] = field(repr=False)
     timetables: SharedTimetables | None = field(default=None, repr=False)
     """The timetables every engine on this snapshot searches."""
+    modes: tuple[str, ...] = ()
+    """The modes of the snapshot's trips, sorted (``TimetableStatus.modes``): what a search may
+    choose from (decision D34)."""
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -372,6 +479,23 @@ class Planner:
         return None if self.summary is None else self.summary.state
 
 
+def chosen_modes(loaded: Loaded, modes: Sequence[str] | None) -> tuple[str, ...] | None:
+    """The modes a request chose, sorted (None: every mode). Decision D34: they must be modes of
+    the timetable in service (the contract checks that there is at least one, each once);
+    422 otherwise."""
+    if modes is None:
+        return None
+    chosen = tuple(sorted(str(m) for m in modes))
+    if not set(chosen) <= set(loaded.modes):
+        raise ApiProblem(
+            422,
+            "invalid-request",
+            "the timetable has no trips of a mode chosen",
+            fields=["body.modes"],
+        )
+    return chosen
+
+
 def base_planner(loaded: Loaded, summary: FitSummary | None = None) -> Planner:
     """The engine in service, without calibration."""
     return Planner(loaded, loaded.engine, loaded.models, summary)
@@ -418,7 +542,9 @@ def _engine_for(
     timetables: SharedTimetables | None = None,
 ) -> tuple[TransferModels, SprinterEngine]:
     models = (
-        base if calibration is None else create_transfer_models(snapshot, stations, calibration)
+        base
+        if calibration is None
+        else create_transfer_models(snapshot, stations, calibration, share=base)
     )
     risk = create_risk_model(snapshot, delay, calibration)
     return models, create_engine(snapshot, models, risk, timetables)
@@ -442,6 +568,8 @@ def build_loaded(
     uncalibrated engine (no warm-up)."""
     manifest, tables = read_snapshot(sources.snapshot_dir)
     snapshot = snapshot_from_tables(manifest, tables)
+    del tables  # the snapshot holds copies: Arrow's memory goes back to the system
+    release_arrow_memory()
     stations = _station_maps(stations_dir)
     delay = _delay_model(sources, delay_model)
     timetables = SharedTimetables.of(snapshot)
@@ -466,6 +594,7 @@ def build_loaded(
         platform_by_code=by_code,
         stations=stations,
         timetables=timetables,
+        modes=tuple(timetable_modes(snapshot)),
     )
 
 
@@ -590,6 +719,8 @@ class EngineHost:
         self._thread: threading.Thread | None = None
         self._slots: asyncio.Semaphore | None = None
         self._slots_loop: asyncio.AbstractEventLoop | None = None
+        self._turns: dict[str, _Turn] = {}
+        """Per account with a request in ``run``: its turn (on ``_slots_loop`` only)."""
         self._outcomes: OutcomeStore | None = None
         # Per account: the generation of changes, the fit summary, a few views, the engine.
         self._generation: dict[str, int] = {}
@@ -611,6 +742,7 @@ class EngineHost:
         self._running: str | None = None
         self._worker: threading.Thread | None = None
         self._stopping = False
+        self._overlay_busy = False
 
     # -- loading ------------------------------------------------------------------------------
 
@@ -657,6 +789,7 @@ class EngineHost:
         with self._lock:
             while (
                 self._loading
+                or self._overlay_busy
                 or self._running is not None
                 or (self._due and self._current is not None)
             ):
@@ -684,6 +817,12 @@ class EngineHost:
 
     def _load(self, sources: Sources) -> None:
         started = time.perf_counter()
+        # The realtime timetable goes too: searches use planned times until the new engine is
+        # in service.
+        with self._lock:
+            in_service = self._current
+        if in_service is not None and in_service.timetables is not None:
+            in_service.timetables.drop_realtime()
         try:
             loaded = self._build(sources)
             built = time.perf_counter()
@@ -727,6 +866,8 @@ class EngineHost:
                 self._warming = None
                 if self._current is None:
                     self._state = "failed"
+                elif self._current.timetables is not None:
+                    self._current.timetables.resume_realtime()
         finally:
             with self._lock:
                 self._loading = False
@@ -734,6 +875,71 @@ class EngineHost:
                 if self._due:
                     self._start_worker()
                 self._wake.notify_all()
+            self.check_overlay()
+
+    # -- realtime ------------------------------------------------------------------------------
+
+    def check_overlay(self) -> bool:
+        """Start a background refresh of the overlay: read the file when it changed and build
+        the realtime timetable of the newest overlay on the engine in service, then publish it
+        there. True when a refresh started (never while a snapshot loads or another refresh
+        runs)."""
+        with self._lock:
+            loaded = self._current
+            if loaded is None or self._loading or self._stopping or self._overlay_busy:
+                return False
+            self._overlay_busy = True
+            thread = threading.Thread(
+                target=self._refresh_overlay, args=(loaded,), name="sprinter-overlay", daemon=True
+            )
+            thread.start()
+        return True
+
+    def _refresh_overlay(self, loaded: Loaded) -> None:
+        try:
+            overlay = self.overlay.refresh()
+            timetables = loaded.timetables
+            if (
+                overlay is None
+                or timetables is None
+                or overlay.snapshot_id != loaded.manifest.snapshot_id
+                or timetables.published is overlay
+            ):
+                return
+            started = time.perf_counter()
+            try:
+                built = timetables.build(overlay)  # held here until it is published
+            except RealtimeDropped:  # a new engine is loading: not a failure of this overlay
+                return
+            except TimetableUnavailable:  # failed before
+                self.overlay.failed(overlay)
+                return
+            except Exception as exc:
+                log.warning(
+                    "realtime timetable not built (%s): searches keep the previous overlay",
+                    type(exc).__name__,
+                )
+                self.overlay.failed(overlay)
+                return
+            timetables.publish(overlay)
+            del built
+            log.debug("realtime timetable built (%.0f ms)", (time.perf_counter() - started) * 1000)
+        except Exception as exc:  # never kill the caller's loop
+            log.warning("realtime refresh failed (%s)", type(exc).__name__)
+        finally:
+            with self._lock:
+                self._overlay_busy = False
+                self._wake.notify_all()
+
+    def _pick(self, loaded: Loaded, now: int) -> OverlayPick:
+        """The overlay a search on ``loaded`` uses now. A pick of the published overlay holds
+        its realtime timetable: keep the pick while the search runs."""
+        current = None if loaded.timetables is None else loaded.timetables.current()
+        published = None if current is None else current[0]
+        pick = self.overlay.pick(published, loaded.manifest.snapshot_id, now)
+        if current is not None and pick.overlay is published:
+            return replace(pick, timetable=current[1])
+        return pick
 
     # -- calibration per account --------------------------------------------------------------
 
@@ -1320,25 +1526,49 @@ class EngineHost:
                 raise self.unavailable()
             await asyncio.sleep(0.05)
 
-    async def run(self, fn: Callable[..., T], *args: Any) -> T:
-        """Run ``fn`` in the threadpool once one of the ``slots`` is free (503 ``busy`` after
-        ``slot_wait_s``)."""
+    async def run(self, fn: Callable[..., T], *args: Any, account: str | None = None) -> T:
+        """Run ``fn`` in the threadpool once ``account`` has its turn (one request of an
+        account at a time) and one of the ``slots`` is free; 503 ``busy`` when both have not
+        come within ``slot_wait_s``."""
         loop = asyncio.get_running_loop()
         if self._slots is None or self._slots_loop is not loop:
             self._slots = asyncio.Semaphore(self.options.slots)
             self._slots_loop = loop
+            self._turns = {}
         slots = self._slots
+        turns = self._turns
+        turn: _Turn | None = None
+        if account is not None:
+            turn = turns.get(account)
+            if turn is None:
+                turn = turns[account] = _Turn()
+            turn.users += 1
         try:
-            async with asyncio.timeout(self.options.slot_wait_s):
-                await slots.acquire()
-        except TimeoutError:
-            raise ApiProblem(
-                503, "busy", "the server is busy; try again shortly", retry_after_s=2
-            ) from None
-        try:
-            return await run_in_threadpool(fn, *args)
+            try:
+                async with asyncio.timeout(self.options.slot_wait_s):
+                    if turn is not None:
+                        await turn.lock.acquire()
+                    try:
+                        await slots.acquire()
+                    except BaseException:
+                        if turn is not None:
+                            turn.lock.release()
+                        raise
+            except TimeoutError:
+                raise ApiProblem(
+                    503, "busy", "the server is busy; try again shortly", retry_after_s=2
+                ) from None
+            try:
+                return await run_in_threadpool(fn, *args)
+            finally:
+                slots.release()
+                if turn is not None:
+                    turn.lock.release()
         finally:
-            slots.release()
+            if account is not None and turn is not None:
+                turn.users -= 1
+                if turn.users == 0 and turns.get(account) is turn:
+                    del turns[account]
 
     def search(self, planner: Planner, request: SearchRequest, profile: ProfileContract) -> bytes:
         """A ``SearchView`` as JSON with the account's ``profile`` (the stored profile of
@@ -1351,6 +1581,7 @@ class EngineHost:
                 raise ApiProblem(
                     422, "unknown-station", "the current timetable has no station with this id"
                 )
+        modes = chosen_modes(loaded, request.modes)
         query = Query(
             from_=request.from_,
             to=request.to,
@@ -1360,9 +1591,10 @@ class EngineHost:
             max_transfers=request.max_transfers,
             arrive_by=request.arrive_by,
             earlier_s=request.earlier(),
+            modes=modes,
         )
         now = int(self._clock())
-        pick = self.overlay.pick(loaded.manifest.snapshot_id, now)
+        pick = self._pick(loaded, now)
         realtime = pick.status
         if pick.overlay is None:
             result = engine.search(query, None, now)
@@ -1454,11 +1686,12 @@ class EngineHost:
         loaded = planner.loaded
         if request.snapshot_id != loaded.manifest.snapshot_id:
             raise ApiProblem(409, "snapshot-changed", "the timetable has changed; search again")
+        chosen_modes(loaded, request.modes)
         now = self._clock()
-        overlay = self.overlay.pick(loaded.manifest.snapshot_id, int(now)).overlay
-        if overlay is not None:
+        pick = self._pick(loaded, int(now))  # holds the realtime timetable while it plans
+        if pick.overlay is not None:
             try:
-                return coach.plan(planner.engine, loaded.stations, request, overlay, now)
+                return coach.plan(planner.engine, loaded.stations, request, pick.overlay, now)
             except ApiProblem:
                 raise
             except Exception as exc:
@@ -1504,6 +1737,7 @@ class EngineHost:
                     "validFrom": None,
                     "validTo": None,
                     "serviceDates": [],
+                    "modes": [],
                 },
                 "stations": dataset("missing", None),
                 "delays": dataset("missing", None),
@@ -1521,6 +1755,7 @@ class EngineHost:
                 "validFrom": m.valid_from,
                 "validTo": m.valid_to,
                 "serviceDates": list(m.service_dates),
+                "modes": list(loaded.modes),
             },
             "stations": dataset("network" if loaded.has_station_maps else "missing", None),
             "delays": dataset(
@@ -1535,6 +1770,6 @@ class EngineHost:
                 *([] if delay is None else [delay.source]),
                 *([STATION_MAPS_ATTRIBUTION] if loaded.has_station_maps else []),
             ],
-            "realtime": self.overlay.pick(m.snapshot_id, now).status,
+            "realtime": self._pick(loaded, now).status,
             **common,
         }

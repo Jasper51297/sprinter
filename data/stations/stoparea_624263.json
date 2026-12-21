@@ -2,24 +2,32 @@
  "format_version": 1,
  "complex_id": "stoparea:624263",
  "name": "Valkenbosplein",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031065","code":null,"mode":"tram","length_m":47.0,"access_points":[{"id":"node/9492609429","position_m":0.0,"lat":52.0783782,"lon":4.2760564,"level":null,"kind":"walk"},{"id":"node/9492609444","position_m":47.0,"lat":52.0785767,"lon":4.2766634,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0783789,"lon":4.2760556},"axis_end":{"lat":52.0785795,"lon":4.2766611},"stop_boards":[]},
-  {"platform_id":"4031066","code":null,"mode":"tram","length_m":38.1,"access_points":[{"id":"node/9492609431","position_m":0.1,"lat":52.0783068,"lon":4.2761215,"level":null,"kind":"walk"},{"id":"node/9492609442","position_m":38.1,"lat":52.0784724,"lon":4.2766083,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0783096,"lon":4.2761182},"axis_end":{"lat":52.0784722,"lon":4.2766086},"stop_boards":[]}
+  {"platform_id":"4031066","code":null,"mode":"tram","length_m":38.1,"access_points":[{"id":"node/9492609431","position_m":0.1,"lat":52.0783068,"lon":4.2761215,"level":null,"kind":"walk"},{"id":"node/9492609442","position_m":38.1,"lat":52.0784724,"lon":4.2766083,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0783096,"lon":4.2761182},"axis_end":{"lat":52.0784722,"lon":4.2766086},"stop_boards":[]},
+  {"platform_id":"4031593","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031594","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4031065","to_platform_id":"4031066","paths":[{"horizontal_m":12.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":1.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.1}]},
   {"from_platform_id":"4031066","to_platform_id":"4031065","paths":[{"horizontal_m":12.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.1,"to_position_m":0.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4031593",
+  "4031594"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031065: GTFS has no platform code for tram; matched by mode and proximity to way/1029632599 (nearest tram platform (1 m)).",
   "tram 4031066: GTFS has no platform code for tram; matched by mode and proximity to way/510592185 (nearest tram platform (1 m)).",
+  "bus 4031593: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031594: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031065->bus 4031593, tram 4031065->bus 4031594, tram 4031066->bus 4031593, tram 4031066->bus 4031594, bus 4031593->tram 4031065, bus 4031593->tram 4031066, bus 4031594->tram 4031065, bus 4031594->tram 4031066.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031065->tram 4031066, tram 4031066->tram 4031065."
  ]
 }

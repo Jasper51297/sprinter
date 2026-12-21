@@ -1,0 +1,35 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17921",
+ "name": "Rhenen",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993689","code":"1","mode":"rail","length_m":218.4,"access_points":[{"id":"node/9788577271","position_m":0.0,"lat":51.9579695,"lon":5.5783519,"level":null,"kind":"walk"},{"id":"node/14404284860","position_m":0.8,"lat":51.9579728,"lon":5.5783849,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9579682,"lon":5.5783617},"axis_end":{"lat":51.9599114,"lon":5.5789406},"stop_boards":[]},
+  {"platform_id":"3256535","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3256536","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4284531","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4284532","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4284533","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "3256535",
+  "3256536",
+  "4284531",
+  "4284532",
+  "4284533"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3256535: unmapped: no OSM bus platform within 150 m.",
+  "bus 3256536: unmapped: no OSM bus platform within 150 m.",
+  "bus 4284531: unmapped: no OSM bus platform within 150 m.",
+  "bus 4284532: unmapped: no OSM bus platform within 150 m.",
+  "bus 4284533: unmapped: no OSM bus platform within 150 m.",
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3256535, 1->bus 3256536, 1->bus 4284531, 1->bus 4284532, 1->bus 4284533, bus 3256535->1, bus 3256536->1, bus 4284531->1, bus 4284532->1, bus 4284533->1."
+ ]
+}

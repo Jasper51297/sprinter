@@ -23,6 +23,13 @@ export type Outcome = 'room' | 'just' | 'missed';
  */
 export type ProfileId = 'relaxed' | 'brisk' | 'running' | 'sprint';
 /**
+ * Transport modes. config/modes.yaml decides which of them are enabled.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "Mode".
+ */
+export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
+/**
  * An assumption of a transfer estimate: ``code``, ``params`` and the English ``text`` (one
  * model per code).
  *
@@ -46,13 +53,6 @@ export type Assumption =
   | AssumptionOfficialDefaultForMode
   | AssumptionOfficialDefaultBetweenModes
   | AssumptionOfficialRelaxedFloor;
-/**
- * Transport modes. config/modes.yaml decides which of them are enabled.
- *
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "Mode".
- */
-export type Mode = 'rail' | 'metro' | 'tram' | 'bus' | 'ferry';
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "JsonValue".
@@ -91,6 +91,7 @@ export type RiskDriver =
   | RiskDriverNoDelayHistoryNoModel
   | RiskDriverNoDelayHistoryMetro
   | RiskDriverNoDelayHistoryTram
+  | RiskDriverNoDelayHistoryBus
   | RiskDriverNoDelayHistoryOtherMode
   | RiskDriverNoDelayHistoryNoEntry
   | RiskDriverPlatformNotConfirmed
@@ -105,7 +106,8 @@ export type RiskDriver =
   | RiskDriverOfficialOnlyChangeTimeNoPath
   | RiskDriverBoardsAfterWhistle
   | RiskDriverEstimateShort
-  | RiskDriverPositionUnvalidated;
+  | RiskDriverPositionUnvalidated
+  | RiskDriverBusTimeApproximate;
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "DelayLevel".
@@ -559,16 +561,38 @@ export interface SessionView {
   recoveryOnly: boolean;
 }
 /**
- * ``GET``/``PUT /api/account/settings``: the account's settings of the app.
+ * ``GET /api/account/settings``, and the answer to ``PUT``: the account's settings of the
+ * app.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "AccountSettings".
  */
 export interface AccountSettings {
   /**
+   * The modes the account leaves out of its searches (decision D34), sorted; empty: every mode. The app sends the timetable's other modes with each search (SearchRequest.modes).
+   */
+  excludedModes?: Mode[];
+  /**
    * True once the account has seen the first-run walkthrough.
    */
   onboarded: boolean;
+}
+/**
+ * ``PUT /api/account/settings``: the settings to change. A field left out (or null) keeps
+ * its stored value; the answer is the whole ``AccountSettings``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "AccountSettingsUpdate".
+ */
+export interface AccountSettingsUpdate {
+  /**
+   * The modes to leave out of searches (decision D34); empty: every mode.
+   */
+  excludedModes?: Mode[] | null;
+  /**
+   * True once the account has seen the first-run walkthrough.
+   */
+  onboarded?: boolean | null;
 }
 /**
  * ``PUT /api/profiles/active``.
@@ -1409,6 +1433,10 @@ export interface CoachRequest {
    */
   deadline: number | null;
   itinerary: Itinerary;
+  /**
+   * The search's query.modes (decision D34): a fallback the server searches again boards only trips of these modes. Null or absent: every mode.
+   */
+  modes: [Mode, ...Mode[]] | null;
   profileId: ProfileId;
   snapshotId: string;
 }
@@ -1768,6 +1796,19 @@ export interface RiskDriverNoDelayHistoryTram {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverNoDelayHistoryBus".
+ */
+export interface RiskDriverNoDelayHistoryBus {
+  code: 'no-delay-history.bus';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'no-delay-history';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "RiskDriverNoDelayHistoryOtherMode".
  */
 export interface RiskDriverNoDelayHistoryOtherMode {
@@ -2027,6 +2068,19 @@ export interface RiskDriverPositionUnvalidated {
  */
 export interface RiskDriverPositionUnvalidatedParams {
   source: 'ns' | 'stop-board';
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverBusTimeApproximate".
+ */
+export interface RiskDriverBusTimeApproximate {
+  code: 'bus-time-approximate';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'bus-time-approximate';
+  params: NoParams;
 }
 /**
  * ``POST /api/coach``: the itinerary with its changes estimated again from the trains'
@@ -2600,6 +2654,25 @@ export interface OutcomeExport {
   records: OutcomeRecord[];
 }
 /**
+ * What the overlay file holds besides its rows: JSON in the Arrow schema's metadata under
+ * ``OVERLAY_METADATA_KEY``.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OverlayHeader".
+ */
+export interface OverlayHeader {
+  /**
+   * When the worker built the overlay (server clock).
+   */
+  as_of: number;
+  format_version: 1;
+  /**
+   * The snapshot whose trips the rows name.
+   */
+  snapshot_id: string;
+  sources: FeedSource[];
+}
+/**
  * Finishes a passkey ceremony: sign-up, sign-in, step-up or adding a passkey.
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2695,6 +2768,10 @@ export interface Query {
    */
   from: string;
   maxTransfers: number;
+  /**
+   * The modes whose trips the search may board, sorted (decision D34); null: every mode.
+   */
+  modes: Mode[] | null;
   profile: MobilityProfile;
   to: string;
   /**
@@ -2720,46 +2797,6 @@ export interface RealtimeLive {
    * Set when a newer overlay could not be read and this one was used instead.
    */
   notRefreshed: ('unavailable' | 'mismatch' | 'stale') | null;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "RealtimeOverlay".
- */
-export interface RealtimeOverlay {
-  /**
-   * UTC seconds since 1970-01-01. Never a naive local time.
-   */
-  as_of: number;
-  format_version: 1;
-  snapshot_id: string;
-  sources: FeedSource[];
-  trips: TripUpdate[];
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "TripUpdate".
- */
-export interface TripUpdate {
-  cancelled: boolean;
-  stops: StopUpdate[];
-  /**
-   * Snapshot trip instance id ('<gtfs_trip_id>@<date>').
-   */
-  trip_id: string;
-}
-/**
- * This interface was referenced by `SprinterContracts`'s JSON-Schema
- * via the `definition` "StopUpdate".
- */
-export interface StopUpdate {
-  /**
-   * Currently assigned platform when it differs from planned.
-   */
-  actual_platform_code: string | null;
-  arrival_delay_s: number | null;
-  departure_delay_s: number | null;
-  seq: number;
-  skipped: boolean;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2955,6 +2992,10 @@ export interface SearchLookup {
 export interface TripInfo {
   headsign: string | null;
   id: string;
+  /**
+   * The line's public name, from GTFS route_short_name (decision D33): for a metro, tram or bus its short name ('E', '9', '12'); for a train its short name only when that holds a digit ('IC37', 'S47', 'RB51'), since a short name without one ('Sprinter', 'Intercity') is a product name. Null when there is none.
+   */
+  line: string | null;
   mode: Mode;
   product: string | null;
   serviceDate: string;
@@ -2980,6 +3021,10 @@ export interface SearchRequest {
   earlierS?: number | null;
   from: string;
   maxTransfers?: number;
+  /**
+   * Board only trips of these modes (decision D34), each once; they must be modes of the server's timetable (TimetableStatus.modes; 422 otherwise). Null or absent: every mode.
+   */
+  modes?: [Mode, ...Mode[]] | null;
   profileId: ProfileId;
   to: string;
   /**
@@ -3250,7 +3295,7 @@ export interface StopBoard {
  */
 export interface StationOption {
   /**
-   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a tram or metro stop's own name).
+   * Other names people use (config/station-aliases.yaml): nicknames, short forms, former names; then the names of the stop areas merged into the station (a metro, tram or bus stop's own name).
    */
   aliases: string[];
   /**
@@ -3266,6 +3311,10 @@ export interface StationOption {
    * Longitude (WGS84, 5 decimals); null likewise.
    */
   lon: number | null;
+  /**
+   * The modes of the trips that let passengers board or alight at the station, each once, sorted by name: ['bus', 'rail'] for a station with bus stops (a bus at a stop served by tram and bus counts as bus). The list holds only stations where some trip lets passengers board or alight.
+   */
+  modes: Mode[];
   name: string;
   /**
    * True when the app must never offer this station as the nearest one: it has no position, or no real name (RET stop areas named 'Onbekend').
@@ -3319,6 +3368,10 @@ export interface StatusView {
 export interface TimetableStatus {
   ageS: number | null;
   builtAt: number | null;
+  /**
+   * The modes of the timetable's trips, sorted by name: what a search may choose from (SearchRequest.modes, decision D34). Empty without a timetable.
+   */
+  modes: Mode[];
   /**
    * Service days covered (YYYYMMDD, Amsterdam).
    */

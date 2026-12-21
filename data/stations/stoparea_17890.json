@@ -2,22 +2,30 @@
  "format_version": 1,
  "complex_id": "stoparea:17890",
  "name": "Hoogezand-Sappemeer",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993035","code":"1","mode":"rail","length_m":155.9,"access_points":[{"id":"node/13410634059","position_m":0.0,"lat":53.159806,"lon":6.7709036,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1598048,"lon":6.7709034},"axis_end":{"lat":53.1597279,"lon":6.773236},"stop_boards":[]},
-  {"platform_id":"2993036","code":"2","mode":"rail","length_m":156.1,"access_points":[{"id":"node/13410634058","position_m":0.0,"lat":53.1597351,"lon":6.7708957,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1597341,"lon":6.7708949},"axis_end":{"lat":53.1596662,"lon":6.7732309},"stop_boards":[]}
+  {"platform_id":"2993036","code":"2","mode":"rail","length_m":156.1,"access_points":[{"id":"node/13410634058","position_m":0.0,"lat":53.1597351,"lon":6.7708957,"level":null,"kind":"walk"}],"axis_start":{"lat":53.1597341,"lon":6.7708949},"axis_end":{"lat":53.1596662,"lon":6.7732309},"stop_boards":[]},
+  {"platform_id":"4277933","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4277934","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993035","to_platform_id":"2993036","paths":[{"horizontal_m":39.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":16.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":16.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"2993036","to_platform_id":"2993035","paths":[{"horizontal_m":39.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":16.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":7.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":16.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4277933",
+  "4277934"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4277933: unmapped: no OSM bus platform within 150 m.",
+  "bus 4277934: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4277933, 1->bus 4277934, 2->bus 4277933, 2->bus 4277934, bus 4277933->1, bus 4277933->2, bus 4277934->1, bus 4277934->2.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
  ]
 }

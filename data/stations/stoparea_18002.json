@@ -2,15 +2,22 @@
  "format_version": 1,
  "complex_id": "stoparea:18002",
  "name": "Zuidhorn",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2994277","code":"1","mode":"rail","length_m":173.3,"access_points":[{"id":"node/7551543339","position_m":0.0,"lat":53.2481194,"lon":6.4066473,"level":null,"kind":"walk"},{"id":"node/7551543358","position_m":75.0,"lat":53.2477737,"lon":6.4076174,"level":null,"kind":"walk"}],"axis_start":{"lat":53.2481076,"lon":6.4066362},"axis_end":{"lat":53.2473615,"lon":6.4089249},"stop_boards":[]},
   {"platform_id":"2994278","code":"2","mode":"rail","length_m":179.8,"access_points":[{"id":"node/7551543346","position_m":0.0,"lat":53.248317,"lon":6.4064452,"level":null,"kind":"walk"},{"id":"node/12556855050","position_m":105.1,"lat":53.2479527,"lon":6.4079115,"level":null,"kind":"stairs"},{"id":"node/7551543340","position_m":108.4,"lat":53.2479382,"lon":6.4079549,"level":null,"kind":"walk"}],"axis_start":{"lat":53.2483224,"lon":6.4064499},"axis_end":{"lat":53.2475519,"lon":6.4088266},"stop_boards":[]},
-  {"platform_id":"2994279","code":"3","mode":"rail","length_m":70.3,"access_points":[{"id":"node/7551543346","position_m":-109.4,"lat":53.248317,"lon":6.4064452,"level":null,"kind":"walk"},{"id":"node/12556855050","position_m":-4.5,"lat":53.2479527,"lon":6.4079115,"level":null,"kind":"stairs"},{"id":"node/7551543340","position_m":-1.2,"lat":53.2479382,"lon":6.4079549,"level":null,"kind":"walk"}],"axis_start":{"lat":53.2478767,"lon":6.4079184},"axis_end":{"lat":53.2475649,"lon":6.4088384},"stop_boards":[]}
+  {"platform_id":"2994279","code":"3","mode":"rail","length_m":70.3,"access_points":[{"id":"node/7551543346","position_m":-109.4,"lat":53.248317,"lon":6.4064452,"level":null,"kind":"walk"},{"id":"node/12556855050","position_m":-4.5,"lat":53.2479527,"lon":6.4079115,"level":null,"kind":"stairs"},{"id":"node/7551543340","position_m":-1.2,"lat":53.2479382,"lon":6.4079549,"level":null,"kind":"walk"}],"axis_start":{"lat":53.2478767,"lon":6.4079184},"axis_end":{"lat":53.2475649,"lon":6.4088384},"stop_boards":[]},
+  {"platform_id":"4277434","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4277435","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4277438","code":"A","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4277439","code":"B","mode":"bus","length_m":20.1,"access_points":[],"axis_start":{"lat":53.2488654,"lon":6.4054821},"axis_end":{"lat":53.248775,"lon":6.4057435},"stop_boards":[]},
+  {"platform_id":"4277440","code":"C","mode":"bus","length_m":20.0,"access_points":[],"axis_start":{"lat":53.2489861,"lon":6.4054597},"axis_end":{"lat":53.2488923,"lon":6.4057173},"stop_boards":[]},
+  {"platform_id":"4277441","code":"D","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4277442","code":"E","mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2994277","to_platform_id":"2994278","paths":[{"horizontal_m":57.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":35.1,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":13.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
@@ -20,9 +27,23 @@
   {"from_platform_id":"2994279","to_platform_id":"2994277","paths":[{"horizontal_m":57.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":13.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.1,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":35.1,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":-109.4,"to_position_m":0.0}]},
   {"from_platform_id":"2994279","to_platform_id":"2994278","paths":[{"horizontal_m":72.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":72.7,"rise_m":0.0,"label":"same platform (platform 2 / platform 3, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4277434",
+  "4277435",
+  "4277438",
+  "4277441",
+  "4277442"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "4 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 1->3, 2->1, 3->1."
+  "B: OSM platform way/512043473 is not connected to any mapped pedestrian way.",
+  "C: OSM platform way/512043471 is not connected to any mapped pedestrian way.",
+  "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->B, 1->C, 2->B, 2->C, 3->B, 3->C, B->1, B->2, B->3, C->1, C->2, C->3.",
+  "4 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 1->3, 2->1, 3->1.",
+  "gate platform-ambiguous: bus 4277434: GTFS stops bus 4277434, bus 4277435, A are all nearest to OSM platform way/512043473; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277434]",
+  "gate platform-ambiguous: bus 4277435: GTFS stops bus 4277434, bus 4277435, A are all nearest to OSM platform way/512043473; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277435]",
+  "gate platform-ambiguous: A: GTFS stops bus 4277434, bus 4277435, A are all nearest to OSM platform way/512043473; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277438]",
+  "gate platform-ambiguous: D: GTFS stops D, E are all nearest to OSM platform way/512298718; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277441]",
+  "gate platform-ambiguous: E: GTFS stops D, E are all nearest to OSM platform way/512298718; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277442]"
  ]
 }

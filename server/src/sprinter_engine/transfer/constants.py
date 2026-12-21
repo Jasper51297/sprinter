@@ -21,10 +21,14 @@ HEURISTIC_ON_PLATFORM_M = 20
 """Door-to-access-point walking on the platforms when there is no station artefact, m."""
 GATE_S = 10
 """A change between two different modes of ``GATED_MODES``: check out and check in at the ticket
-gates or card readers, s (decisions M7 and M16)."""
-GATED_MODES: frozenset[str] = frozenset({"rail", "metro", "tram"})
+gates, a card reader pole or the bus's card reader, s (decisions M7, M16 and M19)."""
+GATED_MODES: frozenset[str] = frozenset({"rail", "metro", "tram", "bus"})
 """Modes whose changes with each other include ``GATE_S``: rail ↔ metro (decision M7), tram ↔
-rail or metro (decision M16). A change within one mode, or to or from any other mode, has none."""
+rail or metro (decision M16), bus ↔ rail, metro or tram (decision M19). A change within one mode,
+or to or from any other mode, has none."""
+STREET_MODES: frozenset[str] = frozenset({"tram", "bus"})
+"""Modes whose stops are at street level: two stops of these modes use ``HEURISTIC_STREET``
+(decisions M16 and M19)."""
 DOOR_FRACTIONS = (0.25, 0.75)
 """Where a coach's doors are, as fractions of its length from its front end (decision D30)."""
 STOP_BOARD_SIGMA_M = 10
@@ -67,7 +71,8 @@ HEURISTIC_SAME_PLATFORM = HeuristicRule(min_m=10, factor=1, down_m=0, up_m=0)
 HEURISTIC_RAIL_RAIL = HeuristicRule(min_m=150, factor=1.5, down_m=6, up_m=6)
 HEURISTIC_OTHER = HeuristicRule(min_m=200, factor=1.5, down_m=8, up_m=8)
 HEURISTIC_STREET = HeuristicRule(min_m=30, factor=1.5, down_m=0, up_m=0)
-"""Tram ↔ tram: both stops at street level (decision M16)."""
+"""Between two stops of ``STREET_MODES`` (tram ↔ tram, tram ↔ bus, bus ↔ bus): both at street
+level (decisions M16 and M19)."""
 HEURISTIC_MAX_STRAIGHT_M = 1000
 """The heuristic counts at most this straight-line distance between two platforms of one complex,
 m. A platform without a usable position (GTFS-NL gives some foreign platforms 0, 0) counts as 0 m
@@ -88,5 +93,5 @@ GATES_ASSUMPTION = Assumption(
     "gates",
     MappingProxyType({"seconds": GATE_S}),
     f"includes {GATE_S} s to check out and in at the ticket gates or card readers (a change "
-    "between train, metro or tram)",
+    "between train, metro, tram or bus)",
 )

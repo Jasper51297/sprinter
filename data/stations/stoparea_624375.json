@@ -2,24 +2,32 @@
  "format_version": 1,
  "complex_id": "stoparea:624375",
  "name": "Vredespaleis",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031282","code":null,"mode":"tram","length_m":36.6,"access_points":[{"id":"node/8252635866","position_m":36.6,"lat":52.0872298,"lon":4.2986518,"level":null,"kind":"walk"}],"axis_start":{"lat":52.087271,"lon":4.298121},"axis_end":{"lat":52.0872299,"lon":4.2986519},"stop_boards":[]},
-  {"platform_id":"4150191","code":null,"mode":"tram","length_m":30.6,"access_points":[{"id":"node/7104302064","position_m":0.0,"lat":52.0873427,"lon":4.2981306,"level":null,"kind":"walk"},{"id":"node/4417972710","position_m":30.6,"lat":52.0873095,"lon":4.2985741,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0873434,"lon":4.2981307},"axis_end":{"lat":52.0873126,"lon":4.298575},"stop_boards":[]}
+  {"platform_id":"4031815","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4150191","code":null,"mode":"tram","length_m":30.6,"access_points":[{"id":"node/7104302064","position_m":0.0,"lat":52.0873427,"lon":4.2981306,"level":null,"kind":"walk"},{"id":"node/4417972710","position_m":30.6,"lat":52.0873095,"lon":4.2985741,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0873434,"lon":4.2981307},"axis_end":{"lat":52.0873126,"lon":4.298575},"stop_boards":[]},
+  {"platform_id":"4153635","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4031282","to_platform_id":"4150191","paths":[{"horizontal_m":38.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":11.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":36.6,"to_position_m":30.6}]},
   {"from_platform_id":"4150191","to_platform_id":"4031282","paths":[{"horizontal_m":38.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":17.8,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":8.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":11.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":30.6,"to_position_m":36.6}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4031815",
+  "4153635"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031282: GTFS has no platform code for tram; matched by mode and proximity to way/137537733 (nearest tram platform (0 m)).",
+  "bus 4031815: unmapped: no OSM bus platform within 150 m.",
   "tram 4150191: GTFS has no platform code for tram; matched by mode and proximity to way/887625471 (nearest tram platform (41 m)).",
+  "bus 4153635: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031282->bus 4031815, tram 4031282->bus 4153635, bus 4031815->tram 4031282, bus 4031815->tram 4150191, tram 4150191->bus 4031815, tram 4150191->bus 4153635, bus 4153635->tram 4031282, bus 4153635->tram 4150191.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031282->tram 4150191, tram 4150191->tram 4031282."
  ]
 }

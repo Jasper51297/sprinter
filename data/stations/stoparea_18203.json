@@ -2,22 +2,40 @@
  "format_version": 1,
  "complex_id": "stoparea:18203",
  "name": "Heerhugowaard",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"2860567","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"2993201","code":"1","mode":"rail","length_m":277.3,"access_points":[{"id":"node/5113670941","position_m":277.3,"lat":52.6706362,"lon":4.8242514,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6691501,"lon":4.8209419},"axis_end":{"lat":52.6706465,"lon":4.8242396},"stop_boards":[]},
-  {"platform_id":"2993202","code":"2","mode":"rail","length_m":275.9,"access_points":[{"id":"node/5113670689","position_m":275.9,"lat":52.6705372,"lon":4.8243498,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6690686,"lon":4.8210459},"axis_end":{"lat":52.6705372,"lon":4.8243501},"stop_boards":[{"position_m":48.4,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":109.7,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":162.5,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":208.2,"carriages":[2],"direction":"decreasing","track_ref":null}]}
+  {"platform_id":"2993202","code":"2","mode":"rail","length_m":275.9,"access_points":[{"id":"node/5113670689","position_m":275.9,"lat":52.6705372,"lon":4.8243498,"level":null,"kind":"walk"}],"axis_start":{"lat":52.6690686,"lon":4.8210459},"axis_end":{"lat":52.6705372,"lon":4.8243501},"stop_boards":[{"position_m":48.4,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":109.7,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":162.5,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":208.2,"carriages":[2],"direction":"decreasing","track_ref":null}]},
+  {"platform_id":"3889321","code":null,"mode":"bus","length_m":7.6,"access_points":[],"axis_start":{"lat":52.6706189,"lon":4.8239513},"axis_end":{"lat":52.6706586,"lon":4.8240436},"stop_boards":[]},
+  {"platform_id":"3889322","code":null,"mode":"bus","length_m":7.6,"access_points":[],"axis_start":{"lat":52.6706189,"lon":4.8239513},"axis_end":{"lat":52.6706586,"lon":4.8240436},"stop_boards":[]},
+  {"platform_id":"4220933","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4220934","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4262649","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993201","to_platform_id":"2993202","paths":[{"horizontal_m":34.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":10.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":277.3,"to_position_m":275.9}]},
   {"from_platform_id":"2993202","to_platform_id":"2993201","paths":[{"horizontal_m":34.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":10.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":13.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":9.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":275.9,"to_position_m":277.3}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "2860567",
+  "4220933",
+  "4220934",
+  "4262649"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+  "bus 3889321: GTFS has no platform code for bus; matched by mode and proximity to way/715042343 (nearest bus platform (7 m)).",
+  "bus 3889322: GTFS has no platform code for bus; matched by mode and proximity to way/715042343 (nearest bus platform (9 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3889321, 1->bus 3889322, 2->bus 3889321, 2->bus 3889322, bus 3889321->1, bus 3889321->2, bus 3889322->1, bus 3889322->2.",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1.",
+  "gate platform-ambiguous: bus 2860567: GTFS stops bus 2860567, bus 4220933 are all nearest to OSM platform way/161105881; OSM platform way/161105880, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [2860567]",
+  "gate platform-ambiguous: bus 4220933: GTFS stops bus 2860567, bus 4220933 are all nearest to OSM platform way/161105881; OSM platform way/161105880, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4220933]",
+  "gate platform-ambiguous: bus 4220934: GTFS stops bus 4220934, bus 4262649 are all nearest to OSM platform way/161105878; OSM platform way/161105880, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4220934]",
+  "gate platform-ambiguous: bus 4262649: GTFS stops bus 4220934, bus 4262649 are all nearest to OSM platform way/161105878; OSM platform way/161105880, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4262649]"
  ]
 }

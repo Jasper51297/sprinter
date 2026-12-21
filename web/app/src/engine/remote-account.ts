@@ -131,7 +131,11 @@ export const checkFavouritesView = check<FavouritesView>(
 );
 
 export const checkAccountSettings = check<AccountSettings>(
-  (v) => isObject(v) && typeof v['onboarded'] === 'boolean',
+  (v) =>
+    isObject(v) &&
+    typeof v['onboarded'] === 'boolean' &&
+    (v['excludedModes'] === undefined ||
+      (Array.isArray(v['excludedModes']) && v['excludedModes'].every(isStr))),
 );
 
 export const checkProfilesView = check<ProfilesView>(

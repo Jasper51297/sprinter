@@ -12,6 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
 import pytest
 
 from api_helpers import (
@@ -40,10 +41,16 @@ from sprinter_api.engine_host import (
 )
 from sprinter_api.errors import ApiProblem
 from sprinter_api.limits import Limits, LimitSettings, RateLimiter
-from sprinter_api.overlay import MAX_AGE_S, OverlaySource
-from sprinter_api.views import collation_key
+from sprinter_api.overlay import MAX_AGE_S, OverlayPick, OverlaySource
+from sprinter_api.views import collation_key, complex_modes
 from sprinter_contracts.modes import load_mode_config
-from sprinter_contracts.realtime import FeedSource, RealtimeOverlay, StopUpdate, TripUpdate
+from sprinter_contracts.realtime import (
+    OVERLAY_FILE,
+    FeedSource,
+    RealtimeOverlay,
+    StopUpdate,
+    TripUpdate,
+)
 from sprinter_contracts.search import (
     DEFAULT_EARLIER_S,
     SearchView,
@@ -289,18 +296,22 @@ def test_status_and_station_options(fixture_dir: Path, fixture_snapshot: Path) -
         assert status.timetable.age_s == max(0, NOW - status.timetable.built_at)
         assert status.delays.source == "network"
         assert status.stations.source == "network"
-        assert status.door_close_lead_s == {"rail": 20, "metro": 20, "tram": 10}
+        assert status.door_close_lead_s == {"rail": 20, "metro": 20, "tram": 10, "bus": 10}
         assert any("OpenStreetMap" in a for a in status.attribution)
         # The app's Settings screen lists these; the change times are CC0 (decision D28).
         assert "Change times: NS IFF via NDOV Loket, CC0 1.0." in status.attribution
         assert status.server_time == NOW
         assert status.realtime.kind == "planned"
+        assert status.timetable.modes == ["metro", "rail"]  # what a search may choose from
 
         options = client.get("/api/station-options", headers=AUTH)
         assert options.status_code == 200
         assert options.headers["Cache-Control"] == "no-store"
         listed = [StationOption.model_validate(o) for o in options.json()]
-        assert len(listed) == len(load_snapshot(fixture_snapshot).complexes)
+        # Every complex where a trip lets passengers board or alight: the fixture's 38 stations
+        # abroad, where its trips call with pickup and drop-off types 1 and 2, are left out.
+        usable = [m for m in complex_modes(load_snapshot(fixture_snapshot)) if m]
+        assert len(listed) == len(usable) == len(load_snapshot(fixture_snapshot).complexes) - 38
         keys = [collation_key(o.name) for o in listed]
         assert keys == sorted(keys)
         assert collation_key("Bönen") < collation_key("Bonn Hbf")  # accents do not count
@@ -450,6 +461,110 @@ def test_slots_bound_concurrency_and_answer_busy(tmp_path: Path) -> None:
     assert asyncio.run(scenario()) == ("done", 503)
 
 
+class _Probe:
+    """Records how many calls run at once, in total and per account."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.running: dict[str, int] = {}
+        self.most: dict[str, int] = {}
+        self.most_total = 0
+        self.release = threading.Event()
+        self.started = threading.Semaphore(0)
+
+    def call(self, account: str) -> str:
+        with self.lock:
+            self.running[account] = self.running.get(account, 0) + 1
+            self.most[account] = max(self.most.get(account, 0), self.running[account])
+            self.most_total = max(self.most_total, sum(self.running.values()))
+        self.started.release()
+        self.release.wait(10)
+        with self.lock:
+            self.running[account] -= 1
+        return account
+
+
+def test_one_account_holds_at_most_one_slot(tmp_path: Path) -> None:
+    """Two concurrent requests of one account never run at once, even with a slot free; the
+    second waits its turn and runs after the first, and never holds a slot while waiting."""
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=2, slot_wait_s=5))
+    probe = _Probe()
+
+    async def scenario() -> list[str]:
+        first = asyncio.create_task(host.run(probe.call, "a", account="a"))
+        second = asyncio.create_task(host.run(probe.call, "a", account="a"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        # The second request of "a" waits for its turn; another account still gets a slot.
+        other = asyncio.create_task(host.run(probe.call, "b", account="b"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        assert probe.running == {"a": 1, "b": 1}
+        probe.release.set()
+        return list(await asyncio.gather(first, second, other))
+
+    assert asyncio.run(scenario()) == ["a", "a", "b"]
+    assert probe.most == {"a": 1, "b": 1}
+    assert probe.most_total == 2
+    assert host._turns == {}  # every turn is dropped once its requests have ended
+
+
+def test_two_accounts_run_at_once(tmp_path: Path) -> None:
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=2, slot_wait_s=5))
+    probe = _Probe()
+
+    async def scenario() -> list[str]:
+        tasks = [asyncio.create_task(host.run(probe.call, n, account=n)) for n in ("a", "b")]
+        for _ in tasks:
+            await asyncio.to_thread(probe.started.acquire, True, 10)
+        assert probe.running == {"a": 1, "b": 1}
+        probe.release.set()
+        return list(await asyncio.gather(*tasks))
+
+    assert asyncio.run(scenario()) == ["a", "b"]
+    assert probe.most_total == 2
+
+
+def test_an_accounts_second_request_gets_busy_after_the_wait(tmp_path: Path) -> None:
+    """The account's turn and the slot share one wait: a request of an account whose other
+    request holds a slot gets 503 ``busy`` after ``slot_wait_s``, though a slot is free, and
+    its turn is not left held."""
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=2, slot_wait_s=0.1))
+    probe = _Probe()
+
+    async def scenario() -> tuple[int, str, str]:
+        first = asyncio.create_task(host.run(probe.call, "a", account="a"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        with pytest.raises(ApiProblem) as caught:
+            await host.run(probe.call, "a", account="a")
+        probe.release.set()
+        done = await first
+        again = await host.run(lambda: "again", account="a")
+        return caught.value.status, caught.value.code, done + again
+
+    assert asyncio.run(scenario()) == (503, "busy", "aagain")
+    assert probe.most == {"a": 1}
+    assert host._turns == {}
+
+
+def test_a_request_waiting_for_a_slot_gives_its_turn_back(tmp_path: Path) -> None:
+    """A request that has its account's turn but finds no slot answers busy and frees the
+    turn for the account's next request."""
+    host = EngineHost(DataPaths(tmp_path), HostOptions(slots=1, slot_wait_s=0.1))
+    probe = _Probe()
+
+    async def scenario() -> tuple[int, str]:
+        held = asyncio.create_task(host.run(probe.call, "b", account="b"))
+        await asyncio.to_thread(probe.started.acquire, True, 10)
+        with pytest.raises(ApiProblem) as caught:
+            await host.run(probe.call, "a", account="a")
+        assert "a" not in host._turns
+        probe.release.set()
+        await held
+        return caught.value.status, await host.run(lambda: "a ran", account="a")
+
+    assert asyncio.run(scenario()) == (503, "a ran")
+    assert host._turns == {}
+
+
 def test_engine_profile_check_answers_422() -> None:
     """The contract's ranges come first; the engine's own check still guards the engine."""
     profile = MobilityProfileContract.model_construct(
@@ -501,34 +616,66 @@ def overlay(as_of: int, snapshot_id: str = SAMPLE_ID, delay_s: int = 120) -> dic
 
 
 def test_overlay_rules(tmp_path: Path) -> None:
-    source = OverlaySource(tmp_path / "runtime" / "overlay.json")
+    """The rules for the overlay published on the engine in service (here: the newest one
+    read, as when every timetable was built)."""
+    source = OverlaySource(tmp_path / "runtime" / OVERLAY_FILE)
     now = 1_797_000_000
 
+    def pick(snapshot_id: str = SAMPLE_ID, at: int = now) -> OverlayPick:
+        source.refresh()
+        return source.pick(source.latest(), snapshot_id, at)
+
     def status() -> dict[str, Any]:
-        return source.pick(SAMPLE_ID, now).status
+        return pick().status
 
     assert status() == {"kind": "planned", "reason": "unavailable"}  # file missing
-    write_overlay(tmp_path, "{not json")
+    write_overlay(tmp_path, b"not an arrow file")
     assert status() == {"kind": "planned", "reason": "unavailable"}  # invalid, nothing held
 
     write_overlay(tmp_path, overlay(now - 30))
     assert status() == {"kind": "live", "asOf": now - 30, "ageS": 30, "notRefreshed": None}
-    first = source.pick(SAMPLE_ID, now).overlay
-    assert first is not None and source.pick(SAMPLE_ID, now).overlay is first  # read once
+    first = pick().overlay
+    assert first is not None and pick().overlay is first  # read once
 
-    assert source.pick("other-snapshot", now).status == {"kind": "planned", "reason": "mismatch"}
-    assert source.pick(SAMPLE_ID, now + 31 + MAX_AGE_S - 30).status["reason"] == "stale"
-    assert source.pick(SAMPLE_ID, now - 30 + MAX_AGE_S).status["kind"] == "live"
+    assert pick("other-snapshot").status == {"kind": "planned", "reason": "mismatch"}
+    assert pick(at=now + 31 + MAX_AGE_S - 30).status["reason"] == "stale"
+    assert pick(at=now - 30 + MAX_AGE_S).status["kind"] == "live"
+    # Nothing published yet: planned times.
+    assert source.pick(None, SAMPLE_ID, now).status == {"kind": "planned", "reason": "unavailable"}
 
     # A newer file that cannot be read: the held overlay, marked as not refreshed.
-    write_overlay(tmp_path, '{"format_version": 1}')
+    write_overlay(tmp_path, b"ARROW1")
     assert status() == {"kind": "live", "asOf": now - 30, "ageS": 30, "notRefreshed": "unavailable"}
-    (tmp_path / "runtime" / "overlay.json").unlink()
+    (tmp_path / "runtime" / OVERLAY_FILE).unlink()
     assert status()["notRefreshed"] == "unavailable"
-    assert source.pick(SAMPLE_ID, now + MAX_AGE_S).status == {
-        "kind": "planned",
-        "reason": "unavailable",
-    }
+    assert pick(at=now + MAX_AGE_S).status == {"kind": "planned", "reason": "unavailable"}
+    # An overlay whose timetable could not be built counts as a failure too.
+    write_overlay(tmp_path, overlay(now - 20))
+    newer = source.refresh()
+    assert newer is not None and newer is not first
+    source.failed(newer)
+    assert source.pick(first, SAMPLE_ID, now).status["notRefreshed"] == "unavailable"
+
+    # Any error of the reader (pyarrow's own, MemoryError) is a failed read, and the same file
+    # is not read again until it changes.
+    for error in (pa.ArrowNotImplementedError("codec"), pa.ArrowKeyError("x"), MemoryError()):
+        write_overlay(tmp_path, overlay(now - 10))
+        source.refresh()
+        assert source.pick(first, SAMPLE_ID, now).status["notRefreshed"] is None
+        calls: list[Path] = []
+
+        def fails(path: Path, error: BaseException = error, calls: list[Path] = calls) -> Any:
+            calls.append(path)
+            raise error
+
+        write_overlay(tmp_path, overlay(now - 5))
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr("sprinter_api.overlay.read_overlay", fails)
+            held = source.latest()
+            assert source.refresh() is held
+            assert source.refresh() is held
+        assert len(calls) == 1
+        assert source.pick(first, SAMPLE_ID, now).status["notRefreshed"] == "unavailable"
 
     write_overlay(tmp_path, overlay(now - MAX_AGE_S - 1))
     assert status() == {"kind": "planned", "reason": "stale"}
@@ -539,6 +686,48 @@ def test_overlay_rules(tmp_path: Path) -> None:
     write_overlay(tmp_path, overlay(now, snapshot_id="other"))
     assert status() == {"kind": "planned", "reason": "mismatch"}
     assert source.latest() is not None
+
+
+def test_an_overlay_path_that_is_not_a_regular_file_is_a_failed_read(tmp_path: Path) -> None:
+    """A FIFO (which would block a reader until something writes to it) or a directory at the
+    overlay's path is refused at once, and the overlay read before stays in use."""
+    import os
+
+    from sprinter_data.realtime.overlay_file import OverlayFileError, read_overlay
+
+    source = OverlaySource(tmp_path / "runtime" / OVERLAY_FILE)
+    now = 1_797_000_000
+    path = write_overlay(tmp_path, overlay(now - 30))
+    held = source.refresh()
+    assert held is not None
+
+    def in_thread(fn: Any) -> Any:
+        """``fn()``'s result or exception, from a thread that must end within 10 s."""
+        out: list[Any] = []
+
+        def run() -> None:
+            try:
+                out.append(fn())
+            except Exception as exc:  # the test looks at it
+                out.append(exc)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(10)
+        assert not thread.is_alive(), "the reader blocked"
+        return out[0]
+
+    path.unlink()
+    os.mkfifo(path)
+    error = in_thread(lambda: read_overlay(path))
+    assert isinstance(error, OverlayFileError) and "not a regular file" in str(error)
+    assert in_thread(source.refresh) is held
+    assert source.pick(held, SAMPLE_ID, now).status["notRefreshed"] == "unavailable"
+    # A directory cannot even be opened as a file (OSError, a failed read as well).
+    path.unlink()
+    path.mkdir()
+    assert isinstance(in_thread(lambda: read_overlay(path)), OSError | OverlayFileError)
+    assert in_thread(source.refresh) is held
 
 
 @pytest.mark.allows_server_errors
@@ -556,6 +745,11 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         ride = planned["result"]["baseline"][0]["legs"][0]
 
         write_overlay(tmp_path, overlay(NOW - 40, delay_s=120))
+        # A search never builds the realtime timetable: until it is built, planned times.
+        before = client.post("/api/search", json=body, headers=AUTH).json()
+        assert before["realtime"] == {"kind": "planned", "reason": "unavailable"}
+        assert host.check_overlay()
+        host.wait_idle()
         live = client.post("/api/search", json=body, headers=AUTH).json()
         assert live["realtime"] == {
             "kind": "live",
@@ -594,6 +788,109 @@ def test_search_applies_the_overlay_and_never_fails_because_of_it(
         r = client.post("/api/search", json=body, headers=AUTH)
         assert (r.status_code, r.json()["code"]) == (500, "failed")
         assert "secret-station" not in r.text
+
+
+def test_realtime_timetables_are_built_in_the_background_and_follow_the_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
+    body = {**search_body("stoparea:ut", "stoparea:asd", depart=SAMPLE_1400), "earlierS": 0}
+
+    def realtime() -> dict[str, Any]:
+        return dict(client.post("/api/search", json=body, headers=AUTH).json()["realtime"])
+
+    with running_app(tmp_path) as (client, host):
+        a = host.loaded()
+        assert a is not None and a.timetables is not None
+        assert host.check_overlay()  # no file yet: nothing published
+        host.wait_idle(60)
+        assert realtime() == {"kind": "planned", "reason": "unavailable"}
+
+        write_overlay(tmp_path, overlay(NOW - 40, snapshot_id="sample-a"))
+        assert host.check_overlay()
+        assert not host.check_overlay()  # one refresh at a time
+        host.wait_idle(60)
+        published = a.timetables.published
+        assert published is not None and realtime()["kind"] == "live"
+        assert host.check_overlay()
+        host.wait_idle(60)
+        assert a.timetables.published is published  # the same file: nothing built again
+
+        # A new snapshot: the old engine drops its realtime timetable; the overlay belongs to
+        # the old snapshot.
+        install_snapshot(tmp_path, SAMPLE, "b", snapshot_id="sample-b")
+        assert host.check(force=True)
+        assert not host.check_overlay()  # never while a snapshot loads
+        host.wait_idle(60)
+        assert a.timetables.published is None
+        b = host.loaded()
+        assert b is not None and b is not a and b.timetables is not None
+        assert realtime() == {"kind": "planned", "reason": "mismatch"}
+        write_overlay(tmp_path, overlay(NOW - 30, snapshot_id="sample-b"))
+        assert host.check_overlay()
+        host.wait_idle(60)
+        assert realtime()["asOf"] == NOW - 30
+
+        # A timetable that cannot be built: the previous overlay, not refreshed; never retried.
+        calls: list[int] = []
+
+        def broken(*args: Any, **kwargs: Any) -> Any:
+            calls.append(1)
+            raise RuntimeError("bad overlay")
+
+        monkeypatch.setattr("sprinter_api.engine_host.build_timetable", broken)
+        write_overlay(tmp_path, overlay(NOW - 20, snapshot_id="sample-b"))
+        for _ in range(2):
+            assert host.check_overlay()
+            host.wait_idle(60)
+        assert calls == [1]
+        assert realtime() == {
+            "kind": "live", "asOf": NOW - 30, "ageS": 30, "notRefreshed": "unavailable",
+        }  # fmt: skip
+        monkeypatch.undo()
+
+        # A snapshot that fails to load gives the engine in service its realtime back.
+        broken_dir = install_snapshot(tmp_path, SAMPLE, "c", snapshot_id="sample-c")
+        (broken_dir / "trips.arrow").write_bytes(b"not arrow")
+        assert host.check(force=True)
+        host.wait_idle(60)
+        assert host.loaded() is b
+        write_overlay(tmp_path, overlay(NOW - 10, snapshot_id="sample-b"))
+        assert host.check_overlay()
+        host.wait_idle(60)
+        assert realtime()["asOf"] == NOW - 10
+
+
+def test_an_overlay_read_while_a_snapshot_loads_is_not_a_failed_one(tmp_path: Path) -> None:
+    """A refresh that finds realtime timetables dropped (a new engine is loading) builds
+    nothing and leaves the overlay unmarked: the status does not say "not refreshed", and the
+    overlay is built once realtime timetables are back."""
+    install_snapshot(tmp_path, SAMPLE, "a", snapshot_id="sample-a")
+    with running_app(tmp_path) as (_client, host):
+        a = host.loaded()
+        assert a is not None and a.timetables is not None
+        write_overlay(tmp_path, overlay(NOW - 40, snapshot_id="sample-a"))
+        assert host.check_overlay()
+        host.wait_idle(60)
+        published = a.timetables.published
+        assert published is not None
+
+        a.timetables.drop_realtime()  # as ``_load`` does first
+        write_overlay(tmp_path, overlay(NOW - 30, snapshot_id="sample-a"))
+        host._refresh_overlay(a)
+        assert a.timetables.published is None
+        assert host.overlay.pick(published, "sample-a", NOW).status["notRefreshed"] is None
+
+        a.timetables.resume_realtime()  # the load failed: the engine keeps serving
+        assert host.check_overlay()
+        host.wait_idle(60)
+        newer = a.timetables.published
+        assert newer is not None and newer.as_of == NOW - 30
+
+
+def test_no_overlay_refresh_without_an_engine(tmp_path: Path) -> None:
+    host = EngineHost(DataPaths(tmp_path), HostOptions())
+    assert not host.check_overlay()
 
 
 # ---- security: auth, origin, limits, logging --------------------------------------------------

@@ -411,7 +411,8 @@ legend {
   outline-offset: -3px;
 }
 
-.station-list .code {
+.station-list .code,
+.station-list .kind {
   color: var(--muted);
   font-size: 0.85rem;
 }
@@ -453,6 +454,15 @@ legend {
   color: var(--accent);
 }
 
+/* "Searching with buses can take a few seconds", once a search has run for a while. */
+.slow-note {
+  margin: 0.5rem 0 0;
+}
+
+.slow-note:empty {
+  margin: 0;
+}
+
 .station-note {
   margin: 0.25rem 0 0;
   font-size: 0.9rem;
@@ -462,6 +472,11 @@ legend {
 .station-note.problem {
   color: var(--error);
   font-weight: 600;
+}
+
+/* "Use the nearest train station: …", under what "Use my location" found. */
+.station-alternative {
+  margin-top: 0.25rem;
 }
 
 /* Favourite journeys: one tap searches. */
@@ -615,6 +630,15 @@ legend {
 
 .bets-section {
   margin-top: 0.5rem;
+}
+
+/* "Earlier options" and "Later options" (decision M20), each with its status line. */
+.more-options {
+  margin: 0.75rem 0;
+}
+
+.more-options p {
+  margin: 0.25rem 0 0;
 }
 
 .card.bet {

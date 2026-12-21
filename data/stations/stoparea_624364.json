@@ -2,12 +2,13 @@
  "format_version": 1,
  "complex_id": "stoparea:624364",
  "name": "Broeksloot",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185849","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031268","code":null,"mode":"tram","length_m":40.9,"access_points":[{"id":"node/6238920942","position_m":40.9,"lat":52.0599713,"lon":4.334832,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0602904,"lon":4.3345293},"axis_end":{"lat":52.0599708,"lon":4.3348312},"stop_boards":[]},
   {"platform_id":"4031269","code":null,"mode":"tram","length_m":43.8,"access_points":[{"id":"node/12725105158","position_m":0.0,"lat":52.0594252,"lon":4.3352784,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0594298,"lon":4.3352904},"axis_end":{"lat":52.0590924,"lon":4.3356266},"stop_boards":[]},
   {"platform_id":"4150189","code":null,"mode":"tram","length_m":78.3,"access_points":[{"id":"node/12725105184","position_m":2.2,"lat":52.0597596,"lon":4.3332855,"level":null,"kind":"walk"},{"id":"node/12725105185","position_m":2.3,"lat":52.0597842,"lon":4.3332914,"level":null,"kind":"walk"},{"id":"node/12723550008","position_m":58.8,"lat":52.0596869,"lon":4.3341036,"level":null,"kind":"walk"},{"id":"node/12725105165","position_m":58.8,"lat":52.0597115,"lon":4.334109,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0597746,"lon":4.3332559},"axis_end":{"lat":52.059678,"lon":4.3343887},"stop_boards":[]}
@@ -20,12 +21,16 @@
   {"from_platform_id":"4150189","to_platform_id":"4031268","paths":[{"horizontal_m":74.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":1.5,"rise_m":0.0,"label":"Jan van der Heijdenstraat (footway)","safety_flags":[]},{"kind":"walk","length_m":41.4,"rise_m":0.0,"label":"Jan van der Heijdenstraat (street)","safety_flags":[]},{"kind":"walk","length_m":10.2,"rise_m":0.0,"label":"Rijswijkseweg (street)","safety_flags":[]},{"kind":"walk","length_m":4.4,"rise_m":0.0,"label":"Rijswijkseweg (footway)","safety_flags":[]},{"kind":"crossing","length_m":14.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":2.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":58.8,"to_position_m":40.9}]},
   {"from_platform_id":"4150189","to_platform_id":"4031269","paths":[{"horizontal_m":105.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":72.8,"rise_m":0.0,"label":"Jan van der Heijdenstraat (street)","safety_flags":[]},{"kind":"walk","length_m":24.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":58.8,"to_position_m":0.0},{"horizontal_m":161.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.8,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":129.4,"rise_m":0.0,"label":"Jan van der Heijdenstraat (street)","safety_flags":[]},{"kind":"walk","length_m":24.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":2.2,"to_position_m":0.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185849"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185849: unmapped: no OSM bus platform within 150 m.",
   "tram 4031268: GTFS has no platform code for tram; matched by mode and proximity to way/138016170 (nearest tram platform (1 m)).",
   "tram 4031269: GTFS has no platform code for tram; matched by mode and proximity to way/138016184 (nearest tram platform (7 m)).",
   "tram 4150189: GTFS has no platform code for tram; matched by mode and proximity to way/138016175 (nearest tram platform (14 m)).",
+  "6 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185849->tram 4031268, bus 3185849->tram 4031269, bus 3185849->tram 4150189, tram 4031268->bus 3185849, tram 4031269->bus 3185849, tram 4150189->bus 3185849.",
   "6 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031268->tram 4031269, tram 4031268->tram 4150189, tram 4031269->tram 4031268, tram 4031269->tram 4150189, tram 4150189->tram 4031268, tram 4150189->tram 4031269."
  ]
 }

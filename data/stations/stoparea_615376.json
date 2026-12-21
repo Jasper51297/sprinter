@@ -5,18 +5,22 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3979761","code":null,"mode":"bus","length_m":30.7,"access_points":[],"axis_start":{"lat":52.3576799,"lon":4.8277469},"axis_end":{"lat":52.3579572,"lon":4.8277544},"stop_boards":[]},
   {"platform_id":"3980050","code":null,"mode":"tram","length_m":32.8,"access_points":[],"axis_start":{"lat":52.357831,"lon":4.8258015},"axis_end":{"lat":52.3578401,"lon":4.8262832},"stop_boards":[]},
+  {"platform_id":"3980941","code":null,"mode":"bus","length_m":38.8,"access_points":[],"axis_start":{"lat":52.3579471,"lon":4.8267293},"axis_end":{"lat":52.3575968,"lon":4.8267597},"stop_boards":[]},
   {"platform_id":"3981350","code":null,"mode":"tram","length_m":32.4,"access_points":[],"axis_start":{"lat":52.3577605,"lon":4.825808},"axis_end":{"lat":52.3577685,"lon":4.8262851},"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3979761: GTFS has no platform code for bus; matched by mode and proximity to way/1102345668 (nearest bus platform (3 m)).",
   "tram 3980050: GTFS has no platform code for tram; matched by mode and proximity to way/191448804 (nearest tram platform (1 m)).",
+  "bus 3980941: GTFS has no platform code for bus; matched by mode and proximity to way/1102345677 (nearest bus platform (0 m)).",
   "tram 3981350: GTFS has no platform code for tram; matched by mode and proximity to way/191448828 (nearest tram platform (1 m)).",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3980050->tram 3981350, tram 3981350->tram 3980050."
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3979761->tram 3980050, bus 3979761->tram 3981350, tram 3980050->bus 3979761, tram 3980050->bus 3980941, tram 3980050->tram 3981350, bus 3980941->tram 3980050, bus 3980941->tram 3981350, tram 3981350->bus 3979761, tram 3981350->tram 3980050, tram 3981350->bus 3980941."
  ]
 }

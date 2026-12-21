@@ -3,8 +3,8 @@
  * and the current search. Screens read it with `useApp()`.
  *
  * - The app fetches `/api/status`, then the station options, the account's profiles
- *   (`/api/profiles`) and its favourites (`/api/favourites`; a failure there leaves the rest
- *   working). When the server could not be reached at start, its first answer makes
+ *   (`/api/profiles`) and settings (`/api/account/settings`), and its favourites
+ *   (`/api/favourites`; a failure there leaves the rest working). When the server could not be reached at start, its first answer makes
  *   the app ask who is signed in. It fetches them again when you press "Try again", when a search answers
  *   from a different timetable snapshot, and when the phone comes back online after a failure,
  *   except after the server refused the request (signed out, locked out, another origin): those
@@ -15,6 +15,16 @@
  *   again only to that account; so are the stations of the latest searches (`recentStations`,
  *   `domain/recents.ts`). Signing out removes both. Before saving it the app asks the server who is signed in: when
  *   another tab changed the account meanwhile, nothing is saved and the app switches to it.
+ * - A search's results are pages (decision M20, `domain/pages.ts`): the answer to the question,
+ *   then one answer per press of "Earlier" or "Later", at most `MAX_PAGES` in all. The lists
+ *   merge them; each option keeps the answer it came from. Refreshing asks again the questions
+ *   of the pages that still hold an option leaving at or after now (`toRefresh`), one page
+ *   after another, and replaces those together once all answered (a failure keeps them all).
+ *   A refresh refused for its rate (429) stops refreshing by itself (`autoRefreshStopped`)
+ *   until a refresh works again or a new search is made.
+ * - The account's settings (`/api/account/settings`) arrive with the profiles: whether it saw the
+ *   first-run walkthrough, and the modes it leaves out (decision D34). Every search sends the
+ *   timetable's other modes; the station picker offers only stations a chosen mode serves.
  * - After the first status in a session, outcomes an earlier app version kept on the phone are
  *   uploaded once, to the account this phone's claim created (`legacyOwner`). Any other account
  *   is asked first (`addLegacyOutcomes`; nothing moves unless its owner chooses to)
@@ -22,12 +32,15 @@
  */
 import {
   SEARCH_LIMITS,
+  type AccountSettings,
+  type AccountSettingsUpdate,
   type AccountView,
   type AuthState,
+  type DepartureWindow,
   type Favourite,
   type FavouriteView,
-  type Itinerary,
   type MobilityProfile,
+  type Mode,
   type ProfileId,
   type ProfilesView,
   type SearchRequest,
@@ -68,10 +81,29 @@ import {
   type ProfileSet,
 } from './domain/profiles.ts';
 import type { Store } from './storage/db.ts';
-import { findOption, optionAt, optionKey } from './domain/identity.ts';
+import { findOption, optionKey } from './domain/identity.ts';
+import {
+  addedBy,
+  answeredAt,
+  chosenModes,
+  cutByClock,
+  MAX_PAGES,
+  mergePages,
+  optionIn,
+  pageRequest,
+  pagesFull,
+  requestOf,
+  toRefresh,
+  withPage,
+  type Direction,
+  type Merged,
+  type Option,
+  type Page,
+} from './domain/pages.ts';
 import { navigate, parseRoute, replaceRoute, type Group } from './routes.ts';
 
-const NO_OPTIONS: readonly Itinerary[] = [];
+const NO_PAGES: readonly Page[] = [];
+const NO_MODES: readonly Mode[] = [];
 
 /** What the server told the app, and whether it could be asked. */
 export interface ServerState {
@@ -112,15 +144,31 @@ export interface AppValue {
   readonly profilesLoaded: boolean;
   /** Why the latest profile change did not reach the server; null when it did. */
   readonly profilesError: string | null;
+  /** The answer to the question asked (the first page): its stations, time and profile. */
   readonly search: SearchView | null;
-  /** Phone time when `search` arrived. */
+  /** The answers of the current search: the first, then those "Earlier" and "Later" added. */
+  readonly pages: readonly Page[];
+  /** Phone time when the oldest of the pages a refresh asks again arrived (`answeredAt`): the
+   * options still to leave are at least this fresh. */
   readonly searchAt: Epoch | null;
-  /** The newest realtime status: of the latest search, or of the latest status answer. */
+  /** A refresh was refused for its rate (429): nothing refreshes by itself until a refresh
+   * works again or a new search is made. */
+  readonly autoRefreshStopped: boolean;
+  /** The newest realtime status: of the latest answer, or of the latest status answer. */
   readonly live: LiveNow | null;
-  /** The bets of the current search, in the server's order (by departure, decision M17). */
-  readonly ranked: readonly Itinerary[];
-  /** The official-style options of the current search, in the server's order (by departure). */
-  readonly baseline: readonly Itinerary[];
+  /** The bets of every page, in departure order (decision M17), each once (decision M20). */
+  readonly ranked: readonly Option[];
+  /** The official-style options of every page, in departure order, each once. */
+  readonly baseline: readonly Option[];
+  /** The account's app settings; null until they arrived with the server's state. */
+  readonly settings: AccountSettings | null;
+  /** The modes the account leaves out of its searches (decision D34). */
+  readonly excludedModes: readonly Mode[];
+  /** The modes searches use: the timetable's, without those left out (all of them when that
+   * would leave none). */
+  readonly chosenModes: readonly Mode[];
+  /** The station picker's list: the stations a chosen mode serves. */
+  readonly searchableStations: readonly StationOption[];
   /** Outcomes from an earlier app version on this phone (see legacy-outcomes.ts). */
   readonly legacy: LegacyState;
   /** Changes whenever outcomes were added to the server outside the History screen. */
@@ -137,8 +185,16 @@ export interface AppValue {
   saveFavourites(list: readonly Favourite[]): Promise<void>;
   /** Search from `from` to `to`, leaving after or arriving by a time. */
   runSearch(from: string, to: string, time: SearchTime): Promise<void>;
-  /** Ask the current search's question again (same stations, time and profile). */
+  /** Ask the current search's questions again (same stations, times, profile and modes), of
+   * the pages that still hold an option ahead (`toRefresh`). Throws `ApiFailure`. */
   refreshSearch(): Promise<void>;
+  /** Adds the hour before or after the departures shown (decision M20); nothing once the
+   * search holds `MAX_PAGES` pages. Throws `ApiFailure`. */
+  addPage(direction: Direction): Promise<PageAdded>;
+  /** Stores the settings the update names (the others keep their values). Throws. */
+  saveSettings(update: AccountSettingsUpdate): Promise<void>;
+  /** Stores the modes the account leaves out. Throws `ApiFailure`. */
+  setExcludedModes(modes: readonly Mode[]): Promise<void>;
   /** Fetch the server's status, station options and profiles again. */
   refreshServer(): Promise<void>;
   /** Changes the profile new searches use; a failure shows in `profilesError`. */
@@ -163,6 +219,16 @@ export interface AppValue {
 /** When a search is for: leaving after a time, or arriving by one (decision D24). */
 export type SearchTime = { readonly departAfter: Epoch } | { readonly arriveBy: Epoch };
 
+/** What one press of "Earlier" or "Later" found. */
+export interface PageAdded {
+  /** Options the lists did not hold yet. */
+  readonly added: number;
+  /** The departures the new answer searched; null without a window. */
+  readonly window: DepartureWindow | null;
+  /** The server's clock cut the window's start: nothing earlier can still be taken. */
+  readonly cut: boolean;
+}
+
 const AppContext = createContext<AppValue | null>(null);
 
 export const AppProvider = AppContext.Provider;
@@ -176,32 +242,48 @@ export function useApp(): AppValue {
 }
 
 interface Local {
-  readonly search: SearchView | null;
-  readonly searchAt: Epoch | null;
+  readonly pages: readonly Page[];
   readonly recents: readonly string[];
 }
 
 /** How the latest search is kept on the phone (`lastSearch`). */
 interface SavedSearch {
-  readonly view: SearchView;
-  readonly receivedAt: Epoch;
+  readonly pages: readonly Page[];
   readonly accountId: string;
 }
 
-/** The saved search of `accountId`, when it has the current shape; anything else is dropped. */
-function savedSearch(v: unknown, accountId: string | null): SavedSearch | null {
-  if (typeof v !== 'object' || v === null || accountId === null) {
+/** A saved page, when it has the current shape; null otherwise. */
+function savedPage(v: unknown): Page | null {
+  if (typeof v !== 'object' || v === null) {
     return null;
   }
-  const saved = v as Partial<Record<keyof SavedSearch, unknown>>;
-  if (typeof saved.receivedAt !== 'number' || saved.accountId !== accountId) {
+  const page = v as Partial<Record<keyof Page, unknown>>;
+  if (typeof page.receivedAt !== 'number') {
     return null;
   }
   try {
-    return { view: checkSearchView(saved.view), receivedAt: saved.receivedAt, accountId };
+    return { view: checkSearchView(page.view), receivedAt: page.receivedAt };
   } catch {
     return null;
   }
+}
+
+/**
+ * The saved pages of `accountId`; anything else is dropped (a page that fails its check drops
+ * the whole search). A search an earlier app version saved (one `view` and `receivedAt`) is one
+ * page.
+ */
+function savedPages(v: unknown, accountId: string | null): readonly Page[] {
+  if (typeof v !== 'object' || v === null || accountId === null) {
+    return NO_PAGES;
+  }
+  const saved = v as Record<string, unknown>;
+  if (saved['accountId'] !== accountId) {
+    return NO_PAGES;
+  }
+  const raw: readonly unknown[] = Array.isArray(saved['pages']) ? saved['pages'] : [saved];
+  const pages = raw.slice(0, MAX_PAGES).map(savedPage);
+  return pages.length > 0 && pages.every((p) => p !== null) ? (pages as Page[]) : NO_PAGES;
 }
 
 /** The server state as held: the failure itself, written as text when drawn. */
@@ -278,7 +360,9 @@ export function useAppState(deps: AppDeps): LoadState {
   const [legacy, setLegacy] = useState<LegacyState>({ kind: 'pending' });
   const [outcomesVersion, setOutcomesVersion] = useState(0);
   const [favourites, setFavourites] = useState<readonly FavouriteView[] | null>(null);
+  const [settings, setSettings] = useState<AccountSettings | null>(null);
   const [selectionGone, setSelectionGone] = useState(false);
+  const [autoRefreshStopped, setAutoRefreshStopped] = useState(false);
   const [favouritesFailure, setFavouritesFailure] = useState<unknown>(null);
   /** Counts refreshes, so an older answer never overwrites a newer one. */
   const generation = useRef(0);
@@ -308,8 +392,7 @@ export function useAppState(deps: AppDeps): LoadState {
     Promise.all([store.get('lastSearch'), loadRecents(store, userId)]).then(
       ([last, recents]) => {
         if (!cancelled) {
-          const saved = savedSearch(last, userId);
-          setLocal({ search: saved?.view ?? null, searchAt: saved?.receivedAt ?? null, recents });
+          setLocal({ pages: savedPages(last, userId), recents });
         }
       },
       () => {
@@ -385,9 +468,14 @@ export function useAppState(deps: AppDeps): LoadState {
     setServer((s) => ({ ...s, status, statusAt }));
     loadFavourites();
     try {
-      const [stations, view] = await Promise.all([engine.stations(), account.profiles()]);
+      const [stations, view, stored] = await Promise.all([
+        engine.stations(),
+        account.profiles(),
+        account.settings(),
+      ]);
       if (current()) {
         applyProfiles(view);
+        setSettings(stored);
         setServer({ status, statusAt, stations, failure: null, errorKind: null, loading: false });
       }
     } catch (e) {
@@ -470,34 +558,69 @@ export function useAppState(deps: AppDeps): LoadState {
   }, [store, userId, moveLegacy]);
 
   const snapshotId = server.status?.snapshotId ?? null;
-  const searchWith = useCallback(
-    async (request: SearchRequest) => {
-      const view = await engine.search(request);
-      const receivedAt = now();
+  /** The pages as last committed, for answers that arrive while others are under way. */
+  const pagesNow = useRef<readonly Page[]>(NO_PAGES);
+  pagesNow.current = local?.pages ?? NO_PAGES;
+  const recentsNow = useRef<readonly string[]>([]);
+  recentsNow.current = local?.recents ?? [];
+  /** Counts new questions: an answer to an earlier question is not committed. */
+  const question = useRef(0);
+
+  /**
+   * Shows `pages` (and `recents`), keeps the option on screen selected, and saves them on the
+   * phone; asks for the server's state again when a new answer (`answered`) comes from another
+   * timetable. False when the session turned out to be another account's (nothing is shown).
+   */
+  const commit = useCallback(
+    async (
+      pages: readonly Page[],
+      recents: readonly string[],
+      answered: readonly Page[],
+    ): Promise<boolean> => {
       // The session cookie is shared with other tabs: make sure it is still this account's.
       const who = await account.state().catch(() => null);
       if (who !== null && who.account?.id !== userId) {
         accountChanged();
-        return;
+        return false;
       }
-      const recents = withSearch(local?.recents ?? [], request.from, request.to);
-      const previous = local?.search ?? null;
-      setLocal({ search: view, searchAt: receivedAt, recents });
-      setSelectionGone(previous !== null && keepSelectedOption(previous, view) === 'gone');
+      const previous = mergePages(pagesNow.current);
+      pagesNow.current = pages;
+      setLocal({ pages, recents });
+      setSelectionGone(keepSelectedOption(previous, mergePages(pages)) === 'gone');
       if (userId !== null && who !== null) {
-        await store.set('lastSearch', {
-          view,
-          receivedAt,
-          accountId: userId,
-        } satisfies SavedSearch);
+        await store.set('lastSearch', { pages, accountId: userId } satisfies SavedSearch);
         await saveRecents(store, userId, recents).catch(() => undefined);
       }
-      if (view.snapshotId !== snapshotId) {
+      if (answered.some((p) => p.view.snapshotId !== snapshotId)) {
         void refreshServer(); // a new timetable: new dates, ages and station list
       }
+      return true;
     },
-    [engine, account, store, now, userId, snapshotId, refreshServer, accountChanged, local],
+    [account, store, userId, snapshotId, refreshServer, accountChanged],
   );
+
+  const searchWith = useCallback(
+    async (request: SearchRequest) => {
+      const mine = ++question.current;
+      const view = await engine.search(request);
+      if (mine !== question.current) {
+        return;
+      }
+      const recents = withSearch(recentsNow.current, request.from, request.to);
+      const page: Page = { view, receivedAt: now() };
+      if (await commit([page], recents, [page])) {
+        setAutoRefreshStopped(false);
+      }
+    },
+    [engine, now, commit],
+  );
+
+  const timetableModes = server.status?.timetable.modes ?? NO_MODES;
+  const excludedModes = settings?.excludedModes ?? NO_MODES;
+  const chosen = useMemo(() => {
+    const kept = timetableModes.filter((m) => !excludedModes.includes(m));
+    return kept.length > 0 ? kept : timetableModes;
+  }, [timetableModes, excludedModes]);
 
   const runSearch = useCallback(
     async (from: string, to: string, time: SearchTime) => {
@@ -509,26 +632,79 @@ export function useAppState(deps: AppDeps): LoadState {
           : { departAfter: time.departAfter, windowS: SEARCH_LIMITS.defaultWindowS }),
         maxTransfers: SEARCH_LIMITS.defaultMaxTransfers,
         profileId: activeProfileId,
+        modes: chosenModes(chosen),
       });
     },
-    [activeProfileId, searchWith],
+    [activeProfileId, searchWith, chosen],
   );
 
   const refreshSearch = useCallback(async () => {
-    const query = local?.search?.query;
-    if (query !== undefined) {
-      await searchWith({
-        from: query.from,
-        to: query.to,
-        ...(query.arriveBy !== null
-          ? { arriveBy: query.arriveBy }
-          : { departAfter: query.departAfter }),
-        windowS: query.windowS,
-        maxTransfers: query.maxTransfers,
-        profileId: query.profile.id,
-      });
+    const mine = question.current;
+    const fresh = new Map<Page, Page>();
+    try {
+      // One page after another: each is one search request (the server's limits count each).
+      for (const page of toRefresh(pagesNow.current, now())) {
+        const view = await engine.search(requestOf(page.view));
+        fresh.set(page, { view, receivedAt: now() });
+      }
+    } catch (e) {
+      if (e instanceof ApiFailure && e.kind === 'rate-limited' && mine === question.current) {
+        setAutoRefreshStopped(true);
+      }
+      throw e;
     }
-  }, [local, searchWith]);
+    if (mine !== question.current || fresh.size === 0) {
+      return;
+    }
+    if (
+      await commit(
+        pagesNow.current.map((p) => fresh.get(p) ?? p),
+        recentsNow.current,
+        [...fresh.values()],
+      )
+    ) {
+      setAutoRefreshStopped(false);
+    }
+  }, [engine, now, commit]);
+
+  const addPage = useCallback(
+    async (direction: Direction): Promise<PageAdded> => {
+      const mine = question.current;
+      const request = pagesFull(pagesNow.current) ? null : pageRequest(pagesNow.current, direction);
+      if (request === null) {
+        return { added: 0, window: null, cut: false };
+      }
+      const view = await engine.search(request);
+      const page: Page = { view, receivedAt: now() };
+      const before = mergePages(pagesNow.current);
+      const pages = withPage(pagesNow.current, page);
+      if (pages === null) {
+        return { added: 0, window: null, cut: false };
+      }
+      const outcome: PageAdded = {
+        added: addedBy(before, mergePages(pages)),
+        window: view.result.window,
+        cut: cutByClock(view),
+      };
+      if (mine === question.current) {
+        await commit(pages, recentsNow.current, [page]);
+      }
+      return outcome;
+    },
+    [engine, now, commit],
+  );
+
+  const saveSettings = useCallback(
+    async (update: AccountSettingsUpdate) => {
+      setSettings(await account.saveSettings(update));
+    },
+    [account],
+  );
+
+  const setExcludedModes = useCallback(
+    (modes: readonly Mode[]) => saveSettings({ excludedModes: [...modes] }),
+    [saveSettings],
+  );
 
   const setActiveProfile = useCallback(
     async (id: ProfileId) => {
@@ -571,7 +747,9 @@ export function useAppState(deps: AppDeps): LoadState {
   );
 
   const forgetSearch = useCallback(async () => {
-    setLocal({ search: null, searchAt: null, recents: [] });
+    question.current += 1;
+    setLocal({ pages: NO_PAGES, recents: [] });
+    setAutoRefreshStopped(false);
     try {
       await Promise.all([store.remove('lastSearch'), store.remove('recentStations')]);
     } catch {
@@ -600,19 +778,27 @@ export function useAppState(deps: AppDeps): LoadState {
 
   const liveSignedOut = useCallback(() => signedOut(), [signedOut]);
 
-  const search = local?.search ?? null;
-  const searchAt = local?.searchAt ?? null;
-  const ranked = search?.result.aggressive ?? NO_OPTIONS;
-  const baseline = search?.result.baseline ?? NO_OPTIONS;
+  const pages = local?.pages ?? NO_PAGES;
+  const search = pages[0]?.view ?? null;
+  const searchAt = answeredAt(pages, now());
+  const merged = useMemo(() => mergePages(pages), [pages]);
   const live = useMemo((): LiveNow | null => {
     const { status, statusAt } = server;
-    if (search !== null && searchAt !== null && (statusAt === null || searchAt >= statusAt)) {
-      return { realtime: search.realtime, at: searchAt };
+    const newest = pages.reduce<Page | null>(
+      (n, p) => (n === null || p.receivedAt >= n.receivedAt ? p : n),
+      null,
+    );
+    if (newest !== null && (statusAt === null || newest.receivedAt >= statusAt)) {
+      return { realtime: newest.view.realtime, at: newest.receivedAt };
     }
     return status === null || statusAt === null
       ? null
       : { realtime: status.realtime, at: statusAt };
-  }, [server, search, searchAt]);
+  }, [server, pages]);
+  const searchableStations = useMemo(
+    () => server.stations.filter((s) => s.modes.some((m) => chosen.includes(m))),
+    [server.stations, chosen],
+  );
 
   if (storageFailed) {
     return { kind: 'error', message: t('app.storageFailed') };
@@ -637,10 +823,16 @@ export function useAppState(deps: AppDeps): LoadState {
       profilesLoaded,
       profilesError,
       search,
+      pages,
       searchAt,
+      autoRefreshStopped,
       live,
-      ranked,
-      baseline,
+      ranked: merged.bets,
+      baseline: merged.official,
+      settings,
+      excludedModes,
+      chosenModes: chosen,
+      searchableStations,
       legacy,
       outcomesVersion,
       selectionGone,
@@ -650,6 +842,9 @@ export function useAppState(deps: AppDeps): LoadState {
       saveFavourites,
       runSearch,
       refreshSearch,
+      addPage,
+      saveSettings,
+      setExcludedModes,
       refreshServer,
       setActiveProfile,
       saveProfile,
@@ -670,16 +865,16 @@ export function useAppState(deps: AppDeps): LoadState {
  * answer no longer has it, the app goes back to the results (which say so): it never shows
  * another option in its place.
  */
-function keepSelectedOption(previous: SearchView, next: SearchView): 'kept' | 'gone' | 'none' {
+function keepSelectedOption(previous: Merged, next: Merged): 'kept' | 'gone' | 'none' {
   const route = parseRoute(window.location.hash);
   if (route.name !== 'itinerary' && route.name !== 'transfer' && route.name !== 'live') {
     return 'none';
   }
-  const it = optionAt(previous, route.group, route.index);
-  if (it === null) {
+  const shown = optionIn(previous, route.group, route.index);
+  if (shown === null) {
     return 'none';
   }
-  const found = findOption(next, optionKey(it, previous.lookup), route.group);
+  const found = findOption(next, optionKey(shown.it, shown.view.lookup), route.group);
   if (found === null) {
     replaceRoute({ name: 'results' });
     return 'gone';
@@ -690,7 +885,7 @@ function keepSelectedOption(previous: SearchView, next: SearchView): 'kept' | 'g
   return 'kept';
 }
 
-/** The itinerary a route points at, from the current search (in the server's order). */
-export function pickItinerary(app: AppValue, group: Group, index: number): Itinerary | null {
+/** The option a route points at, with the answer it came from; null when there is none. */
+export function pickOption(app: AppValue, group: Group, index: number): Option | null {
   return (group === 'bet' ? app.ranked[index] : app.baseline[index]) ?? null;
 }

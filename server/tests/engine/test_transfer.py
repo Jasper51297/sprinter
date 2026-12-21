@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -12,6 +13,7 @@ from sprinter_engine.testing import TEST_MODE_CONFIG, network
 from sprinter_engine.testing.dsl import PlatformRef
 from sprinter_engine.transfer import (
     TransferInputError,
+    TransferModels,
     create_transfer_models,
     needed_seconds_of,
     validate_calibration,
@@ -50,7 +52,7 @@ from sprinter_engine.transfer.modes import (
     gates_s,
     trip_mode,
 )
-from sprinter_engine.transfer.paths import PathCatalog, path_times
+from sprinter_engine.transfer.paths import PathCatalog, pair_layout, path_times
 from sprinter_engine.transfer.personal import PersonalModel
 from sprinter_engine.transfer.rules import ChangeRuleIndex, describe_rule
 from sprinter_engine.types import (
@@ -59,6 +61,7 @@ from sprinter_engine.types import (
     ChangeRule,
     EscalatorUse,
     LearnedCorrection,
+    MobilityProfile,
     PairCalibrationEntry,
     PersonalCalibration,
     Platform,
@@ -299,6 +302,106 @@ def test_catalog_uses_artefact_paths_the_fastest_per_profile_and_lifts_last() ->
     assert catalog.select(six, net.platform_idx("sdm", "1"), RUNNING) is None
 
 
+def _movement_by_select(catalog: PathCatalog, snapshot: Any, profile: MobilityProfile) -> Any:
+    """The movement table as ``select`` gives it, pair by pair (``pair_layout`` ids)."""
+    import numpy as np
+
+    layout = pair_layout(snapshot)
+    out = np.full(layout.pair_count, np.nan)
+    for a, pa in enumerate(snapshot.platforms):
+        for b, pb in enumerate(snapshot.platforms):
+            if pa.complex_idx != pb.complex_idx:
+                continue
+            sel = catalog.select(a, b, profile)
+            assert sel is not None
+            size = int(layout.complex_size[pa.complex_idx])
+            pair = int(layout.pair_base[pa.complex_idx]) + int(
+                layout.local_idx[a] * size + layout.local_idx[b]
+            )
+            out[pair] = sel.on_platform_s + sel.horizontal_s + sel.vertical_s
+    return out
+
+
+def test_the_movement_table_is_select_for_every_pair_number_for_number() -> None:
+    """Artefact paths with stairs, escalators (several, in order), a lift, a tie between two
+    candidates (the first wins), and heuristic pairs; profiles that stand or walk on
+    escalators."""
+    import numpy as np
+
+    _, snapshot = rotterdam()
+    two_escalators = path(
+        horizontal_m=40.3,
+        escalators=[
+            {"direction": "up", "length_m": 15.7, "rise_m": 6},
+            {"direction": "down", "length_m": 9.1, "rise_m": 4},
+        ],
+    )
+    tie_a = path(horizontal_m=70, stairs_up_rise_m=3)
+    tie_b = path(horizontal_m=70, stairs_down_rise_m=3)
+    stations = {
+        "stoparea:rtd": artefact(
+            "stoparea:rtd",
+            [
+                {
+                    "from_platform_id": "rtd-6",
+                    "to_platform_id": "rtd-14",
+                    "paths": [
+                        path(horizontal_m=160), two_escalators, path(horizontal_m=9, lifts=1)
+                    ],
+                },
+                {"from_platform_id": "rtd-14", "to_platform_id": "rtd-6", "paths": [tie_a, tie_b]},
+                {"from_platform_id": "rtd-5a", "to_platform_id": "rtd-m", "paths": [
+                    path(horizontal_m=12, lifts=2)
+                ]},
+            ],
+            on_platform_m=27.5,
+        )
+    }  # fmt: skip
+    catalog = PathCatalog(snapshot, stations)
+    profiles = [
+        RUNNING,
+        FLOOR_PROFILE,
+        *DEFAULT_PROFILES.values(),
+        replace(RUNNING, escalator=EscalatorUse("stand", 0)),
+        replace(RUNNING, stair_up_mps=0.05, stair_down_mps=0.07, flat_pace_mps=1.3),
+        replace(RUNNING, stair_up_mps=0.5, stair_down_mps=0.5),  # tie_a and tie_b tie
+    ]
+    for profile in profiles:
+        table = catalog.movement(profile)
+        assert not table.flags.writeable
+        assert np.array_equal(table, _movement_by_select(catalog, snapshot, profile))
+        assert catalog.movement(profile) is table  # cached
+    layout = pair_layout(snapshot)
+    assert layout is pair_layout(snapshot) and layout.pair_count == 5 * 5 + 1 + 2 * 2
+    assert catalog.pair_table() is catalog.pair_table()
+    with pytest.raises(TransferInputError):
+        catalog.movement(replace(RUNNING, flat_pace_mps=0))
+
+
+def test_models_share_the_catalog_of_other_models_of_the_snapshot() -> None:
+    net, snapshot = rotterdam()
+    stations = {"stoparea:rtd": artefact("stoparea:rtd", [])}
+    base = create_transfer_models(snapshot, stations)
+    cal = CalibrationState(personal={"running": PersonalCalibration(0.9, 3)}, pairs={})
+    calibrated = create_transfer_models(snapshot, stations, cal, share=base)
+    also = create_transfer_models(snapshot, None, cal, share=base)
+    for models in (calibrated, also):
+        assert isinstance(models.aggressive, PersonalModel)
+        assert isinstance(models.conservative, ConservativeModel)
+        assert isinstance(base.conservative, ConservativeModel)
+        assert models.aggressive.catalog is base.conservative.catalog
+        assert models.conservative.catalog is base.conservative.catalog
+        assert models.conservative.rules is base.conservative.rules
+        assert models.aggressive.calibration is cal
+    with pytest.raises(ValueError, match="another snapshot"):
+        create_transfer_models(net.snapshot, stations, cal, share=base)
+    with pytest.raises(ValueError, match="station artefacts"):
+        create_transfer_models(snapshot, {}, cal, share=base)
+    odd = TransferModels(conservative=base.aggressive, aggressive=base.aggressive)
+    with pytest.raises(ValueError):
+        create_transfer_models(snapshot, stations, cal, share=odd)
+
+
 # -- modes ------------------------------------------------------------------------------------
 
 
@@ -355,11 +458,14 @@ def test_ns_style_defaults_and_where_they_come_from() -> None:
     assert default_change_s(TEST_MODE_CONFIG, rtd, "tram", "tram") == 120
     tram = describe_default_change(TEST_MODE_CONFIG, rtd, "tram", "tram")
     assert (tram.code, tram.params["mode"]) == ("official.default-for-mode", "tram")
-    # A mode the configuration does not list: the time between modes.
-    assert default_change_s(TEST_MODE_CONFIG, rtd, "bus", "bus") == 300
+    assert default_change_s(TEST_MODE_CONFIG, rtd, "bus", "bus") == 180  # decision M19
     bus = describe_default_change(TEST_MODE_CONFIG, rtd, "bus", "bus")
-    assert bus.code == "official.default-between-modes"
-    assert "between bus and bus" in bus.text
+    assert (bus.code, bus.params["mode"]) == ("official.default-for-mode", "bus")
+    # A mode the configuration does not list: the time between modes.
+    assert default_change_s(TEST_MODE_CONFIG, rtd, "ferry", "ferry") == 300
+    ferry = describe_default_change(TEST_MODE_CONFIG, rtd, "ferry", "ferry")
+    assert ferry.code == "official.default-between-modes"
+    assert "between ferry and ferry" in ferry.text
 
 
 # -- calibration ------------------------------------------------------------------------------
@@ -891,7 +997,7 @@ def test_calibration_shrinks_only_the_movement_never_below_zero() -> None:
     assert close(scaled.breakdown.calibration, 0.2 * MOVEMENT - 5, 9)
 
 
-def test_adds_the_ticket_gates_between_train_metro_and_tram_only() -> None:
+def test_adds_the_ticket_gates_between_train_metro_tram_and_bus_only() -> None:
     net, snapshot = rotterdam()
     models = create_transfer_models(snapshot)
     six, metro = net.platform_idx("rtd", "6"), net.platform_idx("rtd", None)
@@ -916,10 +1022,13 @@ def test_adds_the_ticket_gates_between_train_metro_and_tram_only() -> None:
     assert rail is not None and rail.breakdown.gates == 0
     assert gates_s("rail", "metro") == 10
     assert gates_s("metro", "metro") == 0
-    # Decision M16: tram ↔ train or metro too; never within one mode or with another mode.
+    # Decisions M16 and M19: tram ↔ train or metro, bus ↔ train, metro or tram too; never
+    # within one mode or with another mode.
     for a, b in (("rail", "tram"), ("tram", "rail"), ("metro", "tram"), ("tram", "metro")):
         assert gates_s(a, b) == GATE_S
-    for a, b in (("tram", "tram"), ("rail", "bus"), ("bus", "tram"), ("ferry", "metro")):
+    for a, b in (("rail", "bus"), ("bus", "metro"), ("bus", "tram"), ("tram", "bus")):
+        assert gates_s(a, b) == GATE_S
+    for a, b in (("tram", "tram"), ("bus", "bus"), ("bus", "ferry"), ("ferry", "metro")):
         assert gates_s(a, b) == 0
     official = models.conservative.estimate(ctx_for(snapshot, six, metro, 0, net.trip_idx("MET 1")))
     assert official is not None and official.breakdown.gates == 0
@@ -947,7 +1056,7 @@ def test_adds_the_ticket_gates_between_train_and_tram() -> None:
     assert to_tram is not None and to_tram.breakdown.gates == GATE_S
     assert to_tram.breakdown.door_lead == 10  # the tram's lead
     assert GATES_ASSUMPTION in to_tram.assumptions
-    assert "metro or tram" in GATES_ASSUMPTION.text
+    assert "metro, tram or bus" in GATES_ASSUMPTION.text
     assert close(to_tram.seconds, _sum(to_tram), 9)
     from_tram = models.aggressive.estimate(
         ctx_for(snapshot, tram, five, net.trip_idx("TRAM 22"), net.trip_idx("IC 2"))

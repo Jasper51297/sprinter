@@ -40,8 +40,9 @@ Account (``/api/account``; a session):
   "admin" or "system", never another account.
 - ``POST /delete`` (step-up, ``DeleteAccount`` naming the username): hard delete (204); 409
   ``last-admin`` for the last enabled admin.
-- ``GET``/``PUT /settings``: ``AccountSettings`` (whether the first-run walkthrough was seen);
-  ``GET`` counts as a read, ``PUT`` replaces them and counts as a write.
+- ``GET``/``PUT /settings``: ``AccountSettings`` (whether the first-run walkthrough was seen, the
+  modes left out of searches); ``PUT`` takes ``AccountSettingsUpdate`` and changes only the
+  settings it names; ``GET`` counts as a read, ``PUT`` as a write.
 
 Profiles (``/api/profiles``; a full session): ``GET``, ``PUT`` (``ProfilesUpdate``) and ``PUT
 /active`` (``ActiveProfile``), each answering ``ProfilesView``.
@@ -71,7 +72,7 @@ from sprinter_contracts.account import (
     PUBLIC_ID,
     RESERVED_PREFIXES,
     RESERVED_USERNAMES,
-    AccountSettings,
+    AccountSettingsUpdate,
     ActiveProfile,
     AuthState,
     ClaimFinish,
@@ -786,14 +787,27 @@ def account_router() -> APIRouter:
 
     @router.put("/settings")
     def put_settings(
-        body: AccountSettings,
+        body: AccountSettingsUpdate,
         request: Request,
         current: Annotated[Session, Depends(full_session)],
     ) -> Response:
         svc = services(request)
         _limited(svc.limits.write_account.hit(current.account.id))
-        store_call(svc.accounts.put_settings, current.account.id, body)
-        return json_response(body)
+        loaded = svc.host.loaded()
+        # Decision D34: at least one mode of the timetable in service stays on (the contract
+        # checks the modes there are; the timetable may hold fewer).
+        if (
+            loaded is not None
+            and body.excluded_modes is not None
+            and set(loaded.modes) <= {str(m) for m in body.excluded_modes}
+        ):
+            raise ApiProblem(
+                422,
+                "invalid-request",
+                "at least one mode of the timetable stays on",
+                fields=["body.excludedModes"],
+            )
+        return json_response(store_call(svc.accounts.put_settings, current.account.id, body))
 
     @router.post("/delete", status_code=204)
     def delete(

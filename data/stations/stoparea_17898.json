@@ -2,21 +2,26 @@
  "format_version": 1,
  "complex_id": "stoparea:17898",
  "name": "Overveen",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993627","code":"1","mode":"rail","length_m":275.7,"access_points":[{"id":"node/1142123577","position_m":275.1,"lat":52.3909059,"lon":4.6075197,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3913602,"lon":4.6035302},"axis_end":{"lat":52.3910641,"lon":4.6075602},"stop_boards":[{"position_m":48.5,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":104.0,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":164.7,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":219.5,"carriages":[2],"direction":"decreasing","track_ref":null}]},
-  {"platform_id":"2993628","code":"2","mode":"rail","length_m":274.9,"access_points":[{"id":"node/1142123577","position_m":274.9,"lat":52.3909059,"lon":4.6075197,"level":null,"kind":"walk"}],"axis_start":{"lat":52.39136,"lon":4.6035378},"axis_end":{"lat":52.3910072,"lon":4.6075433},"stop_boards":[]}
+  {"platform_id":"2993628","code":"2","mode":"rail","length_m":274.9,"access_points":[{"id":"node/1142123577","position_m":274.9,"lat":52.3909059,"lon":4.6075197,"level":null,"kind":"walk"}],"axis_start":{"lat":52.39136,"lon":4.6035378},"axis_end":{"lat":52.3910072,"lon":4.6075433},"stop_boards":[]},
+  {"platform_id":"3897703","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"2993627","to_platform_id":"2993628","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"2993628","to_platform_id":"2993627","paths":[{"horizontal_m":10.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":10.0,"rise_m":0.0,"label":"same platform (platform 1 / platform 2, one island): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3897703"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3897703: unmapped: no OSM bus platform within 150 m.",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3897703, 2->bus 3897703, bus 3897703->1, bus 3897703->2."
  ]
 }

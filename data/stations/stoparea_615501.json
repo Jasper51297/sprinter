@@ -5,7 +5,7 @@
  "coverage": "osm-routed",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3980661","code":null,"mode":"tram","length_m":139.7,"access_points":[{"id":"node/8073032548","position_m":-0.0,"lat":52.2898361,"lon":4.8633974,"level":null,"kind":"stairs"},{"id":"node/11901058174","position_m":67.4,"lat":52.290391,"lon":4.8638099,"level":null,"kind":"stairs"},{"id":"node/11901058178@area way/706513393","position_m":77.9,"lat":52.2904768,"lon":4.8638747,"level":"area way/706513393","kind":"lift"}],"axis_start":{"lat":52.2898352,"lon":4.8634015},"axis_end":{"lat":52.2909893,"lon":4.8642365},"stop_boards":[]},

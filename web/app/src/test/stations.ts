@@ -1,9 +1,11 @@
 /**
- * The station list the stand-ins answer `/api/station-options` with: the sample's complexes and
- * a few more, each with its position (WGS84, 5 decimals), the other names `config/station-
- * aliases.yaml` gives it, and whether "nearest station" may pick it. One stop area is the RET
- * "Onbekend" kind the server flags (`nearestExcluded`), placed beside Schiedam Centrum so the
- * nearest-station tests show it is skipped. Shared by the unit tests and the browser tests.
+ * The station list the stand-ins answer `/api/station-options` with: the sample's complexes (train
+ * stations) and a few more, each with its position (WGS84, 5 decimals), the other names `config/
+ * station-aliases.yaml` gives it, whether "nearest station" may pick it, and its modes. One stop
+ * area is the RET "Onbekend" kind the server flags (`nearestExcluded`), placed beside Schiedam
+ * Centrum so the nearest-station tests show it is skipped; a bus stop lies nearer still, so
+ * "Use my location" there finds a bus stop first and offers the train station. Shared by the unit
+ * tests and the browser tests.
  */
 import type { StationOption } from '@sprinter/contracts';
 
@@ -31,6 +33,7 @@ const EXTRA: readonly StationOption[] = [
     lat: 52.37889,
     lon: 4.90056,
     nearestExcluded: false,
+    modes: ['metro', 'rail', 'tram'],
   },
   {
     id: 'stoparea:rtb',
@@ -40,6 +43,7 @@ const EXTRA: readonly StationOption[] = [
     lat: 51.92,
     lon: 4.48889,
     nearestExcluded: false,
+    modes: ['metro', 'rail'],
   },
   {
     id: 'stoparea:ht',
@@ -49,6 +53,7 @@ const EXTRA: readonly StationOption[] = [
     lat: 51.69056,
     lon: 5.29361,
     nearestExcluded: false,
+    modes: ['bus', 'rail'],
   },
   {
     id: 'stoparea:ret-onbekend',
@@ -58,6 +63,37 @@ const EXTRA: readonly StationOption[] = [
     lat: 51.9215,
     lon: 4.4094,
     nearestExcluded: true,
+    modes: ['metro'],
+  },
+  {
+    id: 'stoparea:3014120',
+    name: 'Schiedam, Broersvest',
+    code: null,
+    aliases: [],
+    lat: 51.92152,
+    lon: 4.4089,
+    nearestExcluded: false,
+    modes: ['bus'],
+  },
+  {
+    id: 'stoparea:3013911',
+    name: 'Utrecht, Neude',
+    code: null,
+    aliases: [],
+    lat: 52.09275,
+    lon: 5.11991,
+    nearestExcluded: false,
+    modes: ['bus'],
+  },
+  {
+    id: 'stoparea:3051002',
+    name: 'Amsterdam, Leidseplein',
+    code: null,
+    aliases: [],
+    lat: 52.36385,
+    lon: 4.88309,
+    nearestExcluded: false,
+    modes: ['bus', 'tram'],
   },
 ];
 
@@ -80,6 +116,7 @@ export function stationOptions(
         lat: known?.lat ?? null,
         lon: known?.lon ?? null,
         nearestExcluded: known === undefined,
+        modes: ['rail'],
       };
     }),
     ...EXTRA,

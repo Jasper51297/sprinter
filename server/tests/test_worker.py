@@ -22,6 +22,7 @@ from pydantic import SecretStr
 from change_time_files import write_change_times
 from feeds import NETWORK, write_feed
 from sprinter_data.ns.change_times import load_change_times
+from sprinter_data.realtime.overlay_file import read_overlay_model
 from sprinter_data.realtime.poller import FeedPoller
 from sprinter_data.settings import DataPaths, Settings
 from sprinter_data.snapshot.arrow_io import read_snapshot
@@ -243,10 +244,10 @@ def test_worker_realtime_tick_publishes_overlay(tmp_path: Path) -> None:
         await worker.poller.aclose()
 
     asyncio.run(go())
-    overlay = json.loads(worker.paths.overlay.read_text(encoding="utf-8"))
-    assert overlay["snapshot_id"] == "contract-sample-v1"
+    overlay = read_overlay_model(worker.paths.overlay)
+    assert overlay.snapshot_id == "contract-sample-v1"
     # The cancelled 14:34 train ran ~9 h before the test clock: outside the overlay horizon.
-    assert len(overlay["trips"]) == 2
+    assert len(overlay.trips) == 2
 
 
 def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -370,7 +371,7 @@ def test_a_changed_mode_configuration_rebuilds_the_snapshot(tmp_path: Path) -> N
     assert second.split("-m")[0] == first.split("-m")[0]
     assert second.rsplit("-", 1)[1] == first.rsplit("-", 1)[1]  # the same change-times file
     _, tables = read_snapshot(paths.snapshots / second)
-    assert {r["mode"] for r in tables["routes"].to_pylist()} == {"rail"}
+    assert {r["mode"] for r in tables["routes"].to_pylist()} == {"rail", "bus"}  # no metro
     assert not jobs.needs_snapshot(paths)
     paths.modes.unlink()
     assert jobs.needs_snapshot(paths)  # unreadable: the build reports why

@@ -48,6 +48,8 @@ export const history = {
   'history.platform.metro': 'metroperron',
   'history.platform.tram': 'tramhalte',
   'history.platform.tramCode': 'perron {code}',
+  'history.platform.bus': 'bushalte',
+  'history.platform.busCode': 'halte {code}',
   'history.platform.unknown': 'spoor ?',
   'history.platform.gone': 'spoor ? ({id})',
   'history.learned.none': 'niets voor deze overstap',

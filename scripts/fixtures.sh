@@ -28,10 +28,16 @@ fi
 mkdir -p "$work"
 cd "$REPO_ROOT/server"
 
-subset() { # fixture, service dates, route types
+subset() { # fixture, service dates, route types, then further arguments of the subset tool
+  local fixture=$1 dates=$2 types=$3
+  shift 3
   uv run python -m sprinter_data.gtfs.subset --source="$feed" --workdir="$work" \
-    --out-dir="$out/$1" --dates="$2" --route-types="$3"
+    --out-dir="$out/$fixture" --dates="$dates" --route-types="$types" "$@"
 }
 subset tt2026_20261211 20261211,20261212 1,2
 subset tt2027_20261214 20261214,20261215 1,2
 subset tt2027_20261214_tram 20261214,20261215 0,1,2
+# Buses only where a route stops inside the Utrecht box (Utrecht Centraal, Nieuwegein, Zeist) or
+# the Rotterdam box (Rotterdam Centraal, Zuidplein, Capelsebrug): south,west,north,east.
+subset tt2027_20261214_bus 20261214,20261215 0,1,2,3 --box-route-types=3 \
+  --box=52.027,5.077,52.092,5.252 --box=51.885,4.464,51.926,4.560

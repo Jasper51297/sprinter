@@ -15,6 +15,8 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from sprinter_contracts.realtime import OVERLAY_FILE
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ENV_FILE_VAR = "SPRINTER_ENV_FILE"
 # NS's standard change time per station (decision D28): committed, CC0, shipped in the image.
@@ -95,7 +97,7 @@ class DataPaths:
         self.runtime = data_dir / "runtime"
         self.snapshots = self.runtime / "snapshots"
         self.current_snapshot = self.snapshots / "current.json"
-        self.overlay = self.runtime / "overlay.json"
+        self.overlay = self.runtime / OVERLAY_FILE
         self.feeds = data_dir / "raw" / "gtfs-nl"
         self.archive = data_dir / "archive" / "realtime"
         self.rdt = data_dir / "raw" / "rdt"

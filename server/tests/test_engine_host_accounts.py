@@ -460,6 +460,100 @@ def test_shared_timetables_never_hold_a_planned_search_and_remember_a_failed_ove
     assert inner.builds == [first, second]
 
 
+def _realtime_network() -> Any:
+    from sprinter_engine.testing import network
+
+    return (
+        network()
+        .station("a", "A", ["1"])
+        .station("b", "B", ["1", "2"])
+        .trip("IC 1", [("a", "1", "08:00"), ("b", "1", "08:10")])
+        .trip("IC 2", [("a", "1", "09:00"), ("b", "1", "09:10")])
+        .build()
+    )
+
+
+def _overlay_columns(trip_id: str, delay_s: int) -> Any:
+    from sprinter_contracts.realtime import RealtimeOverlay
+    from sprinter_engine.realtime.overlay import OverlayColumns
+
+    model = RealtimeOverlay.model_validate(
+        {
+            "as_of": 0,
+            "snapshot_id": "dsl",
+            "sources": [],
+            "trips": [{"trip_id": trip_id, "stops": [{"seq": 1, "departure_delay_s": delay_s}]}],
+        }
+    )
+    return OverlayColumns.of(model)
+
+
+def test_shared_timetables_hold_only_the_published_realtime_timetable() -> None:
+    """Every overlay is published in turn (as the API does about once a minute): only the
+    published one's realtime timetable stays, plus those that searches still hold. A search
+    never builds one."""
+    import gc
+    import weakref
+
+    snap = _realtime_network().snapshot
+    trip_id = snap.trips[0].id
+    shared = eh.SharedTimetables.of(snap)
+    built_refs = []
+    overlay_refs = []
+    for minute in range(8):
+        overlay = _overlay_columns(trip_id, 60 + minute)
+        built = shared.build(overlay)
+        shared.publish(overlay)
+        built_refs.append(weakref.ref(built))
+        overlay_refs.append(weakref.ref(overlay))
+        del built, overlay
+    gc.collect()
+    assert [r() is not None for r in built_refs] == [False] * 7 + [True]
+    assert [r() is not None for r in overlay_refs] == [False] * 7 + [True]
+    assert len(shared._realtime) == 1
+
+    # A search keeps the pair it picked: its timetable outlives a newer publish while it runs.
+    picked = shared.current()
+    assert picked is not None and picked[0] is shared.published
+    newer = _overlay_columns(trip_id, 300)
+    shared.publish(newer)  # not built yet: nothing changes
+    assert shared.published is picked[0]
+    built = shared.build(newer)  # the builder holds it until it is published
+    assert shared.build(newer) is built  # built once
+    shared.publish(newer)
+    del built
+    gc.collect()
+    assert shared.published is newer
+    assert shared.timetable(picked[0]) is picked[1]
+    gone = weakref.ref(picked[1])
+    old = picked[0]
+    del picked
+    gc.collect()
+    assert gone() is None
+    with pytest.raises(eh.TimetableUnavailable):
+        shared.timetable(old)  # never built for a search
+
+    # A new engine loading: unpublished, nothing built, a search holding one keeps it.
+    held = shared.current()
+    assert held is not None
+    shared.drop_realtime()
+    assert shared.published is None and shared.current() is None
+    assert shared.timetable(held[0]) is held[1]
+    later = _overlay_columns(trip_id, 400)
+    with pytest.raises(eh.RealtimeDropped):
+        shared.build(later)
+    shared.publish(held[0])
+    assert shared.published is None  # not while dropped
+    shared.resume_realtime()
+    built = shared.build(later)
+    shared.publish(later)
+    del built
+    assert shared.published is later
+    del held
+    gc.collect()
+    assert len(shared._realtime) == 1
+
+
 def _blocked_learn(host: EngineHost) -> tuple[threading.Event, list[str]]:
     """Make the worker's fits wait for the returned event; the list records their accounts."""
     gate, order = threading.Event(), []

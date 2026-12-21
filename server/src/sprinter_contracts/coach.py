@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, StringConstraints, model_validator
 
 from .common import ApiContract, ProfileId
-from .search import MAX_TRANSFERS, Itinerary, RideLeg, StrictEpoch, TransferLeg
+from .search import MAX_TRANSFERS, ChosenModes, Itinerary, RideLeg, StrictEpoch, TransferLeg
 
 MAX_LEGS = 2 * (MAX_TRANSFERS + 1) - 1
 """Rides and changes of the longest itinerary a search returns."""
@@ -39,7 +39,7 @@ CoachUnavailable = Literal[
     "no-path-position",
 ]
 """Why a change has no coach advice: the realtime data cancels the inbound or onward train or
-skips its stop; a ride without an NS train number (metro, tram); a train not
+skips its stop; a ride without an NS train number (metro, tram, bus); a train not
 running today (NS gives compositions with a length for today's trains only); NS gave no usable
 composition (or none in time); the station or platform has no map; neither NS nor the stop
 boards place the arriving train; the walking path has no position along the platform
@@ -62,6 +62,11 @@ class CoachRequest(ApiContract):
     asked_at: StrictEpoch = Field(
         description="The search's result.askedAt: realtime data is as old as at that moment, "
         "as in the search."
+    )
+    modes: ChosenModes | None = Field(
+        default=None,
+        description="The search's query.modes (decision D34): a fallback the server searches "
+        "again boards only trips of these modes. Null or absent: every mode.",
     )
 
     @model_validator(mode="after")

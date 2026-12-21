@@ -87,6 +87,7 @@ def build_columns() -> dict[str, dict[str, list[Any]]]:
     )}  # fmt: skip
     events: dict[str, list[Any]] = {k: [] for k in (
         "trip_idx", "seq", "platform_idx", "arrival", "departure", "pickup", "drop_off",
+        "timepoint",
     )}  # fmt: skip
     for t_idx, (tid, gtid, r_idx, train, rt, head, product, stops) in enumerate(TRIPS):
         trips["trip_id"].append(tid)
@@ -107,6 +108,7 @@ def build_columns() -> dict[str, dict[str, list[Any]]]:
             events["departure"].append(gtfs_time_to_epoch(SERVICE_DATE, dep))
             events["pickup"].append(1 if seq == len(stops) else 0)
             events["drop_off"].append(1 if seq == 1 else 0)
+            events["timepoint"].append(1)
     change_rules: dict[str, list[Any]] = {
         # asd-4 -> asd-m: train 3567 to metro 52 explicitly not allowed; then a generic
         # ut-5a -> ut-11a rule with a minimum time.

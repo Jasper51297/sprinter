@@ -5,8 +5,11 @@
  * (`domain/identity.ts`). It stops while the page is hidden and asks at once when it is shown
  * again after 60 s or more; it stops for good once every option it shows has left.
  *
- * A failure is shown and the next attempt waits the server's `Retry-After` when it gives one
- * (a rate limit), else 60 s again. A refusal (signed out, another account) ends the screen.
+ * A failure is shown and the next attempt by itself waits 60 s, or the server's `Retry-After`
+ * when that is longer (a busy server's 2 s never makes it ask sooner, and each attempt asks every
+ * page still ahead again). Refresh asks at once. A refusal (signed out, another account) ends the
+ * screen. After a refresh refused for its rate (429), nothing is asked by itself while `stopped`
+ * holds: the app keeps that until a refresh works again (Refresh) or a new search is made.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Epoch } from '../engine/api.ts';
@@ -31,6 +34,8 @@ export interface AutoRefresh {
   readonly failure: unknown;
   /** Whether it refreshes by itself now. */
   readonly running: boolean;
+  /** It does not refresh by itself after a rate limit (until Refresh works). */
+  readonly stopped: boolean;
   /** Ask again now (the Refresh button). */
   refreshNow(): Promise<void>;
 }
@@ -43,8 +48,10 @@ export function useAutoRefresh(options: {
   readonly answeredAt: Epoch | null;
   /** False once every option shown has left. */
   readonly ahead: boolean;
+  /** A refresh was refused for its rate: nothing is asked by itself. */
+  readonly stopped: boolean;
 }): AutoRefresh {
-  const { refresh, now, answeredAt, ahead } = options;
+  const { refresh, now, answeredAt, ahead, stopped } = options;
   const shown = useSyncExternalStore(subscribeVisibility, visible, () => true);
   const [refreshing, setRefreshing] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -64,9 +71,8 @@ export function useAutoRefresh(options: {
       setNotBefore(null);
     } catch (e) {
       setFailure(e);
-      const wait =
-        e instanceof ApiFailure && e.retryAfterS !== null ? e.retryAfterS : REFRESH_EVERY_S;
-      setNotBefore(now() + Math.max(1, wait));
+      const asked = e instanceof ApiFailure && e.retryAfterS !== null ? e.retryAfterS : 0;
+      setNotBefore(now() + Math.max(REFRESH_EVERY_S, asked));
     } finally {
       busy.current = false;
       setRefreshing(false);
@@ -74,7 +80,7 @@ export function useAutoRefresh(options: {
   }, [refresh, now]);
 
   const final = failure instanceof ApiFailure && FINAL.has(failure.kind);
-  const running = shown && ahead && answeredAt !== null && !final;
+  const running = shown && ahead && answeredAt !== null && !final && !stopped;
 
   useEffect(() => {
     if (!running || answeredAt === null) {
@@ -85,7 +91,7 @@ export function useAutoRefresh(options: {
     return () => clearTimeout(timer);
   }, [running, answeredAt, notBefore, now, refreshNow]);
 
-  return { refreshing, failure, running, refreshNow };
+  return { refreshing, failure, running, stopped, refreshNow };
 }
 
 /** Re-renders the component every `periodMs` (for countdowns and ages). */

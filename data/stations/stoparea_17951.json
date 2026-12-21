@@ -1,0 +1,26 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17951",
+ "name": "Hindeloopen",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993106","code":"1","mode":"rail","length_m":119.9,"access_points":[{"id":"node/12367981476","position_m":0.0,"lat":52.9464125,"lon":5.4230568,"level":null,"kind":"walk"}],"axis_start":{"lat":52.9464182,"lon":5.4230443},"axis_end":{"lat":52.9472657,"lon":5.4241587},"stop_boards":[]},
+  {"platform_id":"3964484","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3964485","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "3964484",
+  "3964485"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3964484: unmapped: no OSM bus platform within 150 m.",
+  "bus 3964485: unmapped: no OSM bus platform within 150 m.",
+  "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3964484, 1->bus 3964485, bus 3964484->1, bus 3964485->1."
+ ]
+}

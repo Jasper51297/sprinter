@@ -5,16 +5,21 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993623","code":"1","mode":"rail","length_m":242.4,"access_points":[{"id":"node/2006604392","position_m":238.2,"lat":51.9945557,"lon":5.8413022,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9956786,"lon":5.8383363},"axis_end":{"lat":51.9945234,"lon":5.8413423},"stop_boards":[{"position_m":78.4,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":123.7,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":187.8,"carriages":[2],"direction":"decreasing","track_ref":null}]},
-  {"platform_id":"2993624","code":"2","mode":"rail","length_m":248.3,"access_points":[{"id":"node/2006604365","position_m":246.0,"lat":51.9943989,"lon":5.8412742,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9955981,"lon":5.8382514},"axis_end":{"lat":51.9943941,"lon":5.8413104},"stop_boards":[]}
+  {"platform_id":"2993624","code":"2","mode":"rail","length_m":248.3,"access_points":[{"id":"node/2006604365","position_m":246.0,"lat":51.9943989,"lon":5.8412742,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9955981,"lon":5.8382514},"axis_end":{"lat":51.9943941,"lon":5.8413104},"stop_boards":[]},
+  {"platform_id":"3891441","code":null,"mode":"bus","length_m":3.1,"access_points":[],"axis_start":{"lat":51.9938659,"lon":5.8405299},"axis_end":{"lat":51.9938583,"lon":5.8405728},"stop_boards":[]},
+  {"platform_id":"3891442","code":null,"mode":"bus","length_m":12.2,"access_points":[],"axis_start":{"lat":51.9937381,"lon":5.8408974},"axis_end":{"lat":51.9936406,"lon":5.8409794},"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3891441: GTFS has no platform code for bus; matched by mode and proximity to way/1353797713 (nearest bus platform (7 m)).",
+  "bus 3891442: GTFS has no platform code for bus; matched by mode and proximity to way/1353797714 (nearest bus platform (8 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3891441, 1->bus 3891442, 2->bus 3891441, 2->bus 3891442, bus 3891441->1, bus 3891441->2, bus 3891442->1, bus 3891442->2.",
   "2 candidate paths failed the sanity or detour checks and were dropped.",
   "gate detour: 1 -> 2: 276 m path for a 17 m straight line (limit 202 m); the engine uses its heuristic [2993623 -> 2993624]",
   "gate detour: 2 -> 1: 276 m path for a 17 m straight line (limit 202 m); the engine uses its heuristic [2993624 -> 2993623]"

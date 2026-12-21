@@ -2,20 +2,35 @@
  "format_version": 1,
  "complex_id": "stoparea:18066",
  "name": "Den Helder Zuid",
- "coverage": "heuristic",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993016","code":"1","mode":"rail","length_m":274.3,"access_points":[],"axis_start":{"lat":52.9343103,"lon":4.7633854},"axis_end":{"lat":52.931943,"lon":4.7646096},"stop_boards":[]},
-  {"platform_id":"2993017","code":"2","mode":"rail","length_m":277.2,"access_points":[{"id":"node/12702712969","position_m":148.6,"lat":52.9330171,"lon":4.7638355,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.9342996,"lon":4.7631705},"axis_end":{"lat":52.9319061,"lon":4.7644047},"stop_boards":[]}
+  {"platform_id":"2993017","code":"2","mode":"rail","length_m":277.2,"access_points":[{"id":"node/12702712969","position_m":148.6,"lat":52.9330171,"lon":4.7638355,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.9342996,"lon":4.7631705},"axis_end":{"lat":52.9319061,"lon":4.7644047},"stop_boards":[]},
+  {"platform_id":"3030114","code":null,"mode":"bus","length_m":16.8,"access_points":[],"axis_start":{"lat":52.9324969,"lon":4.7646953},"axis_end":{"lat":52.9324423,"lon":4.7649296},"stop_boards":[]},
+  {"platform_id":"3888844","code":null,"mode":"bus","length_m":16.8,"access_points":[],"axis_start":{"lat":52.9324969,"lon":4.7646953},"axis_end":{"lat":52.9324423,"lon":4.7649296},"stop_boards":[]},
+  {"platform_id":"3888869","code":null,"mode":"bus","length_m":39.6,"access_points":[{"id":"node/705543737","position_m":37.3,"lat":52.9330155,"lon":4.7632059,"level":null,"kind":"walk"}],"axis_start":{"lat":52.9330187,"lon":4.7626498},"axis_end":{"lat":52.9330134,"lon":4.7632398},"stop_boards":[]},
+  {"platform_id":"3888870","code":null,"mode":"bus","length_m":39.6,"access_points":[{"id":"node/705543737","position_m":37.3,"lat":52.9330155,"lon":4.7632059,"level":null,"kind":"walk"}],"axis_start":{"lat":52.9330187,"lon":4.7626498},"axis_end":{"lat":52.9330134,"lon":4.7632398},"stop_boards":[]}
  ],
- "pairs": [],
+ "pairs": [
+  {"from_platform_id":"2993017","to_platform_id":"3888869","paths":[{"horizontal_m":40.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":2.22,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":4.4,"rise_m":-2.22,"label":"stairs down (direction unknown, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":35.6,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"street","safety_flags":[]},{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":148.6,"to_position_m":37.3}]},
+  {"from_platform_id":"2993017","to_platform_id":"3888870","paths":[{"horizontal_m":40.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":2.22,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":4.4,"rise_m":-2.22,"label":"stairs down (direction unknown, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":35.6,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"street","safety_flags":[]},{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":148.6,"to_position_m":37.3}]},
+  {"from_platform_id":"3888869","to_platform_id":"2993017","paths":[{"horizontal_m":40.7,"stairs_up_rise_m":2.22,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"street","safety_flags":[]},{"kind":"walk","length_m":35.6,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"stairs","length_m":4.4,"rise_m":2.22,"label":"stairs up (direction unknown, rise estimated from length)","safety_flags":[]}],"from_position_m":37.3,"to_position_m":148.6}]},
+  {"from_platform_id":"3888870","to_platform_id":"2993017","paths":[{"horizontal_m":40.7,"stairs_up_rise_m":2.22,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":2.4,"rise_m":0.0,"label":"street","safety_flags":[]},{"kind":"walk","length_m":35.6,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"stairs","length_m":4.4,"rise_m":2.22,"label":"stairs up (direction unknown, rise estimated from length)","safety_flags":[]}],"from_position_m":37.3,"to_position_m":148.6}]}
+ ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "1: OSM platform way/98722436 is not connected to any mapped pedestrian way.",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+  "bus 3030114: GTFS has no platform code for bus; matched by mode and proximity to way/1291332408 (nearest bus platform (1 m)).",
+  "bus 3888844: GTFS has no platform code for bus; matched by mode and proximity to way/1291332408 (nearest bus platform (4 m)).",
+  "bus 3888869: GTFS has no platform code for bus; matched by mode and proximity to way/1234580767 (nearest bus platform (4 m)).",
+  "bus 3888870: GTFS has no platform code for bus; matched by mode and proximity to way/1234580767 (nearest bus platform (4 m)).",
+  "14 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 1->bus 3030114, 1->bus 3888844, 1->bus 3888869, 1->bus 3888870, 2->1, 2->bus 3030114, 2->bus 3888844, bus 3030114->1, bus 3030114->2, bus 3888844->1, bus 3888844->2 (+2 more).",
+  "4 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: 2->bus 3888869, 2->bus 3888870, bus 3888869->2, bus 3888870->2.",
+  "4 pairs' best running path has stairs or an escalator whose direction OSM does not give; see segment labels: 2->bus 3888869, 2->bus 3888870, bus 3888869->2, bus 3888870->2."
  ]
 }

@@ -5,9 +5,10 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3989049","code":null,"mode":"bus","length_m":30.6,"access_points":[{"id":"node/6501105804","position_m":30.6,"lat":51.989803,"lon":4.453829,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9896233,"lon":4.4534886},"axis_end":{"lat":51.989803,"lon":4.453829},"stop_boards":[]},
   {"platform_id":"3989262","code":"1","mode":"metro","length_m":92.2,"access_points":[],"axis_start":{"lat":51.990633,"lon":4.4540952},"axis_end":{"lat":51.9898585,"lon":4.4545963},"stop_boards":[]},
   {"platform_id":"3989263","code":"2","mode":"metro","length_m":92.2,"access_points":[],"axis_start":{"lat":51.990594,"lon":4.4539353},"axis_end":{"lat":51.9898189,"lon":4.4544321},"stop_boards":[]}
  ],
@@ -15,8 +16,9 @@
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3989049: GTFS has no platform code for bus; matched by mode and proximity to way/692484676 (nearest bus platform (0 m)).",
   "1: OSM platform way/205402885 is not connected to any mapped pedestrian way.",
   "2: OSM platform way/205402884 is not connected to any mapped pedestrian way.",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 2->1."
+  "6 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3989049->1, bus 3989049->2, 1->bus 3989049, 1->2, 2->bus 3989049, 2->1."
  ]
 }

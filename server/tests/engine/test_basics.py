@@ -266,6 +266,10 @@ def test_the_snapshot_adapter_rejects_what_the_engine_cannot_use(tmp_path: Path)
             with_column("stop_events", "drop_off", first(255)),
             "stop_events row 0: drop_off 255 is not 0-3",
         ),
+        (
+            with_column("stop_events", "timepoint", first(2)),
+            "stop_events row 0: timepoint 2 is not 0 or 1",
+        ),
     ]
     for changed, message in cases:
         with pytest.raises(SnapshotFormatError, match=message):

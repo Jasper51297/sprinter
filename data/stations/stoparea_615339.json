@@ -5,11 +5,13 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3979985","code":null,"mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
-  {"platform_id":"3980403","code":null,"mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+  {"platform_id":"3980247","code":null,"mode":"bus","length_m":64.6,"access_points":[{"id":"node/13760276695","position_m":16.7,"lat":52.3772902,"lon":4.9122008,"level":null,"kind":"walk"},{"id":"node/13823582335","position_m":64.6,"lat":52.3772247,"lon":4.9128981,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3773133,"lon":4.9119582},"axis_end":{"lat":52.3772247,"lon":4.9128981},"stop_boards":[]},
+  {"platform_id":"3980403","code":null,"mode":"tram","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3980660","code":null,"mode":"bus","length_m":75.2,"access_points":[{"id":"node/2021794543","position_m":0.0,"lat":52.3772891,"lon":4.9130123,"level":null,"kind":"walk"}],"axis_start":{"lat":52.377284,"lon":4.9130108},"axis_end":{"lat":52.3771601,"lon":4.9140994},"stop_boards":[]}
  ],
  "pairs": [],
  "unmapped_platforms": [
@@ -19,7 +21,9 @@
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3979985: unmapped: no OSM tram platform within 150 m.",
+  "bus 3980247: GTFS has no platform code for bus; matched by mode and proximity to way/191591252 (nearest bus platform (21 m)).",
   "tram 3980403: unmapped: no OSM tram platform within 150 m.",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3979985->tram 3980403, tram 3980403->tram 3979985."
+  "bus 3980660: GTFS has no platform code for bus; matched by mode and proximity to way/191591247 (nearest bus platform (4 m)).",
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3979985->bus 3980247, tram 3979985->tram 3980403, tram 3979985->bus 3980660, bus 3980247->tram 3979985, bus 3980247->tram 3980403, tram 3980403->tram 3979985, tram 3980403->bus 3980247, tram 3980403->bus 3980660, bus 3980660->tram 3979985, bus 3980660->tram 3980403."
  ]
 }

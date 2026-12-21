@@ -75,7 +75,9 @@ export function checkStations(v: unknown): StationOption[] {
         s['aliases'].every((a) => typeof a === 'string') &&
         isNumOrNull(s['lat']) &&
         isNumOrNull(s['lon']) &&
-        typeof s['nearestExcluded'] === 'boolean',
+        typeof s['nearestExcluded'] === 'boolean' &&
+        Array.isArray(s['modes']) &&
+        s['modes'].every((m) => typeof m === 'string'),
     )
   ) {
     throw badResponse();

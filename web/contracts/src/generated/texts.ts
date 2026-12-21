@@ -20,6 +20,7 @@ export const RISK_DRIVER_PARAMS = {
   "no-delay-history.no-model": [],
   "no-delay-history.metro": [],
   "no-delay-history.tram": [],
+  "no-delay-history.bus": [],
   "no-delay-history.other-mode": [
     "mode"
   ],
@@ -56,7 +57,8 @@ export const RISK_DRIVER_PARAMS = {
   ],
   "position-unvalidated": [
     "source"
-  ]
+  ],
+  "bus-time-approximate": []
 } as const;
 
 /** Every code of an assumption (`TransferEstimate.assumptions[].code`). */
@@ -128,6 +130,11 @@ export const DIAGNOSIS_PARAMS = {
   "no-path.cancelled": [
     "trainNumber",
     "tripId"
+  ],
+  "no-path.mode-not-chosen": [
+    "trainNumber",
+    "tripId",
+    "mode"
   ],
   "no-path.does-not-call": [
     "trainNumber",

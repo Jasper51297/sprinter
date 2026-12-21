@@ -1,6 +1,6 @@
 # CLAUDE.md — Sprinter
 
-A Dutch train, metro and tram journey planner for people willing to run between platforms. It shows
+A Dutch train, metro, tram and bus journey planner for people willing to run between platforms. It shows
 the tight connections official planners discard, each presented as a *bet* (slack, chance of
 making it, cost of missing it). Read `docs/decisions.md` before changing anything structural.
 
@@ -52,8 +52,9 @@ code being written, delete it.
 
 1. **Time.** The engine uses UTC epoch seconds (`Epoch`). Europe/Amsterdam is for display only. Never use naive datetimes (ruff `DTZ` enforces this in Python).
 2. **GTFS times are not clock times.** They are offsets from local noon − 12 h of the service date, and they can exceed `24:00:00`. DST days (last Sunday of March/October) need their own tests.
-3. **Platform codes are strings** (`"5a"`, `"1-2"`, tram `"A"`). In GTFS-NL, `5`, `5a` and `5b` are *separate* stops under one `stoparea:*` parent. Metro platforms have no `platform_code`, and most tram stops have none either (80 of 1,275 do). Codes of different modes never mean one physical platform.
-   - **Train, metro and tram are often separate stop areas** (Rotterdam/Den Haag/Amsterdam Centraal, 16 in total for metro). The snapshot builder merges a metro-only area into the nearest rail station within 250 m, and tram areas by decision D31's rules, so a complex = one interchange. Some RET stop areas are literally named "Onbekend".
+3. **Platform codes are strings** (`"5a"`, `"1-2"`, tram `"A"`, bus `"B"`). In GTFS-NL, `5`, `5a` and `5b` are *separate* stops under one `stoparea:*` parent. Metro platforms have no `platform_code`, most tram stops have none either (80 of 1,275 do), and nor do most bus stops (1,650 of 41,996 do: A–M at bus stations). Bus stop names read "Town, Stop" ("Utrecht, Neude"); train, metro and tram names carry no town. Codes of different modes never mean one physical platform.
+   - **Train, metro, tram and bus are often separate stop areas** (Rotterdam/Den Haag/Amsterdam Centraal, 16 in total for metro). The snapshot builder merges a metro-only area into the nearest rail station within 250 m, and tram and bus areas by decisions D31 and D32's rules, so a complex = one interchange. Some RET stop areas are literally named "Onbekend".
+   - **A stop served by tram and bus is a tram platform** in the snapshot. Gates, door leads and change times follow the trips' modes (a bus there is a bus); what describes the stop itself (one physical platform, the street heuristic) follows the platform's.
    - **polars joins don't preserve row order and never match null keys.** Sort after joining; filter with predicates instead of anti-joining on nullable columns.
 4. **No secret ever reaches the client, the repo, or a `VITE_*` variable.**
    - The NS key lives only in the server's `.env` (gitignored; `.env.example` is the template).

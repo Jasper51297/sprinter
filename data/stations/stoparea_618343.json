@@ -5,18 +5,25 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3989399","code":null,"mode":"tram","length_m":31.9,"access_points":[{"id":"node/14085957739","position_m":2.0,"lat":51.9317997,"lon":4.4869887,"level":null,"kind":"walk"},{"id":"node/14085957736","position_m":30.0,"lat":51.9320284,"lon":4.487162,"level":null,"kind":"walk"}],"axis_start":{"lat":51.931778,"lon":4.4869936},"axis_end":{"lat":51.9320402,"lon":4.4871871},"stop_boards":[]},
-  {"platform_id":"3989427","code":null,"mode":"tram","length_m":31.8,"access_points":[{"id":"node/14085957713","position_m":1.7,"lat":51.9322764,"lon":4.4874887,"level":null,"kind":"walk"},{"id":"node/14085957714","position_m":29.9,"lat":51.9325122,"lon":4.4876474,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9322649,"lon":4.4874694},"axis_end":{"lat":51.932532,"lon":4.4876428},"stop_boards":[]}
+  {"platform_id":"3989427","code":null,"mode":"tram","length_m":31.8,"access_points":[{"id":"node/14085957713","position_m":1.7,"lat":51.9322764,"lon":4.4874887,"level":null,"kind":"walk"},{"id":"node/14085957714","position_m":29.9,"lat":51.9325122,"lon":4.4876474,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9322649,"lon":4.4874694},"axis_end":{"lat":51.932532,"lon":4.4876428},"stop_boards":[]},
+  {"platform_id":"3990687","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3990688","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3990687",
+  "3990688"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3989399: GTFS has no platform code for tram; matched by mode and proximity to way/1548651189 (nearest tram platform (0 m)).",
   "tram 3989427: GTFS has no platform code for tram; matched by mode and proximity to way/1548651191 (nearest tram platform (0 m)).",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3989399->tram 3989427, tram 3989427->tram 3989399."
+  "bus 3990687: unmapped: no OSM bus platform within 150 m.",
+  "bus 3990688: unmapped: no OSM bus platform within 150 m.",
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3989399->tram 3989427, tram 3989399->bus 3990687, tram 3989399->bus 3990688, tram 3989427->tram 3989399, tram 3989427->bus 3990687, tram 3989427->bus 3990688, bus 3990687->tram 3989399, bus 3990687->tram 3989427, bus 3990688->tram 3989399, bus 3990688->tram 3989427."
  ]
 }

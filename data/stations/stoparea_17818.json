@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:17818",
+ "name": "Bedum",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2992284","code":"1","mode":"rail","length_m":162.9,"access_points":[{"id":"node/5318932699","position_m":162.9,"lat":53.3069144,"lon":6.5926679,"level":null,"kind":"walk"}],"axis_start":{"lat":53.3064315,"lon":6.5903544},"axis_end":{"lat":53.3069101,"lon":6.5926708},"stop_boards":[{"position_m":36.5,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":80.6,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":121.4,"carriages":[2],"direction":"decreasing","track_ref":null}]},
+  {"platform_id":"4277311","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "4277311"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4277311: unmapped: no OSM bus platform within 150 m.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4277311, bus 4277311->1."
+ ]
+}

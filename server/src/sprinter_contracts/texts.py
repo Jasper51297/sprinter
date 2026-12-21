@@ -43,6 +43,7 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "no-delay-history.no-model": {},
     "no-delay-history.metro": {},
     "no-delay-history.tram": {},
+    "no-delay-history.bus": {},
     "no-delay-history.other-mode": {"mode": Mode},
     "no-delay-history.no-entry": {},
     "platform-not-confirmed": {},
@@ -58,6 +59,7 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "boards-after-whistle": {"intoS": int, "leadS": float},
     "estimate-short": {"shortS": int},
     "position-unvalidated": {"source": _POSITION_SOURCE},
+    "bus-time-approximate": {},
 }
 """Risk drivers (``Risk.drivers``). A code is the driver's ``kind``, or ``kind.variant`` when
 the kind has several sentences."""
@@ -102,6 +104,7 @@ ASSUMPTION_CODES: Final[dict[str, dict[str, Any]]] = {
 DIAGNOSIS_CODES: Final[dict[str, dict[str, Any]]] = {
     "no-path.unknown-station": {"complexId": str},
     "no-path.cancelled": _TRAIN,
+    "no-path.mode-not-chosen": {**_TRAIN, "mode": Mode},
     "no-path.does-not-call": {**_TRAIN, **_STATION},
     "no-path.no-alighting": {**_TRAIN, **_STATION},
     "no-path.no-boarding": {**_TRAIN, **_STATION},

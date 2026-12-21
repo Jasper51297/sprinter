@@ -12,6 +12,7 @@
 import type { Itinerary, RideLeg, SearchLookup, TransferLeg } from '@sprinter/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { OutcomeLogger } from '../components/OutcomeLogger.tsx';
+import { SlowSearchNote } from '../components/SlowSearchNote.tsx';
 import { failureText } from '../engine/http.ts';
 import {
   assessLive,
@@ -21,7 +22,13 @@ import {
   type LiveTarget,
   type Verdict,
 } from '../domain/live.ts';
-import { estimateLabel, platformLabel, tripLabel, whistleWarning } from '../domain/present.ts';
+import {
+  estimateLabel,
+  platformLabel,
+  tripLabel,
+  tripMode,
+  whistleWarning,
+} from '../domain/present.ts';
 import { formatClock, formatCountdown, formatSignedMinutes } from '../domain/time.ts';
 import { t } from '../i18n/index.ts';
 import { pollErrorText, startLivePolling, type LivePollState } from '../live/poller.ts';
@@ -30,7 +37,7 @@ import { adviceFor, shownItinerary, useCoach } from '../live/coach.ts';
 import { coachText } from '../domain/coach.ts';
 import { useWakeLock } from '../live/wake-lock.ts';
 import { href, navigate, type Group } from '../routes.ts';
-import { pickItinerary, useApp } from '../state.tsx';
+import { pickOption, useApp } from '../state.tsx';
 import { NotFound } from './ItineraryScreen.tsx';
 
 const NO_LEADS: Readonly<Record<string, number | undefined>> = {};
@@ -160,13 +167,16 @@ export function LiveScreen(props: {
   readonly leg: number;
 }) {
   const app = useApp();
-  const picked = pickItinerary(app, props.group, props.index);
-  const coach = useCoach(app.engine, app.search, picked, app.now, COACH_EVERY_MS);
+  // The option with the answer it came from (decision M20): its lookup, profile and snapshot.
+  const option = pickOption(app, props.group, props.index);
+  const picked = option?.it ?? null;
+  const view = option?.view ?? null;
+  const coach = useCoach(app.engine, view, picked, app.now, COACH_EVERY_MS);
   const it = picked === null ? null : shownItinerary(picked, coach);
   const advice = adviceFor(coach, props.leg);
   const candidate = it?.legs[props.leg];
   const leg = candidate?.kind === 'transfer' ? candidate : null;
-  const lookup = app.search?.lookup ?? null;
+  const lookup = view?.lookup ?? null;
   const leads = app.server.status?.doorCloseLeadS ?? NO_LEADS;
   const target = useMemo(
     () =>
@@ -177,9 +187,9 @@ export function LiveScreen(props: {
             leg,
             lookup,
             leads,
-            app.search?.query.profile.respectDoorCloseLead === true,
+            view?.query.profile.respectDoorCloseLead === true,
           ),
-    [it, leg, lookup, leads, app.search],
+    [it, leg, lookup, leads, view],
   );
   const poll = useLivePoll(target, app.user?.id ?? null, app.signedOut, app.accountChanged);
   const now = useTicker(app.now);
@@ -190,8 +200,8 @@ export function LiveScreen(props: {
 
   const first = target === null ? null : assessLive({ target, response: poll.response, now });
   const changedCode = first?.platform.changed === true ? first.platform.code : null;
-  const profile = app.search?.query.profile ?? null;
-  const snapshotId = app.search?.snapshotId ?? null;
+  const profile = view?.query.profile ?? null;
+  const snapshotId = view?.snapshotId ?? null;
   const engine = app.engine;
   const arrivalAt = target?.inbound.plannedArrival ?? null;
   // With coach advice the server holds both trains' compositions: name them, so the re-estimate
@@ -303,6 +313,7 @@ export function LiveScreen(props: {
               {searching ? t('live.searching') : t('live.searchAgain')}
             </button>
           )}
+          {re.problem.kind === 'snapshot-changed' && <SlowSearchNote busy={searching} />}
         </div>
       )}
       {a.afterWhistle && (
@@ -327,10 +338,10 @@ export function LiveScreen(props: {
                 : t('live.platformPlanned')}
           </span>
           <span className="live-big" data-testid="platform">
-            {/* A train's platform by its code; a metro platform or tram stop as it is called
-                ("metro platform", "stop A"), since no live data names it. */}
+            {/* A train's platform by its code; a metro platform, tram or bus stop as it is
+                called ("metro platform", "stop A"), since no live data names it. */}
             {a.platform.liveCode === null && lookup.platforms[leg.to.plannedIdx]?.mode !== 'rail'
-              ? platformLabel(lookup, leg.to.plannedIdx)
+              ? platformLabel(lookup, leg.to.plannedIdx, tripMode(lookup, leg.onwardTripIdx))
               : (a.platform.code ?? platformLabel(lookup, leg.to.plannedIdx))}
           </span>
         </div>

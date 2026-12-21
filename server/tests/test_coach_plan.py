@@ -197,23 +197,26 @@ def test_reasons_without_advice() -> None:
     assert [c["unavailable"] for c in out["changes"]] == ["no-position", "no-position"]
 
 
-def test_a_tram_has_no_train_number_so_its_side_has_no_advice() -> None:
-    """Trams carry no NS train number, so NS is never asked about them and their side of a change
-    has no advice (``no-train-number``); the train on the other side still gets its own."""
+@pytest.mark.parametrize("mode", ["tram", "bus"])
+def test_a_tram_or_bus_has_no_train_number_so_its_side_has_no_advice(mode: str) -> None:
+    """Trams and buses carry no NS train number, so NS is never asked about them and their side
+    of a change has no advice (``no-train-number``); the train on the other side still gets its
+    own."""
+    label = f"{mode.upper()} 1001"
     net = (
         network(modes=ALL_MODES)
-        .station("w", "W", [("1", "tram")], lat=LAT, lon=LON - 0.1)
+        .station("w", "W", [("1", mode)], lat=LAT, lon=LON - 0.1)
         .station("b", "B", ["1", "2"], lat=LAT, lon=LON)
         .station("c", "C", ["1", "2"], lat=LAT, lon=LON + 0.1)
         .station("e", "E", ["1"], lat=LAT, lon=LON + 0.2)
-        .trip("TRAM 1001", [("w", ("1", "tram"), "07:50"), ("b", "1", "08:00")], mode="tram")
+        .trip(label, [("w", ("1", mode), "07:50"), ("b", "1", "08:00")], mode=mode)
         .trip("IC 2002", [("b", "2", "08:02"), ("c", "1", "08:10")])
         .trip("IC 3003", [("c", "2", "08:12"), ("e", "1", "08:20")])
         .trip("IC 2004", [("b", "2", "08:10"), ("c", "1", "08:18")])
         .trip("IC 3005", [("c", "2", "08:30"), ("e", "1", "08:40")])
         .build()
     )
-    assert net.snapshot.trips[net.trip_idx("TRAM 1001")].train_number is None
+    assert net.snapshot.trips[net.trip_idx(label)].train_number is None
     engine = engine_of(net, maps())
     it, start = bet(engine, net)
     p = plan(engine, maps(), request(it, start), None, net.time("07:00"))

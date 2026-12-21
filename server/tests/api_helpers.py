@@ -35,6 +35,8 @@ from sprinter_api.guard import COOKIE
 from sprinter_api.limits import Limits, LimitSettings
 from sprinter_api.outcomes import OutcomeStore
 from sprinter_contracts.account import SignUpSettings
+from sprinter_contracts.realtime import OVERLAY_FILE, RealtimeOverlay
+from sprinter_data.realtime.overlay_file import overlay_bytes
 from sprinter_data.settings import Settings
 
 REPO = Path(__file__).resolve().parents[2]
@@ -107,12 +109,15 @@ def install_delay_model(data_dir: Path) -> None:
 _overlay_writes = itertools.count(1)
 
 
-def write_overlay(data_dir: Path, body: str | dict[str, Any]) -> Path:
-    """Write ``overlay.json`` with a modification time no earlier write had (file systems with
-    coarse timestamps would otherwise hide quick successive writes)."""
-    path = data_dir / "runtime" / "overlay.json"
+def write_overlay(data_dir: Path, body: bytes | dict[str, Any]) -> Path:
+    """Write the overlay file (``body`` as a ``RealtimeOverlay``'s JSON, or raw bytes) with a
+    modification time no earlier write had (file systems with coarse timestamps would otherwise
+    hide quick successive writes)."""
+    path = data_dir / "runtime" / OVERLAY_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
+    path.write_bytes(
+        body if isinstance(body, bytes) else overlay_bytes(RealtimeOverlay.model_validate(body))
+    )
     stamp = 1_700_000_000_000_000_000 + next(_overlay_writes) * 1_000_000
     os.utime(path, ns=(stamp, stamp))
     return path

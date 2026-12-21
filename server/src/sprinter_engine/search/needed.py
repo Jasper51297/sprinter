@@ -6,13 +6,14 @@ two for pass 2), with the same floating-point operations in the same order; NaN 
 allowed / no path". The property tests check the result.
 
 ``NeededTables`` holds, per engine: the official rules (grouped by inbound trip, then those for
-any trip), the modes, with the ticket gates of every pair of modes from ``gates_s``, and (built
+any trip), the modes, with the ticket gates of every pair of modes from ``gates_s``, and (taken
 on first use) the movement time of every platform pair for ``FLOOR_PROFILE``, the floor of the
-default change times (decision M18). Per
-profile (cached by value for the ``PROFILE_CACHE_SIZE`` most recently used): the movement time
-of every platform pair within a complex. Per profile id
-(same cache size), when the engine has a calibration: the profile's α, and β per time bucket
-for the pairs whose walk depends on the time of day.
+default change times (decision M18). The pair ids (``PairLayout``) are the snapshot's, and the
+movement time of every platform pair within a complex per profile comes from the transfer
+models' path catalog (``PathCatalog.movement``, cached there by value for the
+``PROFILE_CACHE_SIZE`` most recently used profiles), so engines whose models share a catalog
+share these tables. Per profile id (same cache size), when the engine has a calibration: the
+profile's α, and β per time bucket for the pairs whose walk depends on the time of day.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from ..lru import Lru
 from ..transfer.calibration import pair_key_prefix
 from ..transfer.conservative import FLOOR_PROFILE, ConservativeModel
 from ..transfer.modes import door_lead_s, gates_s
-from ..transfer.paths import PathCatalog
+from ..transfer.paths import pair_layout
 from ..transfer.personal import PersonalModel
 from ..types import F64, I32, I64, U8, MobilityProfile, TimetableSnapshot
 
@@ -35,6 +36,10 @@ KIND_COMBINED = 1
 KIND_PERSONAL = 2
 
 _BUCKETS = ("weekday-peak", "weekday-offpeak", "weekend")
+_NO_MOVEMENT: F64 = np.zeros(1, dtype=np.float64)
+"""The conservative pass reads no movement table; read-only like the real ones, so the search
+sees one array type."""
+_NO_MOVEMENT.flags.writeable = False
 
 
 class NeedArrays(NamedTuple):
@@ -100,29 +105,26 @@ class NeededTables:
         self.personal = personal
         self.conservative = conservative
         platforms = snapshot.platforms
-        self.platform_complex = np.fromiter(
-            (p.complex_idx for p in platforms), dtype=np.int32, count=len(platforms)
-        )
-        sizes = np.bincount(self.platform_complex, minlength=len(snapshot.complexes))
-        self.complex_size = sizes.astype(np.int32)
-        self.local_idx = np.zeros(len(platforms), dtype=np.int32)
-        seen = [0] * len(snapshot.complexes)
-        for i, c in enumerate(self.platform_complex):
-            self.local_idx[i] = seen[c]
-            seen[c] += 1
-        self.pair_base = np.zeros(len(snapshot.complexes), dtype=np.int64)
-        if len(sizes):
-            np.cumsum((sizes.astype(np.int64) ** 2)[:-1], out=self.pair_base[1:])
-        self.pair_count = int((sizes.astype(np.int64) ** 2).sum())
+        layout = pair_layout(snapshot)
+        self.platform_complex = layout.platform_complex
+        self.complex_size = layout.complex_size
+        self.local_idx = layout.local_idx
+        self.pair_base = layout.pair_base
+        self.pair_count = layout.pair_count
         # Global mode ids for trips, platforms and configured modes.
         modes: dict[str, int] = {}
 
         def mode_id(m: str) -> int:
             return modes.setdefault(m, len(modes))
 
-        self.trip_mode = np.array(
-            [mode_id(str(snapshot.routes[t.route_idx].mode)) for t in snapshot.trips],
-            dtype=np.int32,
+        route_mode = [str(r.mode) for r in snapshot.routes]
+        route_idx = snapshot.trips.route_idx
+        routes, first_row = np.unique(route_idx, return_index=True)
+        for r in routes[np.argsort(first_row, kind="stable")].tolist():
+            mode_id(route_mode[r])  # in order of first appearance among the trips
+        route_mode_id = np.array([modes.get(m, -1) for m in route_mode], dtype=np.int32)
+        self.trip_mode = (
+            route_mode_id[route_idx] if len(route_mode_id) else np.zeros(0, dtype=np.int32)
         )
         self.platform_mode = np.array([mode_id(str(p.mode)) for p in platforms], dtype=np.int32)
         for m in snapshot.modes.modes:
@@ -149,7 +151,6 @@ class NeededTables:
             dtype=np.float64,
         )
         self._rules()
-        self._movement: Lru[MobilityProfile, F64] = Lru()
         self._calibration: Lru[str, tuple[float, U8, F64]] = Lru()
         self._floor_movement: F64 | None = None
 
@@ -183,37 +184,16 @@ class NeededTables:
         )
 
     def movement(self, profile: MobilityProfile) -> F64:
-        """Movement seconds of every pair within a complex for this profile, indexed by pair id
-        (cached by value for the most recently used profiles)."""
-        cached = self._movement.get(profile)
-        if cached is None:
-            cached = self._movement_of(self.personal.catalog, profile)
-            self._movement.put(profile, cached)
-        return cached
+        """Movement seconds of every pair within a complex for this profile with the personal
+        model's paths, indexed by pair id (read-only; cached by the path catalog)."""
+        return self.personal.catalog.movement(profile)
 
     def floor_movement(self) -> F64:
         """Movement seconds of every pair within a complex for ``FLOOR_PROFILE`` with the
-        conservative model's paths (built once)."""
+        conservative model's paths (taken once)."""
         if self._floor_movement is None:
-            self._floor_movement = self._movement_of(self.conservative.catalog, FLOOR_PROFILE)
+            self._floor_movement = self.conservative.catalog.movement(FLOOR_PROFILE)
         return self._floor_movement
-
-    def _movement_of(self, catalog: PathCatalog, profile: MobilityProfile) -> F64:
-        movement = np.zeros(self.pair_count, dtype=np.float64)
-        by_complex: dict[int, list[int]] = {}
-        for i, ci in enumerate(self.platform_complex):
-            by_complex.setdefault(int(ci), []).append(i)
-        for c, members in by_complex.items():
-            base = int(self.pair_base[c])
-            size = len(members)
-            for a_local, a in enumerate(members):
-                for b_local, b in enumerate(members):
-                    selected = catalog.select(a, b, profile)
-                    assert selected is not None  # same complex: geometry always exists
-                    movement[base + a_local * size + b_local] = (
-                        selected.on_platform_s + selected.horizontal_s + selected.vertical_s
-                    )
-        return movement
 
     def _calibrated(self, profile_id: str) -> tuple[float, U8, F64]:
         cached = self._calibration.get(profile_id)
@@ -256,7 +236,7 @@ class NeededTables:
             local_idx=self.local_idx,
             complex_size=self.complex_size,
             pair_base=self.pair_base,
-            movement=self.movement(profile) if kind != KIND_CONSERVATIVE else np.zeros(1),
+            movement=self.movement(profile) if kind != KIND_CONSERVATIVE else _NO_MOVEMENT,
             trip_mode=self.trip_mode,
             platform_mode=self.platform_mode,
             is_rail=self.is_rail,

@@ -34,6 +34,8 @@ describe('search → results → transfer → outcome, on the server', () => {
         windowS: 3600,
         maxTransfers: 3,
         profileId: 'running',
+        // Decision D34: every search names the modes chosen (all of the timetable's here).
+        modes: ['bus', 'metro', 'rail', 'tram'],
       },
     ]);
     expect(
@@ -138,7 +140,7 @@ describe('search → results → transfer → outcome, on the server', () => {
       station: 'Rotterdam Centraal',
       fromPlatform: 'platform 6',
       toPlatform: 'platform 14',
-      inbound: 'Sprinter 5019',
+      inbound: 'S51 5019',
       onward: 'Intercity 28531',
     });
 

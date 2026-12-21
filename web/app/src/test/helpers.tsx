@@ -59,14 +59,15 @@ export function sharedChannel(): AuthChannel & { readonly announced: number } {
 /** The id of the account `memoryAccounts()` signs in. */
 export const ACCOUNT_ID = 'acct0001abcdefghijklmnop';
 
-/** Save a search as the app keeps it (`lastSearch`), received at `at`, for `accountId`. */
+/** Save a search as the app keeps it (`lastSearch`: its pages), received at `at`, for
+ * `accountId`. */
 export async function saveSearch(
   store: Store,
   view: SearchView = SAMPLE,
   at: Epoch = SAMPLE_NOW,
   accountId: string = ACCOUNT_ID,
 ) {
-  await store.set('lastSearch', { view, receivedAt: at, accountId });
+  await store.set('lastSearch', { pages: [{ view, receivedAt: at }], accountId });
 }
 
 export async function renderApp<

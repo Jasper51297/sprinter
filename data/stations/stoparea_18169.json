@@ -1,0 +1,26 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18169",
+ "name": "IJlst",
+ "coverage": "osm-partial",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2862017","code":"1","mode":"rail","length_m":119.6,"access_points":[{"id":"node/6408493593","position_m":67.5,"lat":53.0147825,"lon":5.6163333,"level":null,"kind":"walk"}],"axis_start":{"lat":53.0144201,"lon":5.6155205},"axis_end":{"lat":53.0151004,"lon":5.6169087},"stop_boards":[]},
+  {"platform_id":"4198673","code":null,"mode":"bus","length_m":15.1,"access_points":[{"id":"node/14131191115","position_m":0.6,"lat":53.014721,"lon":5.6167983,"level":null,"kind":"walk"}],"axis_start":{"lat":53.014721,"lon":5.6167853},"axis_end":{"lat":53.0148193,"lon":5.6169416},"stop_boards":[]},
+  {"platform_id":"4198674","code":null,"mode":"bus","length_m":15.3,"access_points":[{"id":"node/14131191109","position_m":15.2,"lat":53.0142345,"lon":5.61561,"level":null,"kind":"walk"}],"axis_start":{"lat":53.0141564,"lon":5.615422},"axis_end":{"lat":53.0142431,"lon":5.615601},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"2862017","to_platform_id":"4198674","paths":[{"horizontal_m":86.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":17.8,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"walk","length_m":4.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":7.2,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"walk","length_m":54.7,"rise_m":0.0,"label":"Zuidwesthoekweg (street)","safety_flags":[]},{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":67.5,"to_position_m":15.2}]},
+  {"from_platform_id":"4198674","to_platform_id":"2862017","paths":[{"horizontal_m":86.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":2.7,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":54.7,"rise_m":0.0,"label":"Zuidwesthoekweg (street)","safety_flags":[]},{"kind":"walk","length_m":7.2,"rise_m":0.0,"label":"path","safety_flags":[]},{"kind":"walk","length_m":4.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":17.8,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]}],"from_position_m":15.2,"to_position_m":67.5}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 4198673: GTFS has no platform code for bus; matched by mode and proximity to way/1553197818 (nearest bus platform (0 m)).",
+  "bus 4198674: GTFS has no platform code for bus; matched by mode and proximity to way/1553197817 (nearest bus platform (0 m)).",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4198673, bus 4198673->1."
+ ]
+}

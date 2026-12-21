@@ -1,0 +1,23 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:18199",
+ "name": "Stavoren",
+ "coverage": "heuristic",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"2993921","code":"1","mode":"rail","length_m":143.0,"access_points":[{"id":"node/2314955069","position_m":0.0,"lat":52.8866006,"lon":5.3594381,"level":null,"kind":"walk"},{"id":"node/11990121091","position_m":33.0,"lat":52.8866182,"lon":5.3599321,"level":null,"kind":"walk"},{"id":"node/2314955071","position_m":49.0,"lat":52.8866592,"lon":5.360161,"level":null,"kind":"walk"}],"axis_start":{"lat":52.8865792,"lon":5.3594442},"axis_end":{"lat":52.8868042,"lon":5.3615407},"stop_boards":[]},
+  {"platform_id":"3964404","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
+ ],
+ "pairs": [],
+ "unmapped_platforms": [
+  "3964404"
+ ],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3964404: unmapped: no OSM bus platform within 150 m.",
+  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3964404, bus 3964404->1."
+ ]
+}

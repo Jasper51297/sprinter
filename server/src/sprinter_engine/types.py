@@ -15,15 +15,17 @@ Conventions:
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal, cast, overload
 
 import numpy as np
 import numpy.typing as npt
 
 from sprinter_contracts.modes import ModeConfig
 from sprinter_contracts.station import PathFeatures
+
+from .columns import SortedIndex, StringColumn, readonly
 
 Epoch = int
 """UTC seconds since 1970-01-01."""
@@ -93,23 +95,168 @@ class Trip:
     event_count: int
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class TripTable(Sequence[Trip]):
+    """The snapshot's trips as columns, one row per trip (the fields of ``Trip``). Indexing gives
+    a ``Trip`` built from the row (a slice gives a tuple of them); ``id_index`` finds a trip's
+    row by its id. Numeric columns are read-only numpy arrays, string columns
+    ``StringColumn``s."""
+
+    id: StringColumn
+    gtfs_trip_id: StringColumn
+    route_idx: I32
+    service_date: StringColumn
+    train_number: StringColumn
+    realtime_trip_id: StringColumn
+    headsign: StringColumn
+    product: StringColumn
+    first_event: I32
+    event_count: I32
+    _index: list[TripIndex] = field(default_factory=list, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        for name in ("route_idx", "first_event", "event_count"):
+            object.__setattr__(self, name, readonly(getattr(self, name), np.int32))
+
+    @classmethod
+    def of(cls, trips: Iterable[Trip]) -> TripTable:
+        rows = list(trips)
+        return cls(
+            id=StringColumn.of(t.id for t in rows),
+            gtfs_trip_id=StringColumn.of(t.gtfs_trip_id for t in rows),
+            route_idx=np.array([t.route_idx for t in rows], dtype=np.int32),
+            service_date=StringColumn.of(t.service_date for t in rows),
+            train_number=StringColumn.of(t.train_number for t in rows),
+            realtime_trip_id=StringColumn.of(t.realtime_trip_id for t in rows),
+            headsign=StringColumn.of(t.headsign for t in rows),
+            product=StringColumn.of(t.product for t in rows),
+            first_event=np.array([t.first_event for t in rows], dtype=np.int32),
+            event_count=np.array([t.event_count for t in rows], dtype=np.int32),
+        )
+
+    def __len__(self) -> int:
+        return len(self.route_idx)
+
+    @overload
+    def __getitem__(self, i: int) -> Trip: ...
+    @overload
+    def __getitem__(self, i: slice) -> tuple[Trip, ...]: ...
+    def __getitem__(self, i: int | slice) -> Trip | tuple[Trip, ...]:
+        if isinstance(i, slice):
+            return tuple(self[r] for r in range(*i.indices(len(self))))
+        if i < 0:
+            i += len(self)
+        if not 0 <= i < len(self):
+            raise IndexError("trip index out of range")
+        return Trip(
+            id=cast(str, self.id[i]),
+            gtfs_trip_id=cast(str, self.gtfs_trip_id[i]),
+            route_idx=int(self.route_idx[i]),
+            service_date=cast(str, self.service_date[i]),
+            train_number=self.train_number[i],
+            realtime_trip_id=self.realtime_trip_id[i],
+            headsign=self.headsign[i],
+            product=self.product[i],
+            first_event=int(self.first_event[i]),
+            event_count=int(self.event_count[i]),
+        )
+
+    def __iter__(self) -> Iterator[Trip]:
+        return (self[i] for i in range(len(self)))
+
+    @property
+    def id_index(self) -> TripIndex:
+        """Trip id → row, built on first use and kept with the table."""
+        if not self._index:
+            self._index.append(TripIndex(self.id))
+        return self._index[0]
+
+    @property
+    def nbytes(self) -> int:
+        strings = (
+            self.id, self.gtfs_trip_id, self.service_date, self.train_number,
+            self.realtime_trip_id, self.headsign, self.product,
+        )  # fmt: skip
+        numbers = (self.route_idx, self.first_event, self.event_count)
+        return sum(s.nbytes for s in strings) + sum(int(a.nbytes) for a in numbers)
+
+
+class TripIndex(Mapping[str, int]):
+    """Trip id → row in the trips table, as ``{t.id: i for i, t in enumerate(trips)}`` would
+    answer (the last row wins for an id given twice), searched in the id column instead of held
+    in a dict. ``find`` looks up many ids at once."""
+
+    __slots__ = ("_ids", "_sorted")
+
+    def __init__(self, ids: StringColumn) -> None:
+        self._ids = ids
+        self._sorted = SortedIndex(ids)
+
+    def find(self, ids: Sequence[str]) -> I32:
+        """Per id, its row (-1 when there is no such trip)."""
+        return self._sorted.find(ids)
+
+    def find_encoded(self, offsets: I64, data: U8) -> I32:
+        """``find`` for ids given as UTF-8 bytes in one array with ``len + 1`` offsets."""
+        return self._sorted.find_encoded(offsets, data)
+
+    def __getitem__(self, trip_id: str) -> int:
+        row = self._sorted.get(trip_id) if isinstance(trip_id, str) else None
+        if row is None:
+            raise KeyError(trip_id)
+        return row
+
+    def get(self, trip_id: str, default: Any = None) -> Any:
+        row = self._sorted.get(trip_id) if isinstance(trip_id, str) else None
+        return default if row is None else row
+
+    def __contains__(self, trip_id: object) -> bool:
+        return isinstance(trip_id, str) and self._sorted.get(trip_id) is not None
+
+    def __iter__(self) -> Iterator[str]:
+        seen = self._sorted
+        for row in range(len(self._ids)):
+            trip_id = self._ids[row]
+            if trip_id is not None and seen.get(trip_id) == row:
+                yield trip_id
+
+    def __len__(self) -> int:
+        return sum(1 for _ in self)
+
+
 @dataclass(frozen=True, slots=True)
 class StopEvents:
-    """Stop events as parallel columns. Row i = one stop of one trip. Times are int64 epochs."""
+    """Stop events as parallel columns. Row i = one stop of one trip. Times are epochs (whole
+    seconds) as float64, the type the search reads. The columns are read-only numpy arrays,
+    converted to these types when given otherwise."""
 
     trip_idx: I32
     seq: I32
     platform_idx: I32
-    arrival: I64
-    departure: I64
+    arrival: F64
+    departure: F64
     pickup: U8
     """GTFS pickup_type: 0 = can board."""
     drop_off: U8
     """GTFS drop_off_type: 0 = can alight."""
+    timepoint: U8
+    """GTFS timepoint: 1 = the published times are exact, 0 = they are an estimate (decision
+    D32: a bus may leave such a stop early)."""
+
+    def __post_init__(self) -> None:
+        for name, dtype in _EVENT_TYPES:
+            object.__setattr__(self, name, readonly(getattr(self, name), dtype))
 
     @property
     def length(self) -> int:
         return len(self.trip_idx)
+
+
+_EVENT_TYPES = (
+    ("trip_idx", np.int32), ("seq", np.int32), ("platform_idx", np.int32),
+    ("arrival", np.float64), ("departure", np.float64),
+    ("pickup", np.uint8), ("drop_off", np.uint8), ("timepoint", np.uint8),
+)  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,9 +283,14 @@ class TimetableSnapshot:
     complexes: tuple[Complex, ...]
     platforms: tuple[Platform, ...]
     routes: tuple[Route, ...]
-    trips: tuple[Trip, ...]
+    trips: TripTable
+    """Given as a sequence of ``Trip``, it is stored as a ``TripTable``."""
     events: StopEvents
     change_rules: tuple[ChangeRule, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.trips, TripTable):
+            object.__setattr__(self, "trips", TripTable.of(self.trips))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -391,6 +543,10 @@ class RiskInput:
     unvalidated_positions: tuple[PositionSource, ...] = ()
     """The sources of train positions the estimate used that do not give a known risk
     (``transfer.vehicle.position_trusted``; decision D30)."""
+    onward_timepoint: bool = field(kw_only=True)
+    """False when the onward trip's published departure where it is boarded is an estimate
+    (``StopEvents.timepoint`` 0; decision D32). Required (keyword only), so no caller can
+    leave it out and have an approximate bus time count as exact."""
 
 
 # ---------------------------------------------------------------------------------------------
@@ -446,12 +602,19 @@ class Query:
     earlier_s: int = 0
     """Leaving after: also consider departures up to this many seconds before ``depart_after``,
     but none before the caller's clock (decision M17). Ignored when arriving by."""
+    modes: tuple[Mode, ...] | None = None
+    """The modes whose trips the search may board (decision D34), sorted and each once; None:
+    every mode. The official options, the bets and their fallbacks all keep to them."""
 
     def __post_init__(self) -> None:
         if (self.depart_after is None) == (self.arrive_by is None):
             raise ValueError("a query has either depart_after or arrive_by, not both or neither")
         if self.earlier_s < 0:
             raise ValueError("earlier_s must not be negative")
+        if self.modes is not None and (
+            not self.modes or list(self.modes) != sorted(set(self.modes))
+        ):
+            raise ValueError("modes must be None or a non-empty sorted tuple, each mode once")
 
 
 @dataclass(frozen=True, slots=True)

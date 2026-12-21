@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:624467",
  "name": "Oosteinde",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185147","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3185148","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031466","code":null,"mode":"tram","length_m":81.5,"access_points":[{"id":"node/1565270001","position_m":0.0,"lat":52.0793804,"lon":4.3864241,"level":null,"kind":"stairs"},{"id":"node/1565269872@way 143047570","position_m":43.1,"lat":52.0790908,"lon":4.3868469,"level":"way 143047570","kind":"lift"},{"id":"node/1565269765","position_m":81.5,"lat":52.0788357,"lon":4.387226,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.0793801,"lon":4.3864235},"axis_end":{"lat":52.0788353,"lon":4.3872253},"stop_boards":[]},
   {"platform_id":"4031467","code":null,"mode":"tram","length_m":81.0,"access_points":[{"id":"node/1565270013","position_m":0.0,"lat":52.0794563,"lon":4.3865609,"level":null,"kind":"stairs"},{"id":"node/1565269962@way 143047581","position_m":43.1,"lat":52.0791617,"lon":4.3869733,"level":"way 143047581","kind":"lift"},{"id":"node/1565269780","position_m":81.0,"lat":52.0789148,"lon":4.3873588,"level":null,"kind":"stairs"}],"axis_start":{"lat":52.0794542,"lon":4.3865572},"axis_end":{"lat":52.0789124,"lon":4.3873546},"stop_boards":[]}
  ],
@@ -15,11 +17,17 @@
   {"from_platform_id":"4031466","to_platform_id":"4031467","paths":[{"horizontal_m":24.0,"stairs_up_rise_m":5.3,"stairs_down_rise_m":5.17,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":10.6,"rise_m":5.3,"label":"stairs up (direction from layers, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":18.4,"rise_m":0.0,"label":"Oosteinde (footway)","safety_flags":[]},{"kind":"stairs","length_m":10.3,"rise_m":-5.17,"label":"stairs down (direction from layers, rise estimated from length)","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":16.2,"stairs_up_rise_m":7.83,"stairs_down_rise_m":7.95,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":15.7,"rise_m":7.83,"label":"stairs up (direction from layers, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":16.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":15.9,"rise_m":-7.95,"label":"stairs down (direction from layers, rise estimated from length)","safety_flags":[]}],"from_position_m":81.5,"to_position_m":81.0}]},
   {"from_platform_id":"4031467","to_platform_id":"4031466","paths":[{"horizontal_m":24.0,"stairs_up_rise_m":5.17,"stairs_down_rise_m":5.3,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":10.3,"rise_m":5.17,"label":"stairs up (direction from layers, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":18.4,"rise_m":0.0,"label":"Oosteinde (footway)","safety_flags":[]},{"kind":"walk","length_m":5.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":10.6,"rise_m":-5.3,"label":"stairs down (direction from layers, rise estimated from length)","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0},{"horizontal_m":16.2,"stairs_up_rise_m":7.95,"stairs_down_rise_m":7.83,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":15.9,"rise_m":7.95,"label":"stairs up (direction from layers, rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":16.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"stairs","length_m":15.7,"rise_m":-7.83,"label":"stairs down (direction from layers, rise estimated from length)","safety_flags":[]}],"from_position_m":81.0,"to_position_m":81.5}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185147",
+  "3185148"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185147: unmapped: no OSM bus platform within 150 m.",
+  "bus 3185148: unmapped: no OSM bus platform within 150 m.",
   "tram 4031466: GTFS has no platform code for tram; matched by mode and proximity to way/143047570 (nearest tram platform (4 m)).",
   "tram 4031467: GTFS has no platform code for tram; matched by mode and proximity to way/143047581 (nearest tram platform (4 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185147->tram 4031466, bus 3185147->tram 4031467, bus 3185148->tram 4031466, bus 3185148->tram 4031467, tram 4031466->bus 3185147, tram 4031466->bus 3185148, tram 4031467->bus 3185147, tram 4031467->bus 3185148.",
   "2 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: tram 4031466->tram 4031467, tram 4031467->tram 4031466."
  ]
 }

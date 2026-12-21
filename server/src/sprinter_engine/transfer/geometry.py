@@ -1,5 +1,11 @@
 """Heuristic platform-to-platform geometry, used when no station artefact covers a pair
-(docs/transfer-model.md, "Heuristic fallback")."""
+(docs/transfer-model.md, "Heuristic fallback").
+
+The rules read the platforms' own modes, not the modes of the vehicles that call there: they
+describe the stops. A GTFS-NL stop served by both tram and bus is a tram platform in the
+snapshot, so a bus at tram stop 5a and a tram at tram stop 5b use one physical platform. The
+street rule takes tram and bus stops alike (``STREET_MODES``), so it is the same whichever of
+those vehicles a change uses."""
 
 from __future__ import annotations
 
@@ -15,6 +21,7 @@ from .constants import (
     HEURISTIC_RAIL_RAIL,
     HEURISTIC_SAME_PLATFORM,
     HEURISTIC_STREET,
+    STREET_MODES,
 )
 
 EARTH_RADIUS_M = 6371008.8
@@ -70,23 +77,32 @@ def same_physical_platform(from_idx: int, to_idx: int, from_: Platform, to: Plat
     )
 
 
-def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> PathFeatures:
-    """The heuristic path between two platforms of one complex: one physical platform, rail ↔
-    rail, tram ↔ tram (street level, decision M16), or any other pair."""
+def heuristic_numbers(
+    from_idx: int, to_idx: int, from_: Platform, to: Platform
+) -> tuple[float, float, float]:
+    """(horizontal metres, stairs up rise, stairs down rise) of the heuristic path between two
+    platforms of one complex: one physical platform, rail ↔ rail, two street-level stops (tram
+    or bus, decisions M16 and M19), or any other pair. The path has no escalator and no lift."""
     straight = straight_m(from_, to)
     if same_physical_platform(from_idx, to_idx, from_, to):
         rule = HEURISTIC_SAME_PLATFORM
     elif from_.mode == "rail" and to.mode == "rail":
         rule = HEURISTIC_RAIL_RAIL
-    elif from_.mode == "tram" and to.mode == "tram":
+    elif from_.mode in STREET_MODES and to.mode in STREET_MODES:
         rule = HEURISTIC_STREET
     else:
         rule = HEURISTIC_OTHER
+    return max(rule.min_m, rule.factor * straight), rule.up_m, rule.down_m
+
+
+def heuristic_path(from_idx: int, to_idx: int, from_: Platform, to: Platform) -> PathFeatures:
+    """The heuristic path between two platforms of one complex (``heuristic_numbers``)."""
+    horizontal_m, up_m, down_m = heuristic_numbers(from_idx, to_idx, from_, to)
     # Not validated: a far-away platform gives a long heuristic walk rather than an error.
     return PathFeatures.model_construct(
-        horizontal_m=max(rule.min_m, rule.factor * straight),
-        stairs_up_rise_m=rule.up_m,
-        stairs_down_rise_m=rule.down_m,
+        horizontal_m=horizontal_m,
+        stairs_up_rise_m=up_m,
+        stairs_down_rise_m=down_m,
         escalators=[],
         lifts=0,
         safety_flags=[],

@@ -187,14 +187,9 @@ def test_single_stop_trip_has_no_direction() -> None:
     e = stop_of(net, "IC 2002", "2")
     trip = snap.trips[net.trip_idx("IC 2002")]
     lonely = replace(snap, trips=(*snap.trips[:1], replace(trip, event_count=1)))
-    lonely = replace(
-        lonely,
-        events=replace(
-            snap.events,
-            trip_idx=snap.events.trip_idx.copy(),
-        ),
-    )
-    lonely.events.trip_idx[e] = 0
+    trip_idx = snap.events.trip_idx.copy()
+    trip_idx[e] = 0
+    lonely = replace(lonely, events=replace(snap.events, trip_idx=trip_idx))
     first = replace(trip, first_event=e, event_count=1)
     lonely = replace(lonely, trips=(first,))
     assert travel_direction(lonely, e, station().platforms[1]) is None

@@ -28,6 +28,7 @@ export const explain = {
   'explain.driver.noDelayModel': 'geen vertragingsmodel geladen',
   'explain.driver.noDelayMetro': 'nog geen vertragingshistorie voor de metro',
   'explain.driver.noDelayTram': 'nog geen vertragingshistorie voor de tram',
+  'explain.driver.noDelayBus': 'nog geen vertragingshistorie voor de bus',
   'explain.driver.noDelayOtherMode':
     'nog geen vertragingshistorie voor deze vervoerssoort ({mode})',
   'explain.driver.noDelayEntry':
@@ -52,6 +53,8 @@ export const explain = {
     'haalt de overstaptijd van NS ({official}); je profiel heeft hier geen looproute',
   'explain.driver.positionUnvalidated':
     'de positie van de trein {source} is nog niet getoetst aan waar treinen stoppen, dus de kans wordt niet geschat',
+  'explain.driver.busTimeApproximate':
+    'de tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken, dus de kans wordt niet geschat',
   'explain.driver.estimateShort': 'je schatting heeft {short} meer nodig dan de beschikbare tijd',
   'explain.driver.boardsAfterWhistle':
     'instappen {into} binnen de laatste {lead} voor vertrek: de vervoerder staat dat niet toe en de deuren kunnen al sluiten',
@@ -75,7 +78,7 @@ export const explain = {
     'geschatte indeling van het station: geen stationskaart voor deze twee sporen',
   'explain.assumption.lift': 'gaat met een lift: er is geen route met trappen of roltrappen',
   'explain.assumption.gates':
-    'inclusief {seconds} om uit en in te checken bij de poortjes of incheckpalen (een overstap tussen trein, metro of tram)',
+    'inclusief {seconds} om uit en in te checken bij de poortjes of incheckpalen (een overstap tussen trein, metro, tram of bus)',
   'explain.assumption.learnedSpeed':
     'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×{factor} (uit {outcomes})',
   'explain.assumption.learnedSpeedAndPair':

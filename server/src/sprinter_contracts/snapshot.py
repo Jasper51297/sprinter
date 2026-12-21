@@ -153,6 +153,12 @@ SNAPSHOT_TABLES: tuple[ArrowTableSpec, ...] = (
             _c("departure", "uint32", "Departure, epoch seconds UTC."),
             _c("pickup", "uint8", "GTFS pickup_type (0 regular, 1 none, 2/3 arrange)."),
             _c("drop_off", "uint8", "GTFS drop_off_type (0 regular, 1 none, 2/3 arrange)."),
+            _c(
+                "timepoint",
+                "uint8",
+                "GTFS timepoint: 1 = the times are exact (also when the feed leaves it empty), "
+                "0 = they are an estimate.",
+            ),
         ],
     ),
     ArrowTableSpec(

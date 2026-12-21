@@ -18,6 +18,8 @@
   between the run's start and ``board_until``; patterns without such trips are skipped, and a
   platform's patterns (numbered by first departure) are not scanned past the first that starts
   after ``board_until``.
+- Modes: the patterns of a mode left out (``SearchSpec.modes_left_out``, decision D34) are never
+  queued, so their trips are never boarded; a pattern's trips share one mode.
 - Destination pruning: a label is dropped when a destination label with no more trains and no
   worse band arrives no later.
 The order in which labels, route entries and patterns are visited decides ties, so changing it
@@ -81,7 +83,7 @@ def slack_band(slack_s: float) -> int:
     return 0 if slack_s >= 120 else 1 if slack_s >= 60 else 2 if slack_s >= 30 else 3
 
 
-_slack_band = njit(cache=False)(slack_band)
+_slack_band = njit(cache=False, nogil=True)(slack_band)
 
 
 class Options(NamedTuple):
@@ -102,6 +104,8 @@ class Options(NamedTuple):
     board_until: float
     single_run: bool
     """One run stands for every departure from its seed time on (see ``SearchSpec``)."""
+    mode_allowed: U8
+    """Per value of ``TTArrays.trip_mode_idx``: 1 = its trips may be boarded (decision D34)."""
 
 
 class State(NamedTuple):
@@ -215,7 +219,7 @@ def new_state(tt: TTArrays, n_complexes: int, max_trips: int, room: int) -> Stat
 # ---------------------------------------------------------------------------------------------
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _days_from_civil(year: float, month: float, day: float) -> float:
     y = year - 1 if month <= 2 else year
     era = math.floor(y / 400)
@@ -225,7 +229,7 @@ def _days_from_civil(year: float, month: float, day: float) -> float:
     return era * 146097 + doe - 719468
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _year_of_days(days: float) -> float:
     z = days + 719468
     era = math.floor(z / 146097)
@@ -239,7 +243,7 @@ def _year_of_days(days: float) -> float:
     return yoe + era * 400 + (1 if month <= 2 else 0)
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _last_sunday(year: float, month: float) -> float:
     last_day = (
         _days_from_civil(year + 1 if month == 12 else year, 1 if month == 12 else month + 1, 1) - 1
@@ -247,7 +251,7 @@ def _last_sunday(year: float, month: float) -> float:
     return last_day - (last_day + 4) % 7
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _offset(epoch: float) -> float:
     year = _year_of_days(math.floor(epoch / DAY_S))
     start = _last_sunday(year, 3) * DAY_S + 3600
@@ -255,7 +259,7 @@ def _offset(epoch: float) -> float:
     return 7200.0 if start <= epoch < end else 3600.0
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _local(epoch: float) -> tuple[float, float]:
     """(weekday, second of day) in Europe/Amsterdam."""
     local = epoch + _offset(epoch)
@@ -263,7 +267,7 @@ def _local(epoch: float) -> tuple[float, float]:
     return (days + 4) % 7, local - days * DAY_S
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def bucket_index(epoch: float) -> int:
     """0 weekday-peak, 1 weekday-offpeak, 2 weekend (time_ams.time_bucket)."""
     weekday, s = _local(epoch)
@@ -274,7 +278,7 @@ def bucket_index(epoch: float) -> int:
     return 1
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def next_mark(epoch: float) -> float:
     weekday, s = _local(epoch)
     if weekday == 0 or weekday == 6:
@@ -305,7 +309,7 @@ def next_mark(epoch: float) -> float:
 # ---------------------------------------------------------------------------------------------
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _comparable(
     a_cls: int, a_trip: int, a_flags: int, a_arr: float,
     b_cls: int, b_trip: int, b_flags: int, b_arr: float, horizon: float,
@@ -319,7 +323,7 @@ def _comparable(
     )
 
 
-@njit(cache=False)
+@njit(cache=False, nogil=True)
 def _kernel(
     tt: TTArrays, n: NeedArrays, o: Options, s: State,
     seed_platform: I32, seed_time: F64, seed_trip: I32, seed_via: U8,
@@ -396,6 +400,7 @@ def _kernel(
     horizon = o.horizon
     board_until = o.board_until
     single_run = o.single_run
+    mode_allowed = o.mode_allowed
     # -- the state
     ints = s.ints
     lab_arr = s.lab_arr
@@ -532,6 +537,9 @@ def _kernel(
                         # A platform's patterns are in order of their first departure.
                         if pat_start[pat] > board_until:
                             break
+                        # Decision D34: a pattern's trips share one mode; skip a mode left out.
+                        if mode_allowed[trip_mode_idx[pat_trips[pat_trip_start[pat]]]] == 0:
+                            continue
                         # Only patterns with a trip in this run's time range (computed once per
                         # run: the trips from the first that still leaves at or after the run's
                         # start somewhere, to the last that leaves at or before board_until
@@ -1171,6 +1179,16 @@ class SearchSpec:
     """One run stands for every departure from its seed time on (the run after the query
     window), so at the origin it boards as after a transfer: also later trips that an official
     rule further along can make better."""
+    modes_left_out: tuple[int, ...] = ()
+    """Values of ``TTArrays.trip_mode_idx`` whose trips are never boarded (decision D34)."""
+
+
+def mode_allowed(left_out: tuple[int, ...]) -> U8:
+    """Per mode index (``TTArrays.trip_mode_idx`` is uint8): 1 unless the index is left out."""
+    allowed = np.ones(256, dtype=np.uint8)
+    for m in left_out:
+        allowed[m] = 0
+    return allowed
 
 
 def search(
@@ -1195,6 +1213,7 @@ def search(
         horizon=float(spec.rule_horizon_s),
         board_until=float(spec.board_until),
         single_run=spec.single_run,
+        mode_allowed=mode_allowed(spec.modes_left_out),
     )
     platforms = np.array([sd.platform for sd in seeds], dtype=np.int32)
     times = np.array([sd.time for sd in seeds], dtype=np.float64)

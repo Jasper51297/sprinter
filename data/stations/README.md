@@ -1,12 +1,15 @@
 # Station maps
 
-Walking paths between the platforms of every station complex with two or more platforms, built
-from OpenStreetMap by `make stations` (method, gates and coverage: `docs/station-coverage.md`).
+Walking paths between the platforms of every station complex with two or more platforms, at
+least one of them a train, metro or tram platform, built from OpenStreetMap by `make stations`
+for the targets in `data/fixtures/station-targets/targets.csv` (method, gates and coverage:
+`docs/station-coverage.md`). A map routes every ordered pair of its platforms except two bus
+stops.
 
 | File | Content |
 |---|---|
 | `stoparea_*.json` | One station artefact per complex (contract `server/src/sprinter_contracts/station.py`; path semantics `docs/transfer-model.md`). The engine reads these. |
-| `transfer-times.csv` | One row per ordered platform pair of every artefact. |
+| `transfer-times.csv` | One row per ordered platform pair of every artefact, except pairs of two bus stops. |
 | `coverage.csv` | One row per artefact. |
 | `stop-boards.csv` | One row per NS stop board of every platform. |
 | `overrides/` | Corrections checked on site (`docs/station-coverage.md`, "Overrides"). |
@@ -40,9 +43,9 @@ without a code last).
 
 | Column | Meaning |
 |---|---|
-| `station` | IFF code of the station; the complex id for a complex without one (metro and tram only) |
+| `station` | IFF code of the station; the complex id for a complex without one (metro, tram and bus only) |
 | `name` | Station name |
-| `from`, `to` | Platform code; a platform without a code (metro, most tram stops) is `metro <stop id>` or `tram <stop id>` |
+| `from`, `to` | Platform code; a platform without a code (metro, most tram and bus stops) is `metro <stop id>`, `tram <stop id>` or `bus <stop id>` |
 | `from_id`, `to_id` | GTFS stop ids of the platforms |
 | `geometry` | `osm` or `osm+manual` (an override is used): the artefact has paths for the pair. `heuristic`: it has none, and the engine uses its heuristic geometry (risk unknown, decision R3) |
 | `reason` | Why a `heuristic` row has no path: `unmapped` (a platform has no OSM platform), `no-path` (OSM does not connect the platforms), or `gate-platform-far`, `gate-platform-ambiguous`, `gate-sanity`, `gate-detour`, `gate-slow` (a plausibility gate rejected a platform's match or every path of the pair). Empty for mapped pairs. |
@@ -60,9 +63,9 @@ Rows are ordered by station name.
 |---|---|
 | `station`, `name` | As in `transfer-times.csv` |
 | `complex_id` | Complex id in the timetable snapshot (also the artefact's file name) |
-| `coverage` | `osm-routed` (every platform mapped, every pair has a path), `osm-partial` (some pairs have paths), `heuristic` (none) |
+| `coverage` | `osm-routed` (every platform mapped, every pair it routes has a path), `osm-partial` (some pairs have paths), `heuristic` (none) |
 | `platforms`, `mapped` | GTFS platforms of the complex; of those, matched to an OSM platform |
-| `pairs`, `routed` | Ordered platform pairs; of those, with OSM paths |
+| `pairs`, `routed` | Ordered platform pairs the map routes (all but pairs of two bus stops); of those, with OSM paths |
 | `rise_estimated` | Routed pairs whose running best path has a rise estimated from mapped length |
 | `rise_estimated_share` | `rise_estimated` / `routed`, two decimals; empty without routed pairs |
 | `direction_unknown` | Routed pairs whose running best path has a stair or escalator of unknown direction |

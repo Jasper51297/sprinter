@@ -1,0 +1,25 @@
+{
+ "format_version": 1,
+ "complex_id": "stoparea:615235",
+ "name": "Hoofdweg",
+ "coverage": "osm-routed",
+ "osm_timestamp": "2026-12-14T21:21:21Z",
+ "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
+ "builder_version": "osm-6",
+ "on_platform_default_m": 20.0,
+ "platforms": [
+  {"platform_id":"3979823","code":null,"mode":"bus","length_m":17.7,"access_points":[{"id":"node/14457387707","position_m":13.9,"lat":52.3643253,"lon":4.8525593,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3643237,"lon":4.852355},"axis_end":{"lat":52.3643258,"lon":4.8526156},"stop_boards":[]},
+  {"platform_id":"3980593","code":null,"mode":"tram","length_m":63.2,"access_points":[{"id":"node/14457387702","position_m":0.0,"lat":52.3642246,"lon":4.8537048,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3642246,"lon":4.8537048},"axis_end":{"lat":52.3642323,"lon":4.8546347},"stop_boards":[]}
+ ],
+ "pairs": [
+  {"from_platform_id":"3979823","to_platform_id":"3980593","paths":[{"horizontal_m":102.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":24.0,"rise_m":0.0,"label":"Postjesweg (street)","safety_flags":[]},{"kind":"walk","length_m":7.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":10.4,"rise_m":0.0,"label":"Postjesweg (street)","safety_flags":[]},{"kind":"crossing","length_m":20.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.4,"rise_m":0.0,"label":"Postjesweg (street)","safety_flags":[]},{"kind":"crossing","length_m":10.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":7.2,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":13.9,"to_position_m":0.0}]},
+  {"from_platform_id":"3980593","to_platform_id":"3979823","paths":[{"horizontal_m":102.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":7.2,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":10.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":17.4,"rise_m":0.0,"label":"Postjesweg (street)","safety_flags":[]},{"kind":"crossing","length_m":20.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":10.4,"rise_m":0.0,"label":"Postjesweg (street)","safety_flags":[]},{"kind":"walk","length_m":7.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":24.0,"rise_m":0.0,"label":"Postjesweg (street)","safety_flags":[]},{"kind":"walk","length_m":5.0,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":13.9}]}
+ ],
+ "unmapped_platforms": [],
+ "notes": [
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3979823: GTFS has no platform code for bus; matched by mode and proximity to way/1590384578 (nearest bus platform (0 m)).",
+  "tram 3980593: GTFS has no platform code for tram; matched by mode and proximity to way/1590384576 (nearest tram platform (2 m)).",
+  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): bus 3979823->tram 3980593, tram 3980593->bus 3979823."
+ ]
+}

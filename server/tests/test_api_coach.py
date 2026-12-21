@@ -177,6 +177,11 @@ def test_coach_advice_for_a_bet(
     caplog.set_level(logging.INFO)
     view = search(app, ids_by_code(fixture_snapshot))
     it = rotterdam_bet(view)
+    # Decision D34: the modes must be modes of the timetable, as in a search.
+    for bad in (["ferry"], ["rail", "bus"]):
+        r = app.post("/api/coach", json=coach_body(view, it, modes=bad), headers=AUTH)
+        assert (r.status_code, r.json()["code"]) == (422, "invalid-request"), bad
+        assert r.json()["fields"] == ["body.modes"]
     r = app.post("/api/coach", json=coach_body(view, it), headers=AUTH)
     assert r.status_code == 200, r.text
     coach = CoachView.model_validate_json(r.content)  # the contract describes the answer
@@ -267,6 +272,63 @@ def test_coach_for_an_official_option_changes_only_your_estimate(
     direct = next(it for it in view["result"]["baseline"] if it["transfers"] == 0)
     r = app.post("/api/coach", json=coach_body(view, direct), headers=AUTH)
     assert r.json() == {"itinerary": direct, "changes": [], "updated": False}
+
+
+def test_routing_routes_run_in_their_accounts_turn(
+    data_dir: Path, ns: FakeVirtualTrain, fixture_snapshot: Path
+) -> None:
+    """Search, re-estimate and both steps of coach advice name their account to the slots, so
+    one account holds at most one slot (``EngineHost.run``), and each builds the account's
+    planner (which may build its engine) in the threadpool, in the account's turn."""
+    with running_app(
+        data_dir,
+        clock=lambda: MONDAY_0700,
+        sprinter_stations_dir=data_dir / "stations",
+        ns_api_key=KEY,
+        ns_transport=httpx.MockTransport(ns),
+    ) as (client, host):
+        accounts: list[str | None] = []
+        run = host.run
+
+        async def spy(fn: Any, *args: Any, account: str | None = None) -> Any:
+            accounts.append(account)
+            return await run(fn, *args, account=account)
+
+        host.run = spy  # type: ignore[method-assign]
+        built: list[tuple[bool, bool]] = []
+        planner = host.planner
+
+        def planner_spy(account_id: str, loaded: Any) -> Any:
+            try:
+                asyncio.get_running_loop()
+                on_loop = True
+            except RuntimeError:
+                on_loop = False
+            turn = host._turns.get(account_id)
+            built.append((on_loop, turn is not None and turn.lock.locked()))
+            return planner(account_id, loaded)
+
+        host.planner = planner_spy  # type: ignore[method-assign]
+        view = search(client, ids_by_code(fixture_snapshot))
+        it = rotterdam_bet(view)
+        assert client.post("/api/coach", json=coach_body(view, it), headers=AUTH).status_code == 200
+        transfer = it["legs"][1]
+        platform = view["lookup"]["platforms"][str(transfer["to"]["plannedIdx"])]["code"]
+        re_body = {
+            "complexIdx": transfer["complexIdx"],
+            "fromPlatformIdx": transfer["from"]["plannedIdx"],
+            "toPlatformCode": platform,
+            "inboundTripIdx": transfer["inboundTripIdx"],
+            "onwardTripIdx": transfer["onwardTripIdx"],
+            "at": it["legs"][0]["arrival"],
+            "profileId": "running",
+            "snapshotId": view["snapshotId"],
+        }
+        assert client.post("/api/reestimate", json=re_body, headers=AUTH).status_code == 200
+        me = client.get("/api/auth/state").json()["account"]["id"]
+    assert accounts == [me] * 4  # the search, coach advice's two steps, the re-estimate
+    # The search, coach advice's first step and the re-estimate: off the loop, in the turn.
+    assert built == [(False, True)] * 3
 
 
 def test_coach_without_positions_answers_the_itinerary_as_sent(

@@ -102,7 +102,7 @@ from .accounts.routes import account_router, auth_router, favourites_router, pro
 from .accounts.store import AccountStore, Session
 from .auth import DeviceAuth
 from .calibration import read_settings, write_settings
-from .coach import NS_TIMEOUT_S, CoachBudgetSpent, CoachService, TrainKey
+from .coach import NS_TIMEOUT_S, CoachBudgetSpent, CoachPlan, CoachService, TrainKey
 from .deps import Services, client, full_session, store_call
 from .engine_host import CalibrationPending, EngineHost, HostOptions, ViewUnavailable
 from .errors import ApiProblem, error_response, field_path, problem_response, schema_names
@@ -281,6 +281,17 @@ async def _watch(host: EngineHost) -> None:
             log.warning("engine data check failed (%s)", type(exc).__name__)
 
 
+async def _watch_overlay(host: EngineHost) -> None:
+    """Look for a new realtime overlay every ``overlay_check_every_s`` seconds (its timetable is
+    built in the background)."""
+    while True:
+        await asyncio.sleep(host.options.overlay_check_every_s)
+        try:
+            host.check_overlay()
+        except Exception as exc:  # keep watching
+            log.warning("overlay check failed (%s)", type(exc).__name__)
+
+
 async def _clean(svc: Services) -> None:
     """Delete inactive accounts and ended sessions at start and every ``CLEANUP_EVERY_S``."""
     while True:
@@ -345,7 +356,11 @@ def create_app(
             coach_ns = NsClient(settings.ns_api_key, transport=ns_transport, timeout_s=NS_TIMEOUT_S)
             state["coach"] = CoachService(coach_ns, budget=svc.limits.coach_ns_budget.spend)
         await asyncio.to_thread(host.check, force=True)
-        tasks = [asyncio.create_task(_watch(host)), asyncio.create_task(_clean(svc))]
+        tasks = [
+            asyncio.create_task(_watch(host)),
+            asyncio.create_task(_watch_overlay(host)),
+            asyncio.create_task(_clean(svc)),
+        ]
         try:
             yield
         finally:
@@ -442,7 +457,7 @@ def create_app(
         def plan() -> bytes:
             return host.search(host.planner(account_id, loaded), body, profile)
 
-        return json_bytes(await host.run(guarded(plan, "search")))
+        return json_bytes(await host.run(guarded(plan, "search"), account=account_id))
 
     @api.post("/reestimate", dependencies=[Depends(routing_limits)])
     async def reestimate(body: ReestimateRequest, current: Account) -> Response:
@@ -463,7 +478,7 @@ def create_app(
         def estimate() -> bytes:
             return host.reestimate(host.planner(account_id, loaded), body, profile, held)
 
-        return json_bytes(await host.run(guarded(estimate, "re-estimate")))
+        return json_bytes(await host.run(guarded(estimate, "re-estimate"), account=account_id))
 
     @api.post("/coach", dependencies=[Depends(routing_limits)])
     async def coach(request: Request, current: Account) -> Response:
@@ -478,8 +493,12 @@ def create_app(
         )
         loaded = await host.ready()
         await host.fit_for(account_id, loaded)
-        planner = host.planner(account_id, loaded)
-        plan = await host.run(guarded(host.coach_plan, "coach advice"), planner, body)
+
+        def plan_rides() -> CoachPlan:
+            # The planner may build the account's engine: in the threadpool, in its turn.
+            return host.coach_plan(host.planner(account_id, loaded), body)
+
+        plan = await host.run(guarded(plan_rides, "coach advice"), account=account_id)
         try:
             trains = await service.trains(plan.keys, account_id)
         except CoachBudgetSpent as exc:
@@ -490,7 +509,7 @@ def create_app(
                 retry_after_s=exc.retry_after_s,
             ) from None
         answer = guarded(host.coach_answer, "coach advice")
-        return json_bytes(await host.run(answer, plan, trains, profile))
+        return json_bytes(await host.run(answer, plan, trains, profile, account=account_id))
 
     @api.get("/status")
     def status(current: Account) -> JSONResponse:

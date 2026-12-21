@@ -23,6 +23,8 @@ export const results = {
   'results.updating': 'Updating…',
   'results.autoOn': 'It updates by itself every minute while this screen is open.',
   'results.autoOff': 'It no longer updates by itself: every option shown has left.',
+  'results.autoStopped':
+    'It does not update by itself after too many requests: press Refresh to update it.',
   'results.autoPaused': 'Not updated: {reason} It tries again by itself.',
   'results.refreshFailed': 'Not updated: {reason}',
   'results.arriveByTime': 'Arrive by {time} · profile {profile}',
@@ -49,7 +51,8 @@ export const results = {
   'results.window': 'searched departures {from}–{to}',
   'results.emptyPast':
     'Nothing leaving now or later arrives by {time}. Choose a later time, or leave after a time instead.',
-  'results.emptyUnreachable': 'No trains, metros or trams connect these two stations.',
+  'results.emptyUnreachable':
+    'No rides of the modes chosen in Settings connect these two stations.',
   'results.noBets': 'No tighter connections for this profile.',
 
   // Bet cards and baseline rows (components/Options.tsx).
@@ -183,6 +186,22 @@ export const results = {
   'results.metroPlatform': 'metro platform',
   'results.tramStop': 'tram stop',
   'results.tramStopCode': 'stop {code}',
+  'results.busStop': 'bus stop',
+  'results.busStopCode': 'stop {code}',
+  'results.modeLine': '{mode} {line}',
+  'results.trainLine': '{line} {number}',
+  'results.trainLineProduct': '{product} {line} {number}',
+  'results.rideToward': '{ride} → {headsign}',
+
+  // Earlier and later options (decision M20).
+  'results.more.earlier': 'Earlier options',
+  'results.more.later': 'Later options',
+  'results.more.added': { one: '{count} more option.', other: '{count} more options.' },
+  'results.more.nothing': 'Nothing more leaves between {from} and {to}.',
+  'results.more.nothingAtAll': 'No more options found.',
+  'results.more.earlierLeft': 'Earlier departures have left.',
+  'results.more.full':
+    'That is as much as one search shows: {count} more hours. Plan a new search for other times.',
 
   // Realtime (domain/realtime.ts).
   'results.realtime.unavailable': 'live data unavailable',

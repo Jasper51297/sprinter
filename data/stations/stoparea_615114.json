@@ -2,12 +2,13 @@
  "format_version": 1,
  "complex_id": "stoparea:615114",
  "name": "Van der Madeweg",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3980007","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3980501","code":"3","mode":"metro","length_m":169.2,"access_points":[{"id":"node/4267981289","position_m":94.1,"lat":52.3299378,"lon":4.929932,"level":null,"kind":"stairs"},{"id":"node/4711908172","position_m":162.5,"lat":52.3294051,"lon":4.9304457,"level":null,"kind":"walk"},{"id":"node/1925159876","position_m":163.7,"lat":52.3293788,"lon":4.9304044,"level":null,"kind":"stairs"},{"id":"node/1925159891@area way/90061870","position_m":169.2,"lat":52.3293534,"lon":4.9304952,"level":"area way/90061870","kind":"lift"}],"axis_start":{"lat":52.3306721,"lon":4.9292333},"axis_end":{"lat":52.3293439,"lon":4.9304686},"stop_boards":[]},
   {"platform_id":"3980635","code":"4","mode":"metro","length_m":168.7,"access_points":[{"id":"node/4267934492","position_m":92.8,"lat":52.3300116,"lon":4.9301265,"level":null,"kind":"stairs"},{"id":"node/4711908162","position_m":157.3,"lat":52.3295127,"lon":4.9306175,"level":null,"kind":"walk"},{"id":"node/1925159872","position_m":158.1,"lat":52.3294889,"lon":4.9305726,"level":null,"kind":"stairs"},{"id":"node/1043843155@area way/90061723","position_m":168.6,"lat":52.3294214,"lon":4.9306938,"level":"area way/90061723","kind":"lift"}],"axis_start":{"lat":52.3307366,"lon":4.9294377},"axis_end":{"lat":52.3294135,"lon":4.9306724},"stop_boards":[]},
   {"platform_id":"3980803","code":"1","mode":"metro","length_m":169.2,"access_points":[{"id":"node/4267981289","position_m":94.1,"lat":52.3299378,"lon":4.929932,"level":null,"kind":"stairs"},{"id":"node/4711908172","position_m":162.5,"lat":52.3294051,"lon":4.9304457,"level":null,"kind":"walk"},{"id":"node/1925159876","position_m":163.7,"lat":52.3293788,"lon":4.9304044,"level":null,"kind":"stairs"},{"id":"node/1925159891@area way/90061870","position_m":169.2,"lat":52.3293534,"lon":4.9304952,"level":"area way/90061870","kind":"lift"}],"axis_start":{"lat":52.3306721,"lon":4.9292333},"axis_end":{"lat":52.3293439,"lon":4.9304686},"stop_boards":[]},
@@ -27,8 +28,12 @@
   {"from_platform_id":"3981387","to_platform_id":"3980635","paths":[{"horizontal_m":12.1,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":12.1,"rise_m":0.0,"label":"same platform (Van der Madeweg): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"3981387","to_platform_id":"3980803","paths":[{"horizontal_m":15.7,"stairs_up_rise_m":1.48,"stairs_down_rise_m":1.46,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":6.8,"rise_m":1.48,"label":"stairs up (18 steps)","safety_flags":[]},{"kind":"walk","length_m":15.7,"rise_m":0.0,"label":"footway (bridge)","safety_flags":[]},{"kind":"stairs","length_m":7.3,"rise_m":-1.46,"label":"stairs down (18 steps)","safety_flags":[]}],"from_position_m":92.8,"to_position_m":94.1},{"horizontal_m":16.0,"stairs_up_rise_m":6.02,"stairs_down_rise_m":8.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"stairs","length_m":17.0,"rise_m":-8.0,"label":"stairs down (rise estimated from length)","safety_flags":[]},{"kind":"walk","length_m":16.0,"rise_m":0.0,"label":"pedestrian area","safety_flags":[]},{"kind":"stairs","length_m":12.0,"rise_m":6.02,"label":"stairs up (rise estimated from length)","safety_flags":[]}],"from_position_m":158.1,"to_position_m":163.7}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3980007"
+ ],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3980007: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3980007->3, bus 3980007->4, bus 3980007->1, bus 3980007->2, 3->bus 3980007, 4->bus 3980007, 1->bus 3980007, 2->bus 3980007."
  ]
 }

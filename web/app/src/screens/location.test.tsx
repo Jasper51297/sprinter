@@ -1,9 +1,11 @@
-// "Use my location" in the station fields (decision D26): the nearest station is worked out on
-// the phone and the position is never sent; a refused or missing position is said plainly.
-// Also: a station found by another name it is known by (an alias).
+// "Use my location" in the station fields (decision D26): the nearest stop and the nearest train
+// station are worked out on the phone and the position is never sent; a refused or missing
+// position is said plainly. Also: a station found by another name it is known by (an alias).
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguageChoice } from '../i18n/index.ts';
+import { STATIONS } from '../test/fixtures.ts';
 import { freshStore, renderApp } from '../test/helpers.tsx';
 import { fixtureEngine, memoryAccounts } from '../test/server.ts';
 
@@ -38,7 +40,7 @@ afterEach(() => {
 });
 
 describe('use my location', () => {
-  it('picks the nearest station on the phone and sends only the station', async () => {
+  it('picks the nearest stop, offers the nearest train station, and sends only the station', async () => {
     const user = userEvent.setup();
     const asked = fakeGeolocation(null);
     const engine = fixtureEngine();
@@ -48,8 +50,17 @@ describe('use my location', () => {
     await user.click(await screen.findByLabelText('From'));
     await user.click(screen.getByRole('option', { name: 'Use my location' }));
     expect(asked).toHaveLength(1);
+    // The nearest stop is a bus stop; the nearest train station is offered next to it.
+    expect(screen.getByLabelText('From')).toHaveValue('Schiedam, Broersvest');
+    expect(screen.getByText('Nearest stop: Schiedam, Broersvest, 10 m away.')).toBeVisible();
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Use the nearest train station: Schiedam Centrum, 30 m away',
+      }),
+    );
     expect(screen.getByLabelText('From')).toHaveValue('Schiedam Centrum');
     expect(screen.getByText('Nearest station: Schiedam Centrum, 30 m away.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /nearest train station/ })).toBeNull();
     expect(
       screen.getByText(
         'Your location stays on this phone: only the station goes to your Sprinter server.',
@@ -78,7 +89,39 @@ describe('use my location', () => {
     await renderApp();
     await user.click(await screen.findByLabelText('To'));
     await user.keyboard('{ArrowDown}{Enter}');
-    expect(screen.getByLabelText('To')).toHaveValue('Schiedam Centrum');
+    expect(screen.getByLabelText('To')).toHaveValue('Schiedam, Broersvest');
+  });
+
+  it('says "nearest station" with no other button when the nearest stop is a train station', async () => {
+    const user = userEvent.setup();
+    fakeGeolocation(null);
+    const engine = fixtureEngine({
+      stations: STATIONS.filter((s) => s.name !== 'Schiedam, Broersvest'),
+    });
+    await renderApp({ engine });
+    await user.click(await screen.findByLabelText('From'));
+    await user.click(screen.getByRole('option', { name: 'Use my location' }));
+    expect(screen.getByLabelText('From')).toHaveValue('Schiedam Centrum');
+    expect(screen.getByText('Nearest station: Schiedam Centrum, 30 m away.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /nearest train station/ })).toBeNull();
+  });
+
+  it('is in Dutch with a Dutch phone', async () => {
+    setLanguageChoice('nl');
+    const user = userEvent.setup();
+    fakeGeolocation(null);
+    await renderApp();
+    await user.click(await screen.findByLabelText('Van'));
+    await user.click(screen.getByRole('option', { name: 'Gebruik mijn locatie' }));
+    expect(
+      screen.getByText('Dichtstbijzijnde halte: Schiedam, Broersvest, op 10 m.'),
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Neem het dichtstbijzijnde treinstation: Schiedam Centrum, op 30 m',
+      }),
+    );
+    expect(screen.getByText('Dichtstbijzijnde station: Schiedam Centrum, op 30 m.')).toBeVisible();
   });
 
   it('says so when the position is refused, and when it is not available', async () => {

@@ -5,18 +5,25 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3988982","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"3989493","code":null,"mode":"tram","length_m":34.1,"access_points":[{"id":"node/8645213950","position_m":0.0,"lat":51.9349209,"lon":4.3584418,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9349196,"lon":4.3584419},"axis_end":{"lat":51.9350207,"lon":4.3589108},"stop_boards":[]},
-  {"platform_id":"3989496","code":null,"mode":"tram","length_m":33.9,"access_points":[{"id":"node/8645213951","position_m":0.0,"lat":51.9348404,"lon":4.3584892,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9348404,"lon":4.3584891},"axis_end":{"lat":51.9349494,"lon":4.3589508},"stop_boards":[]}
+  {"platform_id":"3989496","code":null,"mode":"tram","length_m":33.9,"access_points":[{"id":"node/8645213951","position_m":0.0,"lat":51.9348404,"lon":4.3584892,"level":null,"kind":"walk"}],"axis_start":{"lat":51.9348404,"lon":4.3584891},"axis_end":{"lat":51.9349494,"lon":4.3589508},"stop_boards":[]},
+  {"platform_id":"3990012","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3988982",
+  "3990012"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3988982: unmapped: no OSM bus platform within 150 m.",
   "tram 3989493: GTFS has no platform code for tram; matched by mode and proximity to way/134243458 (nearest tram platform (1 m)).",
   "tram 3989496: GTFS has no platform code for tram; matched by mode and proximity to way/932640259 (nearest tram platform (0 m)).",
-  "2 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3989493->tram 3989496, tram 3989496->tram 3989493."
+  "bus 3990012: unmapped: no OSM bus platform within 150 m.",
+  "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3988982->tram 3989493, bus 3988982->tram 3989496, tram 3989493->bus 3988982, tram 3989493->tram 3989496, tram 3989493->bus 3990012, tram 3989496->bus 3988982, tram 3989496->tram 3989493, tram 3989496->bus 3990012, bus 3990012->tram 3989493, bus 3990012->tram 3989496."
  ]
 }

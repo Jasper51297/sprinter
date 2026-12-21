@@ -14,9 +14,10 @@ import {
   decisiveTransfer,
   estimateLabel,
   platformLabel,
+  rideLabel,
   riskText,
   stationName,
-  tripLabel,
+  tripMode,
   whistleWarning,
 } from '../domain/present.ts';
 import { formatClock, formatDuration } from '../domain/time.ts';
@@ -25,7 +26,7 @@ import { t } from '../i18n/index.ts';
 import { coachShortText } from '../domain/coach.ts';
 import { adviceFor, shownItinerary, useCoach } from '../live/coach.ts';
 import { href, type Group } from '../routes.ts';
-import { pickItinerary, useApp } from '../state.tsx';
+import { pickOption, useApp } from '../state.tsx';
 
 function stationOfPlatform(lookup: SearchLookup, platformIdx: number): string {
   const p = lookup.platforms[platformIdx];
@@ -55,21 +56,25 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
   const app = useApp();
   useTicker(5000);
   const now = app.now();
-  const picked: Itinerary | null = pickItinerary(app, props.group, props.index);
-  const coach = useCoach(app.engine, app.search, picked, app.now);
+  // The option with the answer it came from (decision M20): its lookup, time mode and search.
+  const option = pickOption(app, props.group, props.index);
+  const picked: Itinerary | null = option?.it ?? null;
+  const view = option?.view ?? null;
+  const coach = useCoach(app.engine, view, picked, app.now);
   const it = picked === null ? null : shownItinerary(picked, coach);
   // Refreshes by itself while this option departs ahead; it stays selected afterwards.
   const auto = useAutoRefresh({
     refresh: app.refreshSearch,
     now: app.now,
     answeredAt: app.searchAt,
+    stopped: app.autoRefreshStopped,
     ahead: it !== null && it.departure > now,
   });
-  if (it === null || app.search === null) {
+  if (it === null || view === null) {
     return <NotFound />;
   }
-  const { lookup } = app.search;
-  const mode = app.search.timeMode;
+  const { lookup } = view;
+  const mode = view.timeMode;
   const decisive = decisiveTransfer(it);
   const decisiveIdx = decisive === null ? -1 : it.legs.indexOf(decisive);
   return (
@@ -120,14 +125,22 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
         {it.legs.map((leg, i) =>
           leg.kind === 'ride' ? (
             <li key={i} className="leg ride">
-              <strong>{tripLabel(lookup, leg.tripIdx)}</strong>
+              <strong>{rideLabel(lookup, leg.tripIdx)}</strong>
               <span>
                 {formatClock(leg.departure)} {stationOfPlatform(lookup, leg.from.plannedIdx)},{' '}
-                {platformLabel(lookup, leg.from.actualIdx ?? leg.from.plannedIdx)}
+                {platformLabel(
+                  lookup,
+                  leg.from.actualIdx ?? leg.from.plannedIdx,
+                  tripMode(lookup, leg.tripIdx),
+                )}
               </span>
               <span>
                 {formatClock(leg.arrival)} {stationOfPlatform(lookup, leg.to.plannedIdx)},{' '}
-                {platformLabel(lookup, leg.to.actualIdx ?? leg.to.plannedIdx)}
+                {platformLabel(
+                  lookup,
+                  leg.to.actualIdx ?? leg.to.plannedIdx,
+                  tripMode(lookup, leg.tripIdx),
+                )}
               </span>
             </li>
           ) : (
@@ -139,8 +152,12 @@ export function ItineraryScreen(props: { readonly group: Group; readonly index: 
               </strong>
               <span>
                 {t('results.transferLine', {
-                  from: platformLabel(lookup, leg.from.plannedIdx),
-                  to: platformLabel(lookup, leg.to.plannedIdx),
+                  from: platformLabel(
+                    lookup,
+                    leg.from.plannedIdx,
+                    tripMode(lookup, leg.inboundTripIdx),
+                  ),
+                  to: platformLabel(lookup, leg.to.plannedIdx, tripMode(lookup, leg.onwardTripIdx)),
                   available: formatDuration(leg.availableS),
                   slack: Math.round(leg.slackS),
                 })}

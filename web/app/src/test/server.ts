@@ -9,6 +9,7 @@ import {
   FAVOURITE_LIMITS,
   type AccountEvent,
   type AccountSettings,
+  type AccountSettingsUpdate,
   type AdminAccount,
   type AuditEntry,
   type AuthState,
@@ -21,6 +22,7 @@ import {
   type LinkCreated,
   type LinkView,
   type MobilityProfile,
+  type Mode,
   type OutcomeExport,
   type PasskeyView,
   type ProfilesView,
@@ -67,6 +69,9 @@ export interface FixtureOptions {
   readonly coach?: (request: CoachRequest) => Promise<CoachView>;
 }
 
+/** The earlier departures the server searches when a request names none (decision M17). */
+export const DEFAULT_EARLIER_S = 1800;
+
 /** The server's answer to coach advice without an NS key. */
 export const NOT_CONFIGURED = (): ApiFailure =>
   new ApiFailure('unavailable', 'not configured', 503, 'not-configured');
@@ -93,6 +98,10 @@ export function sampleFor(
       windowS: request.windowS ?? view.query.windowS,
       maxTransfers: request.maxTransfers ?? view.query.maxTransfers,
       profile: profiles[request.profileId],
+      // As the server: leaving after, 30 min of earlier departures unless the request names
+      // them (decision M17); the modes the request chose (decision D34).
+      earlierS: arriveBy === null ? (request.earlierS ?? DEFAULT_EARLIER_S) : 0,
+      modes: request.modes ?? null,
     },
   };
 }
@@ -435,6 +444,8 @@ export interface AccountsOptions {
   readonly favourites?: readonly Favourite[];
   /** Whether the first-run walkthrough was seen (default true). */
   readonly onboarded?: boolean;
+  /** The modes the account leaves out of its searches (default none). */
+  readonly excludedModes?: readonly Mode[];
 }
 
 /** Accounts in memory with the server's rules, as `AccountApi` and `AdminApi`. */
@@ -453,7 +464,7 @@ export interface AccountsFake {
   favourites: FavouriteView[];
   readonly favouriteWrites: (readonly Favourite[])[];
   settings: AccountSettings;
-  readonly settingsWrites: AccountSettings[];
+  readonly settingsWrites: AccountSettingsUpdate[];
   accounts: AdminAccount[];
   links: LinkView[];
   signUpSettings: SignUpSettings;
@@ -536,7 +547,10 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
     profileWrites: [],
     favourites: (options.favourites ?? []).map(favouriteView),
     favouriteWrites: [],
-    settings: { onboarded: options.onboarded ?? true },
+    settings: {
+      onboarded: options.onboarded ?? true,
+      excludedModes: [...(options.excludedModes ?? [])],
+    },
     settingsWrites: [],
     accounts: [
       {
@@ -889,10 +903,14 @@ export function memoryAccounts(options: AccountsOptions = {}): AccountsFake {
       full('settings');
       return fake.settings;
     },
-    async saveSettings(settings) {
+    async saveSettings(update) {
       full('saveSettings');
-      fake.settingsWrites.push(settings);
-      fake.settings = { ...settings };
+      fake.settingsWrites.push(update);
+      // As the server: only the settings the update names change.
+      fake.settings = {
+        onboarded: update.onboarded ?? fake.settings.onboarded,
+        excludedModes: update.excludedModes ?? fake.settings.excludedModes ?? [],
+      };
       return fake.settings;
     },
   };

@@ -5,16 +5,24 @@
  "coverage": "heuristic",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"2993470","code":"1","mode":"rail","length_m":278.2,"access_points":[{"id":"node/8532297652","position_m":0.3,"lat":52.0648836,"lon":5.3675823,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0648758,"lon":5.3675726},"axis_end":{"lat":52.0640023,"lon":5.3713856},"stop_boards":[{"position_m":55.7,"carriages":[8],"direction":"decreasing","track_ref":null},{"position_m":96.6,"carriages":[6],"direction":"decreasing","track_ref":null},{"position_m":155.2,"carriages":[4],"direction":"decreasing","track_ref":null},{"position_m":205.2,"carriages":[2],"direction":"decreasing","track_ref":null}]},
-  {"platform_id":"2993471","code":"2","mode":"rail","length_m":212.6,"access_points":[{"id":"node/9216478198","position_m":202.7,"lat":52.0638181,"lon":5.3715305,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0644907,"lon":5.3687757},"axis_end":{"lat":52.0637908,"lon":5.3716689},"stop_boards":[]}
+  {"platform_id":"2993471","code":"2","mode":"rail","length_m":212.6,"access_points":[{"id":"node/9216478198","position_m":202.7,"lat":52.0638181,"lon":5.3715305,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0644907,"lon":5.3687757},"axis_end":{"lat":52.0637908,"lon":5.3716689},"stop_boards":[]},
+  {"platform_id":"3257246","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3257247","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3257246",
+  "3257247"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3257246: unmapped: no OSM bus platform within 150 m.",
+  "bus 3257247: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3257246, 1->bus 3257247, 2->bus 3257246, 2->bus 3257247, bus 3257246->1, bus 3257246->2, bus 3257247->1, bus 3257247->2.",
   "gate slow: 1 -> 2: best running path takes 150 s without lift rides (limit 120 s); the engine uses its heuristic [2993470 -> 2993471]",
   "gate slow: 2 -> 1: best running path takes 150 s without lift rides (limit 120 s); the engine uses its heuristic [2993471 -> 2993470]"
  ]

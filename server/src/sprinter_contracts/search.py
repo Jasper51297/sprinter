@@ -15,9 +15,24 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, StrictBool, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    StrictBool,
+    StringConstraints,
+    model_validator,
+)
 
-from .common import ApiContract, Contract, Epoch, Mode, PlatformCode, ProfileId
+from .common import (
+    ApiContract,
+    Contract,
+    Epoch,
+    Mode,
+    PlatformCode,
+    ProfileId,
+    at_most_one_per_mode,
+)
 from .station import GeometrySource, PathFeatures, SafetyFlag
 from .texts import Assumption, RiskDriver
 
@@ -28,6 +43,21 @@ Index = Annotated[int, Field(strict=True, ge=0)]
 """A row index into the server's current timetable snapshot."""
 StationId = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 """A station complex id from the snapshot (``stoparea:…``)."""
+
+
+def _each_once(value: list[Mode]) -> list[Mode]:
+    if len(set(value)) != len(value):
+        raise ValueError("each mode once")
+    return value
+
+
+ChosenModes = Annotated[
+    list[Mode],
+    Field(min_length=1),
+    BeforeValidator(at_most_one_per_mode),
+    AfterValidator(_each_once),
+]
+"""Modes chosen for a search (decision D34): at least one, each once."""
 
 MAX_WINDOW_S = 4 * 3600
 MAX_TRANSFERS = 5
@@ -110,6 +140,11 @@ class Query(ApiContract):
         ge=0,
         description="Leaving after: departures also considered before departAfter, never "
         "before the server's clock (decision M17); 0 when arriving by.",
+    )
+    modes: list[Mode] | None = Field(
+        default=None,
+        description="The modes whose trips the search may board, sorted (decision D34); null: "
+        "every mode.",
     )
 
 
@@ -327,6 +362,12 @@ class TripInfo(ApiContract):
     id: str
     train_number: str | None
     product: str | None
+    line: str | None = Field(
+        description="The line's public name, from GTFS route_short_name (decision D33): for a "
+        "metro, tram or bus its short name ('E', '9', '12'); for a train its short name only "
+        "when that holds a digit ('IC37', 'S47', 'RB51'), since a short name without one "
+        "('Sprinter', 'Intercity') is a product name. Null when there is none."
+    )
     headsign: str | None
     mode: Mode
     service_date: str
@@ -397,6 +438,12 @@ class SearchRequest(ApiContract):
         description="Leaving after: also show departures up to this many seconds before "
         "departAfter, never ones that have left (decision M17). Null or absent: 30 min. "
         "Ignored when arriving by.",
+    )
+    modes: ChosenModes | None = Field(
+        default=None,
+        description="Board only trips of these modes (decision D34), each once; they must be "
+        "modes of the server's timetable (TimetableStatus.modes; 422 otherwise). Null or "
+        "absent: every mode.",
     )
 
     @model_validator(mode="after")
@@ -498,11 +545,17 @@ class StationOption(ApiContract):
     aliases: list[str] = Field(
         description="Other names people use (config/station-aliases.yaml): nicknames, short "
         "forms, former names; then the names of the stop areas merged into the station (a "
-        "tram or metro stop's own name)."
+        "metro, tram or bus stop's own name)."
     )
     nearest_excluded: bool = Field(
         description="True when the app must never offer this station as the nearest one: it "
         "has no position, or no real name (RET stop areas named 'Onbekend')."
+    )
+    modes: list[Mode] = Field(
+        description="The modes of the trips that let passengers board or alight at the "
+        "station, each once, sorted by name: ['bus', 'rail'] for a station with bus stops "
+        "(a bus at a stop served by tram and bus counts as bus). The list holds only stations "
+        "where some trip lets passengers board or alight."
     )
 
 
@@ -525,6 +578,10 @@ class TimetableStatus(ApiContract):
     valid_from: Epoch | None
     valid_to: Epoch | None
     service_dates: list[str] = Field(description="Service days covered (YYYYMMDD, Amsterdam).")
+    modes: list[Mode] = Field(
+        description="The modes of the timetable's trips, sorted by name: what a search may "
+        "choose from (SearchRequest.modes, decision D34). Empty without a timetable."
+    )
 
 
 class CalibrationStatus(ApiContract):

@@ -1,9 +1,11 @@
 """Property tests over random DSL networks (hypothesis).
 
-Random networks of rail, metro and tram stops and trips with trip-specific official rules,
-realtime overlays (delays, skipped stops, cancellations, platform changes), calibration, trips
-past midnight and on the next service date, the whistle option (M11) and earlier departures
-(``earlier_s``, M17):
+Random networks of rail, metro, tram and bus stops and trips (buses also at tram stops, as at
+GTFS-NL stops served by both) with trip-specific official rules, realtime overlays (delays,
+skipped stops, cancellations, platform changes), calibration, trips past midnight and on the
+next service date, the whistle option (M11), earlier departures (``earlier_s``, M17) and a
+choice of modes (decision D34: the reference boards only trips of the chosen modes, and no
+journey the search returns rides a mode left out):
 - pass 1 finds exactly the official-rule Pareto optima that the exhaustive reference finds over
   the search's window (``earlier_s`` before ``depart_after`` to the window's end);
 - pass 2 finds every best journey of the reference under its own rule (personal or official),
@@ -29,7 +31,7 @@ from hypothesis import HealthCheck, assume, event, given, settings
 from hypothesis import strategies as st
 
 from sprinter_contracts.realtime import RealtimeOverlay
-from sprinter_engine.engine import JOURNEY_HORIZON_S, SprinterEngine
+from sprinter_engine.engine import JOURNEY_HORIZON_S, SprinterEngine, modes_left_out
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.realtime.overlay import apply_overlay, planned_events
 from sprinter_engine.risk import create_risk_model
@@ -91,7 +93,7 @@ trips_ = st.fixed_dictionaries(
             st.integers(23 * 3600 + 1800, 24 * 3600 + 1800),
         ),
         "next_date": st.booleans(),
-        "mode": st.sampled_from(["rail", "rail", "metro", "tram"]),
+        "mode": st.sampled_from(["rail", "rail", "metro", "tram", "bus"]),
         "anchor": st.one_of(
             st.none(),
             *[
@@ -191,6 +193,7 @@ cases = st.fixed_dictionaries(
         "platforms": st.lists(st.integers(1, 3), min_size=STATIONS, max_size=STATIONS),
         "metro": st.lists(st.booleans(), min_size=STATIONS, max_size=STATIONS),
         "tram": st.lists(st.booleans(), min_size=STATIONS, max_size=STATIONS),
+        "bus": st.lists(st.booleans(), min_size=STATIONS, max_size=STATIONS),
         "station_times": STATION_TIMES,
         "trips": st.lists(trips_, min_size=8, max_size=30),
         "rules": st.lists(rules_, max_size=10),
@@ -205,6 +208,11 @@ cases = st.fixed_dictionaries(
         "overlay": st.one_of(st.none(), st.lists(trip_updates_, max_size=8)),
         "calibration": calibration_,
         "respect": st.booleans(),
+        "modes": st.one_of(
+            st.none(),
+            st.none(),
+            st.sets(st.sampled_from(["rail", "metro", "tram", "bus"]), min_size=1),
+        ),
     }
 )
 
@@ -231,16 +239,19 @@ def _pair_key(p: dict[str, Any], pick: Any) -> str:
 def build(c: dict[str, Any]) -> Built | None:
     def codes(s: int) -> list[PlatformRef]:
         tram: list[PlatformRef] = [(None, "tram")] if c.get("tram", [False] * STATIONS)[s] else []
-        return [*CODES[: c["platforms"][s]], *([None] if c["metro"][s] else []), *tram]
+        bus: list[PlatformRef] = [(None, "bus")] if c.get("bus", [False] * STATIONS)[s] else []
+        return [*CODES[: c["platforms"][s]], *([None] if c["metro"][s] else []), *tram, *bus]
 
     def mode_of(ref: PlatformRef) -> str:
         return ref[1] if isinstance(ref, tuple) else "metro" if ref is None else "rail"
 
     def pick(s: int, i: int, mode: str | bool) -> PlatformRef:
         """A platform of station s for ``mode`` (False: rail; "any": every kind), or any when it
-        has none."""
+        has none. A bus also calls at tram stops (a GTFS-NL stop served by tram and bus is a
+        tram stop)."""
         wanted = "rail" if mode is False else "metro" if mode is True else mode
-        listed = [ref for ref in codes(s) if mode_of(ref) == wanted]
+        kinds = ("bus", "tram") if wanted == "bus" else (wanted,)
+        listed = [ref for ref in codes(s) if mode_of(ref) in kinds]
         pool = listed or codes(s)
         return pool[i % len(pool)]
 
@@ -290,7 +301,7 @@ def build(c: dict[str, Any]) -> Built | None:
         if len(stops) < 2:
             continue
         mode = trip.get("mode", "metro" if trip.get("metro") else "rail")
-        label = f"{ {'rail': 'IC', 'metro': 'M', 'tram': 'T'}[mode] } {t + 1}"
+        label = f"{ {'rail': 'IC', 'metro': 'M', 'tram': 'T', 'bus': 'B'}[mode] } {t + 1}"
         next_date = trip["next_date"] and stops[0]["arrival"] >= 86400
         shift = 86400 if next_date else 0
         dsl: list[Stop] = [
@@ -387,6 +398,7 @@ def build(c: dict[str, Any]) -> Built | None:
         profile=profile,
         max_transfers=c["max_transfers"],
         earlier_s=c.get("earlier_s", 0),
+        modes=None if c.get("modes") is None else tuple(sorted(c["modes"])),
     )
     return Built(net, query, overlay, calibration)
 
@@ -435,9 +447,10 @@ def check_invariants(c: dict[str, Any]) -> None:
         return models.conservative.needed_seconds(ctx(frm, to, in_trip, out_trip, at))  # type: ignore[attr-defined, no-any-return]
 
     max_rides = max(1, query.max_transfers + 1)
+    modes = query.modes
     reference = reference_front(
         snap, ev, official, complex_idx[query.from_], complex_idx[query.to],
-        window_start, window_end, max_rides,
+        window_start, window_end, max_rides, modes=modes,
     )  # fmt: skip
     pass1 = pareto_front(
         [(j.dep, j.arr, j.transfers + 1) for j in plan.pass1 if j.dep <= window_end]
@@ -453,8 +466,14 @@ def check_invariants(c: dict[str, Any]) -> None:
 
     reference2 = reference_front(
         snap, ev, personal_or_official, complex_idx[query.from_], complex_idx[query.to],
-        window_start, window_end, max_rides,
+        window_start, window_end, max_rides, modes=modes,
     )  # fmt: skip
+    # Decision D34: no journey of either pass rides a mode left out.
+    tt = engine.timetable(overlay)
+    if modes is not None:
+        for j in (*plan.pass1, *plan.pass2):
+            assert all(tt.trip_mode[r.trip] in modes for r in j.rides)
+        event(f"modes chosen: {len(modes)}")
     for dep, arr, rides in reference2:
         assert any(
             j.dep <= window_end and j.dep >= dep and j.arr <= arr and j.transfers + 1 <= rides
@@ -472,6 +491,7 @@ def check_invariants(c: dict[str, Any]) -> None:
     official_later = reference_front(
         snap, ev, official, complex_idx[query.from_], complex_idx[query.to],
         window_start, window_end + JOURNEY_HORIZON_S, max_rides, window_end + JOURNEY_HORIZON_S,
+        modes=modes,
     )  # fmt: skip
     for it in plan.result.aggressive:
         assert not any(
@@ -486,6 +506,7 @@ def check_invariants(c: dict[str, Any]) -> None:
         for i, leg in enumerate(it.legs):
             if isinstance(leg, RideLeg):
                 assert i % 2 == 0
+                assert modes is None or leg.mode in modes
                 trip = snap.trips[leg.trip_idx]
                 events = range(trip.first_event, trip.first_event + trip.event_count)
 
@@ -825,7 +846,8 @@ def test_arrive_by_keeps_the_latest_departures_in_time_and_bets_that_leave_later
 def test_the_shortest_ride_never_exceeds_a_journey(c: dict[str, Any]) -> None:
     """Decision D24: ``shortest_ride_s`` is a lower bound on every journey from the origin to
     the destination, on planned and realtime times and with changes of any length (0 s here):
-    every point of the exhaustive reference takes at least that long."""
+    every point of the exhaustive reference takes at least that long; with modes left out
+    (decision D34), every journey on the other modes, and never less than over every mode."""
     built = build(c)
     assume(built is not None)
     assert built is not None
@@ -834,8 +856,10 @@ def test_the_shortest_ride_never_exceeds_a_journey(c: dict[str, Any]) -> None:
     tt = engine.timetable(overlay)
     complex_idx = {x.id: i for i, x in enumerate(snap.complexes)}
     o, d = complex_idx[built.query.from_], complex_idx[built.query.to]
-    bound = shortest_ride_s(tt, o, d)
-    points = reference_front(snap, tt.ev, lambda *_: 0, o, d, 0, 10**10, 5)
+    modes = built.query.modes
+    bound = shortest_ride_s(tt, o, d, modes_left_out(tt, modes))
+    assert bound >= shortest_ride_s(tt, o, d)
+    points = reference_front(snap, tt.ev, lambda *_: 0, o, d, 0, 10**10, 5, modes=modes)
     event(f"journeys: {bool(points)}, bound finite: {bound != float('inf')}")
     for dep, arr, _ in points:
         assert arr - dep >= bound

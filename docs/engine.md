@@ -20,8 +20,8 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
 | Delay model (optional) | `data/models/delay-model.json` |
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
-| Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.json`) when it belongs to the snapshot and is at most 10 minutes old. |
-| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers |
+| Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.arrow`, read as `OverlayColumns`) when it belongs to the snapshot and is at most 10 minutes old. The engine also takes it as a `RealtimeOverlay` (objects, for tests and tools). |
+| Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers, `modes` (the modes whose trips the search may board, sorted, each once; None: every mode; decision D34) |
 | Clock (optional) | Per search, `now`: the caller's time. No departure before it is searched in an arrive-by query, nor before `depart_after` − `earlier_s` in a depart-after query. Realtime data is as old as its distance to `SearchResult.asked_at`: `depart_after`, or `now` when that is later, in a depart-after query; the window's start in an arrive-by query |
 
 You get back two lists: the **baseline** (what an official planner would show) and the
@@ -56,8 +56,9 @@ timetables)` takes a `TimetableSource`, for example one `Timetables(snapshot)` p
 engine of that snapshot (the API's calibrated engines share the engine in service's). The source
 must belong to the very same snapshot object; an engine whose source gives a timetable of
 another snapshot raises `ValueError` on every search. `Timetables` builds the planned timetable
-and the latest overlay's on first use and is not synchronised: callers that share one between
-threads serialise `timetable()` (`cached()` only reads).
+and the latest overlay's on first use (the overlay's sharing the planned one's unchanged arrays)
+and is not synchronised: callers that share one between threads serialise `timetable()`
+(`cached()` only reads).
 
 ## The timetable as the search sees it (`search/timetable`, `realtime/overlay`)
 
@@ -90,19 +91,47 @@ times. The search needs two more views of it.
 
 Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled search).
 
+### Memory layout
+
+- **The snapshot in memory.** The trips are columns (`TripTable`): numpy arrays for the route,
+  first event and event count, and `StringColumn`s for the ids, train numbers, headsigns and
+  products (`columns.py`: each distinct string once, as UTF-8 bytes in one array, and a code
+  per row). `snapshot.trips[i]` builds a `Trip` from row `i`; `snapshot.trips.id_index` finds a
+  trip's row by its id by binary search in the id column (a snapshot's trips are sorted by id; a
+  table built otherwise, as in the tests, is put in order once), and every engine of the
+  snapshot uses that one index. The stop events (`StopEvents`) hold their times as float64, the
+  type the compiled search reads, and every column is a read-only array.
+- **One copy of each array.** The planned timetable's times, platforms and boarding flags are
+  the snapshot's own arrays. A timetable with an overlay copies only what the overlay changes:
+  the times when a trip is updated (not when every updated trip is cancelled), the boarding
+  flags when a trip is cancelled or a stop skipped, the platforms (and the rule flags read on
+  them) when a stop moves. Everything that depends only on the snapshot (per trip its mode, per
+  platform its complex, the trip-specific rules as arrays: `TimetableBase`) is computed once per
+  snapshot. Every array a timetable hands to the search is read-only, so every timetable has the
+  same array types and the search is compiled once.
+- **Compiled builds.** Applying an overlay (`realtime/overlay._apply`), grouping trips into
+  patterns and splitting groups whose trips overtake (`search/timetable`), the rule flags and the
+  ride graph of arrive-by searches (`search/bounds`) are compiled loops over the arrays; they
+  release the GIL, so searches in other threads go on while a realtime timetable is built in the
+  background. Plain-Python versions of them are kept in the tests
+  (`tests/engine/timetable_reference.py`) and give the same arrays on random networks and
+  overlays (`test_overlay_reference.py`).
+
 ## Transfer times (`transfer/`)
 
 `docs/transfer-model.md` is the specification; the code follows it term by term.
 
 - **Personal model (pass 2):** alight + walking on the platforms ("best door") + the fastest path
-  for your profile + ticket gates (10 s between two different modes of train, metro and tram,
-  decisions M7 and M16) + the operator's door-close lead of the *onward* train (only if your
-  profile respects the whistle; see below) + your reserve. Paths come from the station
-  artefact; a pair missing from it (or no artefact) uses the heuristic table, which walks
-  between two tram stops at street level (decision M16). The compiled search reads the gates
-  from a table of every pair of modes built with the models' own function (`gates_s`). A search
-  never knows where the trains stand; an opened itinerary can (below, "Refining an opened
-  itinerary").
+  for your profile + ticket gates (10 s between two different modes of train, metro, tram and
+  bus, decisions M7, M16 and M19; none for bus ↔ bus) + the operator's door-close lead of the
+  *onward* trip (only if your profile respects the whistle; see below) + your reserve. The gates
+  and the door lead follow the trips' modes: a bus at a stop the snapshot calls a tram stop
+  (GTFS-NL stops served by tram and bus) is a bus. Paths come from the station artefact; a pair
+  missing from it (or no artefact) uses the heuristic table, which reads the stops' own modes
+  and walks between two tram or bus stops at street level (decisions M16 and M19). The compiled
+  search reads the gates from a table of every pair of modes built with the models' own
+  function (`gates_s`), indexed by the trips' modes. A search never knows where the trains
+  stand; an opened itinerary can (below, "Refining an opened itinerary").
   - **Calibration** only rescales the movement (platform walk + path):
     max(0, α × movement + β). It can make the walk shorter or longer but never negative, so it
     can never eat into getting off, the gates, the door lead or your reserve.
@@ -139,9 +168,9 @@ Everything is stored in flat numpy arrays (`TTArrays`, read by the compiled sear
   not left". Type 2 gives a minimum. A rule that carries no time (type 0 or 1 naming no trip,
   type 2 without a minimum) is skipped. Of several rules at one level, any type 3 forbids the
   change; otherwise the largest time wins. Without a rule: the NS standard change time of a
-  rail → rail change at the station, or else the ModeConfig defaults (rail 180 s, metro and tram
-  120 s, between modes 300 s), but never less than the default relaxed profile needs for that
-  platform pair, door-close lead included, without calibration (decision M18). The compiled
+  rail → rail change at the station, or else the ModeConfig defaults (rail and bus 180 s, metro
+  and tram 120 s, between modes 300 s), but never less than the default relaxed profile needs
+  for that platform pair, door-close lead included, without calibration (decision M18). The compiled
   search adds the same floor from a table of that profile's movement time per platform pair
   (`NeededTables.floor_movement`), with the same terms in the same order.
 
@@ -230,6 +259,15 @@ Journeys leaving after the window are never shown, and they never hide a journey
 the window: SPR 1 leaving at 08:50 and arriving 10:00 is shown even though IC 2, leaving at 09:10
 (outside an 08:00–09:00 window), arrives at the same time.
 
+**Modes chosen (decision D34).** A query's `modes` lists the modes whose trips may be boarded
+(None: every mode). The trips of one pattern share their mode (`TTArrays.trip_mode_idx`, whose
+values `Timetable.mode_names` names), so the search never queues a pattern of a mode left out
+(`SearchSpec.modes_left_out`), and a departure of such a trip gives no run of its own at the
+origin. Both passes, the run after the window, the fallbacks and the diagnosis searches of
+`explain_transfer` keep to the query's modes; with every mode chosen a search is exactly the
+search without a choice. A change to or from a trip of a mode left out cannot happen, since that
+trip is never boarded.
+
 **Destination pruning.** Once something has reached the destination at 08:42, any label that
 arrives somewhere at 08:42 or later, with no fewer trains and no better band, cannot lead
 anywhere better and is dropped.
@@ -282,8 +320,9 @@ only way on leaves more than 24 hours after the window gets no journey.
    earlier than this option. If there is none, the saving and the bet are `null`.
 5. **Fallbacks (D9).** For every tight (or official-only) transfer of an aggressive option the
    engine asks: if I miss it, standing on the platform where I got off at my arrival time, what
-   is the best *conservative* way on? The missed train and the train I got off are excluded.
-   The fallback is cached per transfer.
+   is the best *conservative* way on? The missed train and the train I got off are excluded,
+   and so is every trip of a mode the query leaves out (decision D34). The fallback is cached
+   per transfer.
 6. **The bet** (formula in `docs/risk-model.md`) covers all tight and official-only transfers in
    order:
    - the expected arrival is "miss the first, take its fallback" + "make the first, miss the
@@ -317,19 +356,25 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 
 1. **The window.** No journey from the origin to the destination takes less than the shortest
    ride between them (`search/bounds`): a shortest path over the complexes, each edge the
-   shortest ride between two consecutive stops of any trip in the timetable searched (planned,
-   or with realtime times), changes and dwell times left out. Nothing leaving after `deadline −
-   shortest ride` can arrive in time, so the window ends there and holds the `window_s` seconds
-   before it; a journey longer than the window is found. When the caller passes `now`, the
-   window starts no earlier than `now`: a train that has left is neither an option nor the
-   reference of a bet. The edges are computed once per timetable (about 25 ms on the fixture
-   snapshot, 65–110 ms on five days), under one lock so that two searches never build the
-   same graph, and kept with it; the shortest path takes under 1 ms. `SearchResult.window`
+   shortest ride between two consecutive stops of any trip of one mode in the timetable searched
+   (planned, or with realtime times), changes and dwell times left out. The path uses only the
+   edges of the query's modes (decision D34), so it is never shorter than over every mode and
+   still never longer than a journey on those modes: leaving out a fast mode (a bus of 10 minutes)
+   moves the window back to where a slower journey on the other modes (a train of 90 minutes) can
+   still leave, where a bound over every mode would have searched too late. Nothing leaving after
+   `deadline − shortest ride` can arrive in time, so the window ends there and holds the
+   `window_s` seconds before it; a journey longer than the window is found. When the caller
+   passes `now`, the window starts no earlier than `now`: a train that has left is neither an
+   option nor the reference of a bet. The edges (one per pair of complexes and mode) are
+   computed once per timetable (about 25 ms on the fixture snapshot, 65–110 ms on five days),
+   under one lock so that two searches never build the same graph, and kept with it; the
+   shortest path takes under 1 ms. `SearchResult.window`
    gives the window searched. When nothing is found, `arrive_by_empty` says why:
    - `past`: nothing leaving at `now` or later arrives by the deadline (no train you can still
      take arrives by then). Either the window would end before `now` (the window is null), or
      `now` cut the window's start and what is left of it holds no journey in time;
-   - `unreachable`: no rides connect the two stations (the window is null);
+   - `unreachable`: no rides of the query's modes connect the two stations (the window is
+     null);
    - null: a window that `now` did not cut holds no journey in time.
 2. **The search.** Both passes run the range search above over the origin's departures in the
    window. No train leaving after the deadline is boarded (the search's `board_until` is the
@@ -381,9 +426,13 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 
 - Risk is **unknown** (`pMake = null`) in these cases:
   - no delay model is loaded;
-  - the inbound ride is not a train (metro, tram): the delay model covers rail only, so this
-    holds in live mode too (driver `no-delay-history.metro`, `.tram`, or `.other-mode` for any
-    other mode);
+  - the inbound ride is not a train (metro, tram, bus): the delay model covers rail only, so
+    this holds in live mode too (driver `no-delay-history.metro`, `.tram`, `.bus`, or
+    `.other-mode` for any other mode);
+  - the onward ride is a bus boarded at a stop that is not a timing point (GTFS `timepoint` 0):
+    its time there is an estimate and it may leave early (driver `bus-time-approximate`,
+    decision D32). The engine passes the boarding stop event's `timepoint` to the risk model
+    (`RiskInput.onward_timepoint`);
   - the geometry is heuristic and that platform pair has fewer than one logged outcome, counted
     with their age weights over all time buckets (rule R3);
   - the only path needs a lift (decision M4);
@@ -434,7 +483,7 @@ possible answers:
 |---|---|
 | `found` | The transfer is in the baseline or aggressive results. |
 | `trip-not-in-snapshot` | A train id is not in this timetable. |
-| `no-path` | Unknown station; a train does not call there; a train does not let passengers off or on there; it is cancelled (realtime); or no legal walking path exists. |
+| `no-path` | Unknown station; a train does not call there; a train does not let passengers off or on there; it is cancelled (realtime); it is of a mode the query leaves out (decision D34); or no legal walking path exists. |
 | `infeasible` | Needed > available, with the full time breakdown of your personal model (of the conservative model when yours has no path). |
 | `outside-window` | The inbound train cannot be reached from the origin leaving inside the window, or the destination cannot be reached after the onward train. |
 | `max-transfers` | A journey through this transfer needs more transfers than allowed (says how many). |
@@ -443,7 +492,8 @@ possible answers:
 | `below-confidence-floor` | The pass-2 journey that matches or beats the best journey through it is a bet whose chance of making all its transfers is below the profile's confidence floor, so it is not shown. That bet's itinerary (it need not use the transfer itself), its chance (`pMake`) and the floor are returned. |
 
 The detail of `no-path` and `outside-window` has a code (see "Codes of the explanations"):
-`no-path.unknown-station`, `no-path.cancelled`, `no-path.does-not-call`, `no-path.no-alighting`,
+`no-path.unknown-station`, `no-path.cancelled`, `no-path.mode-not-chosen` (a train of a mode the
+query leaves out), `no-path.does-not-call`, `no-path.no-alighting`,
 `no-path.no-boarding`, `no-path.no-walking-path`, `outside-window.inbound-unreachable`,
 `outside-window.destination-unreachable` and `outside-window.not-returned`.
 
@@ -481,7 +531,15 @@ searches with the same pass-2 rules:
   trips across service dates, cancellations, delays, skipped stops and platform changes, live
   risk, the bet formula and the whistle option (`test_whistle.py`). `test_search_invariants.py`
   and `test_lines_and_profiles.py` hold the properties the search keeps around calibration,
-  official rules, realtime, the window and lines of several trains.
+  official rules, realtime, the window and lines of several trains. `test_buses.py` covers
+  changes involving a bus: the gates by the trips' modes (also at a stop served by tram and bus,
+  in the Python models and the search), the street heuristic, the official-style times and an
+  onward bus at a stop that is not a timing point (the DSL's `trip(..., approximate=...)` names
+  the stations where a trip's times are an estimate). `test_modes.py` covers a query's modes
+  (decision D34): a mode left out is never boarded (the options, the bets, their fallbacks, the
+  departures from the origin), every mode chosen gives exactly the result without a choice, the
+  arrive-by window over the chosen modes' rides (`unreachable` when none connect the stations),
+  and `fallback_from`, `refine` and `explain_transfer` with modes.
 - **A brute-force reference** (`testing/reference`) answers the same question by plain recursion
   over stop events:
   - "from every departure in the window, what is the earliest arrival with 1, 2, … trains,
@@ -491,8 +549,10 @@ searches with the same pass-2 rules:
   Property tests (hypothesis, `test_properties.py`) build 1,000 random networks per run, with
   trips anchored to each other's arrivals (so tight connections are common). They include
   trip-specific official rules, realtime overlays (delays, skipped stops, cancellations, platform
-  changes), calibration, trips after midnight and on the next service date, and both whistle
-  settings. The tests check that:
+  changes), calibration, trips after midnight and on the next service date, both whistle
+  settings, trips of every mode (buses also at tram stops) and, in a third of them, a choice of
+  modes (the reference then boards only trips of those modes, and no journey of either pass
+  rides another). The tests check that:
   - pass 1 finds **exactly** the reference's best journeys (departure, arrival, trains);
   - pass 2 finds every best journey of a second reference that changes wherever your personal
     model *or* the official rules allow (the exhaustive pass-2 reference);
@@ -538,7 +598,8 @@ searches with the same pass-2 rules:
   departures before `now`, `past` and `unreachable`, a deadline after midnight with trips over
   24:00 and of the next service date, both DST days (the window counts elapsed seconds),
   origin = destination, and the age of realtime data. A property (300 networks) checks that the
-  shortest ride never exceeds any journey of the exhaustive reference.
+  shortest ride never exceeds any journey of the exhaustive reference, and with modes left out
+  never any journey on the modes chosen, nor falls below the bound over every mode.
 - **Benchmark.** `make bench` times ten one-hour, four-transfer queries (Monday 14 December 2026
   08:00, Running profile) and five arrive-by queries (arrive by 10:00 that day, three-hour window,
   four transfers) and two long arrive-by journeys (Maastricht → Groningen and Vlissingen →
@@ -576,7 +637,8 @@ results, caches and benchmark do not depend on them.
   you would need and the official-only check from it). A bet's change keeps the fallback it
   had: missing it still leads there. A change that needs a fallback and has none (it became
   tight or official-only) gets the conservative continuation the search's fallback code finds
-  (`_fallback`, decision D9, with up to `DEFAULT_MAX_TRIPS` rides). The bet uses the search's
+  (`_fallback`, decision D9, with up to `DEFAULT_MAX_TRIPS` rides, boarding only the `modes`
+  given: the search's, decision D34). The bet uses the search's
   formulas (`bet_of`, and the deadline bet with the latest official journey's departure and
   arrival; the probability and lateness sums are one shared helper). `refine` raises
   `ValueError` when the rides do not meet or one of them cannot be taken (`unusable_rides`).
@@ -605,7 +667,8 @@ results, caches and benchmark do not depend on them.
 | `jsmath.py` | Rounding (halves towards +infinity) and number-to-text formatting (the shortest decimal that reads back as the same number, no trailing `.0`) for every number in a text |
 | `transfer/` | Path catalog, heuristic geometry, rules, calibration, validation, the personal and conservative models, trains on the platform (`vehicle.py`) |
 | `risk/` | Normal distribution, delay histograms, the risk model |
-| `realtime/overlay.py` | Delays, cancellations, skipped stops and platform changes on the stop events |
+| `realtime/overlay.py` | Delays, cancellations, skipped stops and platform changes on the stop events; the overlay as columns (`OverlayColumns`) |
+| `columns.py` | Strings in numpy arrays (`StringColumn`) and lookups in a column sorted by its values (`SortedIndex`) |
 | `search/timetable.py` | Patterns, rule flags and time ranges as numpy arrays (`TTArrays`) |
 | `search/needed.py` | The transfer models as arrays for the search (`NeedArrays`) |
 | `search/raptor.py` | The compiled McRAPTOR search |
@@ -639,13 +702,27 @@ alighting, creating a label and marking a station. The visiting order of labels,
 and patterns decides ties, so changing it changes which of two equally good journeys a search
 returns.
 
-- Search state lives in preallocated arrays. When one fills up, the search stops with an
-  overflow code and runs again with four times the room; the search is deterministic, so the
-  answer is the same.
-- Movement times per platform pair are computed once per profile value (profiles are frozen
-  dataclasses, so equal profiles share the cache) for every pair within a complex. This cache,
-  the path choices, the calibration tables and the validated profiles keep the 32 most recently
-  used profiles (`sprinter_engine/lru.py`).
+- Search state lives in preallocated arrays, new for every search. When one fills up, the
+  search stops with an overflow code and runs again with four times the room; the search is
+  deterministic, so the answer is the same.
+- The compiled functions of the search release the GIL (`nogil`). They read the timetable's and
+  the transfer models' arrays and write only the search's own state, so searches in different
+  threads run at the same time, and Python work in other threads (loading a snapshot, building
+  a realtime timetable) goes on while they run.
+- Movement times per platform pair (`PathCatalog.movement`, `transfer/paths.py`) are computed
+  once per profile value (profiles are frozen dataclasses, so equal profiles share the cache) for
+  every pair within a complex, with array operations over the candidate paths' numbers
+  (`PairTable`: per pair its walk along the platforms and its candidates; per candidate its
+  flat metres, stair rises, lifts and escalator lengths; built once per catalog). They equal,
+  number for number, what `select` gives pair by pair (`test_transfer.py`,
+  `test_station_artefacts.py`). The catalog creates a pair's `PairGeometry` and `SelectedPath`
+  objects only for the pairs that Python code asks for (estimates of found journeys,
+  explanations). The movement tables, the path choices, the calibration tables and the validated
+  profiles keep the 32 most recently used profiles (`sprinter_engine/lru.py`).
+- The path catalog and the official rules do not depend on calibration:
+  `create_transfer_models(..., share=models)` builds models that use those of other models of
+  the same snapshot and station artefacts. The API builds every calibrated engine that way, so
+  all engines of one snapshot share one catalog and its movement tables.
 - numba compiles the kernel in each process on first use and keeps nothing on disk, so the first
   search of a process also builds the timetable index and compiles. `make bench` prints its
   time separately; on the development machine it was about 4 s.
@@ -659,19 +736,34 @@ directory), the station maps (`SPRINTER_STATIONS_DIR`) and the delay model
 outcome log (decision D19).
 
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`):
-  `departAfter` or `arriveBy` (exactly one), two different stations, and an optional window
-  (one hour after `departAfter`, three hours before `arriveBy` when absent). It answers a
+  `departAfter` or `arriveBy` (exactly one), two different stations, an optional window
+  (one hour after `departAfter`, three hours before `arriveBy` when absent) and optional
+  `modes` (decision D34: at least one, each once, at most one entry per mode, all of them modes
+  of the timetable in service,
+  `TimetableStatus.modes`; otherwise 422 `invalid-request` naming `body.modes`; absent: every
+  mode). It answers a
   `SearchView`: the id of the snapshot the engine searched, which question was asked
   (`timeMode`) and the deadline, the query as planned, the engine's result as `to_json` writes
-  it, a lookup that names every station, platform and trip index the result uses, and whether
-  realtime data and calibration were applied. The API passes its clock as `now`.
+  it, a lookup that names every station, platform and trip index the result uses (a trip with
+  its train number, product, line, headsign and mode), and whether
+  realtime data and calibration were applied. The API passes its clock as `now`. A trip's line
+  (`views.line_of`, decision D33) is its route's GTFS `route_short_name`; for a train only when
+  that holds a digit ("IC37", "RB51"), since one without ("Sprinter", "Intercity") is a product
+  name; null for an empty name.
 - **Station options.** `GET /api/station-options` lists every station complex of the timetable
-  in service, sorted by name (`views.station_options`, built once per timetable): id, name, NS
+  in service where some trip lets passengers board or alight, sorted by name
+  (`views.station_options`, built once per timetable): id, name, NS
   code, position to 5 decimals (none for the position 0, 0, which GTFS-NL gives the stations
   abroad), other names from `config/station-aliases.yaml` (by lower-case NS code, read with
   `sprinter_contracts.yamlio` and checked by the `StationAliases` contract; a file that cannot be
-  read gives none and a warning in the log), and `nearestExcluded` for a station without a
-  position or named "Onbekend" (RET metro stop areas). The app works out the nearest station on
+  read gives none and a warning in the log) and then the names of the stop areas merged into
+  it, its `modes` (`views.complex_modes`: the modes of the trips that let passengers board at one
+  of its platforms, at a stop before the trip's last, or alight, at a stop after its first,
+  sorted, so a stop served by tram and bus, a tram platform in the snapshot, holds both when
+  both stop there; a complex with none, served only on demand, is left out of the list),
+  and `nearestExcluded` for a station without a position or named "Onbekend" (RET metro stop
+  areas). `complex_modes` reads the stop events in slices of `EVENT_CHUNK` (2^20) to keep its
+  temporary arrays small. The app works out the nearest stop and the nearest train station on
   the phone (decision D26). The list is gzipped once per timetable as well and sent that way to
   a client that accepts gzip (`Vary: Accept-Encoding`); it counts against the account's reads. `POST
   /api/reestimate` answers the personal model's `TransferEstimate` for one transfer to a newly
@@ -686,13 +778,15 @@ outcome log (decision D19).
   numbers and service date, the re-estimate places the trains with the compositions the server
   already holds for coach advice (never a new NS call).
 - **Coach advice** (`sprinter_api/coach.py`, decision D30). `POST /api/coach` takes one
-  itinerary of a search as the search returned it, the search's snapshot id, deadline and
-  `askedAt` (the moment its realtime age was measured against). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
+  itinerary of a search as the search returned it, the search's snapshot id, deadline,
+  `askedAt` (the moment its realtime age was measured against) and modes (a fallback `refine`
+  searches again boards only those; decision D34; checked as a search's are, 422 naming
+  `body.modes` for a mode the timetable in service does not hold). The host finds its rides (`rides_of`, `change_stops`; 409 for another snapshot,
   422 for rides or changes that do not belong to it) on the timetable with the overlay a search
   would use now, asks NS Virtual Train for the trains of each change (only today's), places them
   on their platforms from the last change to the first, and answers a `CoachView`: the itinerary
   built again by `refine` (as a bet or as an official itinerary), and per change the coach to
-  ride in, or why there is none (a metro or tram side has no NS train number:
+  ride in, or why there is none (a metro, tram or bus side has no NS train number:
   `no-train-number`). When no position was used, or the overlay cancels a ride or
   skips one of its stops (those changes: `cancelled`), the itinerary is answered as it was
   sent. `docs/security.md` describes its NS budget and cache.
@@ -740,11 +834,13 @@ outcome log (decision D19).
   - **Calibrated engines** are kept for the `calibrated_engines` (4, at least 1,
     `SPRINTER_CALIBRATED_ENGINES`) accounts that searched most recently. Only a search keeps
     one; the status and the calibration view never build an engine. Every calibrated engine
-    searches the timetables of the engine in service (`SharedTimetables`, one per snapshot), so
-    it holds only its transfer and risk models (about 15 MiB on a 5-day snapshot) and is built
-    in about 25 ms. A built timetable is handed out without a lock; builds are serialised, the
-    planned one and the overlay ones under separate locks, and an overlay whose timetable could
-    not be built is not tried again (its searches run on planned times).
+    searches the timetables of the engine in service (`SharedTimetables`, one per snapshot) and
+    its trip index, and its transfer models share the path catalog and official rules of the
+    engine in service (`share=`), so it holds only its calibrated models, risk model and
+    per-engine tables, and is built in a few tens of milliseconds. A built timetable is handed
+    out without a lock; builds are serialised, the planned one and the overlay ones under
+    separate locks, and an overlay whose timetable could not be built is not tried again (its
+    searches run on planned times).
   - **Refused states.** A state that is not finite, lies outside the bounds or fails
     `validate_calibration` is refused before the engine sees it; the worker also builds the
     engine once to learn whether the engine accepts the state. Either way the account plans
@@ -765,9 +861,9 @@ outcome log (decision D19).
     run at once.
   - **Deleted accounts.** `forget` drops everything kept for an account and remembers its id, so
     a fit or a search that ends after the deletion keeps nothing for it.
-  - **A new timetable.** When a new snapshot starts loading, the calibrated engines are dropped
-    first, so they are not held next to the new engine; while it loads, searches build
-    calibrated engines without keeping them. Once it is in service, every summary becomes a
+  - **A new timetable.** When a new snapshot starts loading, the calibrated engines and the
+    realtime timetable are dropped first, so they are not held next to the new engine; while it
+    loads, searches use planned times and build calibrated engines without keeping them. Once it is in service, every summary becomes a
     provisional one on the new engine (its stored view is shown until it is fitted again), the accounts that had one are
     fitted again in the background, the most recently active first, and calibrated engines are
     built again by their accounts' next searches.
@@ -780,14 +876,31 @@ outcome log (decision D19).
   numba compile of the first search in the process and builds the planned timetable. Until the
   first engine is in service, a search waits up to 20 s for it and then answers 503.
 - **Concurrency.** Searches and re-estimates run in the threadpool, two at a time; a request
-  that cannot start within 5 s answers 503. The per-profile caches (`lru.py`) are shared by
-  the threads and take a lock.
-- **Realtime.** The overlay file is read again only when its modification time, size or inode
-  changes, so successive searches pass the same overlay object and the engine reuses its
-  realtime timetable. `sprinter_api/overlay.py` decides whether a search uses it: only when it
-  belongs to the engine's snapshot and its `as_of` is at most 10 minutes from the server's clock;
-  a file that cannot be read leaves the previous overlay in use, marked `notRefreshed`.
-  When a search with the overlay raises, the API runs it again on planned times.
+  that cannot start within 5 s answers 503. The compiled search releases the GIL, so two
+  searches run in parallel (above, "The compiled search"). The per-profile caches (`lru.py`) are
+  shared by the threads and take a lock.
+- **Realtime.** Every 5 s (`overlay_check_every_s`), and once a new engine is in service, a
+  background thread reads the overlay file when its modification time, size or inode changed
+  (straight into `OverlayColumns`, `sprinter_data/realtime/overlay_file.py`) and builds its
+  realtime timetable on the engine in service's `SharedTimetables`; only then is the overlay
+  *published* there. Searches never read the file or build a realtime timetable: they pass the
+  published overlay, so successive searches share one overlay object and its timetable, and
+  until the first overlay is published on an engine they use planned times.
+  - **Which realtime timetables are kept.** `SharedTimetables` holds the published overlay's
+    timetable only (`current()` gives the overlay and its timetable together). A search keeps
+    the pair it picked (`OverlayPick.timetable`) until it ends, and a refresh holds the
+    timetable it builds until it publishes it; a newer publish lets the previous one go, and it
+    is freed once the last search that picked it ends. Other realtime timetables are found only
+    while something holds them (a weak map from overlay to timetable): asking for one that
+    nothing holds raises `TimetableUnavailable` and builds nothing.
+  - `sprinter_api/overlay.py` decides whether a search uses it: only when it belongs to the
+    engine's snapshot and its `as_of` is at most 10 minutes from the server's clock; a file that
+    cannot be read (any error of the reader), or whose timetable cannot be built, leaves the
+    previous overlay in use, marked `notRefreshed`, and is not read again until it changes. A
+    refresh that runs while a new snapshot loads builds nothing and marks nothing; the refresh
+    that follows the load builds the newest overlay's timetable on the engine then in service
+    when the overlay belongs to its snapshot. When a search with the overlay raises, the API
+    runs it again on planned times.
 
 ### Tests, coverage and speed
 

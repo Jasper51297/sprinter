@@ -2,24 +2,32 @@
  "format_version": 1,
  "complex_id": "stoparea:615245",
  "name": "A.J. Ernststraat",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"3979834","code":null,"mode":"tram","length_m":72.5,"access_points":[{"id":"node/12498435273","position_m":0.0,"lat":52.3329182,"lon":4.8687655,"level":null,"kind":"walk"},{"id":"node/4103567973","position_m":72.5,"lat":52.3322625,"lon":4.8687718,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3329182,"lon":4.8687655},"axis_end":{"lat":52.3322625,"lon":4.8687731},"stop_boards":[]},
-  {"platform_id":"3981066","code":null,"mode":"tram","length_m":72.4,"access_points":[{"id":"node/12498435274","position_m":0.0,"lat":52.3329173,"lon":4.8689089,"level":null,"kind":"walk"},{"id":"node/4103567972","position_m":72.4,"lat":52.3322622,"lon":4.8689136,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3329173,"lon":4.868909},"axis_end":{"lat":52.3322622,"lon":4.8689123},"stop_boards":[]}
+  {"platform_id":"3980181","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3981066","code":null,"mode":"tram","length_m":72.4,"access_points":[{"id":"node/12498435274","position_m":0.0,"lat":52.3329173,"lon":4.8689089,"level":null,"kind":"walk"},{"id":"node/4103567972","position_m":72.4,"lat":52.3322622,"lon":4.8689136,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3329173,"lon":4.868909},"axis_end":{"lat":52.3322622,"lon":4.8689123},"stop_boards":[]},
+  {"platform_id":"3981326","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"3979834","to_platform_id":"3981066","paths":[{"horizontal_m":16.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.6,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":72.5,"to_position_m":72.4},{"horizontal_m":46.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":18.3,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.4,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
   {"from_platform_id":"3981066","to_platform_id":"3979834","paths":[{"horizontal_m":16.7,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":3.5,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.7,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":3.6,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":72.4,"to_position_m":72.5},{"horizontal_m":46.3,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":18.4,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"crossing","length_m":9.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":18.3,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3980181",
+  "3981326"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3979834: GTFS has no platform code for tram; matched by mode and proximity to way/408439768 (nearest tram platform (0 m)).",
+  "bus 3980181: unmapped: no OSM bus platform within 150 m.",
   "tram 3981066: GTFS has no platform code for tram; matched by mode and proximity to way/408439769 (nearest tram platform (1 m)).",
+  "bus 3981326: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3979834->bus 3980181, tram 3979834->bus 3981326, bus 3980181->tram 3979834, bus 3980181->tram 3981066, tram 3981066->bus 3980181, tram 3981066->bus 3981326, bus 3981326->tram 3979834, bus 3981326->tram 3981066.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979834->tram 3981066, tram 3981066->tram 3979834."
  ]
 }

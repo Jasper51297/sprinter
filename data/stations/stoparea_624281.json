@@ -2,24 +2,32 @@
  "format_version": 1,
  "complex_id": "stoparea:624281",
  "name": "Hofzichtlaan",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
   {"platform_id":"4031101","code":null,"mode":"tram","length_m":43.7,"access_points":[{"id":"node/1546353923","position_m":43.7,"lat":52.0941339,"lon":4.3629886,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0939114,"lon":4.36246},"axis_end":{"lat":52.0941367,"lon":4.3629854},"stop_boards":[]},
-  {"platform_id":"4031102","code":null,"mode":"tram","length_m":42.8,"access_points":[{"id":"node/1546353889","position_m":42.8,"lat":52.0940673,"lon":4.3630476,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0938587,"lon":4.36252},"axis_end":{"lat":52.0940722,"lon":4.3630424},"stop_boards":[]}
+  {"platform_id":"4031102","code":null,"mode":"tram","length_m":42.8,"access_points":[{"id":"node/1546353889","position_m":42.8,"lat":52.0940673,"lon":4.3630476,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0938587,"lon":4.36252},"axis_end":{"lat":52.0940722,"lon":4.3630424},"stop_boards":[]},
+  {"platform_id":"4031638","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"4031639","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
   {"from_platform_id":"4031101","to_platform_id":"4031102","paths":[{"horizontal_m":8.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":43.7,"to_position_m":42.8}]},
   {"from_platform_id":"4031102","to_platform_id":"4031101","paths":[{"horizontal_m":8.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":42.8,"to_position_m":43.7}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "4031638",
+  "4031639"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031101: GTFS has no platform code for tram; matched by mode and proximity to way/141261421 (nearest tram platform (3 m)).",
   "tram 4031102: GTFS has no platform code for tram; matched by mode and proximity to way/141261427 (nearest tram platform (0 m)).",
+  "bus 4031638: unmapped: no OSM bus platform within 150 m.",
+  "bus 4031639: unmapped: no OSM bus platform within 150 m.",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031101->bus 4031638, tram 4031101->bus 4031639, tram 4031102->bus 4031638, tram 4031102->bus 4031639, bus 4031638->tram 4031101, bus 4031638->tram 4031102, bus 4031639->tram 4031101, bus 4031639->tram 4031102.",
   "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031101->tram 4031102, tram 4031102->tram 4031101."
  ]
 }

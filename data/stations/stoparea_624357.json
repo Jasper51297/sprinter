@@ -2,12 +2,14 @@
  "format_version": 1,
  "complex_id": "stoparea:624357",
  "name": "Erasmusplein",
- "coverage": "osm-routed",
+ "coverage": "osm-partial",
  "osm_timestamp": "2026-12-14T21:21:21Z",
  "source_sha256": "8b9c2d381089028690cc98dacdacc197d871d32196dbb78cbded603289075740",
- "builder_version": "osm-5",
+ "builder_version": "osm-6",
  "on_platform_default_m": 20.0,
  "platforms": [
+  {"platform_id":"3185123","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
+  {"platform_id":"3185124","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]},
   {"platform_id":"4031245","code":null,"mode":"tram","length_m":41.1,"access_points":[{"id":"node/14460143075","position_m":41.1,"lat":52.0500102,"lon":4.2993839,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0497727,"lon":4.2989227},"axis_end":{"lat":52.0500098,"lon":4.2993848},"stop_boards":[]},
   {"platform_id":"4031246","code":null,"mode":"tram","length_m":41.1,"access_points":[{"id":"node/14460143075","position_m":41.1,"lat":52.0500102,"lon":4.2993839,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0497727,"lon":4.2989227},"axis_end":{"lat":52.0500098,"lon":4.2993848},"stop_boards":[]}
  ],
@@ -15,10 +17,16 @@
   {"from_platform_id":"4031245","to_platform_id":"4031246","paths":[{"horizontal_m":18.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":18.9,"rise_m":0.0,"label":"same platform (Erasmusplein): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]},
   {"from_platform_id":"4031246","to_platform_id":"4031245","paths":[{"horizontal_m":18.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"platform","length_m":18.9,"rise_m":0.0,"label":"same platform (Erasmusplein): along/across it, GTFS stop distance","safety_flags":[]}],"from_position_m":null,"to_position_m":null}]}
  ],
- "unmapped_platforms": [],
+ "unmapped_platforms": [
+  "3185123",
+  "3185124"
+ ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "bus 3185123: unmapped: no OSM bus platform within 150 m.",
+  "bus 3185124: unmapped: no OSM bus platform within 150 m.",
   "tram 4031245: GTFS has no platform code for tram; matched by mode and proximity to way/414031951 (nearest tram platform (9 m)).",
-  "tram 4031246: GTFS has no platform code for tram; matched by mode and proximity to way/414031951 (nearest tram platform (2 m))."
+  "tram 4031246: GTFS has no platform code for tram; matched by mode and proximity to way/414031951 (nearest tram platform (2 m)).",
+  "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3185123->tram 4031245, bus 3185123->tram 4031246, bus 3185124->tram 4031245, bus 3185124->tram 4031246, tram 4031245->bus 3185123, tram 4031245->bus 3185124, tram 4031246->bus 3185123, tram 4031246->bus 3185124."
  ]
 }
