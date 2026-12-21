@@ -955,6 +955,43 @@ def test_feed_texts_that_are_not_plain_text_never_reach_a_ride(tmp_path: Path) -
     assert plain.unusable_texts == {}
 
 
+def test_platform_codes_train_numbers_and_id_names_follow_rules_too(tmp_path: Path) -> None:
+    """A platform code (plain text, at most 16 code points) and a train number (1-6 ASCII
+    digits) are null otherwise; a complex without a usable name shows its stop-area id with
+    every character outside ``A-Z a-z 0-9 : . _ -`` replaced."""
+    files = _with_tram_areas(
+        [("stoparea:t\u202e1", "", 52.05, 4.5), ("stoparea:t2", "Elsewhere", 52.06, 4.5)]
+    )
+    files["stops.txt"] = (
+        files["stops.txt"]
+        .replace("RTD6,,Rotterdam Centraal,51.9248,4.4688,0,stoparea:rtd,6",
+                 "RTD6,,Rotterdam Centraal,51.9248,4.4688,0,stoparea:rtd,6\u202e")
+        .replace("RTD13,,Rotterdam Centraal,51.9250,4.4692,0,stoparea:rtd,13",
+                 f"RTD13,,Rotterdam Centraal,51.9250,4.4692,0,stoparea:rtd,{'1' * 17}")
+        .replace("SDM1,,Schiedam Centrum,51.9216,4.4092,0,stoparea:sdm,1",
+                 "SDM1,,Schiedam Centrum,51.9216,4.4092,0,stoparea:sdm,B15 - B17")
+    )  # fmt: skip
+    files["trips.txt"] = (
+        files["trips.txt"]
+        .replace(",Dordrecht,5015,", ",Dordrecht,5015a,")
+        .replace(",Leeuwarden,28527,", ",Leeuwarden,\uff12\uff18\uff15\uff12\uff17,")
+        .replace(",Elsewhere,999,", ",Elsewhere,1234567,")
+    )
+    feed = write_feed(tmp_path / "feed.zip", files)
+    report = build.build_snapshot(feed, tmp_path / "snap", modes=MODES)
+    snap = load_snapshot(tmp_path / "snap")
+    codes = {p.id: p.code for p in snap.platforms}
+    assert (codes["RTD6"], codes["RTD13"], codes["RTD14"]) == (None, None, "14")
+    assert codes["SDM1"] == "B15 - B17"
+    numbers = {t.id.split("@")[0]: t.train_number for t in snap.trips}
+    assert (numbers["T5015"], numbers["T28527"], numbers["T999"]) == (None, None, None)
+    assert numbers["TLATE"] == "777"
+    names = {c.id: c.name for c in snap.complexes}
+    assert names["stoparea:t\u202e1"] == "stoparea:t_1"
+    assert names["stoparea:rtd"] == "Rotterdam Centraal"
+    assert report.unusable_texts == {"platform code": 2, "train number": 3}
+
+
 def test_a_complex_keeps_at_most_the_alias_maximum_of_other_names(tmp_path: Path) -> None:
     areas = [
         (f"stoparea:t{k:02d}", f"Tram stop {k:02d}", 51.9222, 4.4690 + k * 0.00001)

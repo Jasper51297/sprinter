@@ -394,14 +394,18 @@ volume, and an export someone downloaded.
     as names and `aliases`. A name must pass the rules of the station aliases file
     (`usable_name`: plain text as above, 1–60 code points); one that fails, or a missing one,
     leaves its stop area without a name (it joins no stop area by name, and a complex it
-    represents is named by its stop-area id). A complex keeps at most 10 other names, the first
+    represents is named by its stop-area id, with every character outside `A–Z a–z 0–9 : . _ -`
+    replaced by `_` and at most 100 characters; the results screen shows a station id only in
+    that form, "Unknown station" otherwise). A complex keeps at most 10 other names, the first
     by name. The build report lists the stop areas without a usable name and counts the other
     names left out;
-  - a route's short name (a ride's line), a trip's headsign and its product (`trip_long_name`)
-    reach every search's lookup and the app's labels. Each must be plain text as above, of
-    1–24 code points for a line and 1–60 for a headsign or a product (`trip_texts`); any other
-    value is null, and the build report counts the distinct values left out. The app shows them
-    as text;
+  - a route's short name (a ride's line), a trip's headsign, its product (`trip_long_name`),
+    its train number and a platform's code reach every search's lookup and the app's labels.
+    Each must be plain text as above, of 1–24 code points for a line, 1–60 for a headsign or a
+    product and 1–16 for a platform code, and a train number 1–6 ASCII digits (`feed_texts`);
+    any other value is null (a platform without a code; a realtime platform change names a
+    platform by its code, so a code left out is never matched), and the build report counts the
+    distinct values left out. The app shows them as text;
   - merging stop areas compares each one only with those in its own and the eight neighbouring
     cells of a 400 m grid, and the build fails when more than 1,000 stop areas lie in one such
     neighbourhood, or a stop area has no finite position, so the work grows linearly with the
