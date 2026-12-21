@@ -344,9 +344,11 @@ volume, and an export someone downloaded.
   (`web/app/src/live/auto-refresh.ts`), one search request per page. A search holds at most six
   pages (the first answer and five presses of "Earlier" or "Later", `MAX_PAGES` in
   `web/app/src/domain/pages.ts`), and a refresh asks again only the pages that still hold an
-  option leaving at or after now, so one open screen sends at most six searches a minute,
-  within the account's 30. After a refresh the server refuses for its rate (429), the app stops
-  refreshing by itself until a refresh asked for with Refresh works or a new search is made.
+  option leaving at or after now. After a failed refresh the next automatic attempt waits 60 s,
+  or the server's `Retry-After` when that is longer, so by itself one open screen sends at most
+  six searches a minute, within the account's 30. After a refresh the server refuses for its
+  rate (429), the app stops refreshing by itself until a refresh asked for with Refresh works or
+  a new search is made.
   Each tab or phone of an account refreshes on its own; the per-account limit bounds them
   together.
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the

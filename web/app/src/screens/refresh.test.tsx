@@ -135,6 +135,31 @@ describe('results that refresh themselves', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('waits at least a minute after a busy server, whatever its Retry-After', async () => {
+    const engine = await openResults();
+    expect(screen.getByText('Sprinter bets')).toBeInTheDocument();
+    engine.failure = new ApiFailure('unavailable', 'The server is busy.', 503, 'busy', 2);
+    await advance(60);
+    expect(engine.searches).toHaveLength(1);
+    // Busy again and again: one attempt a minute, never one every 2 s.
+    await advance(59);
+    expect(engine.searches).toHaveLength(1);
+    await advance(1);
+    expect(engine.searches).toHaveLength(2);
+    await advance(30);
+    expect(engine.searches).toHaveLength(2);
+    // Refresh still asks at once.
+    engine.failure = null;
+    act(() => screen.getByRole('button', { name: 'Refresh' }).click());
+    await settle();
+    expect(engine.searches).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await advance(59);
+    expect(engine.searches).toHaveLength(3);
+    await advance(1);
+    expect(engine.searches).toHaveLength(4);
+  });
+
   it('stops after a rate limit until Refresh works again', async () => {
     const engine = await openResults();
     expect(screen.getByText('Sprinter bets')).toBeInTheDocument();
