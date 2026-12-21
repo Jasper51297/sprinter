@@ -323,11 +323,14 @@ volume, and an export someone downloaded.
   `sprinter_data/realtime/overlay_file.py`):
   - one read of at most 64 MiB + 1 byte; a larger file is refused;
   - before any record batch is decoded: the schema and the header (from the file's footer, and
-    the same schema at the start of its stream), and, from each record batch message's metadata
-    alone, no compressed body (the worker writes none; a compressed body would be inflated
-    before any other check), at most 64 batches and 2,000,000 rows (all trips of a busy weekday
-    morning updated at every stop give about 0.55 million rows for 3 hours), and as many batches
-    as the footer lists; only the messages checked are decoded;
+    the same schema at the start of its stream), and, from the metadata alone of the schema
+    message and of each record batch message, metadata version V5 and no message custom
+    metadata (Arrow inflates a V4 message whose custom metadata names a codec,
+    `ARROW:experimental_compression`), no compressed body (`BodyCompression`; the worker
+    compresses nothing, and a compressed body would be inflated before any other check), at
+    most 64 batches and 2,000,000 rows (all trips of a busy weekday morning updated at every
+    stop give about 0.55 million rows for 3 hours), and as many batches as the footer lists;
+    only the messages checked are decoded;
   - then Arrow's full validation of every buffer (string offsets, UTF-8) before any column is
     read, no null where the contract allows none, each trip's rows together and its stops in
     order, and delays within −3,600 to 86,400 s.

@@ -194,8 +194,11 @@ writer (`sprinter_data/realtime/overlay_file.write_overlay`) refuses an overlay 
 rules. The reader (`read_overlay`) reads the file with one read of at most 64 MiB + 1 byte and
 refuses a file larger than 64 MiB. Before it decodes any record batch it refuses a schema or
 header that does not match (from the file's footer, and the same schema at the start of its
-stream), and, from each record batch message's metadata alone, a compressed body (Arrow IPC
-`BodyCompression`, which the writer never sets), more than 64 record batches, more than
+stream), and, from the metadata alone of the schema message and each record batch message, a
+metadata version other than V5 or any message custom metadata (a V4 message can name a body
+compression there, `ARROW:experimental_compression`, which Arrow honours), a compressed body
+(Arrow IPC `BodyCompression`; the writer writes V5 messages without either), more than 64
+record batches, more than
 2,000,000 rows in total (`MAX_OVERLAY_ROWS`) and a stream whose batches differ in number from
 the footer's. It decodes exactly the messages it checked, then refuses Arrow buffers that do
 not pass Arrow's full validation (string offsets out of range or decreasing, text that is not
