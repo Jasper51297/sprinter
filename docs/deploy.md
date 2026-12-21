@@ -353,27 +353,57 @@ survives updates.
 | Memory | `mem_limit: 3g` for the api container, `4g` for the worker | `compose.yaml` |
 
 - **Engine.** The api container loads the current snapshot into memory and runs one warm-up
-  search before it plans (numba compiles the search at that point; about 5 s in the container
-  on the development machine). While a new snapshot loads, the previous engine keeps
-  answering (without its realtime timetable: those searches use planned times), so for a few
-  seconds after the nightly build the api holds two.
-- **Memory.** Measured in the container (the image run as `compose.yaml` runs it, 1 GiB limit,
-  memory read with `docker stats`, which counts anonymous memory and active page cache) with a
-  5-day snapshot, the delay model and 30 accounts each holding 20,000 outcomes (a 540 MB
-  `sprinter.db`): 339 MiB with the engine warm and idle; 450 MiB while the 30 accounts opened
-  the app and their 30 fits ran; 544 MiB with 30 searches sent at once; 543 MiB through an engine
-  reload while 4 accounts kept searching; 695 MiB with a 20,000-record import, 7 export attempts
-  and 6 searches at once. The kernel kept no OOM event; the cgroup's `memory.peak` reaches the
-  1 GiB limit because reclaimable page cache (the database file) fills what the process leaves
-  free. The image sets `MALLOC_ARENA_MAX=2`: with glibc's default of one malloc arena per busy
-  thread, the same run left 752 MiB of anonymous memory instead of 566 MiB, with a 902 MiB
-  peak. More service days (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again
+  search before it plans (numba compiles the search at that point). With buses nationwide, in
+  the container on the development machine, the first snapshot loads in about 3 s and its
+  warm-up takes about 7 s; a later snapshot in the same process loads in about 2 s and warms up
+  in under 1 s. While a new snapshot loads, the previous engine keeps answering (without its
+  realtime timetable: those searches use planned times), so for a few seconds after the nightly
+  build the api holds two.
+- **Memory.** Measured in the container: the image run as `compose.yaml` runs it (read-only
+  root, `/tmp` on tmpfs, no capabilities, uid 10001, `mem_limit: 3g`, the data on a named
+  volume; without an NS key, so without live mode and coach advice, and with the per-address
+  search limit raised, as every request came from one address), with `docker stats` sampled
+  every 0.5 s (it counts anonymous memory and active page cache) and the cgroup's `memory.peak`
+  (all memory, page cache included, the highest since the container started) and
+  `memory.events` read at the end of each step. The data: a 5-day
+  snapshot with buses nationwide (Monday 11 to Friday 15 January 2027 of the 2026-12-11 feed:
+  20,708 complexes, 587,591 trips, 11.14 million stop events), the delay model, 31 accounts (30
+  holding 20,000 outcomes each, of transfers the engine plans on that snapshot, and one empty
+  account for the import; a 489 MB `sprinter.db`), and a synthetic overlay of every trip running
+  between 07:00 and 10:00 on the Monday (26,910 trips, 0.53 million stop updates, a 22 MB file;
+  0.5 % of the trips cancelled, 0.3 % of the stops skipped, 2 % of the rail stops on another
+  platform), written anew with the current time every 60 s. Peaks in `docker stats`:
+  - 1,606 MiB with the engine warm and idle and the overlay's realtime timetable built;
+  - 1,883 MiB while the 30 accounts opened the app and their 30 fits ran (one at a time, about
+    10 s each);
+  - 1,805 MiB with 30 searches sent at once, one per account (trains, buses, train to bus, tram
+    and metro, arriving by, Earlier and Later pages, some with modes chosen);
+  - 2,151 MiB with a new overlay every 20 s for 5 minutes while 4 clients searched without
+    pause, each in turn as 7 or 8 of the 30 accounts (761 searches, all with live data and
+    calibration). Between two overlays memory fell back to 1,690–1,820 MiB: only the newest
+    realtime timetable is kept;
+  - 2,074 MiB through a snapshot reload while 4 accounts searched as often as their limit
+    allows (30 a minute each); the new engine was in service, with live data, 17 s after the
+    snapshot pointer changed;
+  - 1,878 MiB with a 20,000-record import, 7 export attempts (one ran, six got 503 `busy`) and
+    6 searches at once.
+
+  Over the whole run the cgroup's `memory.peak` reached 2,268 MiB; page cache held 314–332 MiB
+  at the end of each step. `memory.events` counted no `max`, `oom` or `oom_kill` event, and no
+  swap was used. Anonymous memory was 1,308 MiB idle and 1,460–1,558 MiB after the steps with
+  searches. Asked one at a time, the 30 searches took 0.06–1.27 s (median 0.44 s); while four
+  clients searched, a search took up to 7.4 s, the wait for one of the two slots included. Of
+  30 searches sent at once, 11 were answered at the first attempt; the others got 503 `busy`
+  after waiting 5 s, and retries a second later answered every one within 14.4 s of the start.
+
+  The image sets `MALLOC_ARENA_MAX=2`: with glibc's default of one malloc arena per busy thread,
+  a run like this one on a train and metro timetable left 752 MiB of anonymous memory instead of
+  566 MiB. More service days (`SPRINTER_SNAPSHOT_DAYS`) make the engine larger; measure again
   before raising them. With trams enabled (decision D31; 1,231 complexes and 1.43 million stop
   events over 5 days, against 679 and 0.53 million without), one engine measured outside the
   container with the 1,061 station maps peaks about 100 MiB higher than without trams (609
   against 510 MiB, loaded, warmed up and after 30 searches six at a time; median search 533
-  against 162 ms). The container scenario above has not been measured again with trams or
-  buses.
+  against 162 ms).
 - **Memory with buses.** With buses nationwide (decision D32; a 5-day snapshot of 21,566
   complexes, 607,049 trips and 11.47 million stop events) the engine host was measured outside
   the container, through `EngineHost` as the API runs it, as macOS's physical footprint
@@ -441,7 +471,7 @@ survives updates.
   `config/modes.yaml`, then `-ct` and the change-times file's first 8 hex digits
   (`…-b7-m1a2b3c4d-ct1a2b3c4d`).
 - `config/modes.yaml` (part of the image at `/app/config`) says which modes the timetable holds
-  (train, metro and tram are enabled). The snapshot builder keeps only the routes of enabled
+  (train, metro, tram and bus are enabled). The snapshot builder keeps only the routes of enabled
   modes. Its sha256 is part of the snapshot id, so a new image with another mode configuration
   builds today's snapshot again when the worker starts. When the file cannot be read, the worker
   tries to build, and the build fails with the reason in the worker's log.
