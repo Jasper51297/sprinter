@@ -355,6 +355,11 @@ volume, and an export someone downloaded.
     represents is named by its stop-area id). A complex keeps at most 10 other names, the first
     by name. The build report lists the stop areas without a usable name and counts the other
     names left out;
+  - a route's short name (a ride's line), a trip's headsign and its product (`trip_long_name`)
+    reach every search's lookup and the app's labels. Each must be plain text as above, of
+    1–24 code points for a line and 1–60 for a headsign or a product (`trip_texts`); any other
+    value is null, and the build report counts the distinct values left out. The app shows them
+    as text;
   - merging stop areas compares each one only with those in its own and the eight neighbouring
     cells of a 320 m grid, and the build fails when more than 1,000 stop areas lie in one such
     neighbourhood, or a stop area has no finite position, so the work grows linearly with the

@@ -135,6 +135,19 @@ processes may ask it for the same directory at once (parallel tests, `make -j`):
 to the directory lets one build while the others wait and reuse the result, and the build goes
 to a staging directory that replaces the old one only when it is complete.
 
+## Texts a ride shows
+
+A route's `short_name` (GTFS `route_short_name`, the ride's line, decision D33), and a trip's
+`headsign` (`trip_headsign`) and `product` (`trip_long_name`) reach every search's lookup and the
+app's labels. The builder (`trip_texts`) keeps each only when it is plain text
+(`sprinter_contracts.common.plain_text`: no surrounding spaces, no control, format, private-use,
+unassigned or invisible characters) of 1–24 code points for a line (`MAX_LINE_LENGTH`) and 1–60
+for a headsign or a product (as `usable_name`); any other value is null. The build report counts
+the distinct values left out per text (`BuildReport.unusable_texts`: `line`, `headsign`,
+`product`). In the feed of 2026-12-11 the longest line has 17 code points (the replacement
+buses' "Stopbus ipv trein"), the longest headsign 47 and the longest product 19, and the only
+value left out is one empty product.
+
 ## Guarantees checked on write (and, except the sort order, on read)
 
 - Exactly the contract's columns, types and nullability, and no null in a column the contract
