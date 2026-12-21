@@ -4,14 +4,16 @@ The file is one Arrow IPC file: the table ``sprinter_contracts.realtime.OVERLAY_
 per stop update, sorted by trip id and seq) with ``OverlayHeader`` as JSON in the schema
 metadata. ``write_overlay`` checks a ``RealtimeOverlay`` against the contract (each trip once,
 each seq once per trip) and replaces the file atomically; its bytes are deterministic.
-``read_overlay`` reads the file with one read of at most ``MAX_OVERLAY_BYTES`` + 1 bytes
-(refusing a longer file) and checks it before it decodes anything: the schema and header (from
-the file's footer, and the stream's schema message), then the metadata of every record batch
-message: at most ``MAX_OVERLAY_BATCHES`` batches and ``MAX_OVERLAY_ROWS`` rows in total, and no
-compressed body (the writer never compresses, and a compressed body would be inflated before
-any other check). Only the messages checked are decoded, then every Arrow buffer is checked in
-full, then nulls, row layout and delay range; it returns the engine's ``OverlayColumns``
-straight from the Arrow columns, with no Python object per row.
+``read_overlay`` reads the file, a regular file only, with one read of at most
+``MAX_OVERLAY_BYTES`` + 1 bytes (refusing a longer file) and checks it before it decodes
+anything: the schema and header (from the file's footer, and the stream's schema message), then
+the metadata of the schema message and of every record batch message: metadata version V5 and
+no message custom metadata (a V4 message can name a legacy body compression there), at most
+``MAX_OVERLAY_BATCHES`` batches and ``MAX_OVERLAY_ROWS`` rows in total, and no compressed body
+(the writer never compresses, and a compressed body would be inflated before any other check).
+Only the messages checked are decoded, then every Arrow buffer is checked in full, then nulls,
+row layout and delay range; it returns the engine's ``OverlayColumns`` straight from the Arrow
+columns, with no Python object per row.
 ``read_overlay_model`` reads the file back as a ``RealtimeOverlay`` (tests and tools).
 """
 
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import stat
 from pathlib import Path
 
 import numpy as np
@@ -141,8 +144,14 @@ def read_overlay_model(path: Path) -> RealtimeOverlay:
 
 _FILE_MAGIC = b"ARROW1\x00\x00"
 """An Arrow IPC file starts with these 8 bytes; its stream of messages follows."""
+_SCHEMA = 1
+"""``MessageHeader.Schema`` in Arrow's ``Message.fbs``."""
 _RECORD_BATCH = 3
 """``MessageHeader.RecordBatch`` in Arrow's ``Message.fbs``."""
+_V5 = 4
+"""``MetadataVersion.V5``, the only message metadata version the reader accepts: Arrow C++
+inflates the body of a V4 message whose custom metadata names a codec
+(``ARROW:experimental_compression``), with no ``BodyCompression`` in the record batch."""
 
 
 def _schema_header(schema: pa.Schema) -> OverlayHeader:
@@ -157,11 +166,14 @@ def _schema_header(schema: pa.Schema) -> OverlayHeader:
         raise OverlayFileError("invalid overlay header") from None
 
 
-def _record_batch_metadata(metadata: bytes) -> tuple[int, bool]:
-    """The row count of a record batch message and whether its body is compressed, read from
-    the message's flatbuffer (Arrow ``Message.fbs``: ``Message`` slot 1 the header type, slot 2
-    the header; ``RecordBatch`` slot 0 the length, slot 3 the ``BodyCompression``) without
-    touching the body. Raises ``ValueError`` for metadata that is not such a message."""
+def _message_metadata(metadata: bytes, kind: int) -> tuple[int, bool]:
+    """Checks a message's flatbuffer (Arrow ``Message.fbs``) without touching its body: its
+    ``Message`` must have metadata version V5 (slot 0; an absent one is V1), no custom metadata
+    (slot 4, where a V4 message names a legacy compression) and header type ``kind`` (slot 1,
+    the header in slot 2). For a record batch it returns the row count (``RecordBatch`` slot 0)
+    and whether the body is compressed (slot 3, ``BodyCompression``); for a schema (0, False).
+    Raises ``OverlayFileError`` for a version or custom metadata it refuses and ``ValueError``
+    for metadata that is not such a message."""
     size = len(metadata)
 
     def number(at: int, width: int, signed: bool = False) -> int:
@@ -179,10 +191,17 @@ def _record_batch_metadata(metadata: bytes) -> tuple[int, bool]:
         return None if offset == 0 else table + offset
 
     message = number(0, 4)
-    kind = field(message, 1)
+    version = field(message, 0)
+    if version is None or number(version, 2, signed=True) != _V5:
+        raise OverlayFileError("message metadata version is not V5")
+    if field(message, 4) is not None:
+        raise OverlayFileError("message with custom metadata")
+    header_type = field(message, 1)
     header = field(message, 2)
-    if kind is None or number(kind, 1) != _RECORD_BATCH or header is None:
-        raise ValueError("not a record batch message")
+    if header_type is None or number(header_type, 1) != kind or header is None:
+        raise ValueError("not the expected message")
+    if kind != _RECORD_BATCH:
+        return 0, False
     batch = header + number(header, 4)
     length = field(batch, 0)
     rows = 0 if length is None else number(length, 8, signed=True)
@@ -216,10 +235,11 @@ def _checked(data: bytes) -> tuple[OverlayHeader, pa.Table]:
             footer_schema, check_metadata=True
         ):
             raise OverlayFileError("the stream's schema differs from the footer's")
+        _message_metadata(first.metadata.to_pybytes(), _SCHEMA)
         for message in stream:
             if message.type != "record batch" or len(messages) == expected_batches:
                 raise OverlayFileError("unexpected message in the stream")
-            batch_rows, compressed = _record_batch_metadata(message.metadata.to_pybytes())
+            batch_rows, compressed = _message_metadata(message.metadata.to_pybytes(), _RECORD_BATCH)
             if compressed:
                 raise OverlayFileError("compressed record batch")
             rows += batch_rows
@@ -245,8 +265,12 @@ def _checked(data: bytes) -> tuple[OverlayHeader, pa.Table]:
 
 
 def _read_bounded(path: Path) -> bytes:
-    """The file's bytes, read once and at most ``MAX_OVERLAY_BYTES`` + 1 of them."""
-    with path.open("rb") as f:
+    """The file's bytes, read once and at most ``MAX_OVERLAY_BYTES`` + 1 of them. Only a
+    regular file is read: it is opened without blocking (a FIFO would wait for a writer) and
+    checked on the open descriptor, so it cannot be swapped between the check and the read."""
+    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise OverlayFileError("overlay file is not a regular file")
         data = f.read(MAX_OVERLAY_BYTES + 1)
     if len(data) > MAX_OVERLAY_BYTES:
         raise OverlayFileError("overlay file too large")

@@ -321,13 +321,18 @@ volume, and an export someone downloaded.
   The API reads it in a background thread when its modification time, size or inode changed
   (compared every 5 s), never during a search, and treats it as untrusted (`read_overlay`,
   `sprinter_data/realtime/overlay_file.py`):
+  - a regular file only: it is opened without blocking and checked on the open descriptor, so a
+    FIFO (which would block the reader thread) or another special file is refused at once;
   - one read of at most 64 MiB + 1 byte; a larger file is refused;
   - before any record batch is decoded: the schema and the header (from the file's footer, and
-    the same schema at the start of its stream), and, from each record batch message's metadata
-    alone, no compressed body (the worker writes none; a compressed body would be inflated
-    before any other check), at most 64 batches and 2,000,000 rows (all trips of a busy weekday
-    morning updated at every stop give about 0.55 million rows for 3 hours), and as many batches
-    as the footer lists; only the messages checked are decoded;
+    the same schema at the start of its stream), and, from the metadata alone of the schema
+    message and of each record batch message, metadata version V5 and no message custom
+    metadata (Arrow inflates a V4 message whose custom metadata names a codec,
+    `ARROW:experimental_compression`), no compressed body (`BodyCompression`; the worker
+    compresses nothing, and a compressed body would be inflated before any other check), at
+    most 64 batches and 2,000,000 rows (all trips of a busy weekday morning updated at every
+    stop give about 0.55 million rows for 3 hours), and as many batches as the footer lists;
+    only the messages checked are decoded;
   - then Arrow's full validation of every buffer (string offsets, UTF-8) before any column is
     read, no null where the contract allows none, each trip's rows together and its stops in
     order, and delays within −3,600 to 86,400 s.
@@ -341,9 +346,11 @@ volume, and an export someone downloaded.
   (`web/app/src/live/auto-refresh.ts`), one search request per page. A search holds at most six
   pages (the first answer and five presses of "Earlier" or "Later", `MAX_PAGES` in
   `web/app/src/domain/pages.ts`), and a refresh asks again only the pages that still hold an
-  option leaving at or after now, so one open screen sends at most six searches a minute,
-  within the account's 30. After a refresh the server refuses for its rate (429), the app stops
-  refreshing by itself until a refresh asked for with Refresh works or a new search is made.
+  option leaving at or after now. After a failed refresh the next automatic attempt waits 60 s,
+  or the server's `Retry-After` when that is longer, so by itself one open screen sends at most
+  six searches a minute, within the account's 30. After a refresh the server refuses for its
+  rate (429), the app stops refreshing by itself until a refresh asked for with Refresh works or
+  a new search is made.
   Each tab or phone of an account refreshes on its own; the per-account limit bounds them
   together.
 - **Secret leakage.** Secrets live only in `.env` (gitignored, `.dockerignore`d, never in the
@@ -391,14 +398,18 @@ volume, and an export someone downloaded.
     as names and `aliases`. A name must pass the rules of the station aliases file
     (`usable_name`: plain text as above, 1–60 code points); one that fails, or a missing one,
     leaves its stop area without a name (it joins no stop area by name, and a complex it
-    represents is named by its stop-area id). A complex keeps at most 10 other names, the first
+    represents is named by its stop-area id, with every character outside `A–Z a–z 0–9 : . _ -`
+    replaced by `_` and at most 100 characters; the results screen shows a station id only in
+    that form, "Unknown station" otherwise). A complex keeps at most 10 other names, the first
     by name. The build report lists the stop areas without a usable name and counts the other
     names left out;
-  - a route's short name (a ride's line), a trip's headsign and its product (`trip_long_name`)
-    reach every search's lookup and the app's labels. Each must be plain text as above, of
-    1–24 code points for a line and 1–60 for a headsign or a product (`trip_texts`); any other
-    value is null, and the build report counts the distinct values left out. The app shows them
-    as text;
+  - a route's short name (a ride's line), a trip's headsign, its product (`trip_long_name`),
+    its train number and a platform's code reach every search's lookup and the app's labels.
+    Each must be plain text as above, of 1–24 code points for a line, 1–60 for a headsign or a
+    product and 1–16 for a platform code, and a train number 1–6 ASCII digits (`feed_texts`);
+    any other value is null (a platform without a code; a realtime platform change names a
+    platform by its code, so a code left out is never matched), and the build report counts the
+    distinct values left out. The app shows them as text;
   - merging stop areas compares each one only with those in its own and the eight neighbouring
     cells of a 400 m grid, and the build fails when more than 1,000 stop areas lie in one such
     neighbourhood, or a stop area has no finite position, so the work grows linearly with the
@@ -460,6 +471,10 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   searches wait and may get 503 `busy`. With sign-up `open`, one person can create those
   accounts (3 per address per hour, 20 a day overall). The admin can set sign-up to `invite` or
   `closed` (decision D17) and disable the accounts.
+- A request cancelled while its engine call runs would give back its slot and its account's
+  turn while the call goes on in its thread, so more calls could run than there are slots. No
+  route handler is cancelled today: Starlette and uvicorn do not cancel a handler when its
+  client disconnects, and no middleware does.
 - Data is not encrypted at rest: anyone who can read the `sprinter-data` volume (or a backup of
   it) can read `sprinter.db`. Deleted accounts and outcomes stay in pre-migration copies
   (`sprinter.schema<version>.db`) until those are deleted by hand, and in volume backups for as

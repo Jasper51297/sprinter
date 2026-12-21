@@ -201,6 +201,16 @@ export function stationName(lookup: SearchLookup, complexIdx: number): string {
   return lookup.complexes[complexIdx]?.name ?? t('results.unknownStation');
 }
 
+/** A station id plain enough to show when nothing names the station: letters, digits and
+ * `: . _ -`, at most 100 characters, as the timetable's stop-area ids are. */
+const PLAIN_ID = /^[A-Za-z0-9:._-]{1,100}$/;
+
+/** A station's id as text when nothing names it: the id itself when it is plain (`PLAIN_ID`),
+ * else "Unknown station". */
+export function stationIdText(id: string): string {
+  return PLAIN_ID.test(id) ? id : t('results.unknownStation');
+}
+
 /**
  * 'platform 5a', 'metro platform', 'stop A' or 'tram stop' (a tram stop with or without its
  * code), 'stop B' or 'bus stop' (a bus stop with or without its code), or 'platform ?' when

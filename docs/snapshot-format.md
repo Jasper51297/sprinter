@@ -61,7 +61,8 @@ Feed names reach the station picker, so each stop area's name, after that, must 
 `usable_name`: the rules of the station aliases file (`sprinter_contracts.aliases.AliasName`),
 plain text of 1–60 code points without control, format or invisible characters. A stop area
 whose name fails, or that has none, has no name: it joins no stop area by name, and a complex it
-represents takes its stop-area id as its name. The build report lists these stop areas
+represents takes its stop-area id as its name (`shown_id`: every character outside `A–Z a–z 0–9
+: . _ -` replaced by `_`, at most 100 characters; GTFS-NL's ids stay as they are). The build report lists these stop areas
 (`BuildReport.unnamed_stop_areas`).
 
 Each stop area has a mode from its platforms' modes (`area_mode`): rail when any platform is
@@ -135,18 +136,23 @@ processes may ask it for the same directory at once (parallel tests, `make -j`):
 to the directory lets one build while the others wait and reuse the result, and the build goes
 to a staging directory that replaces the old one only when it is complete.
 
-## Texts a ride shows
+## Texts a ride or platform shows
 
-A route's `short_name` (GTFS `route_short_name`, the ride's line, decision D33), and a trip's
-`headsign` (`trip_headsign`) and `product` (`trip_long_name`) reach every search's lookup and the
-app's labels. The builder (`trip_texts`) keeps each only when it is plain text
+A route's `short_name` (GTFS `route_short_name`, the ride's line, decision D33), a trip's
+`headsign` (`trip_headsign`), `product` (`trip_long_name`) and `train_number` (a rail trip's
+`trip_short_name`), and a platform's `code` (`platform_code`) reach every search's lookup and the
+app's labels. The builder (`feed_texts`) keeps each only when it is plain text
 (`sprinter_contracts.common.plain_text`: no surrounding spaces, no control, format, private-use,
-unassigned or invisible characters) of 1–24 code points for a line (`MAX_LINE_LENGTH`) and 1–60
-for a headsign or a product (as `usable_name`); any other value is null. The build report counts
-the distinct values left out per text (`BuildReport.unusable_texts`: `line`, `headsign`,
-`product`). In the feed of 2026-12-11 the longest line has 17 code points (the replacement
-buses' "Stopbus ipv trein"), the longest headsign 47 and the longest product 19, and the only
-value left out is one empty product.
+unassigned or invisible characters) of 1–24 code points for a line (`MAX_LINE_LENGTH`), 1–60
+for a headsign or a product (as `usable_name`) and 1–16 for a platform code
+(`MAX_PLATFORM_CODE_LENGTH`), and a train number only when it is 1–6 ASCII digits; any other
+value is null. A platform whose code is left out has no code, so a realtime platform change
+naming that code keeps the planned platform. The build report counts the distinct values left
+out per text (`BuildReport.unusable_texts`: `line`, `headsign`, `product`, `platform code`,
+`train number`). In the feed of 2026-12-11 the longest line has 17 code points (the replacement
+buses' "Stopbus ipv trein"), the longest headsign 47, the longest product 19 and the longest
+platform code 9 ("B15 - B17"), every rail train number is digits, and the only values left out
+are one empty product and one empty platform code.
 
 ## Guarantees checked on write (and, except the sort order, on read)
 
@@ -191,11 +197,15 @@ they were fetched) as JSON in the schema metadata under `sprinter.overlay`.
 One row per stop update, sorted by trip id and seq; each trip appears once and each seq once per
 trip, and a trip update without stop updates (a cancelled trip) is one row with seq -1. The
 writer (`sprinter_data/realtime/overlay_file.write_overlay`) refuses an overlay that breaks these
-rules. The reader (`read_overlay`) reads the file with one read of at most 64 MiB + 1 byte and
-refuses a file larger than 64 MiB. Before it decodes any record batch it refuses a schema or
+rules. The reader (`read_overlay`) reads only a regular file (opened without blocking and
+checked on the open descriptor, so a FIFO is refused at once), with one read of at most 64 MiB +
+1 byte, and refuses a file larger than 64 MiB. Before it decodes any record batch it refuses a schema or
 header that does not match (from the file's footer, and the same schema at the start of its
-stream), and, from each record batch message's metadata alone, a compressed body (Arrow IPC
-`BodyCompression`, which the writer never sets), more than 64 record batches, more than
+stream), and, from the metadata alone of the schema message and each record batch message, a
+metadata version other than V5 or any message custom metadata (a V4 message can name a body
+compression there, `ARROW:experimental_compression`, which Arrow honours), a compressed body
+(Arrow IPC `BodyCompression`; the writer writes V5 messages without either), more than 64
+record batches, more than
 2,000,000 rows in total (`MAX_OVERLAY_ROWS`) and a stream whose batches differ in number from
 the footer's. It decodes exactly the messages it checked, then refuses Arrow buffers that do
 not pass Arrow's full validation (string offsets out of range or decreasing, text that is not

@@ -625,10 +625,13 @@ def test_record_batch_metadata_is_read_with_bounds() -> None:
     stream = pa.ipc.MessageReader.open_stream(pa.BufferReader(pa.py_buffer(data)[8:]))
     schema = stream.read_next_message().metadata.to_pybytes()
     batch = stream.read_next_message().metadata.to_pybytes()
-    assert of._record_batch_metadata(batch) == (3, False)
+    assert of._message_metadata(batch, of._RECORD_BATCH) == (3, False)
+    assert of._message_metadata(schema, of._SCHEMA) == (0, False)
     for bad in (schema, batch[:6], b"", b"\xff" * 16):
         with pytest.raises(ValueError):
-            of._record_batch_metadata(bad)
+            of._message_metadata(bad, of._RECORD_BATCH)
+    with pytest.raises(ValueError):
+        of._message_metadata(batch, of._SCHEMA)
     with pytest.raises(of.OverlayFileError, match="not a valid Arrow IPC file"):
         of.overlay_from_bytes(data[:8] + data[16:])  # the stream does not start with a message
 
@@ -646,6 +649,89 @@ def test_record_batch_metadata_is_read_with_bounds() -> None:
     for message, blob in spliced.items():
         with pytest.raises(of.OverlayFileError, match=message):
             of.overlay_from_bytes(blob)
+
+
+def _without_body_compression_as_v4(data: bytes) -> bytes:
+    """``data`` (an IPC file written with compression) with each record batch message's
+    ``BodyCompression`` taken out of its flatbuffer and its metadata version set to V4: the
+    legacy form, where only the message's custom metadata names the codec."""
+
+    def number(blob: bytes | bytearray, at: int, width: int, signed: bool = False) -> int:
+        return int.from_bytes(blob[at : at + width], "little", signed=signed)
+
+    def entry(meta: bytes | bytearray, table: int, slot: int) -> tuple[int, int]:
+        """(where the vtable entry of ``slot`` lies, where the field lies; 0 when absent)."""
+        vtable = table - number(meta, table, 4, signed=True)
+        at = vtable + 4 + 2 * slot
+        offset = number(meta, at, 2) if 4 + 2 * slot + 2 <= number(meta, vtable, 2) else 0
+        return at, (table + offset if offset else 0)
+
+    out = bytearray(data)
+    pos = 8
+    while number(out, pos, 4) == 0xFFFFFFFF and number(out, pos + 4, 4):
+        start, size = pos + 8, number(out, pos + 4, 4)
+        meta = out[start : start + size]
+        message = number(meta, 0, 4)
+        version = entry(meta, message, 0)[1]
+        body = entry(meta, message, 3)[1]
+        kind, header = entry(meta, message, 1)[1], entry(meta, message, 2)[1]
+        if meta[kind] == 3:  # a record batch
+            batch = header + number(meta, header, 4)
+            compression = entry(meta, batch, 3)[0]
+            out[start + compression : start + compression + 2] = b"\x00\x00"
+            out[start + version : start + version + 2] = (3).to_bytes(2, "little")
+        pos = start + size + (number(meta, body, 8) if body else 0)
+    return bytes(out)
+
+
+def test_overlay_reader_refuses_the_legacy_compression_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Arrow C++ inflates the body of a V4 message whose custom metadata names a codec, with
+    no ``BodyCompression`` in the record batch. The reader accepts only V5 messages without
+    custom metadata, the schema message included, and decodes nothing before."""
+    import pyarrow as pa
+
+    from sprinter_data.realtime import overlay_file as of
+
+    table = _three_rows()
+    sink = pa.BufferOutputStream()
+    options = pa.ipc.IpcWriteOptions(compression="zstd")
+    with pa.ipc.new_file(sink, table.schema, options=options) as writer:
+        for batch in table.to_batches():
+            writer.write_batch(batch, custom_metadata={"ARROW:experimental_compression": "ZSTD"})
+    legacy = _without_body_compression_as_v4(bytes(sink.getvalue().to_pybytes()))
+    # Arrow itself reads it, inflating the body: only the version and the marker give it away.
+    assert pa.ipc.open_file(pa.BufferReader(legacy)).read_all().equals(table)
+
+    decoded: list[object] = []
+    read_record_batch = pa.ipc.read_record_batch
+
+    def recording(*args: Any, **kwargs: Any) -> Any:
+        decoded.append(args[0])
+        return read_record_batch(*args, **kwargs)
+
+    monkeypatch.setattr(pa.ipc, "read_record_batch", recording)
+    with pytest.raises(of.OverlayFileError, match="metadata version is not V5"):
+        of.overlay_from_bytes(legacy)
+
+    # Uncompressed, but with message custom metadata (V5), or written as V4 throughout.
+    sink = pa.BufferOutputStream()
+    with pa.ipc.new_file(sink, table.schema) as writer:
+        for batch in table.to_batches():
+            writer.write_batch(batch, custom_metadata={"note": "x"})
+    with pytest.raises(of.OverlayFileError, match="message with custom metadata"):
+        of.overlay_from_bytes(bytes(sink.getvalue().to_pybytes()))
+    sink = pa.BufferOutputStream()
+    v4 = pa.ipc.IpcWriteOptions(metadata_version=pa.ipc.MetadataVersion.V4)
+    with pa.ipc.new_file(sink, table.schema, options=v4) as writer:
+        writer.write_table(table)
+    with pytest.raises(of.OverlayFileError, match="metadata version is not V5"):
+        of.overlay_from_bytes(bytes(sink.getvalue().to_pybytes()))
+    assert decoded == []
+    # The writer's own file is V5 without custom metadata.
+    assert of.overlay_from_bytes(_overlay_ipc(table)).stop_count == 2
+    assert len(decoded) == 1
 
 
 _READ_IN_SUBPROCESS = """

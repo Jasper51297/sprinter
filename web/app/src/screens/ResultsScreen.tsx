@@ -29,7 +29,7 @@ import {
   type Direction,
 } from '../domain/pages.ts';
 import { profileLabel } from '../domain/profiles.ts';
-import { estimateLabel } from '../domain/present.ts';
+import { estimateLabel, stationIdText } from '../domain/present.ts';
 import { realtimeResultText } from '../domain/realtime.ts';
 import { formatClock, formatDateTime } from '../domain/time.ts';
 import { t } from '../i18n/index.ts';
@@ -125,7 +125,7 @@ export function ResultsScreen() {
   const name = (id: string): string =>
     app.server.stations.find((s) => s.id === id)?.name ??
     Object.values(lookup.complexes).find((c) => c?.id === id)?.name ??
-    id;
+    stationIdText(id);
   // Decision M20: no buttons when there are no departures to go from (no window), and both
   // disabled once the search holds as many pages as it may.
   const more = empty === null && considered(app.pages) !== null;

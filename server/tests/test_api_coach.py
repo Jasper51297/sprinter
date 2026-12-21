@@ -278,7 +278,8 @@ def test_routing_routes_run_in_their_accounts_turn(
     data_dir: Path, ns: FakeVirtualTrain, fixture_snapshot: Path
 ) -> None:
     """Search, re-estimate and both steps of coach advice name their account to the slots, so
-    one account holds at most one slot (``EngineHost.run``)."""
+    one account holds at most one slot (``EngineHost.run``), and each builds the account's
+    planner (which may build its engine) in the threadpool, in the account's turn."""
     with running_app(
         data_dir,
         clock=lambda: MONDAY_0700,
@@ -294,6 +295,20 @@ def test_routing_routes_run_in_their_accounts_turn(
             return await run(fn, *args, account=account)
 
         host.run = spy  # type: ignore[method-assign]
+        built: list[tuple[bool, bool]] = []
+        planner = host.planner
+
+        def planner_spy(account_id: str, loaded: Any) -> Any:
+            try:
+                asyncio.get_running_loop()
+                on_loop = True
+            except RuntimeError:
+                on_loop = False
+            turn = host._turns.get(account_id)
+            built.append((on_loop, turn is not None and turn.lock.locked()))
+            return planner(account_id, loaded)
+
+        host.planner = planner_spy  # type: ignore[method-assign]
         view = search(client, ids_by_code(fixture_snapshot))
         it = rotterdam_bet(view)
         assert client.post("/api/coach", json=coach_body(view, it), headers=AUTH).status_code == 200
@@ -312,6 +327,8 @@ def test_routing_routes_run_in_their_accounts_turn(
         assert client.post("/api/reestimate", json=re_body, headers=AUTH).status_code == 200
         me = client.get("/api/auth/state").json()["account"]["id"]
     assert accounts == [me] * 4  # the search, coach advice's two steps, the re-estimate
+    # The search, coach advice's first step and the re-estimate: off the loop, in the turn.
+    assert built == [(False, True)] * 3
 
 
 def test_coach_without_positions_answers_the_itinerary_as_sent(

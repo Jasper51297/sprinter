@@ -10,9 +10,9 @@ Steps:
 5. Give each complex with an NS/IFF code NS's standard change time from the official
    change-times file (``data/official/ns-change-times.csv``, decision D28), when the caller passes
    it in; every other complex gets -1 (unknown).
-6. Leave out (null) each route short name, trip headsign and trip long name that is not plain
-   text of a bounded length (``trip_texts``): they reach every search's lookup and the app's
-   labels.
+6. Leave out (null) each route short name, trip headsign, trip long name and platform code
+   that is not plain text of a bounded length, and each train number that is not 1-6 digits
+   (``feed_texts``): they reach every search's lookup and the app's labels.
 7. Map official change rules (transfers.txt) onto platform and trip-instance indices.
 8. Hand everything to ``write_snapshot``, which validates the full contract.
 
@@ -57,7 +57,7 @@ from sprinter_data.settings import CHANGE_TIMES_FILE
 from .arrow_io import MANIFEST_NAME, Column, SnapshotError, write_snapshot
 
 # Bump when the builder's output for the same input changes; invalidates cached snapshots.
-BUILDER_VERSION = "11"
+BUILDER_VERSION = "12"
 MAX_DEFAULT_DAYS = 14
 UINT32_MAX = 2**32 - 1
 STOP_TIME_COLUMNS = (
@@ -129,7 +129,10 @@ MAX_LINE_LENGTH = 24
 """A route short name (a ride's line, decision D33) of more code points is left out. The
 longest in GTFS-NL of 2026-12-11 have 17: the replacement buses' "Stopbus ipv trein",
 "Snelbus ipv trein", "Taxibus ipv trein" and NS's "Toegankelijke bus"."""
-TRIP_TEXTS: dict[str, tuple[str, TypeAdapter[str]]] = {
+MAX_PLATFORM_CODE_LENGTH = 16
+"""A platform code of more code points is left out. The longest in GTFS-NL of 2026-12-11 has 9
+("B15 - B17", at a bus station)."""
+FEED_TEXTS: dict[str, tuple[str, TypeAdapter[str]]] = {
     "route_short_name": (
         "line",
         TypeAdapter(
@@ -138,11 +141,27 @@ TRIP_TEXTS: dict[str, tuple[str, TypeAdapter[str]]] = {
     ),
     "trip_headsign": ("headsign", _ALIAS_NAME),
     "trip_long_name": ("product", _ALIAS_NAME),
+    "platform_code": (
+        "platform code",
+        TypeAdapter(
+            Annotated[
+                PlainText, StringConstraints(min_length=1, max_length=MAX_PLATFORM_CODE_LENGTH)
+            ]
+        ),
+    ),
+    "train_number": (
+        "train number",
+        TypeAdapter(Annotated[str, StringConstraints(pattern=r"^[0-9]{1,6}$")]),
+    ),
 }
-"""The feed's texts a ride shows (by GTFS column: the name the build report gives it, and its
-rule): plain text (``sprinter_contracts.common.plain_text``) of 1-24 code points
+"""The feed's texts a ride or a platform shows (by column: the name the build report gives it,
+and its rule): plain text (``sprinter_contracts.common.plain_text``) of 1-24 code points
 (``MAX_LINE_LENGTH``) for a line, 1-60 for a headsign and a product, as ``usable_name`` for a
-stop-area name."""
+stop-area name, and 1-16 (``MAX_PLATFORM_CODE_LENGTH``) for a platform code; 1-6 ASCII digits
+for a train number (a rail trip's ``trip_short_name``)."""
+SHOWN_ID = re.compile(r"[^A-Za-z0-9:._-]")
+"""A complex without a usable name is named by its stop-area id, with every character this
+matches replaced by ``_`` and cut to 100 characters (``shown_id``)."""
 ATTRIBUTION = ["Timetable: GTFS-NL by OVapi, from NDOV Loket data, CC0 1.0."]
 CHANGE_TIMES_ATTRIBUTION = "Change times: NS IFF via NDOV Loket, CC0 1.0."
 _MODE_PRIORITY = [Mode.RAIL, Mode.METRO, Mode.TRAM, Mode.BUS, Mode.FERRY]
@@ -210,8 +229,8 @@ class BuildReport:
     without_change_time: list[str] = field(default_factory=list)
     """IFF codes of complexes the change-times file has no time for (sorted)."""
     unusable_texts: dict[str, int] = field(default_factory=dict)
-    """Per text a ride shows ("line", "headsign", "product"): the number of distinct feed
-    values left out (``trip_texts``)."""
+    """Per text a ride or platform shows ("line", "headsign", "product", "platform code",
+    "train number"): the number of distinct feed values left out (``feed_texts``)."""
 
 
 def file_sha256(path: Path) -> str:
@@ -264,11 +283,11 @@ def usable_name(name: str) -> bool:
     return True
 
 
-def trip_texts(df: pl.DataFrame, report: dict[str, int]) -> pl.DataFrame:
-    """``df`` (routes or trips) with every value of a ``TRIP_TEXTS`` column that fails its
-    rule made null; ``report`` counts the distinct values left out, by the text's name. Each
-    distinct value is checked once."""
-    for column, (name, rule) in TRIP_TEXTS.items():
+def feed_texts(df: pl.DataFrame, report: dict[str, int]) -> pl.DataFrame:
+    """``df`` (routes, trips or platforms) with every value of a ``FEED_TEXTS`` column that
+    fails its rule made null; ``report`` counts the distinct values left out, by the text's
+    name. Each distinct value is checked once."""
+    for column, (name, rule) in FEED_TEXTS.items():
         if column not in df.columns:
             continue
         bad: list[str] = []
@@ -286,6 +305,12 @@ def trip_texts(df: pl.DataFrame, report: dict[str, int]) -> pl.DataFrame:
                 .alias(column)
             )
     return df
+
+
+def shown_id(stop_id: pl.Expr) -> pl.Expr:
+    """A stop-area id as a complex's name: ``SHOWN_ID``'s characters replaced by ``_``, at most
+    100 characters (GTFS-NL's ids, ``stoparea:12345``, stay as they are)."""
+    return stop_id.str.replace_all(SHOWN_ID.pattern, "_").str.slice(0, 100)
 
 
 def is_placeholder_name(name: str | None) -> bool:
@@ -732,7 +757,9 @@ def build_snapshot(
     complex_rows = area_rows.filter(
         pl.col("stop_id").is_in(sorted(set(area_to_complex.values())))
     ).sort("stop_id")
-    complex_rows = complex_rows.with_columns(pl.coalesce("stop_name", "stop_id").alias("stop_name"))
+    complex_rows = complex_rows.with_columns(
+        pl.coalesce("stop_name", shown_id(pl.col("stop_id"))).alias("stop_name")
+    )
     complex_idx = {cid: i for i, cid in enumerate(complex_rows["stop_id"].to_list())}
     # Other names: the merged stop areas whose name differs from their complex's name, one per
     # normalised name, at most ``MAX_OTHER_NAMES`` per complex (the first by name).
@@ -757,16 +784,15 @@ def build_snapshot(
     iff_codes: list[str | None] = complex_rows["iff"].to_list()
     official = change_times.seconds_by_code() if change_times is not None else {}
     standard_change_s = [official.get(code, -1) if code else -1 for code in iff_codes]
-    platform_stops = platform_stops.sort("stop_id")
+    unusable_texts: dict[str, int] = {}
+    platform_stops = feed_texts(platform_stops.sort("stop_id"), unusable_texts)
     platform_idx = {pid: i for i, pid in enumerate(platform_stops["stop_id"].to_list())}
 
     # ---- routes and trip instances ---------------------------------------------------------
     routes = routes.join(trips.select("route_id").unique(), on="route_id", how="semi").sort(
         "route_id"
     )
-    unusable_texts: dict[str, int] = {}
-    routes = trip_texts(routes, unusable_texts)
-    trips = trip_texts(trips, unusable_texts)
+    routes = feed_texts(routes, unusable_texts)
     route_idx = {rid: i for i, rid in enumerate(routes["route_id"].to_list())}
     number = pl.col("trip_short_name") if "trip_short_name" in trips.columns else pl.lit(None)
     trips = (
@@ -781,6 +807,7 @@ def build_snapshot(
             .alias("train_number"),
         )
     )
+    trips = feed_texts(trips, unusable_texts)
 
     # ---- stop events, one block per service date ------------------------------------------
     # Each trip instance's events are its GTFS trip's stop times with its date's origin added;

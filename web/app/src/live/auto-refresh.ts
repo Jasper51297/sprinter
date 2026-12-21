@@ -5,10 +5,11 @@
  * (`domain/identity.ts`). It stops while the page is hidden and asks at once when it is shown
  * again after 60 s or more; it stops for good once every option it shows has left.
  *
- * A failure is shown and the next attempt waits the server's `Retry-After` when it gives one,
- * else 60 s again. A refusal (signed out, another account) ends the screen. After a refresh
- * refused for its rate (429), nothing is asked by itself while `stopped` holds: the app keeps
- * that until a refresh works again (Refresh) or a new search is made.
+ * A failure is shown and the next attempt by itself waits 60 s, or the server's `Retry-After`
+ * when that is longer (a busy server's 2 s never makes it ask sooner, and each attempt asks every
+ * page still ahead again). Refresh asks at once. A refusal (signed out, another account) ends the
+ * screen. After a refresh refused for its rate (429), nothing is asked by itself while `stopped`
+ * holds: the app keeps that until a refresh works again (Refresh) or a new search is made.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Epoch } from '../engine/api.ts';
@@ -70,9 +71,8 @@ export function useAutoRefresh(options: {
       setNotBefore(null);
     } catch (e) {
       setFailure(e);
-      const wait =
-        e instanceof ApiFailure && e.retryAfterS !== null ? e.retryAfterS : REFRESH_EVERY_S;
-      setNotBefore(now() + Math.max(1, wait));
+      const asked = e instanceof ApiFailure && e.retryAfterS !== null ? e.retryAfterS : 0;
+      setNotBefore(now() + Math.max(REFRESH_EVERY_S, asked));
     } finally {
       busy.current = false;
       setRefreshing(false);

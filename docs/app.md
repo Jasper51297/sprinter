@@ -518,7 +518,8 @@ The minute counts from the oldest answer among the pages it asks again (`answere
 says how fresh the answer is ("Updated 12 s ago. It updates by itself every minute while this
 screen is open."). It pauses while the page is hidden and asks at once when the page is shown
 again a minute or more after the last answer. After a failure the line says why and the next
-attempt waits the server's `Retry-After`, or 60 s; a refusal (signed out, another account) stops
+attempt by itself waits 60 s, or the server's `Retry-After` when that is longer (a busy server's
+`Retry-After: 2` does not make it ask sooner); a refusal (signed out, another account) stops
 it. A refresh the server refuses for its rate (429 `rate-limited`), by itself or asked for, stops
 it until a refresh asked for with **Refresh** works or a new search is made: the line says "It
 does not update by itself after too many requests: press Refresh to update it." Once every
@@ -1093,7 +1094,8 @@ mode. "Got it" hides it for good on this phone (`installHint`); other browsers n
   5-minute steps, its start at
   the next mark (also across midnight), days and DST; "Now" sending the exact time; swap; recent
   stations per account, removed at sign-out; countdowns, the refresh every 60 s with fake timers,
-  its pause while hidden, the `Retry-After` after another failure, its stop after a rate limit
+  its pause while hidden, the wait of at least a minute after another failure (longer with
+  `Retry-After`) while Refresh asks at once, its stop after a rate limit
   until Refresh works or a new search, its stop after the last departure,
   and the selected option kept after a refresh; the update banner, the install hint (which
   browsers, once, dismissed for good), the step-up dialog's focus, and the skip link.

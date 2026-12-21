@@ -246,6 +246,12 @@ export function pagesFull(pages: readonly Page[]): boolean {
   return pages.length >= MAX_PAGES;
 }
 
+/** `pages` with `page` added at the end; null when they already hold `MAX_PAGES` (checked
+ * again once an answer is in: another page may have been added while it was on its way). */
+export function withPage(pages: readonly Page[], page: Page): readonly Page[] | null {
+  return pagesFull(pages) ? null : [...pages, page];
+}
+
 /**
  * The pages a refresh asks again: those holding an option that leaves at or after `now`, in
  * their order. When none does, only the first page, so that Refresh still asks the question.

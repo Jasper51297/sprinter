@@ -5,7 +5,7 @@
 import type { SearchLookup, TripInfo } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { setLanguageChoice } from '../i18n/index.ts';
-import { breakdownRows, platformLabel, rideLabel, tripLabel } from './present.ts';
+import { breakdownRows, platformLabel, rideLabel, stationIdText, tripLabel } from './present.ts';
 
 const TRAM: TripInfo = {
   id: 'tram-9@20261214',
@@ -134,5 +134,17 @@ describe('platform labels', () => {
     expect(gates()).toBe('Checking out and in');
     setLanguageChoice('nl');
     expect(gates()).toBe('Uit- en inchecken');
+  });
+});
+
+describe('a station id shown when nothing names it', () => {
+  it('shows a plain id, and "Unknown station" for anything else', () => {
+    expect(stationIdText('stoparea:12345')).toBe('stoparea:12345');
+    expect(stationIdText('stoparea:1\u202egnp.exe')).toBe('Unknown station');
+    expect(stationIdText('stop area')).toBe('Unknown station');
+    expect(stationIdText('x'.repeat(101))).toBe('Unknown station');
+    expect(stationIdText('')).toBe('Unknown station');
+    setLanguageChoice('nl');
+    expect(stationIdText('\u200b')).toBe('Onbekend station');
   });
 });
