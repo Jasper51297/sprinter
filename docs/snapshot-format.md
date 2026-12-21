@@ -178,11 +178,16 @@ they were fetched) as JSON in the schema metadata under `sprinter.overlay`.
 One row per stop update, sorted by trip id and seq; each trip appears once and each seq once per
 trip, and a trip update without stop updates (a cancelled trip) is one row with seq -1. The
 writer (`sprinter_data/realtime/overlay_file.write_overlay`) refuses an overlay that breaks these
-rules; the reader (`read_overlay`) refuses a file larger than 64 MiB, a file whose Arrow
-buffers do not pass Arrow's full validation (string offsets out of range or decreasing, text that
-is not UTF-8; checked before any column is read), a schema or header that does not match, nulls
-where the contract allows none, rows of one trip that are not consecutive, stops out of order,
-and delays out of range. It returns the engine's
+rules. The reader (`read_overlay`) reads the file with one read of at most 64 MiB + 1 byte and
+refuses a file larger than 64 MiB. Before it decodes any record batch it refuses a schema or
+header that does not match (from the file's footer, and the same schema at the start of its
+stream), and, from each record batch message's metadata alone, a compressed body (Arrow IPC
+`BodyCompression`, which the writer never sets), more than 64 record batches, more than
+2,000,000 rows in total (`MAX_OVERLAY_ROWS`) and a stream whose batches differ in number from
+the footer's. It decodes exactly the messages it checked, then refuses Arrow buffers that do
+not pass Arrow's full validation (string offsets out of range or decreasing, text that is not
+UTF-8; checked before any column is read), nulls where the contract allows none, rows of one
+trip that are not consecutive, stops out of order, and delays out of range. It returns the engine's
 `OverlayColumns` straight from the Arrow columns. A synthetic overlay with every trip running
 between 07:00 and 10:00 on a weekday nationwide (27,936 trips, 548,207 stop updates) is a
 23 MB file, read and validated in about 25 ms on the development machine.
