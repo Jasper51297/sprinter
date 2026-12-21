@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import stat
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -257,10 +258,11 @@ def test_records_stored_without_the_live_field_still_read(tmp_path: Path) -> Non
     bare_account(store, "acc")
     store.put("acc", StoredOutcome.model_validate({"record": record("old"), "display": None}))
     store.close()
-    with sqlite3.connect(tmp_path / "sprinter.db") as db:
+    with closing(sqlite3.connect(tmp_path / "sprinter.db")) as db:
         (raw,) = db.execute("SELECT record FROM outcomes").fetchone()
         stripped = {k: v for k, v in json.loads(raw).items() if k != "live"}
         db.execute("UPDATE outcomes SET record = ?", (json.dumps(stripped),))
+        db.commit()
     store = OutcomeStore(tmp_path / "sprinter.db")
     assert store.list_outcomes("acc")[0].record.live is None
     assert store.list_outcomes("other") == []
@@ -272,15 +274,16 @@ def test_database_file_is_private_and_versioned(tmp_path: Path) -> None:
         client.post("/api/outcomes", json={"record": record("a"), "display": None}, headers=AUTH)
     db = tmp_path / "sprinter.db"
     assert stat.S_IMODE(db.stat().st_mode) == 0o600
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert conn.execute("SELECT id, at FROM outcomes").fetchall() == [("a", NOW)]
 
 
 def test_store_refuses_newer_schema_and_tightens_mode(tmp_path: Path) -> None:
     db = tmp_path / "sprinter.db"
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn:
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+        conn.commit()
     db.chmod(0o644)
     store = OutcomeStore(db)
     with pytest.raises(StoreError, match="schema version"):
@@ -319,8 +322,9 @@ def test_store_limits_and_odd_rows(tmp_path: Path) -> None:
     store.close()
     with pytest.raises(StoreError, match="closed"):
         store.list_outcomes("acc")  # a closed store never opens the file again
-    with sqlite3.connect(tmp_path / "db" / "sprinter.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "db" / "sprinter.db")) as conn:
         conn.execute("UPDATE outcomes SET record = ? WHERE id = ?", ('{"id": "b"}', "b"))
+        conn.commit()
     store = OutcomeStore(tmp_path / "db" / "sprinter.db", max_stored=2)
     assert [o.record.id for o in store.list_outcomes("acc")] == ["a"]
     assert store.set_spare("acc", "b", 3) is None

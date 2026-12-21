@@ -441,11 +441,13 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   the log line names the exception class and the route template only, with no traceback,
   because exception messages (pydantic's and the WebAuthn library's included) can hold request
   content.
-- uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore` and
-  `uvicorn.access` loggers are capped at WARNING because httpx logs full upstream URLs (NS
-  query strings name trains and dates). NS Virtual Train puts the train and station in its path:
-  Sprinter's NS client logs, and names in its errors, the path's template
-  (`/virtual-train-api/api/v1/trein/{number}/{station}`) instead.
+- uvicorn's access log is off (it would log query strings), and the `httpx`, `httpcore`,
+  `httpx2`, `httpcore2` and `uvicorn.access` loggers are capped at WARNING because httpx and
+  httpx2 log full request URLs (NS query strings name trains and dates). httpx2 is the client
+  of Starlette's test client (a development dependency); the server's upstream calls use httpx.
+  NS Virtual Train puts the train and station in its path: Sprinter's NS client logs, and names
+  in its errors, the path's template (`/virtual-train-api/api/v1/trein/{number}/{station}`)
+  instead.
 - The audit log holds time, actor id, action and target id. The admin view adds the usernames of
   accounts that still exist; it never holds journeys, outcomes or addresses.
 - Anything that identifies a journey travels in a request body (`POST /api/search`,
