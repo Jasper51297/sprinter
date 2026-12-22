@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import stat
+import tempfile
 from pathlib import Path
 from typing import Any, Final
 
@@ -153,15 +154,23 @@ def line_model_table(header: LineDelayModel, entries: pl.DataFrame) -> pa.Table:
 
 
 def write_line_model(path: Path, header: LineDelayModel, entries: pl.DataFrame) -> None:
-    """Write the model to ``path`` atomically (a temporary file renamed over it)."""
+    """Write the model to ``path`` atomically: a uniquely named temporary file in the same
+    directory (``.<name>-*.tmp``, readable by all like the other model files), renamed over it.
+    Two writers never share a temporary file; the last rename wins."""
     table = line_model_table(header, entries)
     sink = pa.BufferOutputStream()
     with pa.ipc.new_file(sink, table.schema) as writer:
         writer.write_table(table, max_chunksize=max(1, table.num_rows))
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(sink.getvalue().to_pybytes())
-    os.replace(tmp, path)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-", suffix=".tmp")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(sink.getvalue().to_pybytes())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _read_bounded(path: Path) -> bytes:

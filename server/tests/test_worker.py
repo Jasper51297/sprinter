@@ -200,7 +200,7 @@ def test_archive_housekeeping_writes_the_line_delay_summaries(tmp_path: Path) ->
     jobs.archive_housekeeping(paths, today)  # without the feed: compaction only
     assert not list(paths.archive.glob("*/line-delays*"))
     jobs.archive_housekeeping(paths, today, feed=feed_zip(tmp_path / "feed.zip"))
-    written = sorted(p.parent.name for p in paths.archive.glob("*/line-delays-v1.parquet"))
+    written = sorted(p.parent.name for p in paths.archive.glob("*/line-delays-v2.parquet"))
     assert written == ["date=2026-11-10", "date=2026-12-21"]
     # An unreadable feed is logged; compaction is done and the job ends normally.
     (tmp_path / "broken.zip").write_bytes(b"not a zip")
@@ -211,14 +211,14 @@ def test_refit_line_delay_model_replaces_the_file_atomically(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from sprinter_data.delays.line_file import read_line_model
-    from test_line_delays import event, feed_zip, local, write_day
+    from test_line_delays import event, feed_zip, local, with_first_stops, write_day
 
     paths = DataPaths(tmp_path)
     today = date(2026, 12, 22)
     for back in range(1, 31):
         day = date.fromordinal(today.toordinal() - back)
         rows = [event(day, local(day, "12:00") + k, f"GVB:6:{k}", "s1", 10 * k) for k in range(3)]
-        write_day(paths.archive, day, rows)
+        write_day(paths.archive, day, with_first_stops(rows))
     paths.feeds.mkdir(parents=True)
     feed_zip(paths.feeds / jobs.FEED_NAME)
     replaced: list[tuple[str, str]] = []
@@ -230,10 +230,14 @@ def test_refit_line_delay_model_replaces_the_file_atomically(
 
     monkeypatch.setattr(os, "replace", replace)
     jobs.refit_line_delay_model(paths, today)
-    # The 30 day summaries are written first (back-fill), then the model, each by a rename.
+    # The 30 day summaries are written first (back-fill), then the model, each by a rename of a
+    # uniquely named file in the same directory.
     assert len(replaced) == 31
-    assert replaced[-1] == ("line-delay-model.arrow.tmp", "line-delay-model.arrow")
-    assert not paths.line_delay_model.with_suffix(".arrow.tmp").exists()
+    tmp_name, target = replaced[-1]
+    assert target == "line-delay-model.arrow"
+    assert tmp_name.startswith(".line-delay-model.arrow-") and tmp_name.endswith(".tmp")
+    assert sorted(p.name for p in paths.line_delay_model.parent.iterdir()) == [target]
+    assert paths.line_delay_model.stat().st_mode & 0o777 == 0o644
     header, cols = read_line_model(paths.line_delay_model)
     assert (header.days, header.first_service_date, header.last_service_date) == (
         30,
@@ -241,6 +245,51 @@ def test_refit_line_delay_model_replaces_the_file_atomically(
         "20261221",
     )
     assert len(cols) > 0  # 90 arrivals of tram GVB:6 at s1 over 30 days
+
+
+def test_two_writers_of_the_line_model_never_share_a_temporary_file(tmp_path: Path) -> None:
+    import threading
+
+    from sprinter_data.delays.line_file import read_line_model, write_line_model
+    from test_line_delays import small_model
+
+    header, entries = small_model()
+    target = tmp_path / "models" / "line-delay-model.arrow"
+    errors: list[BaseException] = []
+
+    def write() -> None:
+        try:
+            for _ in range(20):
+                write_line_model(target, header, entries)
+        except BaseException as exc:  # reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert read_line_model(target)[0] == header
+    assert [p.name for p in target.parent.iterdir()] == [target.name]
+
+
+def test_a_summary_stays_current_when_a_part_disappears_meanwhile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sprinter_data.delays import line_fit
+    from test_line_delays import event, feed_zip, local, with_first_stops, write_day
+
+    day = date(2026, 12, 21)
+    rows = with_first_stops([event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+    gone = write_day(tmp_path, day, rows, "tripUpdates-080000-1")
+    feed = line_fit.read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    assert line_fit.ensure_summaries(tmp_path, [day], feed) == [day]
+    folder = gone.parent
+    listed = line_fit.day_parts(folder)
+    gone.unlink()  # compaction removed it between the listing and the check
+    monkeypatch.setattr(line_fit, "day_parts", lambda f: listed)
+    assert line_fit.summary_is_current(folder)
 
 
 def test_refit_delay_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -413,6 +462,52 @@ def test_worker_nightly_and_monthly_call_jobs(
     with pytest.raises(RuntimeError, match="rdt down"):
         worker.monthly()
     assert calls[-1] == "line refit" and calls.count("line refit") == 2
+
+
+def test_the_heavy_jobs_never_run_at_the_same_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nightly, monthly and the line delay fit hold one lock: the background line fit started
+    while the nightly job runs waits for it, and the monthly job's own line fit does not
+    deadlock (the lock is re-entrant)."""
+    import threading
+
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    events: list[str] = []
+    nightly_started = threading.Event()
+    release = threading.Event()
+
+    def download(paths: Any, contact: str) -> Path:
+        events.append("nightly start")
+        nightly_started.set()
+        assert release.wait(5)
+        return Path("f")
+
+    monkeypatch.setattr(jobs, "download_feed", download)
+    monkeypatch.setattr(jobs, "build_daily_snapshot", lambda *a, **k: "id")
+    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a, **k: events.append("nightly end"))
+    monkeypatch.setattr(jobs, "refit_delay_model", lambda *a: events.append("rail fit"))
+    monkeypatch.setattr(jobs, "refit_line_delay_model", lambda *a: events.append("line fit"))
+
+    nightly = threading.Thread(target=worker.nightly)
+    nightly.start()
+    assert nightly_started.wait(5)
+    line = threading.Thread(target=worker.line_model)
+    monthly = threading.Thread(target=worker.monthly)
+    line.start()
+    monthly.start()
+    line.join(0.3)
+    assert line.is_alive() and monthly.is_alive()  # both wait for the nightly job
+    assert events == ["nightly start"]
+    release.set()
+    for t in (nightly, line, monthly):
+        t.join(5)
+        assert not t.is_alive()
+    assert events[:2] == ["nightly start", "nightly end"]
+    assert sorted(events[2:]) == ["line fit", "line fit", "rail fit"]
+    # The monthly job's rail and line fits ran together, never split by the other line fit.
+    rail = events.index("rail fit")
+    assert events[rail + 1] == "line fit"
 
 
 def test_a_snapshot_of_another_builder_version_is_rebuilt(tmp_path: Path) -> None:

@@ -13,7 +13,10 @@ built by another snapshot builder version, or with another mode configuration
 (``config/modes.yaml``) or official change-times file than the image holds
 (``jobs.needs_snapshot``), and the monthly job when there is no delay model. When there is no
 line delay model, it is fitted in the background while polling runs. Blocking jobs run in a
-thread so polling never stalls.
+thread so polling never stalls. The heavy jobs (nightly, monthly, the line delay fit) hold one
+re-entrant lock, so they never run at the same time: their memory peaks (the snapshot build and
+compaction up to about 2.8 GiB, a day's line summary about 1.1 GiB) never add up in the worker's
+4 GB. A job that finds another running waits for it.
 Run: ``python -m sprinter_worker.main``.
 """
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import threading
 import time
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
@@ -72,6 +76,8 @@ class Worker:
         )
         self._index_dir: Path | None = None
         self._background: list[asyncio.Task[None]] = []
+        self._heavy = threading.RLock()
+        """Held by every heavy job (nightly, monthly, the line delay fit), so only one runs."""
         self.stop = asyncio.Event()
 
     def refresh_index(self) -> None:
@@ -90,23 +96,26 @@ class Worker:
         await self.realtime.poll_once()
 
     def nightly(self) -> None:
-        today = datetime.now(AMS).date()
-        feed = jobs.download_feed(self.paths, self.settings.require_ovapi_contact())
-        jobs.build_daily_snapshot(
-            self.paths, feed, today, days=self.settings.sprinter_snapshot_days
-        )
-        jobs.archive_housekeeping(self.paths, today, feed=feed)
-        self.realtime.archive.forget_before((today - timedelta(days=1)).strftime("%Y%m%d"))
+        with self._heavy:
+            today = datetime.now(AMS).date()
+            feed = jobs.download_feed(self.paths, self.settings.require_ovapi_contact())
+            jobs.build_daily_snapshot(
+                self.paths, feed, today, days=self.settings.sprinter_snapshot_days
+            )
+            jobs.archive_housekeeping(self.paths, today, feed=feed)
+            self.realtime.archive.forget_before((today - timedelta(days=1)).strftime("%Y%m%d"))
 
     def monthly(self) -> None:
-        today = datetime.now(AMS).date()
-        try:
-            jobs.refit_delay_model(self.paths, today)
-        finally:
-            self.line_model(today)
+        with self._heavy:
+            today = datetime.now(AMS).date()
+            try:
+                jobs.refit_delay_model(self.paths, today)
+            finally:
+                self.line_model(today)
 
     def line_model(self, today: date | None = None) -> None:
-        jobs.refit_line_delay_model(self.paths, today or datetime.now(AMS).date())
+        with self._heavy:
+            jobs.refit_line_delay_model(self.paths, today or datetime.now(AMS).date())
 
     async def _line_model_once(self) -> None:
         try:

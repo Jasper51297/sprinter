@@ -24,10 +24,12 @@ export const explain = {
     other: 'aankomstvertraging van je trein (historie: {level}, {count} aankomsten)',
   },
   'explain.driver.inboundDelayLineHistory': {
-    one: 'aankomstvertraging (historie van {level}: {count} aankomst in de laatste 8 weken)',
-    other: 'aankomstvertraging (historie van {level}: {count} aankomsten in de laatste 8 weken)',
+    one: 'aankomstvertraging (historie van {level}: {count} vastgelegde aankomst in een periode van 8 weken)',
+    other:
+      'aankomstvertraging (historie van {level}: {count} vastgelegde aankomsten in een periode van 8 weken)',
   },
-  'explain.driver.inboundDelayRealtime': 'je trein heeft {delay} vertraging (live-gegevens)',
+  'explain.driver.inboundDelayRealtime':
+    'het voertuig waarmee je aankomt heeft {delay} vertraging (live-gegevens)',
   'explain.driver.modelUncertainty': 'overstaptijd ± {sigma} ({geometry})',
   'explain.driver.heuristicNoOutcomes':
     'geschatte indeling van het station en nog geen vastgelegde uitkomsten voor deze twee sporen',

@@ -353,7 +353,7 @@ volume, and an export someone downloaded.
   no null where the contract allows none, every level, mode and bucket from its list, a stop and
   a bucket exactly at the levels that have one, counts not negative and summing to `n`, `n` at
   least the header's `min_samples`, and the keys strictly increasing (so each once). It keeps
-  the counts and keys as numpy arrays, no Python object per entry (48 MiB for 367,109 entries).
+  the counts and keys as numpy arrays, no Python object per entry (47 MiB for 347,130 entries).
   A refused file means no line model: those changes stay unknown, and the log names the reason.
 - **Requests the app makes by itself.** While the results or an option are on screen and an
   option still leaves ahead, the app asks the search again every minute

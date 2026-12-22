@@ -115,9 +115,13 @@ describe('writing explanations', () => {
     expect(assumptionText(assumption('official.relaxed-floor'))).toBe(
       "no official change time here: 10 s is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the 120 s default)",
     );
+    // Any mode can arrive with live data (a train, metro, tram or bus): no mode is named.
+    expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(
+      'the vehicle you arrive on is running 4 min late (live data)',
+    );
     setLanguageChoice('nl');
     expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(
-      'je trein heeft 4 min vertraging (live-gegevens)',
+      'het voertuig waarmee je aankomt heeft 4 min vertraging (live-gegevens)',
     );
     expect(assumptionText(assumption('learned.speed'))).toBe(
       'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×0,93 (uit 6,8 uitkomsten)',
@@ -173,20 +177,20 @@ describe('writing explanations', () => {
         params: { level, samples, bucket },
       } as unknown as RiskDriver);
     expect(history('line_stop_bucket', 'weekday-peak')).toBe(
-      'inbound arrival delay (history of this line at this stop on weekdays at peak hours: 812 arrivals in the last 8 weeks)',
+      'inbound arrival delay (history of this line at this stop on weekdays at peak hours: 812 recorded arrivals in an 8-week period)',
     );
     expect(history('line_stop', null)).toBe(
-      'inbound arrival delay (history of this line at this stop: 812 arrivals in the last 8 weeks)',
+      'inbound arrival delay (history of this line at this stop: 812 recorded arrivals in an 8-week period)',
     );
     expect(history('line_bucket', 'weekend')).toContain('history of this line at weekends');
     expect(history('line', null, 1)).toBe(
-      'inbound arrival delay (history of all stops of this line: 1 arrival in the last 8 weeks)',
+      'inbound arrival delay (history of all stops of this line: 1 recorded arrival in an 8-week period)',
     );
     // A rail level, or a level the app does not know: the server's sentence.
     expect(history('station', null)).toBe('the server sentence');
     setLanguageChoice('nl');
     expect(history('line_stop_bucket', 'weekday-offpeak')).toBe(
-      'aankomstvertraging (historie van deze lijn bij deze halte op werkdagen buiten de spits: 812 aankomsten in de laatste 8 weken)',
+      'aankomstvertraging (historie van deze lijn bij deze halte op werkdagen buiten de spits: 812 vastgelegde aankomsten in een periode van 8 weken)',
     );
     expect(history('line', null)).toContain('historie van alle haltes van deze lijn');
   });

@@ -43,7 +43,14 @@ from sprinter_data.delays.line_fit import (
     summarise_day,
     summary_is_current,
 )
-from sprinter_data.realtime.archive import SCHEMA, compact_day, day_folder, day_parts
+from sprinter_data.realtime.archive import (
+    SCHEMA,
+    RealtimeArchive,
+    compact_day,
+    day_folder,
+    day_parts,
+)
+from sprinter_data.realtime.decode import DecodedFeed, RtStop, RtTrip
 from sprinter_engine.risk.line import line_of
 from sprinter_engine.time_ams import time_bucket
 
@@ -102,7 +109,7 @@ def event(
     stop: str | None,
     delay: int | None,
     *,
-    seq: int = 1,
+    seq: int = 2,
     gtfs: str | None = "g",
     feed: str = "tripUpdates",
     cancelled: bool = False,
@@ -126,6 +133,28 @@ def event(
         "actual_track": None,
         "skipped": skipped,
     }
+
+
+def with_first_stops(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``rows`` and, for each trip of ``tripUpdates`` without a row at ``stop_sequence`` 1, its
+    first stop: ``s3``, on time, 10 minutes before the trip's first row. Nobody arrives at a
+    trip's first stop, so the fit leaves it out; the rows' own stops (``seq`` 2 and on by
+    default) are arrivals."""
+    firsts: dict[tuple[Any, Any], dict[str, Any]] = {}
+    for r in rows:
+        if r["feed"] != "tripUpdates":
+            continue
+        key = (r["realtime_trip_id"], r["gtfs_trip_id"])
+        if key not in firsts or r["fetched_at"] < firsts[key]["fetched_at"]:
+            firsts[key] = r
+    has_first = {(r["realtime_trip_id"], r["gtfs_trip_id"]) for r in rows if r["seq"] == 1}
+    added = [
+        {**r, "fetched_at": r["fetched_at"] - 600, "seq": 1, "stop_index": 0, "stop_id": "s3"}
+        | {"arrival_delay_s": 0, "departure_delay_s": 0, "skipped": False}
+        for key, r in firsts.items()
+        if key not in has_first
+    ]
+    return added + rows
 
 
 def write_day(archive: Path, day: date, rows: list[dict[str, Any]], name: str = "part-0") -> Path:
@@ -160,40 +189,42 @@ def test_a_day_summary_keeps_the_last_arrival_of_each_trip_at_each_stop(tmp_path
     feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
     day = date(2026, 12, 14)  # Monday
     peak, offpeak = local(day, "08:00"), local(day, "12:00")
-    rows = [
-        # The last recorded arrival delay wins; a later event without one does not erase it.
-        event(day, peak, "GVB:6:1", "s1", 10, gtfs="g6-1"),
-        event(day, peak + 60, "GVB:6:1", "s1", 70, gtfs="g6-1"),
-        event(day, peak + 120, "GVB:6:1", "s1", None, gtfs="g6-1"),
-        # Out of order in the file: fetched_at decides.
-        event(day, offpeak + 60, "GVB:6:1", "s2", 200, seq=2, gtfs="g6-1"),
-        event(day, offpeak, "GVB:6:1", "s2", -50, seq=2, gtfs="g6-1"),
-        # A trip whose last event at any stop says cancelled is left out entirely.
-        event(day, peak, "GVB:6:2", "s1", 5),
-        event(day, peak + 60, "GVB:6:2", "s2", 5, seq=2, cancelled=True),
-        # A stop whose last event says skipped is left out; the trip's other stops stay.
-        event(day, peak, "QBUZZ:m090:1", "b1", 30),
-        event(day, peak + 60, "QBUZZ:m090:1", "b1", 30, skipped=True),
-        event(day, peak, "QBUZZ:m090:1", "b2", 95, seq=2),
-        # Rail: the train feed, and IFF ids in the other feed, are left out.
-        event(day, peak, "IFF:IC:3567", "s1", 60, feed="trainUpdates"),
-        event(day, peak, "IFF:BST:926619", "b1", 60),
-        # GVB metro comes without a realtime trip id: its GTFS trip gives the line.
-        event(day, peak, None, "m1", -20, gtfs="g53-1"),
-        event(day, peak, None, "m1", 15, gtfs="unknown-trip"),
-        # Other route types, a line of two route types, a line the feed lacks, a stop the feed
-        # lacks, delays out of bounds or missing: left out.
-        event(day, peak, "WPD:1:1", "s1", 0),
-        event(day, peak, "XX:1:1", "s1", 0),
-        event(day, peak, "ZZ:7:1", "s1", 0),
-        event(day, peak, "ARR:23500:1", "nowhere", 0),
-        event(day, peak, "ARR:23500:2", "b1", MIN_DELAY_S - 1),
-        event(day, peak, "ARR:23500:3", "b1", None),
-        event(day, peak, "ARR:23500:4", None, 10),
-        # Kept: an extreme but plausible delay lands in the last bin.
-        event(day, offpeak, "ARR:23500:5", "b1", MAX_DELAY_S),
-        event(day, local(date(2026, 12, 12), "08:00"), "ARR:23500:6", "b1", -1000),
-    ]
+    rows = with_first_stops(
+        [
+            # The last recorded arrival delay wins; a later event without one does not erase it.
+            event(day, peak, "GVB:6:1", "s1", 10, gtfs="g6-1"),
+            event(day, peak + 60, "GVB:6:1", "s1", 70, gtfs="g6-1"),
+            event(day, peak + 120, "GVB:6:1", "s1", None, gtfs="g6-1"),
+            # Out of order in the file: fetched_at decides.
+            event(day, offpeak + 60, "GVB:6:1", "s2", 200, seq=3, gtfs="g6-1"),
+            event(day, offpeak, "GVB:6:1", "s2", -50, seq=3, gtfs="g6-1"),
+            # A trip whose last event at any stop says cancelled is left out entirely.
+            event(day, peak, "GVB:6:2", "s1", 5),
+            event(day, peak + 60, "GVB:6:2", "s2", 5, seq=3, cancelled=True),
+            # A stop whose last event says skipped is left out; the trip's other stops stay.
+            event(day, peak, "QBUZZ:m090:1", "b1", 30),
+            event(day, peak + 60, "QBUZZ:m090:1", "b1", 30, skipped=True),
+            event(day, peak, "QBUZZ:m090:1", "b2", 95, seq=3),
+            # Rail: the train feed, and IFF ids in the other feed, are left out.
+            event(day, peak, "IFF:IC:3567", "s1", 60, feed="trainUpdates"),
+            event(day, peak, "IFF:BST:926619", "b1", 60),
+            # GVB metro comes without a realtime trip id: its GTFS trip gives the line.
+            event(day, peak, None, "m1", -20, gtfs="g53-1"),
+            event(day, peak, None, "m1", 15, gtfs="unknown-trip"),
+            # Other route types, a line of two route types, a line the feed lacks, a stop the feed
+            # lacks, delays out of bounds or missing: left out.
+            event(day, peak, "WPD:1:1", "s1", 0),
+            event(day, peak, "XX:1:1", "s1", 0),
+            event(day, peak, "ZZ:7:1", "s1", 0),
+            event(day, peak, "ARR:23500:1", "nowhere", 0),
+            event(day, peak, "ARR:23500:2", "b1", MIN_DELAY_S - 1),
+            event(day, peak, "ARR:23500:3", "b1", None),
+            event(day, peak, "ARR:23500:4", None, 10),
+            # Kept: an extreme but plausible delay lands in the last bin.
+            event(day, offpeak, "ARR:23500:5", "b1", MAX_DELAY_S),
+            event(day, local(date(2026, 12, 12), "08:00"), "ARR:23500:6", "b1", -1000),
+        ]
+    )
     summary = summarise_day([write_day(tmp_path, day, rows)], day, feed)
     assert summary.schema == pl.Schema(line_fit.SUMMARY_SCHEMA)
     assert summary["service_date"].unique().to_list() == [day]
@@ -210,6 +241,119 @@ def test_a_day_summary_keeps_the_last_arrival_of_each_trip_at_each_stop(tmp_path
     # Slicing the day by trip changes nothing.
     single = summarise_day([write_day(tmp_path, day, rows)], day, feed, slices=1)
     assert single.equals(summary)
+
+
+def test_a_trips_first_stop_is_not_an_arrival(tmp_path: Path) -> None:
+    """At a terminus one stop id serves arriving and departing trips: only the arriving ones
+    count. The first stop is the lowest stop_sequence the archive holds for the trip that day."""
+    feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    day = date(2026, 12, 14)
+    at = local(day, "12:00")
+    rows = [
+        # Leaves the terminus m1 on time, arrives at s1.
+        event(day, at, None, "m1", 0, seq=1, gtfs="g53-1"),
+        event(day, at + 300, None, "s1", 100, seq=2, gtfs="g53-1"),
+        # Arrives at the terminus m1 at its end, 5 minutes late.
+        event(day, at, None, "s1", 200, seq=1, gtfs="g53-2"),
+        event(day, at + 300, None, "m1", 300, seq=2, gtfs="g53-2"),
+        # A trip the feed began to report at its third stop: that stop counts as its first.
+        event(day, at, "GVB:6:9", "s1", 50, seq=3),
+        event(day, at + 120, "GVB:6:9", "s2", 70, seq=4),
+    ]
+    summary = summarise_day([write_day(tmp_path, day, rows)], day, feed)
+    assert summary_rows(summary) == {
+        ("metro", "GVB:53", "s1", "weekday-offpeak"): one(100),
+        ("metro", "GVB:53", "m1", "weekday-offpeak"): one(300),
+        ("tram", "GVB:6", "s2", "weekday-offpeak"): one(70),
+    }
+
+
+def test_a_feed_that_leaves_out_passed_stops_keeps_each_stops_own_last_delay(
+    tmp_path: Path,
+) -> None:
+    """The archive compares a stop with its own previous values, not with the stop that was at
+    its position in the previous poll (the dropped-stops scenario of the review)."""
+    day = date(2026, 12, 14)
+    t = local(day, "12:00")
+
+    def stop(seq: int, sid: str, delay: int) -> RtStop:
+        return RtStop(seq, sid, None, delay, delay, None, None, False, False)
+
+    def poll(stops: list[RtStop]) -> DecodedFeed:
+        return DecodedFeed(
+            None, (RtTrip("g6-1", "20261214", "GVB:6:1", None, False, tuple(stops)),)
+        )
+
+    archive = RealtimeArchive(tmp_path, clock=lambda: t)
+    # Delays rising along the route; the feed leaves out each stop the tram has passed.
+    archive.record(
+        "tripUpdates", poll([stop(1, "s1", 60), stop(2, "s2", 90), stop(3, "s3", 120)]), t
+    )
+    assert archive.record("tripUpdates", poll([stop(2, "s2", 60), stop(3, "s3", 90)]), t + 60) == 2
+    assert archive.record("tripUpdates", poll([stop(3, "s3", 60)]), t + 120) == 1
+    archive.flush()
+    rows = pl.concat([pl.read_parquet(p) for p in day_parts(day_folder(tmp_path, day))])
+    final = rows.sort("fetched_at").group_by("stop_id").agg(pl.col("arrival_delay_s").last())
+    assert dict(final.sort("stop_id").iter_rows()) == {"s1": 60, "s2": 60, "s3": 60}
+    feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    summary = summarise_day(day_parts(day_folder(tmp_path, day)), day, feed)
+    assert summary_rows(summary) == {
+        ("tram", "GVB:6", "s2", "weekday-offpeak"): one(60),  # s1 is the trip's first stop
+        ("tram", "GVB:6", "s3", "weekday-offpeak"): one(60),
+    }
+    # A stop named twice in one update without a stop_sequence (a loop) is told apart by its
+    # turn, and a stop with no name at all by its position.
+    loop = DecodedFeed(
+        None,
+        (
+            RtTrip(
+                "t", "20261214", "IFF:SPR:1", "1", False,
+                (
+                    RtStop(None, "p1", "ut", 0, 0, None, None, False, False),
+                    RtStop(None, "p1", "ut", 60, 60, None, None, False, False),
+                    RtStop(None, None, None, 30, 30, None, None, False, False),
+                ),
+            ),
+        ),
+    )  # fmt: skip
+    assert archive.record("trainUpdates", loop, t) == 3
+    assert archive.record("trainUpdates", loop, t + 60) == 0
+
+
+# Both changes of the clocks around a weekend: Sunday 25 October 2026 (03:00 CEST becomes 02:00
+# CET) and Sunday 28 March 2027 (02:00 CET becomes 03:00 CEST), from the Friday before to the
+# Tuesday after.
+DST_WEEKENDS = (date(2026, 10, 23), date(2027, 3, 26))
+
+
+def dst_epochs() -> list[int]:
+    """Every 5 minutes across both weekends, and each bucket edge (06:30, 09:00, 16:00, 18:30
+    local) and midnight, one second before and on it, on each of their days."""
+    out: list[int] = []
+    for friday in DST_WEEKENDS:
+        start = int(datetime(friday.year, friday.month, friday.day, tzinfo=UTC).timestamp())
+        out += range(start - 7200, start + 4 * 86400 + 7200, 300)
+        for d in range(5):
+            day = friday + timedelta(days=d)
+            for edge in ("00:00", "06:30", "09:00", "16:00", "18:30"):
+                out += [local(day, edge) - 1, local(day, edge)]
+    return sorted(set(out))
+
+
+def test_the_fit_buckets_arrivals_as_the_engine_does_across_dst(tmp_path: Path) -> None:
+    epochs = dst_epochs()
+    frame = pl.DataFrame({"at": epochs}).select(line_fit._bucket(pl.col("at")).alias("bucket"))
+    assert frame["bucket"].to_list() == [time_bucket(e) for e in epochs]
+    # And through a day's summary: one arrival per moment, counted per bucket.
+    feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    day = date(2026, 10, 25)
+    rows = with_first_stops([event(day, at, f"GVB:6:{i}", "s1", 10) for i, at in enumerate(epochs)])
+    summary = summarise_day([write_day(tmp_path, day, rows)], day, feed)
+    got = {r["bucket"]: sum(r[c] for c in BIN_COLUMNS) for r in summary.to_dicts()}
+    expected: dict[str, int] = defaultdict(int)
+    for at in epochs:
+        expected[time_bucket(at)] += 1
+    assert got == expected
 
 
 def test_the_feeds_lines_and_their_modes(tmp_path: Path) -> None:
@@ -232,17 +376,20 @@ def test_the_feeds_lines_and_their_modes(tmp_path: Path) -> None:
 def test_compaction_leaves_a_summary_alone(tmp_path: Path) -> None:
     feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
     day = date(2026, 12, 14)
-    rows = [event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)]
+    rows = with_first_stops([event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
     write_day(tmp_path, day, rows, "tripUpdates-080000-1")
     write_day(tmp_path, day, rows, "tripUpdates-080100-2")
     assert ensure_summaries(tmp_path, [day], feed) == [day]
     folder = day_folder(tmp_path, day)
     compact_day(tmp_path, day)
-    assert sorted(p.name for p in folder.iterdir()) == ["line-delays-v1.parquet", "part-0.parquet"]
+    assert sorted(p.name for p in folder.iterdir()) == ["line-delays-v2.parquet", "part-0.parquet"]
+    # A summary of an older version is replaced, and its file removed.
+    pl.DataFrame({"x": [1]}).write_parquet(folder / "line-delays-v1.parquet")
     assert day_parts(folder) == [folder / "part-0.parquet"]
     # The compacted file is newer than the summary, so the summary is written again.
     assert not summary_is_current(folder)
     assert ensure_summaries(tmp_path, [day], feed) == [day]
+    assert sorted(p.name for p in folder.iterdir()) == ["line-delays-v2.parquet", "part-0.parquet"]
 
 
 # ---- many days -----------------------------------------------------------------------------------
@@ -251,8 +398,8 @@ def test_compaction_leaves_a_summary_alone(tmp_path: Path) -> None:
 def synthetic_archive(archive: Path, seed: int = 1) -> None:
     """Archive days before ``TODAY``: GVB:6 every day of the last 40 (span 40 ≥ 28), GVB:53 on
     the last 20 days only (span 20 < 28), QBUZZ:m090 on two days 27 days apart (span 28) with
-    40 arrivals each, ARR:23500 every day but with few arrivals per stop; several events per
-    stop, cancelled trips, skipped stops and rail rows in between."""
+    40 trips each, ARR:23500 every day but with few arrivals per stop; several events per stop,
+    cancelled trips, skipped stops and rail rows in between. A trip's first stop is no arrival."""
     rng = random.Random(seed)  # noqa: S311 - test data
     for back in range(1, 41):
         day = TODAY - timedelta(days=back)
@@ -261,10 +408,10 @@ def synthetic_archive(archive: Path, seed: int = 1) -> None:
             ("GVB:6", "g", ["s1", "s2", "s3"], 6, "tram")
         ]
         if back <= 20:
-            plans.append(("GVB:53", "g53-1", ["m1"], 4, None))
+            plans.append(("GVB:53", "g53-1", ["s3", "m1"], 4, None))
         if back in (1, 28):
             plans.append(("QBUZZ:m090", "q", ["b1", "b2"], 40, "bus"))
-        plans.append(("ARR:23500", "a", ["b1"], 1, "bus"))
+        plans.append(("ARR:23500", "a", ["b2", "b1"], 1, "bus"))
         for line, gtfs, stops, trips, _ in plans:
             for t in range(trips):
                 rt = None if line == "GVB:53" else f"{line}:{back}{t:03d}"
@@ -333,7 +480,9 @@ def reference_fit(archive: Path, feed_path: Path, *, days: int = 56) -> pl.DataF
                 groups[(r["realtime_trip_id"], r["gtfs_trip_id"], r["seq"], r["stop_id"])].append(r)
         last: dict[tuple[Any, ...], dict[str, Any]] = {}
         cancelled: set[tuple[Any, Any]] = set()
+        first_seq: dict[tuple[Any, Any], int] = {}
         for key, events in groups.items():
+            first_seq[key[:2]] = min(first_seq.get(key[:2], key[2]), key[2])
             events.sort(key=lambda r: r["fetched_at"])
             final = events[-1]
             if final["trip_cancelled"]:
@@ -344,8 +493,10 @@ def reference_fit(archive: Path, feed_path: Path, *, days: int = 56) -> pl.DataF
                 "skipped": final["skipped"],
                 "at": max(r["fetched_at"] for r in events),
             }
-        for (rt, gtfs, _, stop), v in last.items():
+        for (rt, gtfs, seq, stop), v in last.items():
             if (rt, gtfs) in cancelled or v["skipped"] or v["delay"] is None or stop is None:
+                continue
+            if seq == first_seq[(rt, gtfs)]:
                 continue
             if not MIN_DELAY_S <= v["delay"] <= MAX_DELAY_S:
                 continue
@@ -431,14 +582,16 @@ def test_back_fill_summarises_only_days_without_a_current_summary(tmp_path: Path
     archive = tmp_path / "realtime"
     days = [TODAY - timedelta(days=b) for b in (3, 2, 1)]
     for day in days:
-        write_day(archive, day, [event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+        write_day(
+            archive, day, with_first_stops([event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+        )
     assert ensure_summaries(archive, line_fit.window(TODAY), feed) == days
     assert ensure_summaries(archive, line_fit.window(TODAY), feed) == []
     # A day whose files changed after its summary is summarised again; a summary of another
     # format counts as missing.
     newer = write_day(
         archive, days[0], [event(days[0], local(days[0], "08:00"), "GVB:6:1", "s1", 99)], "late"
-    )
+    )  # the same trip and stop as the first file's
     stamp = (day_folder(archive, days[0]) / SUMMARY_NAME).stat().st_mtime_ns + 1000
     os.utime(newer, ns=(stamp, stamp))
     pl.DataFrame({"x": [1]}).write_parquet(day_folder(archive, days[2]) / SUMMARY_NAME)
@@ -512,7 +665,7 @@ def test_the_model_file_round_trips(tmp_path: Path) -> None:
             "line_stop_bucket|bus|QBUZZ:m090|b1|weekday-peak",
         ]
     )
-    assert cols.counts.shape == (4, 18) and cols.n.tolist() == [40] * 4
+    assert cols.counts.shape == (4, 19) and cols.n.tolist() == [40] * 4
     again_header, frame = read_line_entries(path)
     assert again_header == header and ordered(frame).equals(ordered(entries))
 

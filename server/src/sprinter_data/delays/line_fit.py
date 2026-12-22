@@ -4,16 +4,17 @@
 **Summaries, one service day at a time.** The archive (``sprinter_data.realtime.archive``) holds
 change events of every trip in the ``tripUpdates`` feed, several per stop and day. A day's
 events are read once, lazily and only the columns needed, and reduced to a small summary next
-to them, ``<archive>/date=YYYY-MM-DD/line-delays-v1.parquet``: one row per (mode, line, stop,
+to them, ``<archive>/date=YYYY-MM-DD/line-delays-v2.parquet``: one row per (mode, line, stop,
 time bucket) with the arrivals per bin. Per service date, realtime trip (its realtime and GTFS
 trip ids) and stop (its ``stop_sequence`` and ``stop_id``):
 
 - the arrival delay is the last one recorded (the event with the latest ``fetched_at`` that
   gives one): the feed's final value, which may be its last prediction rather than a measured
   arrival;
-- the stop is left out when its last event marks it skipped, when the last event of any of the
-  trip's stops marks the trip cancelled, when it has no arrival delay, or when the delay lies
-  outside −3,600…86,400 s (the overlay's bounds);
+- the stop is left out when it is the trip's first stop (the lowest ``stop_sequence`` the archive
+  holds for the trip that day: nobody arrives there), when its last event marks it skipped, when
+  the last event of any of the trip's stops marks the trip cancelled, when it has no arrival
+  delay, or when the delay lies outside −3,600…86,400 s (the overlay's bounds);
 - the line is the first two parts of the trip's ``realtime_trip_id`` (``GVB:6:35032`` →
   ``GVB:6``) or, for a trip the feed sends without one (GVB metro), of the ``realtime_trip_id``
   that the GTFS feed gives its GTFS trip id; rail's ``IFF:`` ids are left out;
@@ -76,14 +77,17 @@ from .line_file import read_line_entries, write_line_model
 
 LINE_BIN_EDGES_S: Final = [
     -300, -180, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150, 180, 240, 300, 420, 600, 900, 1800,
+    7200,
 ]  # fmt: skip
-"""18 bins: 30 s wide from −120 to 180 s, wider before and after. Delays outside are clipped
-into the first or last bin."""
+"""19 bins: 30 s wide from −120 to 180 s, wider before and after. Delays outside are clipped
+into the first or last bin, so a delay of 30 minutes or more counts as 30 minutes to 2 hours."""
 BINS: Final = len(LINE_BIN_EDGES_S) - 1
 BIN_COLUMNS: Final = [bin_column(i) for i in range(BINS)]
 MIN_DAYS: Final = 28
 WINDOW_DAYS: Final = 56
-SUMMARY_VERSION: Final = 1
+SUMMARY_VERSION: Final = 2
+"""Part of a summary's file name: a summary of another version is written again (and the old
+file removed), so the version changes with the bins or the summary's meaning."""
 SUMMARY_NAME: Final = f"{SUMMARY_PREFIX}-v{SUMMARY_VERSION}.parquet"
 SOURCE: Final = "this server's realtime archive (OVapi GTFS-RT)"
 FEED: Final = "tripUpdates"
@@ -254,6 +258,8 @@ def _summarise_slice(parts: Sequence[Path], feed: FeedLines, i: int, slices: int
             pl.col("fetched_at").max().alias("at"),
         )
         .filter(~pl.col("cancelled").fill_null(False).any().over(_TRIP))
+        # Nobody arrives at a trip's first stop: its lowest stop_sequence recorded that day.
+        .filter(pl.col("seq").is_null() | (pl.col("seq") != pl.col("seq").min().over(_TRIP)))
         .filter(
             ~pl.col("skipped").fill_null(False)
             & pl.col("delay").is_between(MIN_DELAY_S, MAX_DELAY_S)
@@ -290,11 +296,19 @@ def summary_is_current(folder: Path) -> bool:
         return False
     if dict(schema) != SUMMARY_SCHEMA:
         return False
-    return all(p.stat().st_mtime_ns <= written for p in day_parts(folder))
+    for part in day_parts(folder):
+        try:
+            changed = part.stat().st_mtime_ns
+        except FileNotFoundError:  # removed meanwhile (compaction): its rows are in a newer part
+            continue
+        if changed > written:
+            return False
+    return True
 
 
 def write_summary(folder: Path, summary: pl.DataFrame) -> Path:
-    """Write a day's summary atomically (a uniquely named temporary file renamed over it)."""
+    """Write a day's summary atomically (a uniquely named temporary file renamed over it) and
+    remove the day's summaries of other versions."""
     target = summary_path(folder)
     fd, name = tempfile.mkstemp(dir=folder, prefix=f".{SUMMARY_PREFIX}-", suffix=".tmp")
     os.close(fd)
@@ -304,6 +318,9 @@ def write_summary(folder: Path, summary: pl.DataFrame) -> Path:
         os.replace(tmp, target)
     finally:
         tmp.unlink(missing_ok=True)
+    for old in folder.glob(f"{SUMMARY_PREFIX}-v*.parquet"):
+        if old != target:
+            old.unlink(missing_ok=True)
     return target
 
 

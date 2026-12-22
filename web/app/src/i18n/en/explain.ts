@@ -28,10 +28,12 @@ export const explain = {
     other: 'inbound arrival delay (history: {level}, {count} arrivals)',
   },
   'explain.driver.inboundDelayLineHistory': {
-    one: 'inbound arrival delay (history of {level}: {count} arrival in the last 8 weeks)',
-    other: 'inbound arrival delay (history of {level}: {count} arrivals in the last 8 weeks)',
+    one: 'inbound arrival delay (history of {level}: {count} recorded arrival in an 8-week period)',
+    other:
+      'inbound arrival delay (history of {level}: {count} recorded arrivals in an 8-week period)',
   },
-  'explain.driver.inboundDelayRealtime': 'inbound train running {delay} late (live data)',
+  'explain.driver.inboundDelayRealtime':
+    'the vehicle you arrive on is running {delay} late (live data)',
   'explain.driver.modelUncertainty': 'transfer time ± {sigma} ({geometry})',
   'explain.driver.heuristicNoOutcomes':
     'estimated station layout and no logged outcomes for this platform pair',

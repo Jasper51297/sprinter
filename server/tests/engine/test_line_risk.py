@@ -198,6 +198,44 @@ def test_the_chance_integrates_each_bin_as_a_uniform_density() -> None:
         assert close(rm.assess(inp(slack_s=slack)).p_make, expected, 5), slack
 
 
+def _brute(edges: list[int], shares: dict[int, float], slack: float, sigma: float) -> float:
+    """P(D + E ≤ slack) with D uniform within each bin, by a fine midpoint sum."""
+    total = 0.0
+    for b, share in shares.items():
+        lo, hi = edges[b], edges[b + 1]
+        step = (hi - lo) / 4000
+        grid = lo + step * (np.arange(4000) + 0.5)
+        total += share * float(np.mean([normal_cdf((slack - d) / sigma) for d in grid]))
+    return total
+
+
+def test_the_end_bins_and_a_negative_bin_integrate_exactly() -> None:
+    """Early arrivals (the first bin, [−300, −180), and [−30, 0)) and the last bin
+    ([1800, 7200), every delay of 30 minutes or more) as the brute-force sum has them."""
+    assert (EDGES[0], EDGES[1], EDGES[-2], EDGES[-1]) == (-300, -180, 1800, 7200)
+    entry_counts = counts(b0=10, b5=20, b6=40, **{f"b{BINS - 1}": 30})
+    early_late = index(("line", "bus", "QBUZZ:m090", None, None, entry_counts))
+    entry = early_late.select("bus", "QBUZZ:m090", None, "weekday-peak")
+    assert entry is not None
+    shares = {0: 0.1, 5: 0.2, 6: 0.4, BINS - 1: 0.3}
+    for sigma in (math.sqrt(300), math.sqrt(60**2 + 300)):
+        for slack in (-400, -250, -100, 0, 100, 900, 1500, 1799, 2500, 7000, 8000):
+            got = early_late.p_make(entry, slack, sigma)
+            assert abs(got - _brute(EDGES, shares, slack, sigma)) < 1e-6, (slack, sigma)
+
+
+def test_half_an_hour_late_or_more_gives_no_chance_below_half_an_hour() -> None:
+    """90 % on time and 10 % at 30 minutes or more: up to half an hour of slack, only the on-time
+    90 % can make it."""
+    late = index(("line", "bus", "QBUZZ:m090", None, None, counts(b6=900, **{f"b{BINS - 1}": 100})))
+    entry = late.select("bus", "QBUZZ:m090", None, "weekday-peak")
+    assert entry is not None
+    sigma = math.sqrt(10**2 + 300)
+    for slack in (1200, 1500, 1700):
+        assert abs(late.p_make(entry, slack, sigma) - 0.9) < 1e-3, slack
+    assert late.p_make(entry, 7300, sigma) > 0.999
+
+
 def test_takes_the_most_specific_entry_with_enough_samples_of_the_same_line() -> None:
     thin = index(
         ("line_stop_bucket", "tram", "HTM:9", TRAM_STOP, "weekday-peak", counts(b6=29)),

@@ -1,7 +1,10 @@
 """Archive realtime per-stop delay and platform *events* as daily Parquet partitions.
 
 Each poll yields the full state of every trip; we keep only rows whose values changed since the
-previous poll (an event), so a day of minute-by-minute polling stays small. Rows are buffered
+previous poll (an event), so a day of minute-by-minute polling stays small. A stop's previous
+values are found by the stop itself (``_stop_identity``: its ``stop_sequence``, else its stop id,
+else its IFF station code), never by its position in the trip's stop list, so a feed that leaves
+out the stops a vehicle has passed does not compare one stop with another. Rows are buffered
 and written as ``<root>/date=YYYY-MM-DD/<feed>-<HHMMSS>-<n>.parquet`` (partitioned by service
 date); ``compact_day`` merges one day's parts into ``part-0.parquet`` once the day is over.
 
@@ -45,8 +48,23 @@ COMPACT_NAME: Final = "part-0.parquet"
 SUMMARY_PREFIX: Final = "line-delays"
 """Files in a day's folder whose names start with this are summaries, not archive rows."""
 
-_StateKey = tuple[str, str, str, str, int]
+_StopIdentity = tuple[str, int | str]
+_StateKey = tuple[str, str, str, str, str, int | str, int]
 _StateValue = tuple[Any, ...]
+
+
+def _stop_identity(stop: RtStop, position: int) -> _StopIdentity:
+    """What names a stop within one trip update: its ``stop_sequence`` (``tripUpdates``, unique
+    within a GTFS trip), else its GTFS stop id (``trainUpdates``), else its IFF station code,
+    else its position in the update. The state of a whole day of stops is held in memory, so the
+    identity is kept small: a kind (a constant) and one value."""
+    if stop.seq is not None:
+        return ("seq", stop.seq)
+    if stop.stop_id is not None:
+        return ("stop", stop.stop_id)
+    if stop.station_code is not None:
+        return ("station", stop.station_code)
+    return ("position", position)
 
 
 def _value(trip: RtTrip, stop: RtStop) -> _StateValue:
@@ -88,10 +106,16 @@ class RealtimeArchive:
             if trip.start_date is None or not (trip.realtime_trip_id or trip.trip_id):
                 continue
             ids = (trip.realtime_trip_id or "", trip.trip_id or "")
+            seen: dict[_StopIdentity, int] = {}
             for i, stop in enumerate(trip.stops):
+                identity = _stop_identity(stop, i)
+                # A stop named twice in one update (a loop without stop_sequence) is told apart
+                # by its turn.
+                turn = seen.get(identity, 0)
+                seen[identity] = turn + 1
                 if stop.no_data:
                     continue
-                state_key = (feed_name, trip.start_date, *ids, i)
+                state_key: _StateKey = (feed_name, trip.start_date, *ids, *identity, turn)
                 value = _value(trip, stop)
                 if self._last.get(state_key) == value:
                     continue

@@ -45,15 +45,17 @@ feed, partitioned by service date. `server/src/sprinter_data/delays/line_fit.py`
 the `LineDelayModel` in two steps.
 
 - **Day summaries.** One service day at a time, the day's archive files are read lazily, only
-  the columns needed, and reduced to `<archive>/date=YYYY-MM-DD/line-delays-v1.parquet`: one
+  the columns needed, and reduced to `<archive>/date=YYYY-MM-DD/line-delays-v2.parquet`: one
   row per (mode, line, stop, bucket) with the arrivals per bin and the service date. The day's
   trips are read in eight slices (by a hash of their realtime and GTFS trip ids), each
   summarised on its own.
   - **Sample:** one per (realtime trip, stop): the last arrival delay recorded for it (the event
-    with the latest `fetched_at` that gives one), in seconds. A stop whose last event marks it
-    skipped is left out; so is every stop of a trip when the last event of any of its stops
-    marks the trip cancelled, a stop without an arrival delay, and a delay outside
-    −3,600…86,400 s (the overlay's bounds).
+    with the latest `fetched_at` that gives one), in seconds. A trip's first stop is left out,
+    as nobody arrives there: the lowest `stop_sequence` the archive holds for the trip that day
+    (at a terminus whose stop id serves arriving and departing trips, only the arriving ones
+    count). A stop whose last event marks it skipped is left out; so is every stop of a trip
+    when the last event of any of its stops marks the trip cancelled, a stop without an arrival
+    delay, and a delay outside −3,600…86,400 s (the overlay's bounds).
   - **Line:** the first two `:`-separated parts of the trip's `realtime_trip_id`
     (`GVB:6:35032` → `GVB:6`, `RET:M006:174373` → `RET:M006`, U-OV `CXX:U020:1` → `CXX:U020`);
     for a trip the feed sends without one (GVB metro), the `realtime_trip_id` that the GTFS
@@ -62,20 +64,31 @@ the `LineDelayModel` in two steps.
     `gtfs-nl.zip`): 0 tram, 1 metro, 3 bus. A line of another route type, of several, or not in
     the feed is left out, and so is a stop not in the feed's `stops.txt`.
   - **Bucket:** the engine's time buckets (`weekday-peak`, `weekday-offpeak`, `weekend`; see
-    above), of the sample's last event's `fetched_at` in Europe/Amsterdam.
+    above), of the time the stop's values last changed (its last event's `fetched_at`) in
+    Europe/Amsterdam. The engine picks an entry's bucket by the inbound trip's *scheduled*
+    arrival (`RiskInput.at`), so the two differ by the trip's delay and by how long after the
+    arrival the feed last changed the stop: an arrival close to 06:30, 09:00, 16:00 or 18:30
+    on a weekday, or to midnight before and after a weekend, may be counted in the
+    neighbouring bucket. The archive holds no scheduled times; using them would need a join
+    with the feed's `stop_times.txt`.
   - A summary is written again when one of its day's archive files is newer than it.
 - **The fit** sums the summaries of the 56 service days before the build date.
   - **Bins:** `bin_edges_s = [-300, -180, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150, 180,
-    240, 300, 420, 600, 900, 1800]` (18 bins). Values outside are clipped into the first or
-    last bin.
+    240, 300, 420, 600, 900, 1800, 7200]` (19 bins). Values outside are clipped into the first
+    or last bin: an arrival more than 5 minutes early counts in [−300, −180), one 2 hours late
+    or more in [1800, 7200). The engine spreads each bin's share evenly over it, so every delay
+    of 30 minutes or more counts as one between 30 minutes and 2 hours. The summaries' file
+    name carries their version (`v2`); a summary of another version is written again and its
+    file removed.
   - **Levels:** `line_stop_bucket`, `line_stop`, `line_bucket`, `line`, keyed by mode, line,
     GTFS stop id and bucket. A line has entries only when its first and last service day with
     a sample span at least 28 days (both counted); an entry is emitted only with `n ≥ 30`.
     There is no global or per-mode entry.
   - Every entry belongs to one line, so the lines are fitted in eight slices (by a hash of the
     line), each from its own lines' summary rows.
-- **Output:** `<data>/models/line-delay-model.arrow` in the data volume, replaced atomically:
-  one Arrow IPC file (`sprinter_contracts.line_delay_model`): the table `line_delay_table(k)`,
+- **Output:** `<data>/models/line-delay-model.arrow` in the data volume, replaced atomically (a
+  uniquely named temporary file in the same directory, renamed over it): one Arrow IPC file
+  (`sprinter_contracts.line_delay_model`): the table `line_delay_table(k)`,
   one row per entry sorted by `level|mode|line|stop|bucket`, with the `LineDelayModel` header
   (build time, source, the first and last service date read, the number of days, `min_days`,
   `min_samples`, `bin_edges_s`, the entry count) as JSON in the schema metadata. The file is
@@ -89,8 +102,11 @@ the `LineDelayModel` in two steps.
   - The last value recorded for a stop is the feed's final value: when the feed stops updating
     a trip before it reaches a stop, it is the feed's last prediction, not a measured arrival.
   - The archive records a trip's cancellation only when the feed sends it with stop updates.
-  - The bucket comes from the time of the last event (the archive holds no scheduled times);
-    near a bucket's edge an arrival may count in the neighbouring bucket.
+  - The bucket comes from the time of the stop's last change, the engine's from the scheduled
+    arrival (see "Bucket" above): near a bucket's edge an arrival may count in the neighbouring
+    bucket.
+  - The first stop is the lowest `stop_sequence` the archive holds for the trip: when the feed
+    begins to report a trip after its first stop, the first stop it reports is left out too.
   - A GVB metro trip gets its line from its GTFS trip id in the feed the summary is made with;
     a trip that feed does not hold is left out.
 

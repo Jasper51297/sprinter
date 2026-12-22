@@ -345,7 +345,9 @@ new server every such change is unknown at first.
   downloaded that night.
 - **Fitting.** On the 5th of each month at 05:30, after the rail model, the worker fits
   `models/line-delay-model.arrow` from the summaries of the 56 service days before that day,
-  and on start when the file is missing (in the background). A line gets a chance only once its
+  and on start when the file is missing (in the background). The worker's heavy jobs (the
+  nightly job, the monthly refits and this fit) never run at the same time: a job that finds
+  another running waits for it, so their memory peaks never add up; polling is not held up. A line gets a chance only once its
   arrivals in the archive span at least 28 days, and only at a level (stop and time of day,
   stop, time of day, the whole line) with at least 30 arrivals. So a line becomes known at the
   first monthly fit after the archive holds 4 weeks of it, at most about 9 weeks after the
@@ -364,14 +366,14 @@ new server every such change is unknown at first.
   peak resident memory of the Python process, imports included) with a synthetic national day:
   167,000 trips, 2.5 million stops and 10.0 million archive events (one 95 MB compacted file),
   2,500 lines.
-  - Summarising that day (in eight slices by trip): 1.8 s, at most 1,070 MiB. The compaction
+  - Summarising that day (in eight slices by trip): 1.6 s, at most 1,072 MiB. The compaction
     before it (`compact_day`) reads the whole day into memory: 1.8 s and at most 2,810 MiB for
     the same day in 200 parts.
-  - Fitting 56 such day summaries (177,537 rows and 1.1 MB each): 0.6 s, at most 744 MiB;
-    writing the model with its checks raises that to at most 1,183 MiB. The model holds 367,109
-    entries (2,430 bus, 60 tram and 10 metro lines) in a 50 MB file.
+  - Fitting 56 such day summaries (167,548 rows and 1.1 MB each): 0.6 s, at most 714 MiB;
+    writing the model with its checks raises that to at most 1,144 MiB. The model holds 347,130
+    entries (2,430 bus, 60 tram and 10 metro lines) in a 49 MB file.
   - Reading that model in the API: 0.1 s, at most about 150 MiB above what the process held
-    before, of which the index keeps 48 MiB per engine in service (one more while a new engine
+    before, of which the index keeps 47 MiB per engine in service (one more while a new engine
     loads next to it).
 
 ## The API's limits and its database
