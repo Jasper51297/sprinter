@@ -13,10 +13,13 @@ built by another snapshot builder version, or with another mode configuration
 (``config/modes.yaml``) or official change-times file than the image holds
 (``jobs.needs_snapshot``), and the monthly job when there is no delay model. When there is no
 line delay model, it is fitted in the background while polling runs. Blocking jobs run in a
-thread so polling never stalls. The heavy jobs (nightly, monthly, the line delay fit) hold one
-re-entrant lock, so they never run at the same time: their memory peaks (the snapshot build and
-compaction up to about 2.8 GiB, a day's line summary about 1.1 GiB) never add up in the worker's
-4 GB. A job that finds another running waits for it.
+thread so polling never stalls. The memory-heavy parts of the jobs (the snapshot build, archive
+compaction and line delay summaries, the delay-model fits) hold one lock
+(``sprinter_data.heavy_lock``: re-entrant in the worker, exclusive against a fit started by
+hand in another process), so they never run at the same time: their peaks (the snapshot build
+and compaction up to about 2.8 GiB, a day's line summary about 1.1 GiB) never add up in the
+worker's 4 GB. A job that finds another running waits for it. The downloads (GTFS-NL and the
+Rijden de Treinen months) run outside the lock, so a slow download holds up no other job.
 Run: ``python -m sprinter_worker.main``.
 """
 
@@ -25,7 +28,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
-import threading
 import time
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
@@ -33,6 +35,7 @@ from datetime import time as dtime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from sprinter_data.heavy_lock import HeavyJobLock
 from sprinter_data.logsetup import configure_logging
 from sprinter_data.realtime.archive import RealtimeArchive
 from sprinter_data.realtime.overlay import SnapshotIndex
@@ -76,8 +79,8 @@ class Worker:
         )
         self._index_dir: Path | None = None
         self._background: list[asyncio.Task[None]] = []
-        self._heavy = threading.RLock()
-        """Held by every heavy job (nightly, monthly, the line delay fit), so only one runs."""
+        self._heavy = HeavyJobLock(self.paths.heavy_lock)
+        """Held by every memory-heavy part of a job, so only one runs (downloads run outside)."""
         self.stop = asyncio.Event()
 
     def refresh_index(self) -> None:
@@ -96,9 +99,9 @@ class Worker:
         await self.realtime.poll_once()
 
     def nightly(self) -> None:
+        today = datetime.now(AMS).date()
+        feed = jobs.download_feed(self.paths, self.settings.require_ovapi_contact())
         with self._heavy:
-            today = datetime.now(AMS).date()
-            feed = jobs.download_feed(self.paths, self.settings.require_ovapi_contact())
             jobs.build_daily_snapshot(
                 self.paths, feed, today, days=self.settings.sprinter_snapshot_days
             )
@@ -106,12 +109,11 @@ class Worker:
             self.realtime.archive.forget_before((today - timedelta(days=1)).strftime("%Y%m%d"))
 
     def monthly(self) -> None:
-        with self._heavy:
-            today = datetime.now(AMS).date()
-            try:
-                jobs.refit_delay_model(self.paths, today)
-            finally:
-                self.line_model(today)
+        today = datetime.now(AMS).date()
+        try:
+            jobs.refit_delay_model(self.paths, today, heavy=self._heavy)
+        finally:
+            self.line_model(today)
 
     def line_model(self, today: date | None = None) -> None:
         with self._heavy:

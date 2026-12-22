@@ -38,8 +38,12 @@ counted), and an entry only with at least ``MIN_SAMPLES`` arrivals. There is no 
 lines or modes.
 
 Usage:
-    uv run python -m sprinter_data.delays.line_fit --archive DIR --feed ZIP --out FILE
+    uv run python -m sprinter_data.delays.line_fit --archive DIR --feed ZIP --out FILE [--lock F]
     uv run python -m sprinter_data.delays.line_fit --summary --out FILE
+
+A fit on a data directory's archive (``<data>/archive/realtime``) holds that directory's
+heavy-job lock (``sprinter_data.heavy_lock``) while it summarises, fits and writes, so it never
+runs next to the worker's nightly or monthly job; it says so when it has to wait.
 """
 
 from __future__ import annotations
@@ -53,6 +57,7 @@ import tempfile
 import time
 import zipfile
 from collections.abc import Iterable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -62,6 +67,7 @@ from zoneinfo import ZoneInfo
 import polars as pl
 
 from sprinter_contracts.line_delay_model import (
+    LINE_BIN_EDGES_S,
     LINE_DELAY_FILE,
     LineDelayLevel,
     LineDelayModel,
@@ -69,18 +75,13 @@ from sprinter_contracts.line_delay_model import (
 )
 from sprinter_contracts.realtime import MAX_DELAY_S, MIN_DELAY_S
 from sprinter_data.gtfs.reader import read_member
+from sprinter_data.heavy_lock import HeavyJobLock
 from sprinter_data.realtime.archive import SUMMARY_PREFIX, day_folder, day_parts
-from sprinter_data.settings import REPO_ROOT
+from sprinter_data.settings import REPO_ROOT, DataPaths
 from sprinter_engine.risk.delay import MIN_SAMPLES
 
-from .line_file import read_line_entries, write_line_model
+from .line_file import STALE_TMP_S, read_line_entries, write_line_model
 
-LINE_BIN_EDGES_S: Final = [
-    -300, -180, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150, 180, 240, 300, 420, 600, 900, 1800,
-    7200,
-]  # fmt: skip
-"""19 bins: 30 s wide from −120 to 180 s, wider before and after. Delays outside are clipped
-into the first or last bin, so a delay of 30 minutes or more counts as 30 minutes to 2 hours."""
 BINS: Final = len(LINE_BIN_EDGES_S) - 1
 BIN_COLUMNS: Final = [bin_column(i) for i in range(BINS)]
 MIN_DAYS: Final = 28
@@ -308,8 +309,16 @@ def summary_is_current(folder: Path) -> bool:
 
 def write_summary(folder: Path, summary: pl.DataFrame) -> Path:
     """Write a day's summary atomically (a uniquely named temporary file renamed over it) and
-    remove the day's summaries of other versions."""
+    remove the day's summaries of other versions, and temporary summaries older than
+    ``STALE_TMP_S`` (left over from a writer that was killed)."""
     target = summary_path(folder)
+    cutoff = time.time() - STALE_TMP_S
+    for stale in folder.glob(f".{SUMMARY_PREFIX}-*.tmp"):
+        try:
+            if stale.stat().st_mtime < cutoff:
+                stale.unlink()
+        except FileNotFoundError:
+            continue
     fd, name = tempfile.mkstemp(dir=folder, prefix=f".{SUMMARY_PREFIX}-", suffix=".tmp")
     os.close(fd)
     tmp = Path(name)
@@ -470,7 +479,7 @@ def build_line_model(
         days=len(found),
         min_days=min_days,
         min_samples=min_samples,
-        bin_edges_s=LINE_BIN_EDGES_S,
+        bin_edges_s=list(LINE_BIN_EDGES_S),
         entries=entries.height,
     )
     return header, entries
@@ -511,6 +520,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--summary", action="store_true", help="print the coverage of --out and stop"
     )
+    parser.add_argument(
+        "--lock",
+        type=Path,
+        help="heavy-job lock file to hold while fitting (default: the data directory's, when "
+        "--archive is <data>/archive/realtime)",
+    )
     args = parser.parse_args(argv)
     if args.summary:
         header, entries = read_line_entries(args.out)
@@ -521,16 +536,35 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     today = args.today or datetime.now(AMS).date()
-    header, entries = build_line_model(
-        args.archive,
-        today,
-        built_at=int(datetime.now(UTC).timestamp()),
-        feed_zip=args.feed,
-        days=args.days,
-    )
-    write_line_model(args.out, header, entries)
+    lock_path = args.lock or lock_for(args.archive.resolve())
+
+    def waiting() -> None:
+        print(
+            f"waiting: another heavy job holds {lock_path} (the worker's nightly or monthly "
+            "job, or another fit); the fit starts when it ends",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    with nullcontext() if lock_path is None else HeavyJobLock(lock_path).held(waiting):
+        header, entries = build_line_model(
+            args.archive,
+            today,
+            built_at=int(datetime.now(UTC).timestamp()),
+            feed_zip=args.feed,
+            days=args.days,
+        )
+        write_line_model(args.out, header, entries)
     print(json.dumps(coverage(header, entries)))
     return 0
+
+
+def lock_for(archive: Path) -> Path | None:
+    """The heavy-job lock file of the data directory whose realtime archive ``archive`` is
+    (``<data>/archive/realtime``, as ``DataPaths`` lays it out); None for an archive elsewhere."""
+    if archive.name == "realtime" and archive.parent.name == "archive":
+        return DataPaths(archive.parent.parent).heavy_lock
+    return None
 
 
 if __name__ == "__main__":

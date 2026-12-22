@@ -117,7 +117,7 @@ from sprinter_contracts.search import EngineState, ReestimateRequest, SearchRequ
 from sprinter_contracts.search import MobilityProfile as ProfileContract
 from sprinter_contracts.snapshot import SnapshotManifest
 from sprinter_contracts.station import StationArtefact
-from sprinter_data.delays.line_file import LineModelError, read_line_model
+from sprinter_data.delays.line_file import read_line_model
 from sprinter_data.ns.virtual_train import VirtualTrain
 from sprinter_data.settings import DataPaths
 from sprinter_data.snapshot.arrow_io import read_snapshot, release_arrow_memory
@@ -552,20 +552,25 @@ def _delay_model(sources: Sources, path: Path) -> DelayModel | None:
 
 
 def _line_delays(sources: Sources, path: Path | None) -> LineDelayIndex | None:
-    """The line delay model, or None (logged with the reason, never with any of its contents)
-    when there is none or it cannot be read."""
+    """The line delay model, or None when there is none or it cannot be read or indexed: any
+    failure means no line model, never a failed load. The log names the kind of failure (the
+    exception's type), never anything from the file."""
     if sources.line_delay_model is None or path is None:
         log.info("no line delay model: metro, tram and bus risk unknown")
         return None
     try:
         header, columns = read_line_model(path)
-    except (OSError, LineModelError) as exc:
-        log.warning("line delay model not loaded (%s): metro, tram and bus risk unknown", exc)
+        index = LineDelayIndex(columns, min_samples=MIN_SAMPLES)
+    except Exception as exc:  # a refused or unreadable file, or one the index cannot hold
+        log.warning(
+            "line delay model not loaded (%s): metro, tram and bus risk unknown",
+            type(exc).__name__,
+        )
         return None
     log.info(
         "line delay model loaded: %d entries from %d service days", header.entries, header.days
     )
-    return LineDelayIndex(columns, min_samples=MIN_SAMPLES)
+    return index
 
 
 def _engine_for(

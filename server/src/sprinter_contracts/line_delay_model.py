@@ -40,6 +40,13 @@ LINE_DELAY_METADATA_KEY: Final = "sprinter.line_delay_model"
 LINE_DELAY_FILE: Final = "line-delay-model.arrow"
 """The file's name in ``<data>/models``."""
 MAX_BINS: Final = 64
+LINE_BIN_EDGES_S: Final[tuple[int, ...]] = (
+    -300, -180, -120, -90, -60, -30, 0, 30, 60, 90, 120, 150, 180, 240, 300, 420, 600, 900, 1800,
+    7200,
+)  # fmt: skip
+"""The bins of every line delay model: 19 bins, 30 s wide from −120 to 180 s, wider before and
+after. Delays outside are clipped into the first or last bin, so a delay of 30 minutes or more
+counts as 30 minutes to 2 hours. The API reads only models with exactly these edges."""
 
 LineMode = Literal["metro", "tram", "bus"]
 LINE_MODES: Final[tuple[LineMode, ...]] = ("metro", "tram", "bus")

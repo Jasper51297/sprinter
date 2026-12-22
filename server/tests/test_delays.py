@@ -194,6 +194,32 @@ def test_ensure_recent_months_skips_unpublished_and_existing(tmp_path: Path) -> 
     assert not list(tmp_path.glob("*.part"))
 
 
+def test_ensure_recent_months_ends_at_its_deadline(tmp_path: Path) -> None:
+    """A download that goes on past the deadline (here a clock that moves 1,000 s per look)
+    stops with TimeoutError; no archive file is written, and the next run starts again."""
+    import itertools
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"x" * (3 << 20))  # read in 1 MiB chunks
+
+    clock = itertools.count(0, 1000).__next__
+    with pytest.raises(TimeoutError, match="deadline"):
+        download.ensure_recent_months(
+            tmp_path,
+            date(2026, 12, 3),
+            transport=httpx.MockTransport(slow),
+            deadline_s=1800,
+            clock=lambda: float(clock()),
+        )
+    assert not list(tmp_path.glob("services-*.csv.gz"))
+    # Within the deadline the same downloads complete.
+    months = download.ensure_recent_months(
+        tmp_path, date(2026, 12, 3), transport=httpx.MockTransport(slow)
+    )
+    assert months == ["2026-09", "2026-10", "2026-11"]
+    assert download.DEADLINE_S == 1800
+
+
 def test_ensure_recent_months_rejects_gaps_and_shortfalls(tmp_path: Path) -> None:
     def gap(request: httpx.Request) -> httpx.Response:
         return httpx.Response(404 if "2026-10" in request.url.path else 200, content=b"x")

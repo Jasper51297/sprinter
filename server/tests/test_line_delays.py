@@ -7,6 +7,7 @@ import io
 import json
 import os
 import random
+import time
 import zipfile
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
@@ -769,6 +770,103 @@ def test_the_reader_refuses_broken_files(tmp_path: Path, monkeypatch: pytest.Mon
         read_line_model(tmp_path / "missing.arrow")
 
 
+def _model_ipc(
+    table: pa.Table,
+    compression: str | None = None,
+    *,
+    chunk: int | None = None,
+    options: pa.ipc.IpcWriteOptions | None = None,
+    custom_metadata: dict[str, str] | None = None,
+) -> bytes:
+    sink = pa.BufferOutputStream()
+    opts = options or pa.ipc.IpcWriteOptions(compression=compression)
+    with pa.ipc.new_file(sink, table.schema, options=opts) as writer:
+        for batch in table.to_batches(max_chunksize=chunk):
+            writer.write_batch(batch, custom_metadata=custom_metadata)
+    return bytes(sink.getvalue().to_pybytes())
+
+
+@pytest.mark.parametrize("codec", ["zstd", "lz4"])
+def test_the_reader_refuses_compressed_batches_before_inflating_them(
+    codec: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the overlay's reader (``sprinter_data.arrow_ipc``): a compressed body, the legacy V4
+    codec marker, message custom metadata and too many rows in one batch are refused from the
+    messages' metadata, before any batch is decoded."""
+    from test_realtime import _without_body_compression_as_v4
+
+    header, entries = small_model()
+    table = line_model_table(header, entries)
+    decoded: list[object] = []
+    read_record_batch = pa.ipc.read_record_batch
+
+    def recording(*args: Any, **kwargs: Any) -> Any:
+        decoded.append(args[0])
+        return read_record_batch(*args, **kwargs)
+
+    monkeypatch.setattr(pa.ipc, "read_record_batch", recording)
+    assert len(line_model_from_bytes(_model_ipc(table))[1]) == 4
+    assert len(decoded) == 1
+    decoded.clear()
+    compressed = _model_ipc(table, codec)
+    with pytest.raises(LineModelError, match="compressed record batch"):
+        line_model_from_bytes(compressed)
+    legacy = _without_body_compression_as_v4(
+        _model_ipc(table, codec, custom_metadata={"ARROW:experimental_compression": codec.upper()})
+    )
+    with pytest.raises(LineModelError, match="metadata version is not V5"):
+        line_model_from_bytes(legacy)
+    with pytest.raises(LineModelError, match="message with custom metadata"):
+        line_model_from_bytes(_model_ipc(table, custom_metadata={"note": "x"}))
+    v4 = pa.ipc.IpcWriteOptions(metadata_version=pa.ipc.MetadataVersion.V4)
+    with pytest.raises(LineModelError, match="metadata version is not V5"):
+        line_model_from_bytes(_model_ipc(table, options=v4))
+    # Rows are counted per batch from the metadata: one batch over the cap, or the sum of two.
+    monkeypatch.setattr("sprinter_data.delays.line_file.MAX_LINE_MODEL_ROWS", 3)
+    with pytest.raises(LineModelError, match="too many rows"):
+        line_model_from_bytes(_model_ipc(table))
+    with pytest.raises(LineModelError, match="too many rows"):
+        line_model_from_bytes(_model_ipc(table, chunk=2))
+    monkeypatch.setattr("sprinter_data.delays.line_file.MAX_LINE_MODEL_BATCHES", 1)
+    with pytest.raises(LineModelError, match="too many record batches"):
+        line_model_from_bytes(_model_ipc(table, chunk=2))
+    assert decoded == []
+
+
+def test_the_reader_accepts_only_the_contracts_bin_edges() -> None:
+    """Edges beyond a float (±1e400) or finite but absurd (±1e308) would break the chance or
+    the index: the reader and the writer accept only ``LINE_BIN_EDGES_S``."""
+    header, entries = small_model()
+    for edges in (
+        [-(10**400), *range(1, 19), 10**400],
+        [-(10**308), *range(1, 19), 10**308],
+        [*LINE_BIN_EDGES_S[:-1], 7201],
+    ):
+        other = header.model_copy(update={"bin_edges_s": edges})
+        with pytest.raises(LineModelError, match="bin edges"):
+            line_model_from_bytes(_model_ipc(line_model_table(other, entries)))
+        with pytest.raises(LineModelError, match="bin edges"):
+            write_line_model(Path("/nonexistent/never-written.arrow"), other, entries)
+    assert line_model_from_bytes(_model_ipc(line_model_table(header, entries)))[0] == header
+
+
+def test_the_writer_removes_its_stale_temporary_files(tmp_path: Path) -> None:
+    header, entries = small_model()
+    target = tmp_path / "line-delay-model.arrow"
+    old = tmp_path / ".line-delay-model.arrow-killed.tmp"
+    young = tmp_path / ".line-delay-model.arrow-writing.tmp"
+    other = tmp_path / ".other-model.arrow-x.tmp"
+    for f in (old, young, other):
+        f.write_bytes(b"partial")
+    hours_ago = time.time() - 2 * 3600
+    os.utime(old, (hours_ago, hours_ago))
+    os.utime(other, (hours_ago, hours_ago))
+    write_line_model(target, header, entries)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        [target.name, young.name, other.name]
+    )
+
+
 # ---- the command line ----------------------------------------------------------------------------
 
 
@@ -790,6 +888,44 @@ def test_the_command_line_fits_and_prints_coverage(
     assert line_fit.main(["--summary", "--out", str(out)]) == 0
     assert json.loads(capsys.readouterr().out) == fitted
     assert line_fit.main([]) == 2
+
+
+def test_the_fit_by_hand_waits_for_the_workers_heavy_job(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """On a data directory (its archive at ``<data>/archive/realtime``) the fit takes the
+    worker's heavy-job lock, saying so while it waits; elsewhere it takes none."""
+    import threading
+
+    from sprinter_data.heavy_lock import HeavyJobLock
+    from sprinter_data.settings import DataPaths
+
+    data = DataPaths(tmp_path / "data")
+    day = TODAY - timedelta(days=1)
+    rows = with_first_stops([event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+    write_day(data.archive, day, rows)
+    feed = feed_zip(tmp_path / "feed.zip")
+    assert line_fit.lock_for(data.archive) == data.heavy_lock
+    assert line_fit.lock_for(tmp_path / "elsewhere") is None
+
+    worker = HeavyJobLock(data.heavy_lock)  # the worker's nightly job holds it
+    worker.acquire()
+    result: list[int] = []
+    argv = ["--archive", str(data.archive), "--feed", str(feed)]
+    argv += ["--out", str(data.line_delay_model), "--today", TODAY.isoformat()]
+    fit = threading.Thread(target=lambda: result.append(line_fit.main(argv)))
+    fit.start()
+    said = ""
+    for _ in range(100):
+        said += capsys.readouterr().err
+        if "waiting" in said:
+            break
+        time.sleep(0.05)
+    assert "waiting: another heavy job holds" in said and str(data.heavy_lock) in said
+    assert fit.is_alive() and not data.line_delay_model.exists()
+    worker.release()
+    fit.join(30)
+    assert result == [0] and data.line_delay_model.is_file()
 
 
 def test_the_window_is_the_days_before_today() -> None:

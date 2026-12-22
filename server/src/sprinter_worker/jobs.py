@@ -21,6 +21,7 @@ import json
 import logging
 import shutil
 import time
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Final
@@ -213,12 +214,22 @@ def archive_housekeeping(paths: DataPaths, today: date, *, feed: Path | None = N
         log.info("line delays summarised for %d service days", len(done))
 
 
-def refit_delay_model(paths: DataPaths, today: date, *, months: int = 3) -> None:
+def refit_delay_model(
+    paths: DataPaths,
+    today: date,
+    *,
+    months: int = 3,
+    heavy: AbstractContextManager[object] | None = None,
+) -> None:
+    """Download the Rijden de Treinen months that are missing (network, outside ``heavy``),
+    then fit and write the rail model while holding ``heavy`` (the worker's heavy-job lock)."""
     found = ensure_recent_months(paths.rdt, today, count=months)
-    model = build_model(
-        [archive_path(paths.rdt, m) for m in found], built_at=int(datetime.now(UTC).timestamp())
-    )
-    write_model(model, paths.delay_model)
+    with heavy if heavy is not None else nullcontext():
+        model = build_model(
+            [archive_path(paths.rdt, m) for m in found],
+            built_at=int(datetime.now(UTC).timestamp()),
+        )
+        write_model(model, paths.delay_model)
     log.info("delay model refitted for %s", ", ".join(found))
 
 

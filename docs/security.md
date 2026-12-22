@@ -347,14 +347,28 @@ volume, and an export someone downloaded.
   lines of the GTFS feed's metro, tram and bus routes and stop ids of its `stops.txt` reach it,
   each 1–128 bytes without `|`. The API reads it when its modification time or size changed
   (compared every 30 s), as part of a new engine, never during a search (`read_line_model`,
-  `sprinter_data/delays/line_file.py`): a regular file only, one read of at most 512 MiB; then
-  the header against `LineDelayModel`, the schema against the contract's table for the header's
-  bins, at most 64 record batches and 4,000,000 rows, Arrow's full validation of every buffer,
-  no null where the contract allows none, every level, mode and bucket from its list, a stop and
-  a bucket exactly at the levels that have one, counts not negative and summing to `n`, `n` at
-  least the header's `min_samples`, and the keys strictly increasing (so each once). It keeps
-  the counts and keys as numpy arrays, no Python object per entry (47 MiB for 347,130 entries).
-  A refused file means no line model: those changes stay unknown, and the log names the reason.
+  `sprinter_data/delays/line_file.py`), with the overlay's checks (`sprinter_data/arrow_ipc.py`,
+  above) before anything is decoded:
+  - a regular file only, one read of at most 128 MiB (the model of a synthetic national network
+    of 347,130 entries is 49 MB);
+  - from the footer: the header against `LineDelayModel`, the schema against the contract's
+    table for the header's bins, at most 64 record batches;
+  - from each message's metadata alone: version V5, no custom metadata, no compressed body, and
+    at most 1,500,000 rows, counted batch by batch, so nothing is inflated or allocated for a
+    file that is refused (a 54 KiB file that would inflate to 1.1 GiB is refused at its first
+    batch);
+  - then Arrow's full validation of every buffer, the bin edges exactly
+    `LINE_BIN_EDGES_S` (the contract's), no null where the contract allows none, every level,
+    mode and bucket from its list, a stop and a bucket exactly at the levels that have one,
+    counts not negative and summing to `n`, `n` at least the header's `min_samples`, and the
+    keys strictly increasing (so each once).
+
+  It keeps the counts and keys as numpy arrays, no Python object per entry (47 MiB for 347,130
+  entries). A refused file, or any failure while reading or indexing it, means no line model:
+  those changes stay unknown, the timetable stays in service, and the log names the kind of
+  failure (the exception's type) only. The writer writes only the contract's bin edges, through
+  a uniquely named temporary file it renames, and removes its own temporary files that a killed
+  write left behind (older than an hour).
 - **Requests the app makes by itself.** While the results or an option are on screen and an
   option still leaves ahead, the app asks the search again every minute
   (`web/app/src/live/auto-refresh.ts`), one search request per page. A search holds at most six

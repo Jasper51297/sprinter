@@ -77,9 +77,10 @@ the `LineDelayModel` in two steps.
     240, 300, 420, 600, 900, 1800, 7200]` (19 bins). Values outside are clipped into the first
     or last bin: an arrival more than 5 minutes early counts in [−300, −180), one 2 hours late
     or more in [1800, 7200). The engine spreads each bin's share evenly over it, so every delay
-    of 30 minutes or more counts as one between 30 minutes and 2 hours. The summaries' file
-    name carries their version (`v2`); a summary of another version is written again and its
-    file removed.
+    of 30 minutes or more counts as one between 30 minutes and 2 hours. The edges are the
+    contract's `LINE_BIN_EDGES_S` (`sprinter_contracts/line_delay_model.py`): the API reads no
+    model with other edges. The summaries' file name carries their version (`v2`); a summary of
+    another version is written again and its file removed.
   - **Levels:** `line_stop_bucket`, `line_stop`, `line_bucket`, `line`, keyed by mode, line,
     GTFS stop id and bucket. A line has entries only when its first and last service day with
     a sample span at least 28 days (both counted); an entry is emitted only with `n ≥ 30`.

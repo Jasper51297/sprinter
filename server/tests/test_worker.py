@@ -442,7 +442,7 @@ def test_worker_nightly_and_monthly_call_jobs(
     monkeypatch.setattr(
         jobs, "archive_housekeeping", lambda *a, **k: calls.append(f"housekeeping {k}")
     )
-    monkeypatch.setattr(jobs, "refit_delay_model", lambda *a: calls.append("refit"))
+    monkeypatch.setattr(jobs, "refit_delay_model", lambda *a, **k: calls.append("refit"))
     monkeypatch.setattr(jobs, "refit_line_delay_model", lambda *a: calls.append("line refit"))
     worker.nightly()
     worker.monthly()
@@ -455,7 +455,7 @@ def test_worker_nightly_and_monthly_call_jobs(
     ]
 
     # A failed rail refit still refits the lines (and the failure is raised for the log).
-    def rail_down(*a: Any) -> None:
+    def rail_down(*a: Any, **k: Any) -> None:
         raise RuntimeError("rdt down")
 
     monkeypatch.setattr(jobs, "refit_delay_model", rail_down)
@@ -467,31 +467,35 @@ def test_worker_nightly_and_monthly_call_jobs(
 def test_the_heavy_jobs_never_run_at_the_same_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Nightly, monthly and the line delay fit hold one lock: the background line fit started
-    while the nightly job runs waits for it, and the monthly job's own line fit does not
-    deadlock (the lock is re-entrant)."""
+    """The heavy parts of nightly, monthly and the line delay fit hold one lock: the background
+    line fit started while the nightly snapshot builds waits for it, and so does the monthly
+    rail fit; the monthly job's own line fit takes the lock again without a deadlock."""
     import threading
 
     worker = make_worker(tmp_path, lambda _: httpx.Response(304))
     events: list[str] = []
-    nightly_started = threading.Event()
+    building = threading.Event()
     release = threading.Event()
 
-    def download(paths: Any, contact: str) -> Path:
+    def build(*args: Any, **kwargs: Any) -> str:
         events.append("nightly start")
-        nightly_started.set()
+        building.set()
         assert release.wait(5)
-        return Path("f")
+        return "id"
 
-    monkeypatch.setattr(jobs, "download_feed", download)
-    monkeypatch.setattr(jobs, "build_daily_snapshot", lambda *a, **k: "id")
+    def rail(paths: Any, today: Any, *, heavy: Any) -> None:
+        with heavy:
+            events.append("rail fit")
+
+    monkeypatch.setattr(jobs, "download_feed", lambda paths, contact: Path("f"))
+    monkeypatch.setattr(jobs, "build_daily_snapshot", build)
     monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a, **k: events.append("nightly end"))
-    monkeypatch.setattr(jobs, "refit_delay_model", lambda *a: events.append("rail fit"))
+    monkeypatch.setattr(jobs, "refit_delay_model", rail)
     monkeypatch.setattr(jobs, "refit_line_delay_model", lambda *a: events.append("line fit"))
 
     nightly = threading.Thread(target=worker.nightly)
     nightly.start()
-    assert nightly_started.wait(5)
+    assert building.wait(5)
     line = threading.Thread(target=worker.line_model)
     monthly = threading.Thread(target=worker.monthly)
     line.start()
@@ -505,9 +509,58 @@ def test_the_heavy_jobs_never_run_at_the_same_time(
         assert not t.is_alive()
     assert events[:2] == ["nightly start", "nightly end"]
     assert sorted(events[2:]) == ["line fit", "line fit", "rail fit"]
-    # The monthly job's rail and line fits ran together, never split by the other line fit.
-    rail = events.index("rail fit")
-    assert events[rail + 1] == "line fit"
+
+
+def test_downloads_run_outside_the_heavy_job_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stalled download holds up no other job: the GTFS feed and the Rijden de Treinen months
+    are fetched without the lock, which another process (a fit by hand) can see."""
+    from sprinter_data.heavy_lock import HeavyJobLock
+
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    other = HeavyJobLock(worker.paths.heavy_lock)  # as a fit in another process holds it
+    seen: dict[str, bool] = {}
+
+    def free() -> bool:
+        if other.acquire(blocking=False):
+            other.release()
+            return True
+        return False
+
+    def download(paths: Any, contact: str) -> Path:
+        seen["feed download"] = free()
+        return Path("f")
+
+    def months(*args: Any, **kwargs: Any) -> list[str]:
+        seen["rail download"] = free()
+        return ["2026-11"]
+
+    def fit(*args: Any, **kwargs: Any) -> Any:
+        seen["rail fit"] = free()
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(jobs, "download_feed", download)
+    monkeypatch.setattr(
+        jobs, "build_daily_snapshot", lambda *a, **k: seen.setdefault("build", free())
+    )
+    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a, **k: None)
+    monkeypatch.setattr(jobs, "ensure_recent_months", months)
+    monkeypatch.setattr(jobs, "build_model", fit)
+    monkeypatch.setattr(
+        jobs, "refit_line_delay_model", lambda *a: seen.setdefault("line fit", free())
+    )
+    worker.nightly()
+    with pytest.raises(RuntimeError, match="stop here"):
+        worker.monthly()
+    assert seen == {
+        "feed download": True,
+        "build": False,
+        "rail download": True,
+        "rail fit": False,
+        "line fit": False,
+    }
+    assert worker.paths.heavy_lock == tmp_path / "runtime" / ".heavy-jobs.lock"
 
 
 def test_a_snapshot_of_another_builder_version_is_rebuilt(tmp_path: Path) -> None:

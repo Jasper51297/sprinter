@@ -748,9 +748,10 @@ The API process holds one uncalibrated engine in service, built with the public 
 the current snapshot (the directory named by `runtime/snapshots/current.json` in the data
 directory), the station maps (`SPRINTER_STATIONS_DIR`), the delay model
 (`models/delay-model.json`) and the line delay model (`models/line-delay-model.arrow`, read with
-`read_line_model` before the snapshot; a missing or refused file means none, and the log says
-why), and, per signed-in account, what it learned from that account's outcome log (decision
-D19). Every engine on one snapshot, calibrated or not, shares the one `LineDelayIndex`.
+`read_line_model` before the snapshot; a missing or refused file, or one that cannot be
+indexed, means none, and the log names the kind of failure), and, per signed-in account, what
+it learned from that account's outcome log (decision D19). Every engine on one snapshot,
+calibrated or not, shares the one `LineDelayIndex`.
 
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`):
   `departAfter` or `arriveBy` (exactly one), two different stations, an optional window

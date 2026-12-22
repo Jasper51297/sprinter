@@ -4,17 +4,24 @@ fit, read by the API.
 One Arrow IPC file, uncompressed and in one record batch: the table
 ``sprinter_contracts.line_delay_model.line_delay_table(k)`` (one row per entry, sorted by its
 key) with ``LineDelayModel`` as JSON in the schema metadata. ``write_line_model`` checks the
-table against the contract and replaces the file atomically. ``read_line_model`` reads a regular
-file of at most ``MAX_LINE_MODEL_BYTES`` in one read, then checks the header, the schema, every
-Arrow buffer, the nulls, every value and the keys before it returns the engine's
+table against the contract (with the bins ``LINE_BIN_EDGES_S``) and replaces the file
+atomically, after removing its own temporary files left over from a write that was killed.
+
+``read_line_model`` treats the file as untrusted (its contents come from third-party feeds):
+a regular file of at most ``MAX_LINE_MODEL_BYTES``, read once; then, before anything is decoded,
+the header and schema from the footer, at most ``MAX_LINE_MODEL_BATCHES`` record batches, and
+each message from its metadata alone: version V5, no custom metadata, no compressed body, and at
+most ``MAX_LINE_MODEL_ROWS`` rows counted batch by batch (``sprinter_data.arrow_ipc``, shared
+with the overlay's reader). Then every Arrow buffer, the bin edges (exactly
+``LINE_BIN_EDGES_S``), the nulls, every value and the keys, before it returns the engine's
 ``LineDelayColumns``, with no Python object per entry.
 """
 
 from __future__ import annotations
 
 import os
-import stat
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Final
 
@@ -28,6 +35,7 @@ from sprinter_contracts.common import TimeBucket
 from sprinter_contracts.line_delay_model import (
     LEVEL_HAS_BUCKET,
     LEVEL_HAS_STOP,
+    LINE_BIN_EDGES_S,
     LINE_DELAY_METADATA_KEY,
     LINE_MODES,
     LineDelayLevel,
@@ -35,13 +43,22 @@ from sprinter_contracts.line_delay_model import (
     bin_column,
     line_delay_table,
 )
+from sprinter_data.arrow_ipc import read_checked_ipc, read_regular_file
 from sprinter_data.snapshot.arrow_io import arrow_schema, check_not_null, release_arrow_memory
 from sprinter_engine.columns import StringColumn
 from sprinter_engine.risk.line import LineDelayColumns
 
-MAX_LINE_MODEL_BYTES: Final = 512 * 1024 * 1024
-"""A larger file is refused. A national model of about 600,000 entries is about 90 MB."""
-MAX_LINE_MODEL_ROWS: Final = 4_000_000
+MAX_LINE_MODEL_BYTES: Final = 128 * 1024 * 1024
+"""A larger file is refused. A model of a synthetic national network (2,500 lines, 347,130
+entries) is 49 MB."""
+MAX_LINE_MODEL_ROWS: Final = 1_500_000
+"""A file with more entries is refused, counted from the batches' metadata before any is
+decoded (about 4 times the synthetic national model)."""
+MAX_LINE_MODEL_BATCHES: Final = 64
+"""A file with more record batches is refused (the writer writes one)."""
+STALE_TMP_S: Final = 3600
+"""``write_line_model`` removes its own temporary files older than this: a write takes about a
+second, so such a file is left over from a writer that was killed."""
 MAX_KEY_PART: Final = 128
 """Longest line or stop id, in UTF-8 bytes."""
 BUCKETS: Final[tuple[TimeBucket, ...]] = ("weekday-peak", "weekday-offpeak", "weekend")
@@ -153,15 +170,34 @@ def line_model_table(header: LineDelayModel, entries: pl.DataFrame) -> pa.Table:
     return table
 
 
+def remove_stale_temporary_files(path: Path, *, older_than_s: float = STALE_TMP_S) -> list[Path]:
+    """Remove ``path``'s own temporary files (``.<name>-*.tmp`` next to it) whose last change
+    lies more than ``older_than_s`` ago; a younger one may belong to a writer at work."""
+    removed: list[Path] = []
+    cutoff = time.time() - older_than_s
+    for tmp in path.parent.glob(f".{path.name}-*.tmp"):
+        try:
+            if tmp.is_file() and tmp.stat().st_mtime < cutoff:
+                tmp.unlink()
+                removed.append(tmp)
+        except FileNotFoundError:  # another writer finished or removed it meanwhile
+            continue
+    return removed
+
+
 def write_line_model(path: Path, header: LineDelayModel, entries: pl.DataFrame) -> None:
     """Write the model to ``path`` atomically: a uniquely named temporary file in the same
     directory (``.<name>-*.tmp``, readable by all like the other model files), renamed over it.
-    Two writers never share a temporary file; the last rename wins."""
+    Two writers never share a temporary file; the last rename wins. Only a model with the bins
+    ``LINE_BIN_EDGES_S`` is written (the reader accepts no other)."""
+    if tuple(header.bin_edges_s) != LINE_BIN_EDGES_S:
+        raise LineModelError("the bin edges are not LINE_BIN_EDGES_S")
     table = line_model_table(header, entries)
     sink = pa.BufferOutputStream()
     with pa.ipc.new_file(sink, table.schema) as writer:
         writer.write_table(table, max_chunksize=max(1, table.num_rows))
     path.parent.mkdir(parents=True, exist_ok=True)
+    remove_stale_temporary_files(path)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-", suffix=".tmp")
     tmp = Path(name)
     try:
@@ -174,37 +210,40 @@ def write_line_model(path: Path, header: LineDelayModel, entries: pl.DataFrame) 
 
 
 def _read_bounded(path: Path) -> bytes:
-    """The file's bytes, read once and at most ``MAX_LINE_MODEL_BYTES`` + 1 of them; only a
-    regular file (opened without blocking and checked on the open descriptor)."""
-    with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK), "rb") as f:
-        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-            raise LineModelError("line delay model is not a regular file")
-        data = f.read(MAX_LINE_MODEL_BYTES + 1)
-    if len(data) > MAX_LINE_MODEL_BYTES:
-        raise LineModelError("line delay model file too large")
-    return data
+    """The file's bytes (``sprinter_data.arrow_ipc.read_regular_file``): a regular file only,
+    at most ``MAX_LINE_MODEL_BYTES``."""
+    return read_regular_file(path, MAX_LINE_MODEL_BYTES, LineModelError, "line delay model file")
+
+
+def _schema_header(schema: pa.Schema) -> LineDelayModel:
+    """The header from the footer's schema metadata, and the schema checked against the
+    contract's table for the header's bins."""
+    raw = (schema.metadata or {}).get(LINE_DELAY_METADATA_KEY.encode())
+    if raw is None:
+        raise LineModelError("no line delay model header")
+    try:
+        header = LineDelayModel.model_validate_json(raw)
+    except ValueError:
+        raise LineModelError("invalid line delay model header") from None
+    if not schema.equals(
+        arrow_schema(line_delay_table(len(header.bin_edges_s) - 1)), check_metadata=False
+    ):
+        raise LineModelError("schema does not match the contract")
+    return header
 
 
 def line_model_from_bytes(data: bytes) -> tuple[LineDelayModel, LineDelayColumns]:
-    try:
-        reader = pa.ipc.open_file(pa.BufferReader(pa.py_buffer(data)))
-        schema = reader.schema
-        raw = (schema.metadata or {}).get(LINE_DELAY_METADATA_KEY.encode())
-        if raw is None:
-            raise LineModelError("no line delay model header")
-        try:
-            header = LineDelayModel.model_validate_json(raw)
-        except ValueError:
-            raise LineModelError("invalid line delay model header") from None
-        if not schema.equals(
-            arrow_schema(line_delay_table(len(header.bin_edges_s) - 1)), check_metadata=False
-        ):
-            raise LineModelError("schema does not match the contract")
-        if reader.num_record_batches > 64:
-            raise LineModelError("too many record batches")
-        table = reader.read_all()
-    except (pa.ArrowException, OSError) as exc:
-        raise LineModelError(f"not a valid Arrow IPC file ({type(exc).__name__})") from None
+    """The model in ``data`` (a model file's bytes) as the engine's columns; raises
+    ``LineModelError`` for a file the module's checks refuse."""
+    header, table = read_checked_ipc(
+        data,
+        schema_check=_schema_header,
+        max_batches=MAX_LINE_MODEL_BATCHES,
+        max_rows=MAX_LINE_MODEL_ROWS,
+        error=LineModelError,
+    )
+    if tuple(header.bin_edges_s) != LINE_BIN_EDGES_S:
+        raise LineModelError("the bin edges are not LINE_BIN_EDGES_S")
     return header, _checked_columns(header, table)
 
 
@@ -222,7 +261,7 @@ def read_line_entries(path: Path) -> tuple[LineDelayModel, pl.DataFrame]:
     data frame of its entries (tools and tests)."""
     data = _read_bounded(path)
     header, _ = line_model_from_bytes(data)
-    table = pa.ipc.open_file(pa.BufferReader(pa.py_buffer(data))).read_all()
+    table = pa.ipc.open_file(pa.BufferReader(pa.py_buffer(data))).read_all()  # checked above
     frame = pl.from_arrow(table)
     if not isinstance(frame, pl.DataFrame):  # a table always gives a data frame
         raise LineModelError("not a table")

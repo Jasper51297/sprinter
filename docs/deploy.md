@@ -354,23 +354,33 @@ new server every such change is unknown at first.
   downloaded that night.
 - **Fitting.** On the 5th of each month at 05:30, after the rail model, the worker fits
   `models/line-delay-model.arrow` from the summaries of the 56 service days before that day,
-  and on start when the file is missing (in the background). The worker's heavy jobs (the
-  nightly job, the monthly refits and this fit) never run at the same time: a job that finds
-  another running waits for it, so their memory peaks never add up; polling is not held up. A line gets a chance only once its
-  arrivals in the archive span at least 28 days, and only at a level (stop and time of day,
+  and on start when the file is missing (in the background). A line gets a chance only once
+  its arrivals in the archive span at least 28 days, and only at a level (stop and time of day,
   stop, time of day, the whole line) with at least 30 arrivals. So a line becomes known at the
   first monthly fit after the archive holds 4 weeks of it, at most about 9 weeks after the
   worker started recording; a line that stops running drops out once its 56 days pass.
+- **One heavy job at a time.** The memory-heavy parts of the worker's jobs (the snapshot
+  build, archive compaction and the line delay summaries, the rail and line delay fits) and a
+  fit started by hand hold one lock, `/data/runtime/.heavy-jobs.lock` (`fcntl.flock`, so it
+  holds across processes, and the kernel drops it with a process that dies): one waits for the
+  other, so their memory peaks never add up in the worker's 4 GB. Downloads (GTFS-NL, the
+  Rijden de Treinen months) run outside the lock, and the Rijden de Treinen downloads stop
+  after 30 minutes in all. Polling is never held up.
 - **Loading.** The API reads the model when it changes (checked every 30 s with the snapshot),
-  as a reload of the engine. A missing or refused file means no line model: the API logs the
-  reason, and those changes stay unknown.
+  as a reload of the engine. A missing or refused file, or one the engine cannot index, means
+  no line model: the API logs the kind of failure, and those changes stay unknown; the
+  timetable stays in service.
 - **By hand.** In the worker container,
   `docker compose exec worker python -m sprinter_data.delays.line_fit --archive /data/archive/realtime --feed /data/raw/gtfs-nl/gtfs-nl.zip --out /data/models/line-delay-model.arrow`
   summarises the days without a current summary, fits, writes the file and prints the coverage
   per mode (lines, entries per level, arrivals at the line level, days read); with `--summary`
-  and `--out` it prints the coverage of the file only. In a checkout,
-  `make line-delays ARCHIVE=dir FEED=gtfs-nl.zip [OUT=file]` does the same (without `OUT` it
-  writes `data/models/line-delay-model.arrow`, which git ignores).
+  and `--out` it prints the coverage of the file only. Its archive lies in the data directory
+  (`<data>/archive/realtime`), so it takes the heavy-job lock of that directory: while the
+  worker's nightly (from 04:30) or monthly job (the 5th, from 05:30) runs, it prints
+  `waiting: another heavy job holds …` and starts when that job ends (`--lock FILE` names
+  another lock file). In a checkout, `make line-delays ARCHIVE=dir FEED=gtfs-nl.zip [OUT=file]`
+  does the same (without `OUT` it writes `data/models/line-delay-model.arrow`, which git
+  ignores; an archive outside a data directory takes no lock).
 - **Memory and time.** Measured on the development machine (macOS, Apple silicon, all cores;
   peak resident memory of the Python process, imports included) with a synthetic national day:
   167,000 trips, 2.5 million stops and 10.0 million archive events (one 95 MB compacted file),

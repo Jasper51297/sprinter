@@ -156,6 +156,8 @@ class DataPaths:
         self.delay_model = data_dir / "models" / "delay-model.json"
         # Metro, tram and bus (decision R5): fitted from this server's archive, never committed.
         self.line_delay_model = data_dir / "models" / LINE_DELAY_FILE
+        # Taken by the worker's heavy jobs and by a fit started by hand (sprinter_data.heavy_lock).
+        self.heavy_lock = self.runtime / ".heavy-jobs.lock"
         self.database = data_dir / "sprinter.db"  # the outcome log (sprinter_api/outcomes.py)
         self.stations = stations_dir if stations_dir is not None else data_dir / "stations"
         self.modes = REPO_ROOT / "config" / "modes.yaml"
