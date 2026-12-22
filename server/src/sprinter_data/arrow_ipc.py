@@ -8,10 +8,11 @@ untrusted:
 - ``read_regular_file``: a regular file only (opened without blocking, so a FIFO cannot hang the
   reader, and checked on the open descriptor), in one read of at most ``limit`` + 1 bytes; a
   longer file is refused.
-- ``read_checked_ipc``: from the file's footer only, its schema (checked by the caller's
-  ``schema_check``, which also reads the caller's header from the schema metadata) and its
-  record batch count (at most ``max_batches``); then the file's magic and its stream of
-  messages, each judged from its metadata alone (``message_metadata``) before any body is
+- ``read_checked_ipc``: from the file's footer only, its schema (its metadata at most
+  ``MAX_SCHEMA_METADATA_BYTES`` in all, so no header is parsed from an oversized value; then
+  checked by the caller's ``schema_check``, which reads the caller's header from the schema
+  metadata) and its record batch count (at most ``max_batches``); then the file's magic and its
+  stream of messages, each judged from its metadata alone (``message_metadata``) before any body is
   decoded: the stream's schema equals the footer's, every message has metadata version V5 and
   no custom metadata (Arrow C++ inflates the body of a V4 message whose custom metadata names a
   codec), no record batch body is compressed (``BodyCompression``), the rows of the batches,
@@ -39,6 +40,9 @@ SCHEMA_MESSAGE: Final = 1
 """``MessageHeader.Schema`` in Arrow's ``Message.fbs``."""
 RECORD_BATCH: Final = 3
 """``MessageHeader.RecordBatch`` in Arrow's ``Message.fbs``."""
+MAX_SCHEMA_METADATA_BYTES: Final = 64 * 1024
+"""The schema metadata's keys and values together, at most: the headers written here are under
+1 KiB, and parsing a JSON header costs many times its size in memory."""
 V5: Final = 4
 """``MetadataVersion.V5``, the only message metadata version accepted: Arrow C++ inflates the
 body of a V4 message whose custom metadata names a codec (``ARROW:experimental_compression``),
@@ -123,6 +127,9 @@ def read_checked_ipc[T](
         footer_schema = footer.schema
     except (pa.ArrowException, OSError) as exc:
         raise error(f"not a valid Arrow IPC file ({type(exc).__name__})") from None
+    metadata = footer_schema.metadata or {}
+    if sum(len(k) + len(v) for k, v in metadata.items()) > MAX_SCHEMA_METADATA_BYTES:
+        raise error("schema metadata too large")
     checked = schema_check(footer_schema)
     if expected_batches > max_batches:
         raise error("too many record batches")

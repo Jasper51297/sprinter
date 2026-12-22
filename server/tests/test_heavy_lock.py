@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import stat
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-from sprinter_data.heavy_lock import HeavyJobLock
+import pytest
+
+from sprinter_data.heavy_lock import HeavyJobBusy, HeavyJobLock
 
 _HOLD = """
 import sys, time
@@ -100,3 +103,67 @@ def test_held_says_when_it_waits(tmp_path: Path) -> None:
     quiet: list[str] = []
     with HeavyJobLock(path).held(lambda: quiet.append("waiting")):
         assert quiet == []  # free: no message
+
+
+def test_a_timeout_gives_up_while_another_holds_it(tmp_path: Path) -> None:
+    """A suspended or hung holder (e.g. a fit started by hand, then stopped) cannot make a caller
+    with a ``timeout`` wait for ever."""
+    path = tmp_path / "lock"
+    other = HeavyJobLock(path)
+    other.acquire()
+    lock = HeavyJobLock(path)
+    started = time.monotonic()
+    assert not lock.acquire(timeout=0.3)
+    assert 0.25 <= time.monotonic() - started < 5
+    told: list[str] = []
+    with pytest.raises(HeavyJobBusy):
+        with lock.held(lambda: told.append("waiting"), timeout=0.2):
+            pass
+    assert told == ["waiting"]
+    other.release()
+    with lock.held(lambda: told.append("again"), timeout=0.2):
+        pass
+    assert told == ["waiting"]  # free: taken at once, nothing said
+
+
+def test_a_timeout_also_bounds_the_wait_for_another_thread(tmp_path: Path) -> None:
+    lock = HeavyJobLock(tmp_path / "lock")
+    taken, release = threading.Event(), threading.Event()
+
+    def holder() -> None:
+        with lock:
+            taken.set()
+            release.wait(5)
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    assert taken.wait(5)
+    assert not lock.acquire(timeout=0.2)
+    release.set()
+    thread.join(5)
+    assert lock.acquire(timeout=1)
+    lock.release()
+
+
+def test_the_lock_file_is_readable_by_all_and_opened_read_only(tmp_path: Path) -> None:
+    """A lock file another user created (read-only to this one) still serves: the lock opens it
+    read-only, and creates it readable by everyone."""
+    path = tmp_path / "runtime" / ".heavy-jobs.lock"
+    with HeavyJobLock(path):
+        assert stat.S_IMODE(path.stat().st_mode) & 0o644 == 0o644
+    path.chmod(0o444)
+    with HeavyJobLock(path):
+        pass
+
+
+def test_a_symbolic_link_in_place_of_the_lock_file_is_refused(tmp_path: Path) -> None:
+    target = tmp_path / "elsewhere"
+    target.write_text("", encoding="utf-8")
+    path = tmp_path / "lock"
+    path.symlink_to(target)
+    lock = HeavyJobLock(path)
+    with pytest.raises(OSError):
+        lock.acquire()
+    path.unlink()
+    with lock:
+        pass

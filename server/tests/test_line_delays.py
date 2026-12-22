@@ -867,6 +867,37 @@ def test_the_writer_removes_its_stale_temporary_files(tmp_path: Path) -> None:
     )
 
 
+def test_a_directory_named_like_a_stale_summary_does_not_stop_the_summary(tmp_path: Path) -> None:
+    """Cleaning up stale temporary summaries skips what is not a file: a directory with such a
+    name (only someone with write access to the volume could make one) is left alone, and the
+    day's summary is still written."""
+    folder = tmp_path / "date=2026-12-01"
+    folder.mkdir()
+    odd = folder / f".{line_fit.SUMMARY_PREFIX}-odd.tmp"
+    odd.mkdir()
+    hours_ago = time.time() - 2 * 3600
+    os.utime(odd, (hours_ago, hours_ago))
+    written = line_fit.write_summary(folder, pl.DataFrame({"x": [1]}))
+    assert written.is_file() and odd.is_dir()
+
+
+def test_the_reader_refuses_oversized_schema_metadata_before_parsing_the_header() -> None:
+    """Schema metadata over ``MAX_SCHEMA_METADATA_BYTES`` is refused before any header is
+    parsed (a JSON header costs many times its size in memory to parse)."""
+    from sprinter_data import arrow_ipc
+
+    header, entries = small_model()
+    table = line_model_table(header, entries)
+    meta = dict(table.schema.metadata or {})
+    padded = {**meta, b"padding": b" " * arrow_ipc.MAX_SCHEMA_METADATA_BYTES}
+    with pytest.raises(LineModelError, match="schema metadata too large"):
+        line_model_from_bytes(_bytes(table.replace_schema_metadata(padded)))
+    huge = {LINE_DELAY_METADATA_KEY: "[" + "0," * 40_000 + "0]"}
+    with pytest.raises(LineModelError, match="schema metadata too large"):
+        line_model_from_bytes(_bytes(table.replace_schema_metadata(huge)))
+    assert len(line_model_from_bytes(_bytes(table))[1]) == table.num_rows
+
+
 # ---- the command line ----------------------------------------------------------------------------
 
 

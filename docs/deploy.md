@@ -363,9 +363,13 @@ new server every such change is unknown at first.
   build, archive compaction and the line delay summaries, the rail and line delay fits) and a
   fit started by hand hold one lock, `/data/runtime/.heavy-jobs.lock` (`fcntl.flock`, so it
   holds across processes, and the kernel drops it with a process that dies): one waits for the
-  other, so their memory peaks never add up in the worker's 4 GB. Downloads (GTFS-NL, the
-  Rijden de Treinen months) run outside the lock, and the Rijden de Treinen downloads stop
-  after 30 minutes in all. Polling is never held up.
+  other, so their memory peaks never add up in the worker's 4 GB. A worker job that finds the
+  lock taken logs `waiting for another heavy job to end` and waits at most 2 hours; then it
+  gives up (logged as a failed job) and runs again at its next time, so a fit started by hand
+  and left suspended cannot stop the nightly snapshots. The lock file is created readable by
+  all and opened read-only, so it serves whichever user created it; a symbolic link in its
+  place is refused. Downloads (GTFS-NL, the Rijden de Treinen months) run outside the lock,
+  and the Rijden de Treinen downloads stop after 30 minutes in all. Polling is never held up.
 - **Loading.** The API reads the model when it changes (checked every 30 s with the snapshot),
   as a reload of the engine. A missing or refused file, or one the engine cannot index, means
   no line model: the API logs the kind of failure, and those changes stay unknown; the

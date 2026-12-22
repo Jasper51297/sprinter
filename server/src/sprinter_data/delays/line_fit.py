@@ -315,9 +315,9 @@ def write_summary(folder: Path, summary: pl.DataFrame) -> Path:
     cutoff = time.time() - STALE_TMP_S
     for stale in folder.glob(f".{SUMMARY_PREFIX}-*.tmp"):
         try:
-            if stale.stat().st_mtime < cutoff:
+            if stale.is_file() and stale.stat().st_mtime < cutoff:
                 stale.unlink()
-        except FileNotFoundError:
+        except OSError:  # removed meanwhile, or not ours to remove: the write goes on
             continue
     fd, name = tempfile.mkstemp(dir=folder, prefix=f".{SUMMARY_PREFIX}-", suffix=".tmp")
     os.close(fd)

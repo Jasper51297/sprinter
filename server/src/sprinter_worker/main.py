@@ -30,6 +30,7 @@ import logging
 import signal
 import time
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager
 from datetime import date, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
@@ -50,6 +51,8 @@ AMS = ZoneInfo("Europe/Amsterdam")
 POLL_EVERY_S = 60.0
 NIGHTLY_AT = dtime(4, 30)
 MONTHLY_DAY, MONTHLY_AT = 5, dtime(5, 30)
+HEAVY_WAIT_S = 2 * 3600.0
+"""How long a job waits for the heavy-job lock before it gives up until its next time."""
 
 log = logging.getLogger("sprinter.worker")
 
@@ -101,7 +104,7 @@ class Worker:
     def nightly(self) -> None:
         today = datetime.now(AMS).date()
         feed = jobs.download_feed(self.paths, self.settings.require_ovapi_contact())
-        with self._heavy:
+        with self._heavy_section():
             jobs.build_daily_snapshot(
                 self.paths, feed, today, days=self.settings.sprinter_snapshot_days
             )
@@ -111,12 +114,22 @@ class Worker:
     def monthly(self) -> None:
         today = datetime.now(AMS).date()
         try:
-            jobs.refit_delay_model(self.paths, today, heavy=self._heavy)
+            jobs.refit_delay_model(self.paths, today, heavy=self._heavy_section())
         finally:
             self.line_model(today)
 
+    def _heavy_section(self) -> AbstractContextManager[None]:
+        """The heavy-job lock for one memory-heavy part of a job. It logs when another job holds
+        it, and gives up after ``HEAVY_WAIT_S`` (``HeavyJobBusy``: the job fails and runs again
+        at its next time), so a fit started by hand and then suspended cannot stop the nightly
+        snapshots for good."""
+        return self._heavy.held(
+            lambda: log.info("waiting for another heavy job to end (%s)", self.paths.heavy_lock),
+            timeout=HEAVY_WAIT_S,
+        )
+
     def line_model(self, today: date | None = None) -> None:
-        with self._heavy:
+        with self._heavy_section():
             jobs.refit_line_delay_model(self.paths, today or datetime.now(AMS).date())
 
     async def _line_model_once(self) -> None:

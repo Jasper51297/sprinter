@@ -180,7 +180,7 @@ def remove_stale_temporary_files(path: Path, *, older_than_s: float = STALE_TMP_
             if tmp.is_file() and tmp.stat().st_mtime < cutoff:
                 tmp.unlink()
                 removed.append(tmp)
-        except FileNotFoundError:  # another writer finished or removed it meanwhile
+        except OSError:  # another writer finished or removed it meanwhile, or not ours to remove
             continue
     return removed
 

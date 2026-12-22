@@ -326,7 +326,8 @@ volume, and an export someone downloaded.
     FIFO (which would block the reader thread) or another special file is refused at once;
   - one read of at most 64 MiB + 1 byte; a larger file is refused;
   - before any record batch is decoded: the schema and the header (from the file's footer, and
-    the same schema at the start of its stream), and, from the metadata alone of the schema
+    the same schema at the start of its stream; the schema metadata at most 64 KiB in all, so
+    no header is parsed from an oversized value), and, from the metadata alone of the schema
     message and of each record batch message, metadata version V5 and no message custom
     metadata (Arrow inflates a V4 message whose custom metadata names a codec,
     `ARROW:experimental_compression`), no compressed body (`BodyCompression`; the worker
@@ -351,8 +352,9 @@ volume, and an export someone downloaded.
   above) before anything is decoded:
   - a regular file only, one read of at most 128 MiB (the model of a synthetic national network
     of 347,130 entries is 49 MB);
-  - from the footer: the header against `LineDelayModel`, the schema against the contract's
-    table for the header's bins, at most 64 record batches;
+  - from the footer: the schema metadata at most 64 KiB in all (checked before the header is
+    parsed), the header against `LineDelayModel`, the schema against the contract's table for
+    the header's bins, at most 64 record batches;
   - from each message's metadata alone: version V5, no custom metadata, no compressed body, and
     at most 1,500,000 rows, counted batch by batch, so nothing is inflated or allocated for a
     file that is refused (a 54 KiB file that would inflate to 1.1 GiB is refused at its first

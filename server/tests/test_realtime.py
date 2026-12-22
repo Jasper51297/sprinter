@@ -528,6 +528,18 @@ def _three_rows() -> Any:
     )
 
 
+def test_overlay_reader_refuses_oversized_schema_metadata() -> None:
+    from sprinter_data import arrow_ipc
+    from sprinter_data.realtime import overlay_file as of
+
+    table = _three_rows()
+    meta = dict(table.schema.metadata or {})
+    padded = {**meta, b"padding": b" " * arrow_ipc.MAX_SCHEMA_METADATA_BYTES}
+    with pytest.raises(of.OverlayFileError, match="schema metadata too large"):
+        of.overlay_from_bytes(_overlay_ipc(table.replace_schema_metadata(padded)))
+    assert of.overlay_from_bytes(_overlay_ipc(table)).stop_count == 2
+
+
 def test_overlay_reader_reads_the_file_once_within_its_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

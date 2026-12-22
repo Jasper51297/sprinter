@@ -563,6 +563,34 @@ def test_downloads_run_outside_the_heavy_job_lock(
     assert worker.paths.heavy_lock == tmp_path / "runtime" / ".heavy-jobs.lock"
 
 
+def test_a_job_gives_up_when_another_heavy_job_holds_the_lock_too_long(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A fit started by hand and then suspended keeps the lock; the nightly job says it waits,
+    gives up after ``HEAVY_WAIT_S`` (``HeavyJobBusy``) and runs again the next night, instead of
+    stopping the snapshots for good."""
+    from sprinter_data.heavy_lock import HeavyJobBusy, HeavyJobLock
+
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    other = HeavyJobLock(worker.paths.heavy_lock)
+    other.acquire()
+    built: list[bool] = []
+    monkeypatch.setattr(worker_main, "HEAVY_WAIT_S", 0.2)
+    monkeypatch.setattr(jobs, "download_feed", lambda *a, **k: Path("f"))
+    monkeypatch.setattr(jobs, "build_daily_snapshot", lambda *a, **k: built.append(True))
+    try:
+        with caplog.at_level(logging.INFO, logger="sprinter.worker"):
+            with pytest.raises(HeavyJobBusy):
+                worker.nightly()
+        assert built == []
+        assert "waiting for another heavy job" in caplog.text
+    finally:
+        other.release()
+    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a, **k: None)
+    worker.nightly()  # free again: the job runs
+    assert built == [True]
+
+
 def test_a_snapshot_of_another_builder_version_is_rebuilt(tmp_path: Path) -> None:
     """The builder's version ends the snapshot id with the change-times file, so a new image
     whose builder writes other output builds today's snapshot again when the worker starts."""
