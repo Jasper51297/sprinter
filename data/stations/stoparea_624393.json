@@ -13,8 +13,8 @@
   {"platform_id":"4194791","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"4031318","to_platform_id":"4031319","paths":[{"horizontal_m":6.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":33.0,"to_position_m":32.1},{"horizontal_m":7.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]},
-  {"from_platform_id":"4031319","to_platform_id":"4031318","paths":[{"horizontal_m":6.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.6,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":32.1,"to_position_m":33.0},{"horizontal_m":7.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]}
+  {"from_platform_id":"4031318","to_platform_id":"4031319","paths":[{"horizontal_m":6.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.6,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":33.0,"to_position_m":32.1},{"horizontal_m":7.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.0,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"4031319","to_platform_id":"4031318","paths":[{"horizontal_m":6.6,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":6.6,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":32.1,"to_position_m":33.0},{"horizontal_m":7.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.0,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
  "unmapped_platforms": [
   "4194791"
@@ -25,6 +25,6 @@
   "tram 4031319: GTFS has no platform code for tram; matched by mode and proximity to way/138270765 (nearest tram platform (3 m)).",
   "bus 4194791: unmapped: no OSM bus platform within 150 m.",
   "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031318->bus 4194791, tram 4031319->bus 4194791, bus 4194791->tram 4031318, bus 4194791->tram 4031319.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031318->tram 4031319, tram 4031319->tram 4031318."
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 4031318->tram 4031319, tram 4031319->tram 4031318."
  ]
 }

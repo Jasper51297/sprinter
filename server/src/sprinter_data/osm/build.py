@@ -816,8 +816,11 @@ def _flag_notes(matches: Sequence[PlatformMatch], pairs: Sequence[PlatformPair])
     texts = {
         Mark.LIFT_ONLY: "pairs are only connected by a lift in OSM (risk unknown)",
         SafetyFlag.LEVEL_CROSSING: (
-            "pairs' best running path crosses tracks at a level crossing (legal; flagged, "
-            "decision M5)"
+            "pairs' best running path crosses train tracks at a level crossing (legal; flagged, "
+            "and a change over it has an unknown chance, decision M21)"
+        ),
+        SafetyFlag.TRAM_TRACKS: (
+            "pairs' best running path crosses tram tracks (legal; flagged, decision M21)"
         ),
         Mark.RISE_ESTIMATED: (
             "pairs' best running path has a stair or escalator rise estimated from mapped length "

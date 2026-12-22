@@ -51,7 +51,7 @@ export const SEARCH_LIMITS = {
 export const OUTCOME_LIMITS = {
   "idPattern": "^[A-Za-z0-9_-]{1,64}$",
   "refIdPattern": "^[A-Za-z0-9][A-Za-z0-9:@._~+/-]{0,63}$",
-  "platformCodePattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$",
+  "platformCodePattern": "^[A-Za-z0-9](?:[A-Za-z0-9._/ -]{0,14}[A-Za-z0-9._/-])?$",
   "displayMaxLength": 60,
   "maxRecords": 20000,
   "spareLimitS": 600,

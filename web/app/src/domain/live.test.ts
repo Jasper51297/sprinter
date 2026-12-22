@@ -1,9 +1,11 @@
-import type { LiveResponse, LiveTrainState } from '@sprinter/contracts';
+import type { LiveResponse, LiveTrainState, TransferLeg } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   assessLive,
   liveObservationOf,
   liveRequestFor,
+  liveWarnings,
+  liveWarningText,
   parseLiveResponse,
   type LiveTarget,
 } from './live.ts';
@@ -21,6 +23,7 @@ const target: LiveTarget = {
   neededS: 55,
   doorLeadS: 20,
   respectDoorCloseLead: true,
+  warnings: [],
 };
 /** Decision M11: the profile does not respect the whistle (the app's default). */
 const noWhistle: LiveTarget = { ...target, neededS: 35, respectDoorCloseLead: false };
@@ -309,9 +312,14 @@ describe('liveObservationOf (what an outcome logged in live mode records)', () =
   });
 
   it('leaves out a platform code the server would refuse', () => {
-    const a = assessLive({ target, response: response(NOW, { platform: '5 a' }), now: NOW });
+    const a = assessLive({ target, response: response(NOW, { platform: '5a ' }), now: NOW });
     expect(liveObservationOf(a).context.platform_code).toBeNull();
     expect(liveObservationOf(a).context.platform_changed).toBe(true);
+  });
+
+  it('keeps a bus platform range such as B5 - B7', () => {
+    const a = assessLive({ target, response: response(NOW, { platform: 'B5 - B7' }), now: NOW });
+    expect(liveObservationOf(a).context.platform_code).toBe('B5 - B7');
   });
 });
 
@@ -330,5 +338,52 @@ describe('parseLiveResponse', () => {
     const badStop = JSON.parse(JSON.stringify(response(NOW)));
     badStop.trains[1].stops[0].actual_platform = 12;
     expect(parseLiveResponse(badStop)).toBeNull();
+  });
+});
+
+describe('warnings beside the verdict (rule 7)', () => {
+  /** A minimal change: only what `liveWarnings` reads. */
+  const change = (
+    needed: readonly string[],
+    personal: readonly string[] | null,
+    drivers: readonly string[],
+  ): TransferLeg =>
+    ({
+      needed: { safetyFlags: needed },
+      personalNeeded: personal === null ? null : { safetyFlags: personal },
+      risk: { pMake: null, band: 'unknown', drivers: drivers.map((kind) => ({ kind })) },
+    }) as unknown as TransferLeg;
+
+  it('warns of a level crossing on either walk and of an estimated bus time', () => {
+    expect(liveWarnings(change([], [], []))).toEqual([]);
+    expect(liveWarnings(change(['tram_tracks', 'crowded'], null, []))).toEqual([]);
+    expect(liveWarnings(change(['level_crossing'], null, []))).toEqual(['level-crossing']);
+    expect(liveWarnings(change([], ['level_crossing'], []))).toEqual(['level-crossing']);
+    expect(
+      liveWarnings(change(['level_crossing'], [], ['level-crossing', 'bus-time-approximate'])),
+    ).toEqual(['level-crossing', 'bus-time-approximate']);
+  });
+
+  it('says what the warning is and that the chance is unknown, in both languages', () => {
+    expect(liveWarningText('level-crossing')).toBe(
+      "This walk crosses train tracks at a level crossing: the barriers may close for the train you're running to. Chance unknown.",
+    );
+    expect(liveWarningText('bus-time-approximate')).toBe(
+      "The bus's time at this stop is an estimate: it may leave early. Chance unknown.",
+    );
+    setLanguageChoice('nl');
+    expect(liveWarningText('level-crossing')).toBe(
+      'Deze looproute steekt het spoor over bij een overweg: de slagbomen kunnen dichtgaan voor de trein die je wilt halen. Kans onbekend.',
+    );
+    expect(liveWarningText('bus-time-approximate')).toBe(
+      'De tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken. Kans onbekend.',
+    );
+  });
+
+  it('keeps the verdict on the slack alone', () => {
+    const warned: LiveTarget = { ...target, warnings: ['level-crossing'] };
+    const now = ARR - 60;
+    expect(assessLive({ target, response: response(now), now }).verdict).toBe('GO');
+    expect(assessLive({ target: warned, response: response(now), now }).verdict).toBe('GO');
   });
 });

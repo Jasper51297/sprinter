@@ -16,8 +16,8 @@
   {"platform_id":"3989782","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3989445","to_platform_id":"3989446","paths":[{"horizontal_m":9.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"Melanchtonweg (pedestrian area)","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
-  {"from_platform_id":"3989446","to_platform_id":"3989445","paths":[{"horizontal_m":9.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"Melanchtonweg (pedestrian area)","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
+  {"from_platform_id":"3989445","to_platform_id":"3989446","paths":[{"horizontal_m":9.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"Melanchtonweg (pedestrian area)","safety_flags":["tram_tracks"]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"3989446","to_platform_id":"3989445","paths":[{"horizontal_m":9.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"walk","length_m":9.2,"rise_m":0.0,"label":"Melanchtonweg (pedestrian area)","safety_flags":["tram_tracks"]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
  "unmapped_platforms": [
   "3989781",
@@ -31,6 +31,7 @@
   "tram 3989446: GTFS has no platform code for tram; matched by mode and proximity to way/683137758 (nearest tram platform (3 m)).",
   "bus 3989781: unmapped: no OSM bus platform within 150 m.",
   "bus 3989782: unmapped: no OSM bus platform within 150 m.",
-  "26 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 1->tram 3989445, 1->tram 3989446, 1->bus 3989781, 1->bus 3989782, 2->1, 2->tram 3989445, 2->tram 3989446, 2->bus 3989781, 2->bus 3989782, tram 3989445->1, tram 3989445->2 (+14 more)."
+  "26 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->2, 1->tram 3989445, 1->tram 3989446, 1->bus 3989781, 1->bus 3989782, 2->1, 2->tram 3989445, 2->tram 3989446, 2->bus 3989781, 2->bus 3989782, tram 3989445->1, tram 3989445->2 (+14 more).",
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 3989445->tram 3989446, tram 3989446->tram 3989445."
  ]
 }

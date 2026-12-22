@@ -1,9 +1,15 @@
-"""Risk: the chance of making a transfer (docs/risk-model.md, decisions R1–R4 and M4).
+"""Risk: the chance of making a transfer (docs/risk-model.md, decisions R1–R5 and M4).
 
 Unknown (``p_make = None``, never a guess), with every reason that applies as a driver:
-- no delay model, or an inbound trip of any mode but rail: the delay model covers rail only
-  (``no-delay-history``, variant ``metro``, ``tram``, ``bus`` or ``other-mode``; decisions R2,
-  D31 and D32);
+- a walk that crosses train tracks at a level crossing (``TransferEstimate.safety_flags`` holds
+  ``level_crossing``): the barriers may close for the very train you are running to
+  (``level-crossing``, decision M21); crossing tram tracks (``tram_tracks``) is not a reason;
+- an inbound metro, tram or bus trip whose line has no usable entry in the line delay model, or
+  no line delay model (``no-delay-history``, variant ``metro``, ``tram`` or ``bus``; decisions
+  R2, D31, D32 and R5); without a line delay model and without a rail delay model the variant
+  is ``no-model``;
+- no rail delay model for an inbound train, or an inbound trip of another mode (``ferry``): the
+  rail model covers rail only (``no-delay-history``, variant ``no-model`` or ``other-mode``);
 - an onward bus boarded at a stop that is not a timing point (``RiskInput.onward_timepoint``
   False): its published time there is an estimate and it may leave early
   (``bus-time-approximate``, decision D32);
@@ -19,8 +25,8 @@ This holds in live mode too: a known probability always needs a usable histogram
 
 Otherwise, in live mode (``RiskInput.live`` set and at most ``REALTIME_STALE_S`` old):
 p_make = Φ(slack / √(σ_model² + 30²)). Without live data: p_make = P(D + E ≤ slack), D the
-inbound delay in whole minutes from the most specific histogram, E ~ N(0, σ_model² + 300 s²).
-Drivers are listed most important first.
+inbound delay from the most specific histogram (rail: whole minutes; a line: seconds, uniform
+within each bin), E ~ N(0, σ_model² + 300 s²). Drivers are listed most important first.
 """
 
 from __future__ import annotations
@@ -29,6 +35,7 @@ import math
 from typing import Literal
 
 from sprinter_contracts.delay_model import DelayModel
+from sprinter_contracts.station import SafetyFlag
 
 from ..jsmath import js_round, num_str
 from ..time_ams import time_bucket
@@ -36,6 +43,7 @@ from ..transfer.calibration import pair_outcomes
 from ..transfer.rules import ChangeRuleIndex
 from ..types import CalibrationState, Risk, RiskDriver, RiskInput, TextParams, TimetableSnapshot
 from .delay import MIN_SAMPLES, DelayIndex, DelayKey, series_of
+from .line import LINE_MODES, LineDelayColumns, LineDelayIndex, LineEntry, line_of
 from .normal import erfc, normal_cdf
 
 __all__ = [
@@ -46,10 +54,13 @@ __all__ = [
     "REALTIME_STALE_S",
     "ROUNDING_VARIANCE_S2",
     "DelayIndex",
+    "LineDelayColumns",
+    "LineDelayIndex",
     "RiskModel",
     "band_of",
     "create_risk_model",
     "erfc",
+    "line_of",
     "normal_cdf",
     "series_of",
 ]
@@ -77,9 +88,11 @@ class RiskModel:
         snapshot: TimetableSnapshot,
         delay_model: DelayModel | None = None,
         calibration: CalibrationState | None = None,
+        line_delays: LineDelayIndex | None = None,
     ) -> None:
         self.snapshot = snapshot
         self.delays = None if delay_model is None else DelayIndex(delay_model)
+        self.lines = line_delays
         self.rules = ChangeRuleIndex(snapshot)
         self.calibration = calibration
 
@@ -174,7 +187,26 @@ class RiskModel:
         context = self._context_drivers(inp, key, inbound_mode)
 
         unknown: list[RiskDriver] = []
-        if self.delays is None:
+        if SafetyFlag.LEVEL_CROSSING in inp.needed.safety_flags:
+            unknown.append(
+                _driver(
+                    "level-crossing",
+                    {},
+                    "this walk crosses train tracks at a level crossing: the barriers may close "
+                    "for the train you're running to, so the chance is not estimated",
+                )
+            )
+        line: LineEntry | None = None
+        if inbound_mode in LINE_MODES and self.lines is not None:
+            line = self.lines.select(
+                inbound_mode,
+                line_of(None if trip is None else trip.realtime_trip_id),
+                self._stop_id(inp.from_platform_idx),
+                key.bucket,
+            )
+            if line is None:
+                unknown.append(_no_history_for(inbound_mode))
+        elif self.delays is None:
             unknown.append(
                 _driver("no-delay-history", {}, "no delay model loaded", variant="no-model")
             )
@@ -223,8 +255,8 @@ class RiskModel:
                     "stop, so the chance is not estimated",
                 )
             )
-        entry = None if self.delays is None else self.delays.select(key)
-        if not unknown and entry is None:
+        entry = None if self.delays is None or line is not None else self.delays.select(key)
+        if not unknown and line is None and entry is None:
             unknown.append(
                 _driver(
                     "no-delay-history",
@@ -233,7 +265,7 @@ class RiskModel:
                     variant="no-entry",
                 )
             )
-        if unknown or self.delays is None or entry is None:
+        if unknown or (line is None and entry is None):
             return Risk(p_make=None, band="unknown", drivers=(*unknown, *context))
 
         sigma_shown = js_round(inp.needed.sigma_s)
@@ -264,29 +296,50 @@ class RiskModel:
                 drivers=(*delay_drivers, model_driver, *context),
             )
         variance_e = inp.needed.sigma_s**2 + ROUNDING_VARIANCE_S2
-        p_make = self.delays.p_make(entry, inp.slack_s, math.sqrt(variance_e))
-        delay_driver = _driver(
-            "inbound-delay",
-            {
-                "level": str(entry.level),
-                "samples": entry.n,
-                "bucket": None if entry.bucket is None else str(entry.bucket),
-            },
-            f"inbound arrival delay (history: {str(entry.level).replace('_', ' ')}, "
-            f"n = {num_str(entry.n)})",
-            variant="history",
-        )
+        if line is not None and self.lines is not None:
+            p_make = self.lines.p_make(line, inp.slack_s, math.sqrt(variance_e))
+            delay_variance = self.lines.delay_variance(line)
+            delay_driver = _driver(
+                "inbound-delay",
+                {"level": line.level, "samples": line.n, "bucket": line.bucket},
+                f"inbound arrival delay (line history: {line.level.replace('_', ' ')}, "
+                f"n = {num_str(line.n)})",
+                variant="line-history",
+            )
+        else:
+            assert self.delays is not None and entry is not None
+            p_make = self.delays.p_make(entry, inp.slack_s, math.sqrt(variance_e))
+            delay_variance = self.delays.delay_variance(entry)
+            delay_driver = _driver(
+                "inbound-delay",
+                {
+                    "level": str(entry.level),
+                    "samples": entry.n,
+                    "bucket": None if entry.bucket is None else str(entry.bucket),
+                },
+                f"inbound arrival delay (history: {str(entry.level).replace('_', ' ')}, "
+                f"n = {num_str(entry.n)})",
+                variant="history",
+            )
         primary = (
             (delay_driver, model_driver)
-            if self.delays.delay_variance(entry) >= variance_e
+            if delay_variance >= variance_e
             else (model_driver, delay_driver)
         )
         return Risk(p_make=p_make, band=band_of(p_make), drivers=(*primary, *context))
 
+    def _stop_id(self, platform_idx: int | None) -> str | None:
+        """The GTFS stop id of a platform of the snapshot, None for none."""
+        platforms = self.snapshot.platforms
+        if platform_idx is None or not 0 <= platform_idx < len(platforms):
+            return None
+        return platforms[platform_idx].id
+
 
 def _no_history_for(mode: str) -> RiskDriver:
-    """``no-delay-history`` for an inbound trip of a mode the delay model does not cover (every
-    mode but rail): variant ``metro``, ``tram`` or ``bus``, else ``other-mode`` naming the mode."""
+    """``no-delay-history`` for an inbound trip without a delay history of its own: a metro,
+    tram or bus line without a usable entry in the line delay model (or without that model),
+    variant ``metro``, ``tram`` or ``bus``; any other mode but rail ``other-mode``, naming it."""
     detail = f"no delay history for {mode} yet"
     if mode == "metro":
         return _driver("no-delay-history", {}, detail, variant="metro")
@@ -308,5 +361,6 @@ def create_risk_model(
     snapshot: TimetableSnapshot,
     delay_model: DelayModel | None = None,
     calibration: CalibrationState | None = None,
+    line_delays: LineDelayIndex | None = None,
 ) -> RiskModel:
-    return RiskModel(snapshot, delay_model, calibration)
+    return RiskModel(snapshot, delay_model, calibration, line_delays)

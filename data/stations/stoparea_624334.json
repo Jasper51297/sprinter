@@ -12,14 +12,14 @@
   {"platform_id":"4031200","code":null,"mode":"tram","length_m":36.9,"access_points":[{"id":"node/1539481324","position_m":0.0,"lat":52.0667402,"lon":4.2849708,"level":null,"kind":"walk"},{"id":"node/1539481371","position_m":36.9,"lat":52.0668932,"lon":4.2854504,"level":null,"kind":"walk"}],"axis_start":{"lat":52.0667402,"lon":4.2849708},"axis_end":{"lat":52.0668932,"lon":4.2854504},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"4031199","to_platform_id":"4031200","paths":[{"horizontal_m":31.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":16.8,"rise_m":0.0,"label":"Dierenselaan (street)","safety_flags":[]},{"kind":"crossing","length_m":11.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":36.3,"to_position_m":0.0}]},
-  {"from_platform_id":"4031200","to_platform_id":"4031199","paths":[{"horizontal_m":31.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":11.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":16.8,"rise_m":0.0,"label":"Dierenselaan (street)","safety_flags":[]},{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":36.3}]}
+  {"from_platform_id":"4031199","to_platform_id":"4031200","paths":[{"horizontal_m":31.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]},{"kind":"walk","length_m":16.8,"rise_m":0.0,"label":"Dierenselaan (street)","safety_flags":[]},{"kind":"crossing","length_m":11.9,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":36.3,"to_position_m":0.0}]},
+  {"from_platform_id":"4031200","to_platform_id":"4031199","paths":[{"horizontal_m":31.5,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":11.9,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]},{"kind":"walk","length_m":16.8,"rise_m":0.0,"label":"Dierenselaan (street)","safety_flags":[]},{"kind":"walk","length_m":2.9,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":36.3}]}
  ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 4031199: GTFS has no platform code for tram; matched by mode and proximity to way/140518087 (nearest tram platform (3 m)).",
   "tram 4031200: GTFS has no platform code for tram; matched by mode and proximity to way/140518081 (nearest tram platform (3 m)).",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031199->tram 4031200, tram 4031200->tram 4031199."
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 4031199->tram 4031200, tram 4031200->tram 4031199."
  ]
 }

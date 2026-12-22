@@ -66,10 +66,14 @@ export type GeometrySource = 'osm' | 'osm+manual' | 'heuristic';
 /**
  * Places where running is unsafe or discouraged. Shown prominently; pace is not changed.
  *
+ * ``level_crossing``: the walk crosses train tracks (rail, light rail, metro) at grade, where
+ * barriers may close; a change over one has an unknown chance (decision M21).
+ * ``tram_tracks``: the walk crosses tram tracks only, as in a street; a warning only.
+ *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SafetyFlag".
  */
-export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing';
+export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing' | 'tram_tracks';
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SegmentKind".
@@ -84,6 +88,7 @@ export type SegmentKind = 'platform' | 'walk' | 'stairs' | 'escalator' | 'lift' 
  */
 export type RiskDriver =
   | RiskDriverInboundDelayHistory
+  | RiskDriverInboundDelayLineHistory
   | RiskDriverInboundDelayRealtime
   | RiskDriverModelUncertainty
   | RiskDriverHeuristicGeometryNoOutcomes
@@ -107,12 +112,18 @@ export type RiskDriver =
   | RiskDriverBoardsAfterWhistle
   | RiskDriverEstimateShort
   | RiskDriverPositionUnvalidated
-  | RiskDriverBusTimeApproximate;
+  | RiskDriverBusTimeApproximate
+  | RiskDriverLevelCrossing;
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "DelayLevel".
  */
 export type DelayLevel = 'series_station_bucket' | 'station_bucket' | 'station' | 'global';
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LineDelayLevel".
+ */
+export type LineDelayLevel = 'line_stop_bucket' | 'line_stop' | 'line_bucket' | 'line';
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Coverage".
@@ -1030,6 +1041,7 @@ export interface AuthState {
    * An account not used for this many days is deleted (privacy notice).
    */
   inactiveDays: number;
+  operator: OperatorTexts;
   /**
    * True in a recovery session: the only thing it can do is register a passkey.
    */
@@ -1044,6 +1056,37 @@ export interface AuthState {
    * Admin routes and the sensitive account routes are open until this time; null: they need a passkey check (step-up) first.
    */
   stepUpUntil: number | null;
+}
+/**
+ * Who runs this server (privacy notice).
+ */
+export interface OperatorTexts {
+  /**
+   * How long backups of the server's data are kept, in words.
+   */
+  backupRetention: OperatorText | null;
+  /**
+   * How people reach the operator about their data.
+   */
+  contact: OperatorText | null;
+  /**
+   * The person or organisation responsible for this server and its data.
+   */
+  name: OperatorText | null;
+  /**
+   * What the proxy in front of the server logs, and for how long.
+   */
+  proxyLogs: OperatorText | null;
+}
+/**
+ * One of the operator's privacy-notice texts, in English and Dutch.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OperatorText".
+ */
+export interface OperatorText {
+  en: string;
+  nl: string;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -1690,6 +1733,28 @@ export interface RiskDriverInboundDelayHistoryParams {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverInboundDelayLineHistory".
+ */
+export interface RiskDriverInboundDelayLineHistory {
+  code: 'inbound-delay.line-history';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'inbound-delay';
+  params: RiskDriverInboundDelayLineHistoryParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverInboundDelayLineHistoryParams".
+ */
+export interface RiskDriverInboundDelayLineHistoryParams {
+  bucket: ('weekday-peak' | 'weekday-offpeak' | 'weekend') | null;
+  level: LineDelayLevel;
+  samples: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "RiskDriverInboundDelayRealtime".
  */
 export interface RiskDriverInboundDelayRealtime {
@@ -2080,6 +2145,19 @@ export interface RiskDriverBusTimeApproximate {
    */
   detail: string;
   kind: 'bus-time-approximate';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverLevelCrossing".
+ */
+export interface RiskDriverLevelCrossing {
+  code: 'level-crossing';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'level-crossing';
   params: NoParams;
 }
 /**
@@ -2479,6 +2557,51 @@ export interface InviteCreate {
   validHours?: number;
 }
 /**
+ * The header of the line delay model file: what the entries were fitted from and how.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LineDelayModel".
+ */
+export interface LineDelayModel {
+  /**
+   * k+1 strictly increasing edges in seconds -> k bins. Delays outside are clipped into the first/last bin.
+   *
+   * @minItems 2
+   * @maxItems 65
+   */
+  bin_edges_s: [number, number, ...number[]];
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  built_at: number;
+  /**
+   * Service days the fit read.
+   */
+  days: number;
+  /**
+   * Rows in the table.
+   */
+  entries: number;
+  /**
+   * The first service date of the archive the fit read; null when it read none.
+   */
+  first_service_date: string | null;
+  format_version: 1;
+  /**
+   * The last service date of the archive the fit read; null when it read none.
+   */
+  last_service_date: string | null;
+  /**
+   * A line has entries only when its arrivals span at least this many service days (first to last, both counted).
+   */
+  min_days: number;
+  /**
+   * Every entry holds at least this many arrivals.
+   */
+  min_samples: number;
+  source: string;
+}
+/**
  * An invite or recovery link's token, shown once (the server keeps only its SHA-256).
  *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
@@ -2636,6 +2759,33 @@ export interface Observation {
    * Seconds to spare when you boarded (negative = missed by).
    */
   spare_s: number | null;
+}
+/**
+ * Who runs this server, for the privacy notice: from the server's settings
+ * (``SPRINTER_OPERATOR_NAME``, ``SPRINTER_OPERATOR_CONTACT``, ``SPRINTER_BACKUP_RETENTION``,
+ * ``SPRINTER_PROXY_LOGS``, each with an optional ``_NL`` variant). Null: not set; the app shows
+ * a placeholder.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "OperatorTexts".
+ */
+export interface OperatorTexts1 {
+  /**
+   * How long backups of the server's data are kept, in words.
+   */
+  backupRetention: OperatorText | null;
+  /**
+   * How people reach the operator about their data.
+   */
+  contact: OperatorText | null;
+  /**
+   * The person or organisation responsible for this server and its data.
+   */
+  name: OperatorText | null;
+  /**
+   * What the proxy in front of the server logs, and for how long.
+   */
+  proxyLogs: OperatorText | null;
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema

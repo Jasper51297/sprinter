@@ -97,6 +97,32 @@ class StringColumn:
         )
         return cls(codes.copy(), offsets - start, data)
 
+    @classmethod
+    def from_sorted_arrow(cls, column: Any) -> StringColumn:
+        """From an Arrow string column (``pyarrow.ChunkedArray`` or ``Array``) whose values are
+        strictly increasing (so distinct) and never null: row ``i`` is distinct value ``i``,
+        copied from Arrow's buffers without a dictionary. Raises ``ValueError`` otherwise."""
+        array = column.combine_chunks() if hasattr(column, "combine_chunks") else column
+        n = len(array)
+        if array.null_count:
+            raise ValueError("a sorted string column has no nulls")
+        codes = np.arange(n, dtype=np.int32)
+        if n == 0:
+            return cls(codes, np.zeros(1, dtype=np.int64), np.zeros(0, dtype=np.uint8))
+        buffers = array.buffers()
+        raw_offsets = np.frombuffer(buffers[1], dtype=np.int32)
+        offsets: I64 = raw_offsets[array.offset : array.offset + n + 1].astype(np.int64)
+        start, end = int(offsets[0]), int(offsets[-1])
+        data: U8 = (
+            np.frombuffer(buffers[2], dtype=np.uint8)[start:end].copy()
+            if end > start
+            else np.zeros(0, dtype=np.uint8)
+        )
+        out = cls(codes, offsets - start, data)
+        if not _is_sorted(out.codes, out.offsets, out.data):
+            raise ValueError("the values are not strictly increasing")
+        return out
+
 
 def _has_utf8(value: str) -> bool:
     try:

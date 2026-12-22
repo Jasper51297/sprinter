@@ -376,6 +376,44 @@ def test_unknown_for_a_change_onto_a_bus_whose_time_is_an_estimate() -> None:
     ]
 
 
+def test_unknown_when_the_walk_crosses_train_tracks_at_a_level_crossing() -> None:
+    """Decision M21: the barriers may close for the very train you are running to, so a change
+    whose walk crosses train tracks at grade has no chance, live or not, whatever the slack.
+    Crossing tram tracks is a warning only."""
+    rm = create_risk_model(SNAP, ON_TIME)
+    crossing = estimate(safety_flags=("level_crossing",))
+    for live in (None, LiveInput(0, 10)):
+        for slack in (15, 900):
+            risk = rm.assess(inp(needed=crossing, live=live, slack_s=slack))
+            assert (risk.p_make, risk.band) == (None, "unknown")
+            first = risk.drivers[0]
+            assert (first.kind, first.code, first.params) == (
+                "level-crossing",
+                "level-crossing",
+                {},
+            )
+            assert first.detail == (
+                "this walk crosses train tracks at a level crossing: the barriers may close for "
+                "the train you're running to, so the chance is not estimated"
+            )
+    for flags in (("tram_tracks",), ("crowded", "narrow_platform"), ()):
+        risk = rm.assess(inp(needed=estimate(safety_flags=flags)))
+        assert risk.p_make is not None, flags
+        assert "level-crossing" not in kinds(risk)
+    # Listed first, before every other reason the chance is unknown.
+    both = rm.assess(
+        inp(
+            inbound_trip_idx=NET.trip_idx("TRAM 4"),
+            needed=estimate(safety_flags=("level_crossing", "tram_tracks"), geometry="heuristic"),
+        )
+    )
+    assert [d.code for d in both.drivers][:3] == [
+        "level-crossing",
+        "no-delay-history.tram",
+        "heuristic-geometry.no-outcomes",
+    ]
+
+
 def test_unknown_when_no_histogram_applies() -> None:
     risk = create_risk_model(SNAP, model([])).assess(inp())
     assert risk.p_make is None
@@ -506,6 +544,8 @@ def test_every_driver_carries_a_code_and_the_numbers_of_its_text() -> None:
     assert "heuristic-geometry.few-outcomes" in few
     lift = estimate(path=path(horizontal_m=120, lifts=1))
     assert codes(rm.assess(inp(needed=lift)))["lift-required"][0] == {}
+    crossing = estimate(safety_flags=("level_crossing",))
+    assert codes(rm.assess(inp(needed=crossing)))["level-crossing"][0] == {}
     for risk in (rm.assess(inp(**pair)), rm.assess(inp(live=LiveInput(90, 30)))):
         for d in risk.drivers:
             assert d.code == d.kind or d.code.startswith(f"{d.kind}.")

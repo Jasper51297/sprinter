@@ -2,10 +2,14 @@
 
 **What it loads.** The current timetable snapshot (the directory named by
 ``runtime/snapshots/current.json``, written by the worker), the station maps
-(``SPRINTER_STATIONS_DIR``) and the delay model (``models/delay-model.json``), and builds the
-engine with ``sprinter_engine``'s public API. Station maps or a delay model that cannot be read
-are left out (heuristic geometry, unknown risk; the status shows them as missing); a snapshot
-that cannot be read leaves the previous engine in service.
+(``SPRINTER_STATIONS_DIR``), the rail delay model (``models/delay-model.json``) and the metro,
+tram and bus delay model (``models/line-delay-model.arrow``, fitted by the worker from its
+realtime archive), and builds the engine with ``sprinter_engine``'s public API. Station maps or
+a delay model that cannot be read are left out (heuristic geometry, unknown risk; the status
+shows the station maps and the rail model as missing; a missing or refused line model is only
+logged, with the reason); a snapshot that cannot be read leaves the previous engine in
+service. The line model is read as columns (``read_line_model``) and indexed once per engine
+in service; every risk model on that engine shares the index.
 
 **Calibration per account** (decision D19). The engine in service is uncalibrated. With an
 outcome log attached (``use_outcomes``), each account plans with what the server learned from
@@ -51,8 +55,8 @@ plans with, and when the store opens again (``OutcomeStore.on_recover``) the fit
 retry run at once. ``forget`` drops everything kept for a deleted account, and a fit or search
 that ends after the deletion keeps nothing.
 
-**Reloads.** ``check`` compares the snapshot pointer, the manifest's modification time and the
-delay model's modification time and size with those of the engine in service, at most every
+**Reloads.** ``check`` compares the snapshot pointer, the manifest's modification time and both
+delay models' modification times and sizes with those of the engine in service, at most every
 ``check_every_s`` seconds (the app calls it from a background task). On a change it builds the
 new engine in a background thread, runs the warm-up search on it, and only then puts it in
 service; searches meanwhile use the previous engine. Data that failed to load is not retried
@@ -113,6 +117,7 @@ from sprinter_contracts.search import EngineState, ReestimateRequest, SearchRequ
 from sprinter_contracts.search import MobilityProfile as ProfileContract
 from sprinter_contracts.snapshot import SnapshotManifest
 from sprinter_contracts.station import StationArtefact
+from sprinter_data.delays.line_file import read_line_model
 from sprinter_data.ns.virtual_train import VirtualTrain
 from sprinter_data.settings import DataPaths
 from sprinter_data.snapshot.arrow_io import read_snapshot, release_arrow_memory
@@ -121,6 +126,7 @@ from sprinter_engine import create_risk_model, create_transfer_models
 from sprinter_engine.engine import SprinterEngine, Timetables, create_engine
 from sprinter_engine.profiles import DEFAULT_PROFILES
 from sprinter_engine.realtime.overlay import Overlay, OverlayColumns
+from sprinter_engine.risk import MIN_SAMPLES, LineDelayIndex
 from sprinter_engine.search.timetable import Timetable, build_timetable
 from sprinter_engine.serialize import profile_from_json, to_json
 from sprinter_engine.snapshot import snapshot_from_tables
@@ -230,6 +236,8 @@ class Sources:
     manifest_mtime_ns: int
     delay_model: tuple[int, int] | None
     """(mtime_ns, size) of the delay model file; None when there is none."""
+    line_delay_model: tuple[int, int] | None = None
+    """(mtime_ns, size) of the line delay model file; None when there is none."""
 
 
 class TimetableUnavailable(Exception):
@@ -380,6 +388,8 @@ class Loaded:
     modes: tuple[str, ...] = ()
     """The modes of the snapshot's trips, sorted (``TimetableStatus.modes``): what a search may
     choose from (decision D34)."""
+    line_delays: LineDelayIndex | None = field(default=None, repr=False)
+    """The metro, tram and bus delay model, shared by every engine on this snapshot."""
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -501,18 +511,26 @@ def base_planner(loaded: Loaded, summary: FitSummary | None = None) -> Planner:
     return Planner(loaded, loaded.engine, loaded.models, summary)
 
 
-def sources_of(snapshot_dir: Path, delay_model: Path) -> Sources | None:
-    """The ``Sources`` of a snapshot directory and delay model file (None without a manifest)."""
+def _stamp(path: Path | None) -> tuple[int, int] | None:
+    if path is None:
+        return None
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def sources_of(
+    snapshot_dir: Path, delay_model: Path, line_delay_model: Path | None = None
+) -> Sources | None:
+    """The ``Sources`` of a snapshot directory and the delay model files (None without a
+    manifest)."""
     try:
         manifest_mtime = (snapshot_dir / "manifest.json").stat().st_mtime_ns
     except OSError:
         return None
-    try:
-        st = delay_model.stat()
-        delay: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
-    except OSError:
-        delay = None
-    return Sources(snapshot_dir, manifest_mtime, delay)
+    return Sources(snapshot_dir, manifest_mtime, _stamp(delay_model), _stamp(line_delay_model))
 
 
 def _station_maps(stations_dir: Path) -> dict[str, StationArtefact]:
@@ -533,6 +551,28 @@ def _delay_model(sources: Sources, path: Path) -> DelayModel | None:
         return None
 
 
+def _line_delays(sources: Sources, path: Path | None) -> LineDelayIndex | None:
+    """The line delay model, or None when there is none or it cannot be read or indexed: any
+    failure means no line model, never a failed load. The log names the kind of failure (the
+    exception's type), never anything from the file."""
+    if sources.line_delay_model is None or path is None:
+        log.info("no line delay model: metro, tram and bus risk unknown")
+        return None
+    try:
+        header, columns = read_line_model(path)
+        index = LineDelayIndex(columns, min_samples=MIN_SAMPLES)
+    except Exception as exc:  # a refused or unreadable file, or one the index cannot hold
+        log.warning(
+            "line delay model not loaded (%s): metro, tram and bus risk unknown",
+            type(exc).__name__,
+        )
+        return None
+    log.info(
+        "line delay model loaded: %d entries from %d service days", header.entries, header.days
+    )
+    return index
+
+
 def _engine_for(
     snapshot: TimetableSnapshot,
     stations: Mapping[str, StationArtefact],
@@ -540,13 +580,14 @@ def _engine_for(
     base: TransferModels,
     calibration: CalibrationState | None,
     timetables: SharedTimetables | None = None,
+    line_delays: LineDelayIndex | None = None,
 ) -> tuple[TransferModels, SprinterEngine]:
     models = (
         base
         if calibration is None
         else create_transfer_models(snapshot, stations, calibration, share=base)
     )
-    risk = create_risk_model(snapshot, delay, calibration)
+    risk = create_risk_model(snapshot, delay, calibration, line_delays)
     return models, create_engine(snapshot, models, risk, timetables)
 
 
@@ -561,11 +602,17 @@ def _station_aliases(path: Path | None) -> dict[str, list[str]]:
 
 
 def build_loaded(
-    sources: Sources, stations_dir: Path, delay_model: Path, aliases: Path | None = None
+    sources: Sources,
+    stations_dir: Path,
+    delay_model: Path,
+    aliases: Path | None = None,
+    line_delay_model: Path | None = None,
 ) -> Loaded:
-    """Read the snapshot, station maps, delay model and station aliases (``aliases``, see
-    ``sprinter_contracts.aliases``; none when not given or unreadable) and build the
-    uncalibrated engine (no warm-up)."""
+    """Read the line delay model, the snapshot, station maps, delay model and station aliases
+    (``aliases``, see ``sprinter_contracts.aliases``; none when not given or unreadable) and
+    build the uncalibrated engine (no warm-up). The line model is read first, so its read
+    buffers are gone before the snapshot loads."""
+    line_delays = _line_delays(sources, line_delay_model)
     manifest, tables = read_snapshot(sources.snapshot_dir)
     snapshot = snapshot_from_tables(manifest, tables)
     del tables  # the snapshot holds copies: Arrow's memory goes back to the system
@@ -574,7 +621,13 @@ def build_loaded(
     delay = _delay_model(sources, delay_model)
     timetables = SharedTimetables.of(snapshot)
     models, engine = _engine_for(
-        snapshot, stations, delay, create_transfer_models(snapshot, stations), None, timetables
+        snapshot,
+        stations,
+        delay,
+        create_transfer_models(snapshot, stations),
+        None,
+        timetables,
+        line_delays,
     )
     options = dumps(station_options(snapshot, _station_aliases(aliases)))
     by_code: dict[tuple[int, str, str], int] = {}
@@ -595,6 +648,7 @@ def build_loaded(
         stations=stations,
         timetables=timetables,
         modes=tuple(timetable_modes(snapshot)),
+        line_delays=line_delays,
     )
 
 
@@ -619,6 +673,7 @@ def planner_with(loaded: Loaded, summary: FitSummary | None, previous: Planner |
             loaded.models,
             state,
             loaded.timetables,
+            loaded.line_delays,
         )
     except Exception as exc:  # e.g. TransferInputError: plan without calibration
         log.warning(
@@ -748,7 +803,11 @@ class EngineHost:
 
     def _sources(self) -> Sources | None:
         folder = current_snapshot_dir(self._paths)
-        return None if folder is None else sources_of(folder, self._paths.delay_model)
+        return (
+            None
+            if folder is None
+            else sources_of(folder, self._paths.delay_model, self._paths.line_delay_model)
+        )
 
     def check(self, *, force: bool = False) -> bool:
         """Start loading a new engine when the data changed. True when a load started."""
@@ -812,7 +871,11 @@ class EngineHost:
 
     def _build(self, sources: Sources) -> Loaded:
         return build_loaded(
-            sources, self._paths.stations, self._paths.delay_model, self._paths.station_aliases
+            sources,
+            self._paths.stations,
+            self._paths.delay_model,
+            self._paths.station_aliases,
+            self._paths.line_delay_model,
         )
 
     def _load(self, sources: Sources) -> None:

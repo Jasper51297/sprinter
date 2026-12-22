@@ -14,6 +14,10 @@ secrets/
 data/raw/
 data/archive/
 data/runtime/
+# The metro, tram and bus delay model: fitted per server from its realtime archive, derived from
+# NDOV data via OVapi, never published (CLAUDE.md rule 11).
+data/models/*.arrow
+data/models/.*.tmp
 
 # Python
 __pycache__/

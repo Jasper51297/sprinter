@@ -5,7 +5,14 @@
 import type { SearchLookup, TripInfo } from '@sprinter/contracts';
 import { describe, expect, it } from 'vitest';
 import { setLanguageChoice } from '../i18n/index.ts';
-import { breakdownRows, platformLabel, rideLabel, stationIdText, tripLabel } from './present.ts';
+import {
+  breakdownRows,
+  platformLabel,
+  rideLabel,
+  safetyFlagText,
+  stationIdText,
+  tripLabel,
+} from './present.ts';
 
 const TRAM: TripInfo = {
   id: 'tram-9@20261214',
@@ -146,5 +153,27 @@ describe('a station id shown when nothing names it', () => {
     expect(stationIdText('')).toBe('Unknown station');
     setLanguageChoice('nl');
     expect(stationIdText('\u200b')).toBe('Onbekend station');
+  });
+});
+
+describe('the safety flags of a walk', () => {
+  it('tells train tracks at a level crossing from tram tracks, in both languages', () => {
+    const all = () =>
+      (['level_crossing', 'tram_tracks', 'crowded', 'narrow_platform'] as const).map(
+        safetyFlagText,
+      );
+    expect(all()).toEqual([
+      'Level crossing over train tracks',
+      'Crosses tram tracks',
+      'Often crowded',
+      'Narrow platform',
+    ]);
+    setLanguageChoice('nl');
+    expect(all()).toEqual([
+      'Overweg over het spoor',
+      'Steekt tramsporen over',
+      'Vaak druk',
+      'Smal perron',
+    ]);
   });
 });

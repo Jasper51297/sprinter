@@ -11,6 +11,10 @@ export const explain = {
   'explain.when.unknown': 'op dit moment van de dag',
   'explain.level.station': 'dit station',
   'explain.level.global': 'alle stations',
+  'explain.lineLevel.lineStopBucket': 'deze lijn bij deze halte {when}',
+  'explain.lineLevel.lineStop': 'deze lijn bij deze halte',
+  'explain.lineLevel.lineBucket': 'deze lijn {when}',
+  'explain.lineLevel.line': 'alle haltes van deze lijn',
   'explain.geometry.osm': 'stationskaart van OpenStreetMap',
   'explain.geometry.osmManual': 'stationskaart van OpenStreetMap, met de hand gecontroleerd',
   'explain.geometry.heuristic': 'geschatte indeling van het station',
@@ -19,7 +23,13 @@ export const explain = {
     one: 'aankomstvertraging van je trein (historie: {level}, {count} aankomst)',
     other: 'aankomstvertraging van je trein (historie: {level}, {count} aankomsten)',
   },
-  'explain.driver.inboundDelayRealtime': 'je trein heeft {delay} vertraging (live-gegevens)',
+  'explain.driver.inboundDelayLineHistory': {
+    one: 'aankomstvertraging (historie van {level}: {count} vastgelegde aankomst in een periode van 8 weken)',
+    other:
+      'aankomstvertraging (historie van {level}: {count} vastgelegde aankomsten in een periode van 8 weken)',
+  },
+  'explain.driver.inboundDelayRealtime':
+    'het voertuig waarmee je aankomt heeft {delay} vertraging (live-gegevens)',
   'explain.driver.modelUncertainty': 'overstaptijd ± {sigma} ({geometry})',
   'explain.driver.heuristicNoOutcomes':
     'geschatte indeling van het station en nog geen vastgelegde uitkomsten voor deze twee sporen',
@@ -55,6 +65,8 @@ export const explain = {
     'de positie van de trein {source} is nog niet getoetst aan waar treinen stoppen, dus de kans wordt niet geschat',
   'explain.driver.busTimeApproximate':
     'de tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken, dus de kans wordt niet geschat',
+  'explain.driver.levelCrossing':
+    'deze looproute steekt het spoor over bij een overweg: de slagbomen kunnen dichtgaan voor de trein die je wilt halen',
   'explain.driver.estimateShort': 'je schatting heeft {short} meer nodig dan de beschikbare tijd',
   'explain.driver.boardsAfterWhistle':
     'instappen {into} binnen de laatste {lead} voor vertrek: de vervoerder staat dat niet toe en de deuren kunnen al sluiten',

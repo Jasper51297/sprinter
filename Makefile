@@ -101,7 +101,7 @@ fixtures: ## Rebuild the frozen timetable fixtures from a downloaded GTFS-NL zip
 # Targets that talk to upstream APIs read secrets from the server's .env. Point a worktree at the
 # real file with SPRINTER_ENV_FILE=/path/to/.env (default: .env in the repo root).
 
-.PHONY: ns-check coach-check verify-record delay-model ns-change-times
+.PHONY: ns-check coach-check verify-record delay-model line-delays ns-change-times
 
 ns-check: ## Call NS departures/journey/trips once each; print statuses, rate-limit headers, field names
 	cd server && uv run python -m sprinter_data.ns.check
@@ -117,6 +117,16 @@ verify-record: ## Record NS trips v3 answers for 50 seeded station pairs into da
 
 delay-model: ## Download the 3 latest complete Rijden de Treinen months (CC BY 4.0) and fit data/models/delay-model.json
 	cd server && uv run python -m sprinter_data.delays.fit --download --months 3
+
+# ARCHIVE, FEED and OUT may be relative to the repository or absolute; they reach the fit through
+# the environment, never through the shell's parser.
+line-delays: export LINE_DELAYS_ARCHIVE = $(abspath $(ARCHIVE))
+line-delays: export LINE_DELAYS_FEED = $(abspath $(FEED))
+line-delays: export LINE_DELAYS_OUT = $(abspath $(or $(OUT),data/models/line-delay-model.arrow))
+line-delays: ## Fit the metro, tram and bus delay model from a realtime archive and print its coverage: make line-delays ARCHIVE=dir FEED=gtfs.zip [OUT=file]
+	@test -n "$$LINE_DELAYS_ARCHIVE" -a -n "$$LINE_DELAYS_FEED" || { echo 'need ARCHIVE and FEED'; exit 2; }
+	cd server && uv run python -m sprinter_data.delays.line_fit --archive "$$LINE_DELAYS_ARCHIVE" \
+	  --feed "$$LINE_DELAYS_FEED" --out "$$LINE_DELAYS_OUT"
 
 ns-change-times: ## Maintainers with a signed GOVI agreement (SPRINTER_NDOV_AGREEMENT=signed): refresh data/official/ns-change-times.csv from NS IFF
 	cd server && uv run python -m sprinter_data.ns.iff
@@ -193,7 +203,7 @@ e2e: ## Browser tests of the PWA against a stand-in server: search, realtime, no
 	cd web/app && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium && npx playwright test
 
 # ---- Benchmarks ---------------------------------------------------------------------------------
-bench: ## Routing engine speed on ten queries, then with trams (fixtures; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
+bench: ## Routing engine speed on ten queries, then with trams and with buses (fixtures; SPRINTER_BENCH_SNAPSHOT=dir for another, e.g. 5 days)
 	cd server && uv run python -m sprinter_data.cases.resolve > /dev/null
 	cd server && uv run python -m sprinter_data.verify.bench
 

@@ -58,6 +58,10 @@ export const live = {
   'live.reason.onlySpare': 'Volgens Sprinter maar {s} s over.',
   'live.reason.spareNotLive': '{s} s over, maar niet alles is live.',
   'live.reason.spare': 'Volgens Sprinter {s} s over.',
+  'live.warning.levelCrossing':
+    'Deze looproute steekt het spoor over bij een overweg: de slagbomen kunnen dichtgaan voor de trein die je wilt halen. Kans onbekend.',
+  'live.warning.busTimeApproximate':
+    'De tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken. Kans onbekend.',
 
   'live.poll.signedOut': 'Je bent uitgelogd: log opnieuw in om live-gegevens te krijgen.',
   'live.poll.accountChanged':

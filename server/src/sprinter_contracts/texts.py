@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, RootModel, TypeAdapter, create_model
 
 from .common import ApiContract, Contract, Epoch, Mode, TimeBucket
 from .delay_model import DelayLevel
+from .line_delay_model import LineDelayLevel
 from .station import GeometrySource
 
 _TRAIN: Final[dict[str, Any]] = {"trainNumber": str | None, "tripId": str}
@@ -33,6 +34,11 @@ _POSITION_SOURCE: Final[Any] = Literal["ns", "stop-board"]
 RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "inbound-delay.history": {
         "level": DelayLevel,
+        "samples": int,
+        "bucket": TimeBucket | None,
+    },
+    "inbound-delay.line-history": {
+        "level": LineDelayLevel,
         "samples": int,
         "bucket": TimeBucket | None,
     },
@@ -60,6 +66,7 @@ RISK_DRIVER_CODES: Final[dict[str, dict[str, Any]]] = {
     "estimate-short": {"shortS": int},
     "position-unvalidated": {"source": _POSITION_SOURCE},
     "bus-time-approximate": {},
+    "level-crossing": {},
 }
 """Risk drivers (``Risk.drivers``). A code is the driver's ``kind``, or ``kind.variant`` when
 the kind has several sentences."""

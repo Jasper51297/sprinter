@@ -75,6 +75,20 @@ describe('the privacy notice in Dutch', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/geen informatie van NS/)).toBeInTheDocument();
   });
+
+  it("shows the operator's Dutch texts where the server sends them", async () => {
+    setLanguageChoice('nl');
+    const operator = {
+      name: { en: 'Example Foundation', nl: 'Stichting Voorbeeld' },
+      contact: { en: 'privacy@example.org', nl: 'privacy@example.org' },
+      backupRetention: { en: '30 days', nl: '30 dagen' },
+      proxyLogs: null,
+    };
+    await renderApp({ accounts: memoryAccounts({ signedIn: false, operator }), hash: '#/privacy' });
+    expect(await screen.findByText(/beheerd door Stichting Voorbeeld/)).toBeInTheDocument();
+    expect(screen.getByText(/worden verwijderd: 30 dagen/)).toBeInTheDocument();
+    expect(screen.getByText(/\[wat de proxy voor de server logt/)).toBeInTheDocument();
+  });
 });
 
 describe('recovery codes and the step-up dialog in Dutch', () => {

@@ -30,6 +30,6 @@
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "bus 4262420: GTFS has no platform code for bus; matched by mode and proximity to way/222225635 (nearest bus platform (4 m)).",
   "bus 4262441: GTFS has no platform code for bus; matched by mode and proximity to way/222225635 (nearest bus platform (4 m)).",
-  "6 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 1->bus 4262420, 1->bus 4262441, 2->1, bus 4262420->1, bus 4262441->1."
+  "6 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1->2, 1->bus 4262420, 1->bus 4262441, 2->1, bus 4262420->1, bus 4262441->1."
  ]
 }

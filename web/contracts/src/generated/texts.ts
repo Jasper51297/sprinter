@@ -8,6 +8,11 @@ export const RISK_DRIVER_PARAMS = {
     "samples",
     "bucket"
   ],
+  "inbound-delay.line-history": [
+    "level",
+    "samples",
+    "bucket"
+  ],
   "inbound-delay.realtime": [
     "delayS"
   ],
@@ -58,7 +63,8 @@ export const RISK_DRIVER_PARAMS = {
   "position-unvalidated": [
     "source"
   ],
-  "bus-time-approximate": []
+  "bus-time-approximate": [],
+  "level-crossing": []
 } as const;
 
 /** Every code of an assumption (`TransferEstimate.assumptions[].code`). */

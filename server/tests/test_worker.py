@@ -189,6 +189,109 @@ def test_archive_housekeeping_compacts_past_days(tmp_path: Path) -> None:
     assert [p.name for p in day.iterdir()] == ["part-0.parquet"]
 
 
+def test_archive_housekeeping_writes_the_line_delay_summaries(tmp_path: Path) -> None:
+    from test_line_delays import event, feed_zip, local, write_day
+
+    paths = DataPaths(tmp_path)
+    today = date(2026, 12, 22)
+    days = [date(2026, 12, 21), date(2026, 11, 10), date(2026, 10, 20)]  # the last: too old
+    for day in days:
+        write_day(paths.archive, day, [event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+    jobs.archive_housekeeping(paths, today)  # without the feed: compaction only
+    assert not list(paths.archive.glob("*/line-delays*"))
+    jobs.archive_housekeeping(paths, today, feed=feed_zip(tmp_path / "feed.zip"))
+    written = sorted(p.parent.name for p in paths.archive.glob("*/line-delays-v2.parquet"))
+    assert written == ["date=2026-11-10", "date=2026-12-21"]
+    # An unreadable feed is logged; compaction is done and the job ends normally.
+    (tmp_path / "broken.zip").write_bytes(b"not a zip")
+    jobs.archive_housekeeping(paths, today, feed=tmp_path / "broken.zip")
+
+
+def test_refit_line_delay_model_replaces_the_file_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sprinter_data.delays.line_file import read_line_model
+    from test_line_delays import event, feed_zip, local, with_first_stops, write_day
+
+    paths = DataPaths(tmp_path)
+    today = date(2026, 12, 22)
+    for back in range(1, 31):
+        day = date.fromordinal(today.toordinal() - back)
+        rows = [event(day, local(day, "12:00") + k, f"GVB:6:{k}", "s1", 10 * k) for k in range(3)]
+        write_day(paths.archive, day, with_first_stops(rows))
+    paths.feeds.mkdir(parents=True)
+    feed_zip(paths.feeds / jobs.FEED_NAME)
+    replaced: list[tuple[str, str]] = []
+    real_replace = os.replace
+
+    def replace(src: Any, dst: Any) -> None:
+        replaced.append((Path(src).name, Path(dst).name))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    jobs.refit_line_delay_model(paths, today)
+    # The 30 day summaries are written first (back-fill), then the model, each by a rename of a
+    # uniquely named file in the same directory.
+    assert len(replaced) == 31
+    tmp_name, target = replaced[-1]
+    assert target == "line-delay-model.arrow"
+    assert tmp_name.startswith(".line-delay-model.arrow-") and tmp_name.endswith(".tmp")
+    assert sorted(p.name for p in paths.line_delay_model.parent.iterdir()) == [target]
+    assert paths.line_delay_model.stat().st_mode & 0o777 == 0o644
+    header, cols = read_line_model(paths.line_delay_model)
+    assert (header.days, header.first_service_date, header.last_service_date) == (
+        30,
+        "20261122",
+        "20261221",
+    )
+    assert len(cols) > 0  # 90 arrivals of tram GVB:6 at s1 over 30 days
+
+
+def test_two_writers_of_the_line_model_never_share_a_temporary_file(tmp_path: Path) -> None:
+    import threading
+
+    from sprinter_data.delays.line_file import read_line_model, write_line_model
+    from test_line_delays import small_model
+
+    header, entries = small_model()
+    target = tmp_path / "models" / "line-delay-model.arrow"
+    errors: list[BaseException] = []
+
+    def write() -> None:
+        try:
+            for _ in range(20):
+                write_line_model(target, header, entries)
+        except BaseException as exc:  # reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    assert read_line_model(target)[0] == header
+    assert [p.name for p in target.parent.iterdir()] == [target.name]
+
+
+def test_a_summary_stays_current_when_a_part_disappears_meanwhile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sprinter_data.delays import line_fit
+    from test_line_delays import event, feed_zip, local, with_first_stops, write_day
+
+    day = date(2026, 12, 21)
+    rows = with_first_stops([event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+    gone = write_day(tmp_path, day, rows, "tripUpdates-080000-1")
+    feed = line_fit.read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    assert line_fit.ensure_summaries(tmp_path, [day], feed) == [day]
+    folder = gone.parent
+    listed = line_fit.day_parts(folder)
+    gone.unlink()  # compaction removed it between the listing and the check
+    monkeypatch.setattr(line_fit, "day_parts", lambda f: listed)
+    assert line_fit.summary_is_current(folder)
+
+
 def test_refit_delay_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     paths = DataPaths(tmp_path)
     paths.rdt.mkdir(parents=True)
@@ -265,6 +368,12 @@ def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.Mon
         raise RuntimeError("archive down")
 
     monkeypatch.setattr(worker, "monthly", monthly)
+
+    def line_model() -> None:
+        calls.append("line model")
+        raise RuntimeError("archive down")
+
+    monkeypatch.setattr(worker, "line_model", line_model)
     monkeypatch.setattr(worker_main, "POLL_EVERY_S", 0.01)
 
     async def tick() -> None:
@@ -277,6 +386,8 @@ def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.Mon
     asyncio.run(asyncio.wait_for(worker.run(), timeout=5))
     assert calls[:2] == ["nightly", "monthly"]
     assert calls.count("tick") >= 2
+    # Without a line delay model it is fitted in the background, while polling goes on.
+    assert calls.count("line model") == 1
 
 
 def test_worker_start_skips_the_build_for_a_current_snapshot(
@@ -291,6 +402,9 @@ def test_worker_start_skips_the_build_for_a_current_snapshot(
     calls: list[str] = []
     monkeypatch.setattr(worker, "nightly", lambda: calls.append("nightly"))
     monkeypatch.setattr(worker, "monthly", lambda: calls.append("monthly"))
+    worker.paths.line_delay_model.parent.mkdir(parents=True, exist_ok=True)
+    worker.paths.line_delay_model.write_bytes(b"")  # a line model exists: not fitted at start
+    monkeypatch.setattr(worker, "line_model", lambda: calls.append("line model"))
 
     async def tick() -> None:
         worker.stop.set()
@@ -325,11 +439,156 @@ def test_worker_nightly_and_monthly_call_jobs(
     monkeypatch.setattr(
         jobs, "build_daily_snapshot", lambda *a, **k: calls.append(f"build {k}") or "id"
     )
-    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a: calls.append("housekeeping"))
-    monkeypatch.setattr(jobs, "refit_delay_model", lambda *a: calls.append("refit"))
+    monkeypatch.setattr(
+        jobs, "archive_housekeeping", lambda *a, **k: calls.append(f"housekeeping {k}")
+    )
+    monkeypatch.setattr(jobs, "refit_delay_model", lambda *a, **k: calls.append("refit"))
+    monkeypatch.setattr(jobs, "refit_line_delay_model", lambda *a: calls.append("line refit"))
     worker.nightly()
     worker.monthly()
-    assert calls == ["dl", "build {'days': 5}", "housekeeping", "refit"]
+    assert calls == [
+        "dl",
+        "build {'days': 5}",
+        "housekeeping {'feed': PosixPath('f')}",
+        "refit",
+        "line refit",
+    ]
+
+    # A failed rail refit still refits the lines (and the failure is raised for the log).
+    def rail_down(*a: Any, **k: Any) -> None:
+        raise RuntimeError("rdt down")
+
+    monkeypatch.setattr(jobs, "refit_delay_model", rail_down)
+    with pytest.raises(RuntimeError, match="rdt down"):
+        worker.monthly()
+    assert calls[-1] == "line refit" and calls.count("line refit") == 2
+
+
+def test_the_heavy_jobs_never_run_at_the_same_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The heavy parts of nightly, monthly and the line delay fit hold one lock: the background
+    line fit started while the nightly snapshot builds waits for it, and so does the monthly
+    rail fit; the monthly job's own line fit takes the lock again without a deadlock."""
+    import threading
+
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    events: list[str] = []
+    building = threading.Event()
+    release = threading.Event()
+
+    def build(*args: Any, **kwargs: Any) -> str:
+        events.append("nightly start")
+        building.set()
+        assert release.wait(5)
+        return "id"
+
+    def rail(paths: Any, today: Any, *, heavy: Any) -> None:
+        with heavy:
+            events.append("rail fit")
+
+    monkeypatch.setattr(jobs, "download_feed", lambda paths, contact: Path("f"))
+    monkeypatch.setattr(jobs, "build_daily_snapshot", build)
+    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a, **k: events.append("nightly end"))
+    monkeypatch.setattr(jobs, "refit_delay_model", rail)
+    monkeypatch.setattr(jobs, "refit_line_delay_model", lambda *a: events.append("line fit"))
+
+    nightly = threading.Thread(target=worker.nightly)
+    nightly.start()
+    assert building.wait(5)
+    line = threading.Thread(target=worker.line_model)
+    monthly = threading.Thread(target=worker.monthly)
+    line.start()
+    monthly.start()
+    line.join(0.3)
+    assert line.is_alive() and monthly.is_alive()  # both wait for the nightly job
+    assert events == ["nightly start"]
+    release.set()
+    for t in (nightly, line, monthly):
+        t.join(5)
+        assert not t.is_alive()
+    assert events[:2] == ["nightly start", "nightly end"]
+    assert sorted(events[2:]) == ["line fit", "line fit", "rail fit"]
+
+
+def test_downloads_run_outside_the_heavy_job_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stalled download holds up no other job: the GTFS feed and the Rijden de Treinen months
+    are fetched without the lock, which another process (a fit by hand) can see."""
+    from sprinter_data.heavy_lock import HeavyJobLock
+
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    other = HeavyJobLock(worker.paths.heavy_lock)  # as a fit in another process holds it
+    seen: dict[str, bool] = {}
+
+    def free() -> bool:
+        if other.acquire(blocking=False):
+            other.release()
+            return True
+        return False
+
+    def download(paths: Any, contact: str) -> Path:
+        seen["feed download"] = free()
+        return Path("f")
+
+    def months(*args: Any, **kwargs: Any) -> list[str]:
+        seen["rail download"] = free()
+        return ["2026-11"]
+
+    def fit(*args: Any, **kwargs: Any) -> Any:
+        seen["rail fit"] = free()
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(jobs, "download_feed", download)
+    monkeypatch.setattr(
+        jobs, "build_daily_snapshot", lambda *a, **k: seen.setdefault("build", free())
+    )
+    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a, **k: None)
+    monkeypatch.setattr(jobs, "ensure_recent_months", months)
+    monkeypatch.setattr(jobs, "build_model", fit)
+    monkeypatch.setattr(
+        jobs, "refit_line_delay_model", lambda *a: seen.setdefault("line fit", free())
+    )
+    worker.nightly()
+    with pytest.raises(RuntimeError, match="stop here"):
+        worker.monthly()
+    assert seen == {
+        "feed download": True,
+        "build": False,
+        "rail download": True,
+        "rail fit": False,
+        "line fit": False,
+    }
+    assert worker.paths.heavy_lock == tmp_path / "runtime" / ".heavy-jobs.lock"
+
+
+def test_a_job_gives_up_when_another_heavy_job_holds_the_lock_too_long(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A fit started by hand and then suspended keeps the lock; the nightly job says it waits,
+    gives up after ``HEAVY_WAIT_S`` (``HeavyJobBusy``) and runs again the next night, instead of
+    stopping the snapshots for good."""
+    from sprinter_data.heavy_lock import HeavyJobBusy, HeavyJobLock
+
+    worker = make_worker(tmp_path, lambda _: httpx.Response(304))
+    other = HeavyJobLock(worker.paths.heavy_lock)
+    other.acquire()
+    built: list[bool] = []
+    monkeypatch.setattr(worker_main, "HEAVY_WAIT_S", 0.2)
+    monkeypatch.setattr(jobs, "download_feed", lambda *a, **k: Path("f"))
+    monkeypatch.setattr(jobs, "build_daily_snapshot", lambda *a, **k: built.append(True))
+    try:
+        with caplog.at_level(logging.INFO, logger="sprinter.worker"):
+            with pytest.raises(HeavyJobBusy):
+                worker.nightly()
+        assert built == []
+        assert "waiting for another heavy job" in caplog.text
+    finally:
+        other.release()
+    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a, **k: None)
+    worker.nightly()  # free again: the job runs
+    assert built == [True]
 
 
 def test_a_snapshot_of_another_builder_version_is_rebuilt(tmp_path: Path) -> None:

@@ -126,6 +126,33 @@ class AccountView(ApiContract):
     )
 
 
+class OperatorText(ApiContract):
+    """One of the operator's privacy-notice texts, in English and Dutch."""
+
+    en: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    nl: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
+class OperatorTexts(ApiContract):
+    """Who runs this server, for the privacy notice: from the server's settings
+    (``SPRINTER_OPERATOR_NAME``, ``SPRINTER_OPERATOR_CONTACT``, ``SPRINTER_BACKUP_RETENTION``,
+    ``SPRINTER_PROXY_LOGS``, each with an optional ``_NL`` variant). Null: not set; the app shows
+    a placeholder."""
+
+    name: OperatorText | None = Field(
+        description="The person or organisation responsible for this server and its data."
+    )
+    contact: OperatorText | None = Field(
+        description="How people reach the operator about their data."
+    )
+    backup_retention: OperatorText | None = Field(
+        description="How long backups of the server's data are kept, in words."
+    )
+    proxy_logs: OperatorText | None = Field(
+        description="What the proxy in front of the server logs, and for how long."
+    )
+
+
 class AuthState(ApiContract):
     """``GET /api/auth/state``; also the answer of sign-in, recovery and step-up."""
 
@@ -150,6 +177,7 @@ class AuthState(ApiContract):
     audit_days: int = Field(description="Audit entries are kept this many days (privacy notice).")
     session_idle_days: int
     session_max_days: int
+    operator: OperatorTexts = Field(description="Who runs this server (privacy notice).")
 
 
 class SignUpStart(ApiContract):

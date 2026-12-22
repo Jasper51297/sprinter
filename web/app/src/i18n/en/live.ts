@@ -60,6 +60,11 @@ export const live = {
   'live.reason.onlySpare': "Only {s} s to spare by Sprinter's estimate.",
   'live.reason.spareNotLive': '{s} s to spare, but not all of it is live.',
   'live.reason.spare': "{s} s to spare by Sprinter's estimate.",
+  // Beside the verdict: why the chance is unknown whatever the live data says.
+  'live.warning.levelCrossing':
+    "This walk crosses train tracks at a level crossing: the barriers may close for the train you're running to. Chance unknown.",
+  'live.warning.busTimeApproximate':
+    "The bus's time at this stop is an estimate: it may leave early. Chance unknown.",
 
   // Polling /api/live (live/poller.ts).
   'live.poll.signedOut': 'You are signed out: sign in again to get live data.',

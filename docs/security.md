@@ -326,7 +326,8 @@ volume, and an export someone downloaded.
     FIFO (which would block the reader thread) or another special file is refused at once;
   - one read of at most 64 MiB + 1 byte; a larger file is refused;
   - before any record batch is decoded: the schema and the header (from the file's footer, and
-    the same schema at the start of its stream), and, from the metadata alone of the schema
+    the same schema at the start of its stream; the schema metadata at most 64 KiB in all, so
+    no header is parsed from an oversized value), and, from the metadata alone of the schema
     message and of each record batch message, metadata version V5 and no message custom
     metadata (Arrow inflates a V4 message whose custom metadata names a codec,
     `ARROW:experimental_compression`), no compressed body (`BodyCompression`; the worker
@@ -342,6 +343,34 @@ volume, and an export someone downloaded.
   live data. A realtime timetable is sized by the snapshot (about 250 MiB on the nationwide one,
   up to about 330 MiB with platform changes and cancellations, measured outside a container on
   macOS), and the API holds only the published one and, while it is built, the next.
+- **The line delay model (worker → API).** The worker fits `/data/models/line-delay-model.arrow`
+  from its realtime archive (third-party data, decision R5) and replaces it atomically. Only
+  lines of the GTFS feed's metro, tram and bus routes and stop ids of its `stops.txt` reach it,
+  each 1–128 bytes without `|`. The API reads it when its modification time or size changed
+  (compared every 30 s), as part of a new engine, never during a search (`read_line_model`,
+  `sprinter_data/delays/line_file.py`), with the overlay's checks (`sprinter_data/arrow_ipc.py`,
+  above) before anything is decoded:
+  - a regular file only, one read of at most 128 MiB (the model of a synthetic national network
+    of 347,130 entries is 49 MB);
+  - from the footer: the schema metadata at most 64 KiB in all (checked before the header is
+    parsed), the header against `LineDelayModel`, the schema against the contract's table for
+    the header's bins, at most 64 record batches;
+  - from each message's metadata alone: version V5, no custom metadata, no compressed body, and
+    at most 1,500,000 rows, counted batch by batch, so nothing is inflated or allocated for a
+    file that is refused (a 54 KiB file that would inflate to 1.1 GiB is refused at its first
+    batch);
+  - then Arrow's full validation of every buffer, the bin edges exactly
+    `LINE_BIN_EDGES_S` (the contract's), no null where the contract allows none, every level,
+    mode and bucket from its list, a stop and a bucket exactly at the levels that have one,
+    counts not negative and summing to `n`, `n` at least the header's `min_samples`, and the
+    keys strictly increasing (so each once).
+
+  It keeps the counts and keys as numpy arrays, no Python object per entry (47 MiB for 347,130
+  entries). A refused file, or any failure while reading or indexing it, means no line model:
+  those changes stay unknown, the timetable stays in service, and the log names the kind of
+  failure (the exception's type) only. The writer writes only the contract's bin edges, through
+  a uniquely named temporary file it renames, and removes its own temporary files that a killed
+  write left behind (older than an hour).
 - **Requests the app makes by itself.** While the results or an option are on screen and an
   option still leaves ahead, the app asks the search again every minute
   (`web/app/src/live/auto-refresh.ts`), one search request per page. A search holds at most six
@@ -457,7 +486,8 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   (outcome records, passkeys, sessions, accounts, links) and the audit page's `before` number.
 - The server keeps search requests and results in memory only while answering. Every `/api`
   answer without its own caching rule carries `Cache-Control: no-store`.
-- Container logs rotate (10 MB x 3). The realtime archive holds public transit data only.
+- Container logs rotate (10 MB x 3). The realtime archive, its day summaries and the line delay
+  model hold public transit data only.
 
 ## Residual risks
 
@@ -468,8 +498,9 @@ which `frame-ancestors 'none'` refuses anyway) from asking.
   each. Regenerating them invalidates the old set.
 - Sign-up tells whether a username is taken (bounded by the sign-up option limit).
 - The worker and the API share the `sprinter-data` volume, both with write access. The API's
-  checks of the overlay and the snapshot guard against faulty or hostile feed data that passes
-  through the worker, not against a compromised worker, which could also change `sprinter.db`.
+  checks of the overlay, the snapshot and the line delay model guard against faulty or hostile
+  feed data that passes through the worker, not against a compromised worker, which could also
+  change `sprinter.db`.
 - Two accounts searching without pause can keep both engine slots busy, so other accounts'
   searches wait and may get 503 `busy`. With sign-up `open`, one person can create those
   accounts (3 per address per hour, 20 a day overall). The admin can set sign-up to `invite` or

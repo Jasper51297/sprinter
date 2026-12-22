@@ -24,6 +24,7 @@ const STATE: AuthState = {
   sessionIdleDays: 30,
   sessionMaxDays: 180,
   auditDays: 365,
+  operator: { name: null, contact: null, backupRetention: null, proxyLogs: null },
 };
 const SIGNED_OUT: AuthState = { ...STATE, account: null, stepUpUntil: null };
 const CODES = Array.from({ length: 8 }, (_, i) => `code-${i}`);

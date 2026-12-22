@@ -19,7 +19,7 @@ an error, not a silent no-op. Format, with every section optional::
         incline: up                      # up | down, relative to the way's node order
         conveying: forward               # forward | backward | reversible | no (escalators)
         length_m: 22                     # measured walking length (replaces the geometry)
-        safety_flags: [crowded]          # crowded | narrow_platform | level_crossing
+        safety_flags: [crowded]          # crowded | narrow_platform | level_crossing | tram_tracks
     links:                               # connections OSM is missing
       - from: node/1
         to: node/2

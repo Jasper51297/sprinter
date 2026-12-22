@@ -15,6 +15,7 @@ import type {
   AssumptionCode,
   DelayLevel,
   GeometrySource,
+  LineDelayLevel,
   Mode,
   RiskDriver,
   RiskDriverCode,
@@ -65,6 +66,23 @@ function level(value: unknown, bucket: unknown): string {
   }
 }
 
+/** A metro, tram or bus line's delay history's level in words, with its time of day where it
+ * has one. */
+function lineLevel(value: unknown, bucket: unknown): string {
+  switch (value as LineDelayLevel) {
+    case 'line_stop_bucket':
+      return t('explain.lineLevel.lineStopBucket', { when: when(bucket) });
+    case 'line_stop':
+      return t('explain.lineLevel.lineStop');
+    case 'line_bucket':
+      return t('explain.lineLevel.lineBucket', { when: when(bucket) });
+    case 'line':
+      return t('explain.lineLevel.line');
+    default:
+      throw new Unwritable();
+  }
+}
+
 const GEOMETRY = {
   osm: 'explain.geometry.osm',
   'osm+manual': 'explain.geometry.osmManual',
@@ -105,6 +123,11 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
   'inbound-delay.history': (p) =>
     t('explain.driver.inboundDelayHistory', {
       level: level(p.level, p.bucket),
+      count: p.samples,
+    }),
+  'inbound-delay.line-history': (p) =>
+    t('explain.driver.inboundDelayLineHistory', {
+      level: lineLevel(p.level, p.bucket),
       count: p.samples,
     }),
   'inbound-delay.realtime': (p) =>
@@ -150,6 +173,7 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
   'position-unvalidated': (p) =>
     t('explain.driver.positionUnvalidated', { source: positionFrom(p.source) }),
   'bus-time-approximate': () => t('explain.driver.busTimeApproximate'),
+  'level-crossing': () => t('explain.driver.levelCrossing'),
 };
 
 /** Where a train's position comes from, in a sentence. */

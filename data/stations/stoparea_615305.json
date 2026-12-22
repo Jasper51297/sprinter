@@ -12,14 +12,14 @@
   {"platform_id":"3981051","code":null,"mode":"tram","length_m":50.0,"access_points":[{"id":"node/1976379718","position_m":50.0,"lat":52.3616386,"lon":4.939428,"level":null,"kind":"walk"}],"axis_start":{"lat":52.3615389,"lon":4.9387102},"axis_end":{"lat":52.3616389,"lon":4.9394279},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3980605","to_platform_id":"3981051","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":48.5,"to_position_m":50.0}]},
-  {"from_platform_id":"3981051","to_platform_id":"3980605","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":50.0,"to_position_m":48.5}]}
+  {"from_platform_id":"3980605","to_platform_id":"3981051","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.9,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":48.5,"to_position_m":50.0}]},
+  {"from_platform_id":"3981051","to_platform_id":"3980605","paths":[{"horizontal_m":7.9,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":7.9,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":50.0,"to_position_m":48.5}]}
  ],
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3980605: GTFS has no platform code for tram; matched by mode and proximity to way/186890749 (nearest tram platform (2 m)).",
   "tram 3981051: GTFS has no platform code for tram; matched by mode and proximity to way/186890747 (nearest tram platform (8 m)).",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980605->tram 3981051, tram 3981051->tram 3980605."
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 3980605->tram 3981051, tram 3981051->tram 3980605."
  ]
 }

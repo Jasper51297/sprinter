@@ -23,6 +23,6 @@
   "bus 4285072: GTFS has no platform code for bus; matched by mode and proximity to way/1360324598 (nearest bus platform (1 m)).",
   "bus 4285093: GTFS has no platform code for bus; matched by mode and proximity to way/1360324599 (nearest bus platform (0 m)).",
   "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 3->bus 4285072, 3->bus 4285093, 4->bus 4285072, 4->bus 4285093, bus 4285072->3, bus 4285072->4, bus 4285093->3, bus 4285093->4.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 3->4, 4->3."
+  "2 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 3->4, 4->3."
  ]
 }

@@ -1365,6 +1365,10 @@
           "description": "An account not used for this many days is deleted (privacy notice).",
           "type": "integer"
         },
+        "operator": {
+          "$ref": "#/$defs/OperatorTexts",
+          "description": "Who runs this server (privacy notice)."
+        },
         "recoveryOnly": {
           "description": "True in a recovery session: the only thing it can do is register a passkey.",
           "type": "boolean"
@@ -1409,7 +1413,8 @@
         "inactiveDays",
         "auditDays",
         "sessionIdleDays",
-        "sessionMaxDays"
+        "sessionMaxDays",
+        "operator"
       ],
       "title": "AuthState",
       "type": "object"
@@ -2835,6 +2840,106 @@
       "title": "LeftOut",
       "type": "object"
     },
+    "LineDelayLevel": {
+      "enum": [
+        "line_stop_bucket",
+        "line_stop",
+        "line_bucket",
+        "line"
+      ],
+      "title": "LineDelayLevel",
+      "type": "string"
+    },
+    "LineDelayModel": {
+      "additionalProperties": false,
+      "description": "The header of the line delay model file: what the entries were fitted from and how.",
+      "properties": {
+        "bin_edges_s": {
+          "description": "k+1 strictly increasing edges in seconds -> k bins. Delays outside are clipped into the first/last bin.",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 65,
+          "minItems": 2,
+          "type": "array"
+        },
+        "built_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "days": {
+          "description": "Service days the fit read.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "entries": {
+          "description": "Rows in the table.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "first_service_date": {
+          "anyOf": [
+            {
+              "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+              "pattern": "^\\d{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The first service date of the archive the fit read; null when it read none."
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "last_service_date": {
+          "anyOf": [
+            {
+              "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+              "pattern": "^\\d{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last service date of the archive the fit read; null when it read none."
+        },
+        "min_days": {
+          "description": "A line has entries only when its arrivals span at least this many service days (first to last, both counted).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "min_samples": {
+          "description": "Every entry holds at least this many arrivals.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format_version",
+        "built_at",
+        "source",
+        "first_service_date",
+        "last_service_date",
+        "days",
+        "min_days",
+        "min_samples",
+        "bin_edges_s",
+        "entries"
+      ],
+      "title": "LineDelayModel",
+      "type": "object"
+    },
     "LinkCreated": {
       "additionalProperties": false,
       "description": "An invite or recovery link's token, shown once (the server keeps only its SHA-256).",
@@ -3027,7 +3132,7 @@
         "platform_code": {
           "anyOf": [
             {
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,15}$",
+              "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._/ -]{0,14}[A-Za-z0-9._/-])?$",
               "type": "string"
             },
             {
@@ -3455,6 +3560,86 @@
         "on"
       ],
       "title": "Observation",
+      "type": "object"
+    },
+    "OperatorText": {
+      "additionalProperties": false,
+      "description": "One of the operator's privacy-notice texts, in English and Dutch.",
+      "properties": {
+        "en": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "nl": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "en",
+        "nl"
+      ],
+      "title": "OperatorText",
+      "type": "object"
+    },
+    "OperatorTexts": {
+      "additionalProperties": false,
+      "description": "Who runs this server, for the privacy notice: from the server's settings\n(``SPRINTER_OPERATOR_NAME``, ``SPRINTER_OPERATOR_CONTACT``, ``SPRINTER_BACKUP_RETENTION``,\n``SPRINTER_PROXY_LOGS``, each with an optional ``_NL`` variant). Null: not set; the app shows\na placeholder.",
+      "properties": {
+        "backupRetention": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperatorText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long backups of the server's data are kept, in words."
+        },
+        "contact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperatorText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How people reach the operator about their data."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperatorText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The person or organisation responsible for this server and its data."
+        },
+        "proxyLogs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperatorText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the proxy in front of the server logs, and for how long."
+        }
+      },
+      "required": [
+        "name",
+        "contact",
+        "backupRetention",
+        "proxyLogs"
+      ],
+      "title": "OperatorTexts",
       "type": "object"
     },
     "Outcome": {
@@ -4833,7 +5018,9 @@
           "heuristic-geometry.few-outcomes": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes",
           "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
           "inbound-delay.history": "#/$defs/RiskDriverInboundDelayHistory",
+          "inbound-delay.line-history": "#/$defs/RiskDriverInboundDelayLineHistory",
           "inbound-delay.realtime": "#/$defs/RiskDriverInboundDelayRealtime",
+          "level-crossing": "#/$defs/RiskDriverLevelCrossing",
           "lift-required": "#/$defs/RiskDriverLiftRequired",
           "model-uncertainty": "#/$defs/RiskDriverModelUncertainty",
           "no-delay-history.bus": "#/$defs/RiskDriverNoDelayHistoryBus",
@@ -4858,6 +5045,9 @@
       "oneOf": [
         {
           "$ref": "#/$defs/RiskDriverInboundDelayHistory"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverInboundDelayLineHistory"
         },
         {
           "$ref": "#/$defs/RiskDriverInboundDelayRealtime"
@@ -4930,6 +5120,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverBusTimeApproximate"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverLevelCrossing"
         }
       ],
       "title": "RiskDriver"
@@ -5165,6 +5358,67 @@
       "title": "RiskDriverInboundDelayHistoryParams",
       "type": "object"
     },
+    "RiskDriverInboundDelayLineHistory": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "inbound-delay.line-history",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "inbound-delay",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverInboundDelayLineHistoryParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverInboundDelayLineHistory",
+      "type": "object"
+    },
+    "RiskDriverInboundDelayLineHistoryParams": {
+      "additionalProperties": false,
+      "properties": {
+        "bucket": {
+          "anyOf": [
+            {
+              "enum": [
+                "weekday-peak",
+                "weekday-offpeak",
+                "weekend"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "$ref": "#/$defs/LineDelayLevel"
+        },
+        "samples": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "level",
+        "samples",
+        "bucket"
+      ],
+      "title": "RiskDriverInboundDelayLineHistoryParams",
+      "type": "object"
+    },
     "RiskDriverInboundDelayRealtime": {
       "additionalProperties": false,
       "properties": {
@@ -5204,6 +5458,34 @@
         "delayS"
       ],
       "title": "RiskDriverInboundDelayRealtimeParams",
+      "type": "object"
+    },
+    "RiskDriverLevelCrossing": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "level-crossing",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "level-crossing",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverLevelCrossing",
       "type": "object"
     },
     "RiskDriverLiftRequired": {
@@ -5852,11 +6134,12 @@
       "type": "object"
     },
     "SafetyFlag": {
-      "description": "Places where running is unsafe or discouraged. Shown prominently; pace is not changed.",
+      "description": "Places where running is unsafe or discouraged. Shown prominently; pace is not changed.\n\n``level_crossing``: the walk crosses train tracks (rail, light rail, metro) at grade, where\nbarriers may close; a change over one has an unknown chance (decision M21).\n``tram_tracks``: the walk crosses tram tracks only, as in a street; a warning only.",
       "enum": [
         "crowded",
         "narrow_platform",
-        "level_crossing"
+        "level_crossing",
+        "tram_tracks"
       ],
       "title": "SafetyFlag",
       "type": "string"

@@ -50,6 +50,11 @@ const SAMPLE_PARAMS: Readonly<Record<string, unknown>> = {
   defaultS: 120,
 };
 
+/** Parameters whose sample value depends on the code. */
+const CODE_PARAMS: Readonly<Record<string, Record<string, unknown>>> = {
+  'inbound-delay.line-history': { level: 'line_stop_bucket', samples: 812 },
+};
+
 const params = (names: readonly string[]): Record<string, unknown> =>
   Object.fromEntries(names.map((n) => [n, SAMPLE_PARAMS[n]]));
 
@@ -58,7 +63,10 @@ const driver = (code: string): RiskDriver =>
     kind: code.split('.')[0],
     code,
     detail: 'the server sentence',
-    params: params(RISK_DRIVER_PARAMS[code as keyof typeof RISK_DRIVER_PARAMS]),
+    params: {
+      ...params(RISK_DRIVER_PARAMS[code as keyof typeof RISK_DRIVER_PARAMS]),
+      ...CODE_PARAMS[code],
+    },
   }) as unknown as RiskDriver;
 
 const assumption = (code: string): Assumption =>
@@ -107,9 +115,13 @@ describe('writing explanations', () => {
     expect(assumptionText(assumption('official.relaxed-floor'))).toBe(
       "no official change time here: 10 s is Sprinter's walking estimate for a relaxed walker, not an NS time (longer than the 120 s default)",
     );
+    // Any mode can arrive with live data (a train, metro, tram or bus): no mode is named.
+    expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(
+      'the vehicle you arrive on is running 4 min late (live data)',
+    );
     setLanguageChoice('nl');
     expect(riskDriverText(driver('inbound-delay.realtime'))).toBe(
-      'je trein heeft 4 min vertraging (live-gegevens)',
+      'het voertuig waarmee je aankomt heeft 4 min vertraging (live-gegevens)',
     );
     expect(assumptionText(assumption('learned.speed'))).toBe(
       'inclusief een correctie die is geleerd van je vastgelegde uitkomsten: snelheid ×0,93 (uit 6,8 uitkomsten)',
@@ -156,6 +168,41 @@ describe('writing explanations', () => {
     expect(riskDriverText(driver('bus-time-approximate'))).toBe(
       'de tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken, dus de kans wordt niet geschat',
     );
+  });
+
+  it('says why a change over a level crossing has no chance', () => {
+    expect(riskDriverText(driver('level-crossing'))).toBe(
+      "this walk crosses train tracks at a level crossing: the barriers may close for the train you're running to",
+    );
+    setLanguageChoice('nl');
+    expect(riskDriverText(driver('level-crossing'))).toBe(
+      'deze looproute steekt het spoor over bij een overweg: de slagbomen kunnen dichtgaan voor de trein die je wilt halen',
+    );
+  });
+
+  it("names a metro, tram or bus line's delay history at each level", () => {
+    const history = (level: unknown, bucket: unknown, samples = 812) =>
+      riskDriverText({
+        ...driver('inbound-delay.line-history'),
+        params: { level, samples, bucket },
+      } as unknown as RiskDriver);
+    expect(history('line_stop_bucket', 'weekday-peak')).toBe(
+      'inbound arrival delay (history of this line at this stop on weekdays at peak hours: 812 recorded arrivals in an 8-week period)',
+    );
+    expect(history('line_stop', null)).toBe(
+      'inbound arrival delay (history of this line at this stop: 812 recorded arrivals in an 8-week period)',
+    );
+    expect(history('line_bucket', 'weekend')).toContain('history of this line at weekends');
+    expect(history('line', null, 1)).toBe(
+      'inbound arrival delay (history of all stops of this line: 1 recorded arrival in an 8-week period)',
+    );
+    // A rail level, or a level the app does not know: the server's sentence.
+    expect(history('station', null)).toBe('the server sentence');
+    setLanguageChoice('nl');
+    expect(history('line_stop_bucket', 'weekday-offpeak')).toBe(
+      'aankomstvertraging (historie van deze lijn bij deze halte op werkdagen buiten de spits: 812 vastgelegde aankomsten in een periode van 8 weken)',
+    );
+    expect(history('line', null)).toContain('historie van alle haltes van deze lijn');
   });
 
   it('names the time of day from the bucket, and says "at this time of day" without one', () => {
