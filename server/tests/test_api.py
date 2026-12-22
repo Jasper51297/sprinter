@@ -147,6 +147,7 @@ def test_the_claim_fails_closed_without_token_hash(tmp_path: Path) -> None:
             "auditDays": 365,
             "sessionIdleDays": 30,
             "sessionMaxDays": 180,
+            "operator": {"name": None, "contact": None, "backupRetention": None, "proxyLogs": None},
         }
 
 
