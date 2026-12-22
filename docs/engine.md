@@ -18,7 +18,8 @@ D1, CLAUDE.md rule 6). Everything arrives as arguments:
 |---|---|
 | Timetable snapshot | Arrow files from the snapshot builder (`docs/snapshot-format.md`) |
 | Station artefacts (optional) | `data/stations/*.json`, one per station complex |
-| Delay model (optional) | `data/models/delay-model.json` |
+| Delay model (optional) | `data/models/delay-model.json` (rail) |
+| Line delay model (optional) | `<data>/models/line-delay-model.arrow` (metro, tram, bus; per server, decision R5), read as `LineDelayColumns` and indexed once as a `LineDelayIndex` that every risk model on the snapshot shares |
 | Calibration (optional) | A `CalibrationState`: α per profile, β per platform pair and time bucket. The API fits it from your outcome log (`docs/transfer-model.md`, "How calibration is fitted"); `make verify` and `make bench` create the engine without it. |
 | Realtime overlay (optional) | Per search. The API passes the overlay the worker wrote (`overlay.arrow`, read as `OverlayColumns`) when it belongs to the snapshot and is at most 10 minutes old. The engine also takes it as a `RealtimeOverlay` (objects, for tests and tools). |
 | Query | From, to, either "depart after" or "arrive by" (a deadline), window (the departures considered: e.g. one hour after "depart after", or three hours before the deadline), `earlier_s` (depart after: also the departures up to this many seconds before it, but not before the clock; decision M17), mobility profile, max transfers, `modes` (the modes whose trips the search may board, sorted, each once; None: every mode; decision D34) |
@@ -31,7 +32,8 @@ Every explanation in the result (risk drivers, the assumptions of a transfer est
 stable code and its parameters next to the English sentence; see "Codes of the explanations".
 
 Without station artefacts every platform pair uses the heuristic geometry; without a delay model
-every risk is `unknown`. Neither is an error.
+every change after a train is `unknown`, and without a line delay model every change after a
+metro, tram or bus. None of these is an error.
 
 Building it:
 
@@ -42,7 +44,7 @@ from sprinter_engine.engine import create_engine
 
 snapshot = load_snapshot(path)                       # read_snapshot + snapshot_from_tables
 models = create_transfer_models(snapshot, stations, calibration)   # stations, calibration optional
-risk = create_risk_model(snapshot, delay_model, calibration)       # delay model optional
+risk = create_risk_model(snapshot, delay_model, calibration, line_delays)  # all optional
 engine = create_engine(snapshot, models, risk)
 result = engine.search(query, overlay, now)          # overlay and now optional
 ```
@@ -425,10 +427,15 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 `docs/risk-model.md` is the specification. In short:
 
 - Risk is **unknown** (`pMake = null`) in these cases:
-  - no delay model is loaded;
-  - the inbound ride is not a train (metro, tram, bus): the delay model covers rail only, so
-    this holds in live mode too (driver `no-delay-history.metro`, `.tram`, `.bus`, or
-    `.other-mode` for any other mode);
+  - the inbound ride is a metro, tram or bus whose line has no entry with at least 30 samples
+    in the line delay model (or no line model is loaded): line + arrival stop + time bucket,
+    line + stop, line + bucket and line are tried, of the ride's own line and mode only
+    (driver `no-delay-history.metro`, `.tram` or `.bus`; decision R5). The line is the first
+    two parts of the trip's `realtime_trip_id` (`GVB:6:35032` → `GVB:6`), the stop the arrival
+    platform's GTFS stop id;
+  - the inbound ride is a train and no rail delay model is loaded (`no-delay-history.no-model`,
+    also for a metro, tram or bus when neither model is loaded), or a ride of another mode
+    (`.other-mode`). This holds in live mode too;
   - the onward ride is a bus boarded at a stop that is not a timing point (GTFS `timepoint` 0):
     its time there is an estimate and it may leave early (driver `bus-time-approximate`,
     decision D32). The engine passes the boarding stop event's `timepoint` to the risk model
@@ -436,13 +443,16 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
   - the geometry is heuristic and that platform pair has fewer than one logged outcome, counted
     with their age weights over all time buckets (rule R3);
   - the only path needs a lift (decision M4);
-  - the delay model has no usable entry, not even a global one.
+  - the rail delay model has no usable entry for a train, not even a global one.
 - Otherwise the chance is P(inbound delay + model error ≤ slack):
-  - the delay comes from the most specific histogram with at least 30 samples (the global
-    histogram is used with any number of samples);
-  - the histogram is read as **whole minutes**, as the archive records them: a 60 s bin is a
-    point mass at its lower edge ("on time" = 0), a wider bin an even spread over the whole
-    minutes it contains. The chance is an exact sum over those minutes (no integration);
+  - a train's delay comes from the rail model's most specific histogram with at least 30
+    samples (the global histogram is used with any number of samples), read as **whole
+    minutes**, as the Rijden de Treinen archive records them: a 60 s bin is a point mass at its
+    lower edge ("on time" = 0), a wider bin an even spread over the whole minutes it contains.
+    The chance is an exact sum over those minutes (no integration);
+  - a metro, tram or bus line's delay comes from its entry (above), in **seconds**: each bin's
+    share is spread evenly over the bin, and the chance is integrated exactly per bin
+    (`risk/line.py`). Its driver is `inbound-delay.line-history`;
   - the model error is normal, with variance σ² + 300 s² (the ±30 s rounding of minute times,
     the one place where rounding enters).
 - **Live mode:** only when the realtime update covers the inbound arrival at this stop (a delay
@@ -452,7 +462,7 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
   already uses realtime times, so the delay is inside the slack, and the chance is
   Φ(slack / √(σ² + 30²)). Older data falls back to history and is flagged `realtime-stale`; a
   platform code that could not be resolved keeps `platform-not-confirmed`. Live risk also needs
-  a delay model: without one, risk is unknown.
+  a usable history entry (rail or line): without one, risk is unknown.
 - Bands: ≥ 0.9 high, ≥ 0.7 medium, else low.
 - Drivers are listed most important first: `official-only` or `boards-after-whistle` when they
   apply; then, for unknown risk, the reasons it is unknown, or else inbound delay and model
@@ -731,9 +741,11 @@ returns.
 
 The API process holds one uncalibrated engine in service, built with the public API above from
 the current snapshot (the directory named by `runtime/snapshots/current.json` in the data
-directory), the station maps (`SPRINTER_STATIONS_DIR`) and the delay model
-(`models/delay-model.json`), and, per signed-in account, what it learned from that account's
-outcome log (decision D19).
+directory), the station maps (`SPRINTER_STATIONS_DIR`), the delay model
+(`models/delay-model.json`) and the line delay model (`models/line-delay-model.arrow`, read with
+`read_line_model` before the snapshot; a missing or refused file means none, and the log says
+why), and, per signed-in account, what it learned from that account's outcome log (decision
+D19). Every engine on one snapshot, calibrated or not, shares the one `LineDelayIndex`.
 
 - **Requests.** `POST /api/search` takes a `SearchRequest` (`sprinter_contracts/search.py`):
   `departAfter` or `arriveBy` (exactly one), two different stations, an optional window
@@ -791,7 +803,7 @@ outcome log (decision D19).
   skips one of its stops (those changes: `cancelled`), the itinerary is answered as it was
   sent. `docs/security.md` describes its NS budget and cache.
 - **Reloads.** Every 30 s the API compares the snapshot pointer, the manifest's modification
-  time and the delay model's modification time and size with those of the engine in service.
+  time and both delay models' modification times and sizes with those of the engine in service.
   On a change it builds a new engine in a background thread, runs one warm-up search on it and
   then puts it in service; searches meanwhile use the previous engine. Data that fails to load
   leaves the previous engine in service and is not tried again until it changes. A new engine
