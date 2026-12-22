@@ -40,10 +40,11 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 
 1. **The walk crosses train tracks at a level crossing** (decision M21): the selected path of the
    estimate the change uses (`TransferEstimate.safety_flags`) holds `level_crossing` → `pMake =
-   null`, band `unknown`, driver `level-crossing`, listed before every other reason, whatever
-   the slack and in live mode too. The barriers may close for the very train being run to. A
-   walk that crosses tram tracks only (`tram_tracks`) keeps its chance; the flag is a warning
-   (decision M5). This holds for every change the risk model assesses: a bet's, an official
+   null`, band `unknown`, driver `level-crossing`, first among the risk model's drivers,
+   whatever the slack and in live mode too. On a change of a search's itinerary only the
+   drivers the search adds (`official-only`, `estimate-short`, `boards-after-whistle`) come
+   before it. The barriers may close for the very train being run to. A walk that crosses tram
+   tracks only (`tram_tracks`) keeps its chance; the flag is a warning (decision M5). This holds for every change the risk model assesses: a bet's, an official
    option's and a refined itinerary's.
 2. **No delay model loaded**, or the inbound trip is of **any mode but rail** (metro, tram,
    bus; the delay model covers rail only, decisions R2, D31 and D32) → `pMake = null`, band

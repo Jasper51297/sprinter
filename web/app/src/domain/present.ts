@@ -198,6 +198,68 @@ export function decisiveTransfer(it: Itinerary): TransferLeg | null {
   );
 }
 
+/** A chance's band as the server bands one (docs/risk-model.md): high from 90 %, medium from
+ * 70 %, otherwise low. */
+export function chanceBand(pMake: number): Exclude<RiskBand, 'unknown'> {
+  return pMake >= 0.9 ? 'high' : pMake >= 0.7 ? 'medium' : 'low';
+}
+
+/** Whether a change counts in its bet (decision M3): it is tight, or only an official rule
+ * allows it. */
+export function inBet(leg: TransferLeg): boolean {
+  return leg.tight || leg.risk.drivers.some((d) => d.kind === 'official-only');
+}
+
+/** Drivers the search adds beside a chance without making it unknown. */
+const BESIDE_CHANCE: ReadonlySet<string> = new Set(['boards-after-whistle', 'estimate-short']);
+
+/**
+ * Why a change's chance is unknown: its first driver apart from those the search adds beside a
+ * chance (boarding after the whistle, an estimate longer than the time available). The server
+ * lists the reasons a chance is unknown before its other drivers. Null when the chance is known.
+ */
+export function unknownReason(leg: TransferLeg): RiskDriver | null {
+  if (leg.risk.pMake !== null) {
+    return null;
+  }
+  return leg.risk.drivers.find((d) => !BESIDE_CHANCE.has(d.kind)) ?? null;
+}
+
+/** A bet's chance as a bet card shows it: the chance with its band, and why it is unknown. */
+export interface BetChance {
+  readonly risk: Pick<Risk, 'pMake' | 'band'>;
+  /** The reasons of the bet's changes whose chance is unknown (`unknownReason`), each once. */
+  readonly reasons: readonly RiskDriver[];
+}
+
+/**
+ * The chance of making a bet (decision M3): the server's `bet.pMake`, the product of the chances
+ * of the changes the bet depends on (`inBet`); without a bet (no official option to compare
+ * with), the same product. Unknown, never a number, when any of those changes has an unknown
+ * chance. Null when no change is in the bet.
+ */
+export function betChance(it: Itinerary): BetChance | null {
+  const legs = transferLegs(it).filter(inBet);
+  if (legs.length === 0) {
+    return null;
+  }
+  const reasons: RiskDriver[] = [];
+  for (const leg of legs) {
+    const reason = unknownReason(leg);
+    if (reason !== null && !reasons.some((r) => driverText(r) === driverText(reason))) {
+      reasons.push(reason);
+    }
+  }
+  const product = legs.every((leg) => leg.risk.pMake !== null)
+    ? legs.reduce((p, leg) => p * (leg.risk.pMake ?? 1), 1)
+    : null;
+  const pMake = it.bet === null ? product : it.bet.pMake;
+  return {
+    risk: pMake === null ? { pMake: null, band: 'unknown' } : { pMake, band: chanceBand(pMake) },
+    reasons,
+  };
+}
+
 export function stationName(lookup: SearchLookup, complexIdx: number): string {
   return lookup.complexes[complexIdx]?.name ?? t('results.unknownStation');
 }

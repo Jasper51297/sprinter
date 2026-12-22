@@ -6595,8 +6595,8 @@ bkl,Breukelen,bus 2860580,2,2860580,2992339,heuristic,no-path,,,,,,,,,,
 bkl,Breukelen,bus 2860580,3,2860580,2992340,heuristic,no-path,,,,,,,,,,
 kbry,Breyell,1,2,4220847,4220848,heuristic,unmapped,,,,,,,,,,
 kbry,Breyell,2,1,4220848,4220847,heuristic,unmapped,,,,,,,,,,
-stoparea:617850,Brielselaan,tram 3990460,tram 3990461,3990460,3990461,osm,,20.2,0.00,0.00,0,0,,30.9,22.3,12.6,8.9
-stoparea:617850,Brielselaan,tram 3990461,tram 3990460,3990461,3990460,osm,,20.2,0.00,0.00,0,0,,30.9,22.3,12.6,8.9
+stoparea:617850,Brielselaan,tram 3990460,tram 3990461,3990460,3990461,osm,,20.2,0.00,0.00,0,0,tram_tracks,30.9,22.3,12.6,8.9
+stoparea:617850,Brielselaan,tram 3990461,tram 3990460,3990461,3990460,osm,,20.2,0.00,0.00,0,0,tram_tracks,30.9,22.3,12.6,8.9
 stoparea:615697,Brink,bus 3894908,tram 3980873,3894908,3980873,osm,,43.4,0.00,0.00,0,0,tram_tracks,48.8,35.2,19.8,14.1
 stoparea:615697,Brink,bus 3894908,tram 3981294,3894908,3981294,osm,,4.6,0.00,0.00,0,0,,18.9,13.7,7.7,5.5
 stoparea:615697,Brink,bus 3894909,tram 3980873,3894909,3980873,osm,,48.4,0.00,0.00,0,0,tram_tracks,52.6,38.0,21.4,15.2
@@ -8565,10 +8565,10 @@ gv,Den Haag HS,1,3,3670840,3670841,osm,,18.5,4.50,4.50,0,0,,62.6,43.9,27.7,21.0
 gv,Den Haag HS,1,4,3670840,3670842,osm,,18.5,4.50,4.50,0,0,,62.6,43.9,27.7,21.0
 gv,Den Haag HS,1,5,3670840,3670843,osm,,51.6,4.50,0.00,0,1,lift_only,163.1,142.6,120.6,111.9
 gv,Den Haag HS,1,6,3670840,3670844,osm,,51.6,4.50,0.00,0,1,lift_only,163.1,142.6,120.6,111.9
-gv,Den Haag HS,1,A,3670840,4031129,osm,,59.9,4.50,0.00,0,0,,79.5,57.2,33.2,23.8
-gv,Den Haag HS,1,B,3670840,4118670,osm,,59.9,4.50,0.00,0,0,,79.5,57.2,33.2,23.8
-gv,Den Haag HS,1,C,3670840,4118672,osm,,75.3,4.50,0.00,0,0,,91.3,65.8,38.0,27.2
-gv,Den Haag HS,1,D,3670840,4118671,osm,,75.3,4.50,0.00,0,0,,91.3,65.8,38.0,27.2
+gv,Den Haag HS,1,A,3670840,4031129,osm,,59.9,4.50,0.00,0,0,tram_tracks,79.5,57.2,33.2,23.8
+gv,Den Haag HS,1,B,3670840,4118670,osm,,59.9,4.50,0.00,0,0,tram_tracks,79.5,57.2,33.2,23.8
+gv,Den Haag HS,1,C,3670840,4118672,osm,,75.3,4.50,0.00,0,0,tram_tracks,91.3,65.8,38.0,27.2
+gv,Den Haag HS,1,D,3670840,4118671,osm,,75.3,4.50,0.00,0,0,tram_tracks,91.3,65.8,38.0,27.2
 gv,Den Haag HS,1,H,3670840,3185845,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,1,H,3670840,4031773,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,1,I,3670840,4031774,heuristic,unmapped,,,,,,,,,,
@@ -8582,10 +8582,10 @@ gv,Den Haag HS,3,1,3670841,3670840,osm,,18.5,4.50,4.50,0,0,,62.6,44.2,27.7,21.0
 gv,Den Haag HS,3,4,3670841,3670842,osm,,21.5,0.00,0.00,0,0,,31.9,23.1,13.0,9.2
 gv,Den Haag HS,3,5,3670841,3670843,osm,,20.8,0.00,0.00,1,1,lift_only;rise_estimated,134.0,119.7,109.0,104.2
 gv,Den Haag HS,3,6,3670841,3670844,osm,,20.8,0.00,0.00,1,1,lift_only;rise_estimated,134.0,119.7,109.0,104.2
-gv,Den Haag HS,3,A,3670841,4031129,osm,,78.4,4.50,0.00,0,0,,93.7,67.5,38.9,27.9
-gv,Den Haag HS,3,B,3670841,4118670,osm,,78.4,4.50,0.00,0,0,,93.7,67.5,38.9,27.9
-gv,Den Haag HS,3,C,3670841,4118672,osm,,93.8,4.50,0.00,0,0,,105.5,76.1,43.7,31.3
-gv,Den Haag HS,3,D,3670841,4118671,osm,,93.8,4.50,0.00,0,0,,105.5,76.1,43.7,31.3
+gv,Den Haag HS,3,A,3670841,4031129,osm,,78.4,4.50,0.00,0,0,tram_tracks,93.7,67.5,38.9,27.9
+gv,Den Haag HS,3,B,3670841,4118670,osm,,78.4,4.50,0.00,0,0,tram_tracks,93.7,67.5,38.9,27.9
+gv,Den Haag HS,3,C,3670841,4118672,osm,,93.8,4.50,0.00,0,0,tram_tracks,105.5,76.1,43.7,31.3
+gv,Den Haag HS,3,D,3670841,4118671,osm,,93.8,4.50,0.00,0,0,tram_tracks,105.5,76.1,43.7,31.3
 gv,Den Haag HS,3,H,3670841,3185845,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,3,H,3670841,4031773,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,3,I,3670841,4031774,heuristic,unmapped,,,,,,,,,,
@@ -8599,10 +8599,10 @@ gv,Den Haag HS,4,1,3670842,3670840,osm,,18.5,4.50,4.50,0,0,,62.6,44.2,27.7,21.0
 gv,Den Haag HS,4,3,3670842,3670841,osm,,21.5,0.00,0.00,0,0,,31.9,23.1,13.0,9.2
 gv,Den Haag HS,4,5,3670842,3670843,osm,,20.8,0.00,0.00,1,1,lift_only;rise_estimated,134.0,119.7,109.0,104.2
 gv,Den Haag HS,4,6,3670842,3670844,osm,,20.8,0.00,0.00,1,1,lift_only;rise_estimated,134.0,119.7,109.0,104.2
-gv,Den Haag HS,4,A,3670842,4031129,osm,,78.4,4.50,0.00,0,0,,93.7,67.5,38.9,27.9
-gv,Den Haag HS,4,B,3670842,4118670,osm,,78.4,4.50,0.00,0,0,,93.7,67.5,38.9,27.9
-gv,Den Haag HS,4,C,3670842,4118672,osm,,93.8,4.50,0.00,0,0,,105.5,76.1,43.7,31.3
-gv,Den Haag HS,4,D,3670842,4118671,osm,,93.8,4.50,0.00,0,0,,105.5,76.1,43.7,31.3
+gv,Den Haag HS,4,A,3670842,4031129,osm,,78.4,4.50,0.00,0,0,tram_tracks,93.7,67.5,38.9,27.9
+gv,Den Haag HS,4,B,3670842,4118670,osm,,78.4,4.50,0.00,0,0,tram_tracks,93.7,67.5,38.9,27.9
+gv,Den Haag HS,4,C,3670842,4118672,osm,,93.8,4.50,0.00,0,0,tram_tracks,105.5,76.1,43.7,31.3
+gv,Den Haag HS,4,D,3670842,4118671,osm,,93.8,4.50,0.00,0,0,tram_tracks,105.5,76.1,43.7,31.3
 gv,Den Haag HS,4,H,3670842,3185845,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,4,H,3670842,4031773,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,4,I,3670842,4031774,heuristic,unmapped,,,,,,,,,,
@@ -8616,10 +8616,10 @@ gv,Den Haag HS,5,1,3670843,3670840,osm,,51.6,0.00,4.50,0,1,lift_only,160.1,139.8
 gv,Den Haag HS,5,3,3670843,3670841,osm,,17.0,0.00,4.50,0,1,lift_only,133.5,120.6,109.1,104.7
 gv,Den Haag HS,5,4,3670843,3670842,osm,,17.0,0.00,4.50,0,1,lift_only,133.5,120.6,109.1,104.7
 gv,Den Haag HS,5,6,3670843,3670844,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
-gv,Den Haag HS,5,A,3670843,4031129,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
-gv,Den Haag HS,5,B,3670843,4118670,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
-gv,Den Haag HS,5,C,3670843,4118672,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
-gv,Den Haag HS,5,D,3670843,4118671,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
+gv,Den Haag HS,5,A,3670843,4031129,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
+gv,Den Haag HS,5,B,3670843,4118670,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
+gv,Den Haag HS,5,C,3670843,4118672,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
+gv,Den Haag HS,5,D,3670843,4118671,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
 gv,Den Haag HS,5,H,3670843,3185845,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,5,H,3670843,4031773,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,5,I,3670843,4031774,heuristic,unmapped,,,,,,,,,,
@@ -8633,10 +8633,10 @@ gv,Den Haag HS,6,1,3670844,3670840,osm,,51.6,0.00,4.50,0,1,lift_only,160.1,139.8
 gv,Den Haag HS,6,3,3670844,3670841,osm,,17.0,0.00,4.50,0,1,lift_only,133.5,120.6,109.1,104.7
 gv,Den Haag HS,6,4,3670844,3670842,osm,,17.0,0.00,4.50,0,1,lift_only,133.5,120.6,109.1,104.7
 gv,Den Haag HS,6,5,3670844,3670843,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
-gv,Den Haag HS,6,A,3670844,4031129,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
-gv,Den Haag HS,6,B,3670844,4118670,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
-gv,Den Haag HS,6,C,3670844,4118672,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
-gv,Den Haag HS,6,D,3670844,4118671,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
+gv,Den Haag HS,6,A,3670844,4031129,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
+gv,Den Haag HS,6,B,3670844,4118670,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
+gv,Den Haag HS,6,C,3670844,4118672,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
+gv,Den Haag HS,6,D,3670844,4118671,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
 gv,Den Haag HS,6,H,3670844,3185845,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,6,H,3670844,4031773,heuristic,unmapped,,,,,,,,,,
 gv,Den Haag HS,6,I,3670844,4031774,heuristic,unmapped,,,,,,,,,,
@@ -8646,11 +8646,11 @@ gv,Den Haag HS,6,tram 4031127,3670844,4031127,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,6,tram 4118666,3670844,4118666,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,6,tram 4118668,3670844,4118668,osm,,384.1,0.00,0.00,0,1,lift_only;tram_tracks,400.8,314.5,216.3,179.8
 gv,Den Haag HS,6,tram 4118669,3670844,4118669,osm,,384.1,0.00,0.00,0,1,lift_only;tram_tracks,400.8,314.5,216.3,179.8
-gv,Den Haag HS,A,1,4031129,3670840,osm,,59.9,0.00,4.50,0,0,,76.5,54.4,32.5,24.2
-gv,Den Haag HS,A,3,4031129,3670841,osm,,78.4,0.00,4.50,0,0,,90.7,64.4,38.2,28.3
-gv,Den Haag HS,A,4,4031129,3670842,osm,,78.4,0.00,4.50,0,0,,90.7,64.4,38.2,28.3
-gv,Den Haag HS,A,5,4031129,3670843,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
-gv,Den Haag HS,A,6,4031129,3670844,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
+gv,Den Haag HS,A,1,4031129,3670840,osm,,59.9,0.00,4.50,0,0,tram_tracks,76.5,54.4,32.5,24.2
+gv,Den Haag HS,A,3,4031129,3670841,osm,,78.4,0.00,4.50,0,0,tram_tracks,90.7,64.4,38.2,28.3
+gv,Den Haag HS,A,4,4031129,3670842,osm,,78.4,0.00,4.50,0,0,tram_tracks,90.7,64.4,38.2,28.3
+gv,Den Haag HS,A,5,4031129,3670843,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
+gv,Den Haag HS,A,6,4031129,3670844,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
 gv,Den Haag HS,A,B,4031129,4118670,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 gv,Den Haag HS,A,C,4031129,4118672,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
 gv,Den Haag HS,A,D,4031129,4118671,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
@@ -8663,11 +8663,11 @@ gv,Den Haag HS,A,tram 4031127,4031129,4031127,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,A,tram 4118666,4031129,4118666,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,A,tram 4118668,4031129,4118668,osm,,328.7,0.00,0.00,0,0,tram_tracks,268.2,193.7,109.0,77.5
 gv,Den Haag HS,A,tram 4118669,4031129,4118669,osm,,328.7,0.00,0.00,0,0,tram_tracks,268.2,193.7,109.0,77.5
-gv,Den Haag HS,B,1,4118670,3670840,osm,,59.9,0.00,4.50,0,0,,76.5,54.4,32.5,24.2
-gv,Den Haag HS,B,3,4118670,3670841,osm,,78.4,0.00,4.50,0,0,,90.7,64.4,38.2,28.3
-gv,Den Haag HS,B,4,4118670,3670842,osm,,78.4,0.00,4.50,0,0,,90.7,64.4,38.2,28.3
-gv,Den Haag HS,B,5,4118670,3670843,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
-gv,Den Haag HS,B,6,4118670,3670844,osm,,111.5,0.00,0.00,0,1,lift_only,191.2,163.1,131.1,119.2
+gv,Den Haag HS,B,1,4118670,3670840,osm,,59.9,0.00,4.50,0,0,tram_tracks,76.5,54.4,32.5,24.2
+gv,Den Haag HS,B,3,4118670,3670841,osm,,78.4,0.00,4.50,0,0,tram_tracks,90.7,64.4,38.2,28.3
+gv,Den Haag HS,B,4,4118670,3670842,osm,,78.4,0.00,4.50,0,0,tram_tracks,90.7,64.4,38.2,28.3
+gv,Den Haag HS,B,5,4118670,3670843,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
+gv,Den Haag HS,B,6,4118670,3670844,osm,,111.5,0.00,0.00,0,1,lift_only;tram_tracks,191.2,163.1,131.1,119.2
 gv,Den Haag HS,B,A,4118670,4031129,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
 gv,Den Haag HS,B,C,4118670,4118672,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
 gv,Den Haag HS,B,D,4118670,4118671,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
@@ -8680,11 +8680,11 @@ gv,Den Haag HS,B,tram 4031127,4118670,4031127,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,B,tram 4118666,4118670,4118666,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,B,tram 4118668,4118670,4118668,osm,,328.7,0.00,0.00,0,0,tram_tracks,268.2,193.7,109.0,77.5
 gv,Den Haag HS,B,tram 4118669,4118670,4118669,osm,,328.7,0.00,0.00,0,0,tram_tracks,268.2,193.7,109.0,77.5
-gv,Den Haag HS,C,1,4118672,3670840,osm,,75.3,0.00,4.50,0,0,,88.3,62.9,37.3,27.6
-gv,Den Haag HS,C,3,4118672,3670841,osm,,93.8,0.00,4.50,0,0,,102.5,72.9,43.1,31.7
-gv,Den Haag HS,C,4,4118672,3670842,osm,,93.8,0.00,4.50,0,0,,102.5,72.9,43.1,31.7
-gv,Den Haag HS,C,5,4118672,3670843,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
-gv,Den Haag HS,C,6,4118672,3670844,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
+gv,Den Haag HS,C,1,4118672,3670840,osm,,75.3,0.00,4.50,0,0,tram_tracks,88.3,62.9,37.3,27.6
+gv,Den Haag HS,C,3,4118672,3670841,osm,,93.8,0.00,4.50,0,0,tram_tracks,102.5,72.9,43.1,31.7
+gv,Den Haag HS,C,4,4118672,3670842,osm,,93.8,0.00,4.50,0,0,tram_tracks,102.5,72.9,43.1,31.7
+gv,Den Haag HS,C,5,4118672,3670843,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
+gv,Den Haag HS,C,6,4118672,3670844,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
 gv,Den Haag HS,C,A,4118672,4031129,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
 gv,Den Haag HS,C,B,4118672,4118670,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
 gv,Den Haag HS,C,D,4118672,4118671,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
@@ -8697,11 +8697,11 @@ gv,Den Haag HS,C,tram 4031127,4118672,4031127,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,C,tram 4118666,4118672,4118666,heuristic,no-path,,,,,,,,,,
 gv,Den Haag HS,C,tram 4118668,4118672,4118668,osm,,188.5,0.00,0.00,0,0,tram_tracks,160.4,115.8,65.2,46.3
 gv,Den Haag HS,C,tram 4118669,4118672,4118669,osm,,188.5,0.00,0.00,0,0,tram_tracks,160.4,115.8,65.2,46.3
-gv,Den Haag HS,D,1,4118671,3670840,osm,,75.3,0.00,4.50,0,0,,88.3,62.9,37.3,27.6
-gv,Den Haag HS,D,3,4118671,3670841,osm,,93.8,0.00,4.50,0,0,,102.5,72.9,43.1,31.7
-gv,Den Haag HS,D,4,4118671,3670842,osm,,93.8,0.00,4.50,0,0,,102.5,72.9,43.1,31.7
-gv,Den Haag HS,D,5,4118671,3670843,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
-gv,Den Haag HS,D,6,4118671,3670844,osm,,126.9,0.00,0.00,0,1,lift_only,203.0,171.6,135.9,122.6
+gv,Den Haag HS,D,1,4118671,3670840,osm,,75.3,0.00,4.50,0,0,tram_tracks,88.3,62.9,37.3,27.6
+gv,Den Haag HS,D,3,4118671,3670841,osm,,93.8,0.00,4.50,0,0,tram_tracks,102.5,72.9,43.1,31.7
+gv,Den Haag HS,D,4,4118671,3670842,osm,,93.8,0.00,4.50,0,0,tram_tracks,102.5,72.9,43.1,31.7
+gv,Den Haag HS,D,5,4118671,3670843,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
+gv,Den Haag HS,D,6,4118671,3670844,osm,,126.9,0.00,0.00,0,1,lift_only;tram_tracks,203.0,171.6,135.9,122.6
 gv,Den Haag HS,D,A,4118671,4031129,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
 gv,Den Haag HS,D,B,4118671,4118670,osm,,74.0,0.00,0.00,0,0,tram_tracks,72.3,52.2,29.4,20.9
 gv,Den Haag HS,D,C,4118671,4118672,osm,,10.0,0.00,0.00,0,0,,23.1,16.7,9.4,6.7
@@ -10088,8 +10088,8 @@ stoparea:617456,Eendrachtsplein,2,bus 3989937,3989214,3989937,heuristic,unmapped
 stoparea:617456,Eendrachtsplein,tram 3989370,1,3989370,3989215,heuristic,unmapped,,,,,,,,,,
 stoparea:617456,Eendrachtsplein,tram 3989370,2,3989370,3989214,heuristic,unmapped,,,,,,,,,,
 stoparea:617456,Eendrachtsplein,tram 3989370,tram 3989380,3989370,3989380,osm,,69.9,0.00,0.00,0,0,tram_tracks,69.2,49.9,28.1,20.0
-stoparea:617456,Eendrachtsplein,tram 3989370,tram 3989460,3989370,3989460,osm,,348.4,0.00,0.00,0,0,,283.4,204.7,115.1,81.9
-stoparea:617456,Eendrachtsplein,tram 3989370,tram 3989461,3989370,3989461,osm,,114.3,0.00,0.00,0,0,,103.3,74.6,42.0,29.8
+stoparea:617456,Eendrachtsplein,tram 3989370,tram 3989460,3989370,3989460,osm,,348.4,0.00,0.00,0,0,tram_tracks,283.4,204.7,115.1,81.9
+stoparea:617456,Eendrachtsplein,tram 3989370,tram 3989461,3989370,3989461,osm,,114.3,0.00,0.00,0,0,tram_tracks,103.3,74.6,42.0,29.8
 stoparea:617456,Eendrachtsplein,tram 3989370,tram 3989472,3989370,3989472,osm,,106.4,0.00,0.00,0,0,tram_tracks,97.2,70.2,39.5,28.1
 stoparea:617456,Eendrachtsplein,tram 3989370,tram 3989473,3989370,3989473,osm,,356.1,0.00,0.00,0,0,tram_tracks,289.3,208.9,117.5,83.6
 stoparea:617456,Eendrachtsplein,tram 3989370,bus 3989931,3989370,3989931,heuristic,unmapped,,,,,,,,,,
@@ -10105,7 +10105,7 @@ stoparea:617456,Eendrachtsplein,tram 3989380,bus 3989931,3989380,3989931,heurist
 stoparea:617456,Eendrachtsplein,tram 3989380,bus 3989937,3989380,3989937,heuristic,unmapped,,,,,,,,,,
 stoparea:617456,Eendrachtsplein,tram 3989460,1,3989460,3989215,heuristic,unmapped,,,,,,,,,,
 stoparea:617456,Eendrachtsplein,tram 3989460,2,3989460,3989214,heuristic,unmapped,,,,,,,,,,
-stoparea:617456,Eendrachtsplein,tram 3989460,tram 3989370,3989460,3989370,osm,,348.4,0.00,0.00,0,0,,283.4,204.7,115.1,81.9
+stoparea:617456,Eendrachtsplein,tram 3989460,tram 3989370,3989460,3989370,osm,,348.4,0.00,0.00,0,0,tram_tracks,283.4,204.7,115.1,81.9
 stoparea:617456,Eendrachtsplein,tram 3989460,tram 3989380,3989460,3989380,osm,,303.9,0.00,0.00,0,0,tram_tracks,249.2,179.9,101.2,72.0
 stoparea:617456,Eendrachtsplein,tram 3989460,tram 3989461,3989460,3989461,osm,,205.4,0.00,0.00,0,0,,173.4,125.2,70.4,50.1
 stoparea:617456,Eendrachtsplein,tram 3989460,tram 3989472,3989460,3989472,osm,,215.3,0.00,0.00,0,0,tram_tracks,181.0,130.7,73.5,52.3
@@ -10114,7 +10114,7 @@ stoparea:617456,Eendrachtsplein,tram 3989460,bus 3989931,3989460,3989931,heurist
 stoparea:617456,Eendrachtsplein,tram 3989460,bus 3989937,3989460,3989937,heuristic,unmapped,,,,,,,,,,
 stoparea:617456,Eendrachtsplein,tram 3989461,1,3989461,3989215,heuristic,unmapped,,,,,,,,,,
 stoparea:617456,Eendrachtsplein,tram 3989461,2,3989461,3989214,heuristic,unmapped,,,,,,,,,,
-stoparea:617456,Eendrachtsplein,tram 3989461,tram 3989370,3989461,3989370,osm,,114.3,0.00,0.00,0,0,,103.3,74.6,42.0,29.8
+stoparea:617456,Eendrachtsplein,tram 3989461,tram 3989370,3989461,3989370,osm,,114.3,0.00,0.00,0,0,tram_tracks,103.3,74.6,42.0,29.8
 stoparea:617456,Eendrachtsplein,tram 3989461,tram 3989380,3989461,3989380,osm,,62.2,0.00,0.00,0,0,tram_tracks,63.2,45.7,25.7,18.3
 stoparea:617456,Eendrachtsplein,tram 3989461,tram 3989460,3989461,3989460,osm,,205.4,0.00,0.00,0,0,,173.4,125.2,70.4,50.1
 stoparea:617456,Eendrachtsplein,tram 3989461,tram 3989472,3989461,3989472,osm,,9.9,0.00,0.00,0,0,tram_tracks,23.0,16.6,9.3,6.6
@@ -11325,8 +11325,8 @@ stoparea:617459,Graskruid,bus 3989707,1,3989707,3989189,heuristic,no-path,,,,,,,
 stoparea:617459,Graskruid,bus 3989707,2,3989707,3989188,heuristic,no-path,,,,,,,,,,
 stoparea:617459,Graskruid,bus 3989708,1,3989708,3989189,heuristic,no-path,,,,,,,,,,
 stoparea:617459,Graskruid,bus 3989708,2,3989708,3989188,heuristic,no-path,,,,,,,,,,
-stoparea:624298,Gravenstraat,tram 4031140,tram 4031141,4031140,4031141,osm,,65.7,0.00,0.00,0,0,,65.9,47.6,26.8,19.0
-stoparea:624298,Gravenstraat,tram 4031141,tram 4031140,4031141,4031140,osm,,65.7,0.00,0.00,0,0,,65.9,47.6,26.8,19.0
+stoparea:624298,Gravenstraat,tram 4031140,tram 4031141,4031140,4031141,osm,,65.7,0.00,0.00,0,0,tram_tracks,65.9,47.6,26.8,19.0
+stoparea:624298,Gravenstraat,tram 4031141,tram 4031140,4031141,4031140,osm,,65.7,0.00,0.00,0,0,tram_tracks,65.9,47.6,26.8,19.0
 gk,Grijpskerk,1,2,2861652,2861653,osm,,52.3,0.00,0.00,0,0,level_crossing,55.6,40.2,22.6,16.1
 gk,Grijpskerk,1,bus 4273892,2861652,4273892,heuristic,unmapped,,,,,,,,,,
 gk,Grijpskerk,2,1,2861653,2861652,osm,,52.3,0.00,0.00,0,0,level_crossing,55.6,40.2,22.6,16.1
@@ -13695,8 +13695,8 @@ stoparea:624469,Klaverveld,tram 4031470,tram 4031471,4031470,4031471,osm,,9.0,0.
 stoparea:624469,Klaverveld,tram 4031471,tram 4031470,4031471,4031470,osm,,9.0,0.00,0.00,0,0,tram_tracks,22.3,16.1,9.1,6.4
 stoparea:617564,Kleiweg RET,tram 3989395,tram 3989396,3989395,3989396,osm,,4.4,0.00,0.00,0,0,tram_tracks,18.8,13.6,7.6,5.4
 stoparea:617564,Kleiweg RET,tram 3989396,tram 3989395,3989396,3989395,osm,,4.4,0.00,0.00,0,0,tram_tracks,18.8,13.6,7.6,5.4
-kmr,Klimmen-Ransdaal,1,2,2993259,2993260,osm,,74.8,0.00,0.00,0,0,,72.9,52.7,29.6,21.1
-kmr,Klimmen-Ransdaal,2,1,2993260,2993259,osm,,74.8,0.00,0.00,0,0,,72.9,52.7,29.6,21.1
+kmr,Klimmen-Ransdaal,1,2,2993259,2993260,osm,,74.8,0.00,0.00,0,0,level_crossing,72.9,52.7,29.6,21.1
+kmr,Klimmen-Ransdaal,2,1,2993260,2993259,osm,,74.8,0.00,0.00,0,0,level_crossing,72.9,52.7,29.6,21.1
 stoparea:624295,Kneuterdijk,tram 4031132,tram 4031133,4031132,4031133,osm,,117.9,0.00,0.00,0,0,tram_tracks,106.1,76.6,43.1,30.6
 stoparea:624295,Kneuterdijk,tram 4031132,bus 4031676,4031132,4031676,heuristic,unmapped,,,,,,,,,,
 stoparea:624295,Kneuterdijk,tram 4031132,bus 4031677,4031132,4031677,heuristic,unmapped,,,,,,,,,,
@@ -15835,12 +15835,12 @@ stoparea:617476,Melanchthonweg,2,bus 3989781,3989259,3989781,heuristic,unmapped,
 stoparea:617476,Melanchthonweg,2,bus 3989782,3989259,3989782,heuristic,unmapped,,,,,,,,,,
 stoparea:617476,Melanchthonweg,tram 3989445,1,3989445,3989258,heuristic,no-path,,,,,,,,,,
 stoparea:617476,Melanchthonweg,tram 3989445,2,3989445,3989259,heuristic,no-path,,,,,,,,,,
-stoparea:617476,Melanchthonweg,tram 3989445,tram 3989446,3989445,3989446,osm,,9.2,0.00,0.00,0,0,,22.5,16.2,9.1,6.5
+stoparea:617476,Melanchthonweg,tram 3989445,tram 3989446,3989445,3989446,osm,,9.2,0.00,0.00,0,0,tram_tracks,22.5,16.2,9.1,6.5
 stoparea:617476,Melanchthonweg,tram 3989445,bus 3989781,3989445,3989781,heuristic,unmapped,,,,,,,,,,
 stoparea:617476,Melanchthonweg,tram 3989445,bus 3989782,3989445,3989782,heuristic,unmapped,,,,,,,,,,
 stoparea:617476,Melanchthonweg,tram 3989446,1,3989446,3989258,heuristic,no-path,,,,,,,,,,
 stoparea:617476,Melanchthonweg,tram 3989446,2,3989446,3989259,heuristic,no-path,,,,,,,,,,
-stoparea:617476,Melanchthonweg,tram 3989446,tram 3989445,3989446,3989445,osm,,9.2,0.00,0.00,0,0,,22.5,16.2,9.1,6.5
+stoparea:617476,Melanchthonweg,tram 3989446,tram 3989445,3989446,3989445,osm,,9.2,0.00,0.00,0,0,tram_tracks,22.5,16.2,9.1,6.5
 stoparea:617476,Melanchthonweg,tram 3989446,bus 3989781,3989446,3989781,heuristic,unmapped,,,,,,,,,,
 stoparea:617476,Melanchthonweg,tram 3989446,bus 3989782,3989446,3989782,heuristic,unmapped,,,,,,,,,,
 stoparea:617476,Melanchthonweg,bus 3989781,1,3989781,3989258,heuristic,unmapped,,,,,,,,,,
@@ -15934,13 +15934,13 @@ mdb,Middelburg,bus 4211378,2,4211378,2993437,heuristic,no-path,,,,,,,,,,
 stoparea:617744,Middeldijkerplein,bus 3989913,tram 3990504,3989913,3990504,heuristic,no-path,,,,,,,,,,
 stoparea:617744,Middeldijkerplein,bus 3989913,tram 3990505,3989913,3990505,heuristic,no-path,,,,,,,,,,
 stoparea:617744,Middeldijkerplein,bus 3990317,tram 3990504,3990317,3990504,osm,,538.5,0.00,0.00,1,0,rise_estimated,466.4,327.4,188.8,136.5
-stoparea:617744,Middeldijkerplein,bus 3990317,tram 3990505,3990317,3990505,osm,,545.5,0.00,0.00,1,0,rise_estimated,471.8,331.2,191.0,138.1
+stoparea:617744,Middeldijkerplein,bus 3990317,tram 3990505,3990317,3990505,osm,,545.5,0.00,0.00,1,0,rise_estimated;tram_tracks,471.8,331.2,191.0,138.1
 stoparea:617744,Middeldijkerplein,tram 3990504,bus 3989913,3990504,3989913,heuristic,no-path,,,,,,,,,,
 stoparea:617744,Middeldijkerplein,tram 3990504,bus 3990317,3990504,3990317,osm,,538.3,0.00,0.00,1,0,rise_estimated,466.1,327.4,188.9,136.5
-stoparea:617744,Middeldijkerplein,tram 3990504,tram 3990505,3990504,3990505,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
+stoparea:617744,Middeldijkerplein,tram 3990504,tram 3990505,3990504,3990505,osm,,8.9,0.00,0.00,0,0,tram_tracks,22.2,16.1,9.0,6.4
 stoparea:617744,Middeldijkerplein,tram 3990505,bus 3989913,3990505,3989913,heuristic,no-path,,,,,,,,,,
-stoparea:617744,Middeldijkerplein,tram 3990505,bus 3990317,3990505,3990317,osm,,545.2,0.00,0.00,1,0,rise_estimated,471.5,331.2,191.0,138.0
-stoparea:617744,Middeldijkerplein,tram 3990505,tram 3990504,3990505,3990504,osm,,8.9,0.00,0.00,0,0,,22.2,16.1,9.0,6.4
+stoparea:617744,Middeldijkerplein,tram 3990505,bus 3990317,3990505,3990317,osm,,545.2,0.00,0.00,1,0,rise_estimated;tram_tracks,471.5,331.2,191.0,138.0
+stoparea:617744,Middeldijkerplein,tram 3990505,tram 3990504,3990505,3990504,osm,,8.9,0.00,0.00,0,0,tram_tracks,22.2,16.1,9.0,6.4
 emil,Millingen (bei Rees),1,2,4220797,4220798,heuristic,unmapped,,,,,,,,,,
 emil,Millingen (bei Rees),2,1,4220798,4220797,heuristic,unmapped,,,,,,,,,,
 stoparea:615466,Minervaplein,tram 3980193,tram 3980400,3980193,3980400,osm,,67.3,0.00,0.00,0,0,tram_tracks,67.2,48.5,27.3,19.4

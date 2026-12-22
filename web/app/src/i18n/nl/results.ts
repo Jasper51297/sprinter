@@ -135,6 +135,7 @@ export const results = {
   'results.riskBand.low': 'klein',
   'results.riskBand.unknown': 'onbekend',
   'results.chanceUnknown': 'Kans onbekend',
+  'results.chanceUnknownWhy': 'Waarom de kans onbekend is: {reasons}',
   'results.chancePercent': '{percent}% kans ({band})',
   'results.flag.crowded': 'Vaak druk',
   'results.flag.narrowPlatform': 'Smal perron',

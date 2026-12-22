@@ -12,11 +12,12 @@
   {"platform_id":"2993260","code":"2","mode":"rail","length_m":147.1,"access_points":[{"id":"node/9594145670","position_m":0.0,"lat":50.8659196,"lon":5.889285,"level":null,"kind":"walk"},{"id":"node/2312151237","position_m":88.0,"lat":50.8663958,"lon":5.890288,"level":null,"kind":"walk"}],"axis_start":{"lat":50.8659284,"lon":5.8892745},"axis_end":{"lat":50.866696,"lon":5.8909844},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"2993259","to_platform_id":"2993260","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":74.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]},
-  {"from_platform_id":"2993260","to_platform_id":"2993259","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":[],"geometry":"osm","segments":[{"kind":"walk","length_m":74.8,"rise_m":0.0,"label":"footway","safety_flags":[]}],"from_position_m":0.0,"to_position_m":0.0}]}
+  {"from_platform_id":"2993259","to_platform_id":"2993260","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":74.8,"rise_m":0.0,"label":"footway","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]},
+  {"from_platform_id":"2993260","to_platform_id":"2993259","paths":[{"horizontal_m":74.8,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"walk","length_m":74.8,"rise_m":0.0,"label":"footway","safety_flags":["level_crossing"]}],"from_position_m":0.0,"to_position_m":0.0}]}
  ],
  "unmapped_platforms": [],
  "notes": [
-  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap."
+  "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
+  "2 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1->2, 2->1."
  ]
 }

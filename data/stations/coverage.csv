@@ -153,7 +153,7 @@ stoparea:617515,Breeplein,stoparea:617515,heuristic,4,2,10,0,0,,0,0,0,0,0,0,0,0,
 bremen,Bremen Hbf,stoparea:555449,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0,0,0,0
 bkl,Breukelen,stoparea:18230,osm-partial,8,8,26,2,0,0.00,0,0,0,0,0,0,0,0,0,7,2
 kbry,Breyell,stoparea:18243,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0,0
-stoparea:617850,Brielselaan,stoparea:617850,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0,0
+stoparea:617850,Brielselaan,stoparea:617850,osm-routed,2,2,2,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
 stoparea:615697,Brink,stoparea:615697,osm-routed,4,4,10,10,0,0.00,0,0,0,6,0,0,0,0,0,0,0
 stoparea:615243,Brinkstraat,stoparea:615243,osm-routed,6,6,18,18,0,0.00,0,0,0,10,0,0,0,0,0,0,0
 stoparea:624392,Broekpolder,stoparea:624392,osm-routed,2,2,2,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
@@ -245,7 +245,7 @@ stoparea:624434,Delftsewallen,stoparea:624434,heuristic,2,2,2,0,0,,0,0,0,0,0,0,0
 dz,Delfzijl,stoparea:18309,osm-routed,6,6,10,10,0,0.00,0,0,0,0,0,0,0,0,0,0,0
 dld,Den Dolder,stoparea:18298,osm-partial,5,2,14,2,0,0.00,0,0,0,0,0,0,0,0,0,0,0
 gvc,Den Haag Centraal,stoparea:18217,osm-partial,35,31,1008,820,744,0.91,0,60,0,172,0,4,0,0,20,0,0
-gv,Den Haag HS,stoparea:17971,osm-partial,18,15,300,110,4,0.04,0,36,0,44,0,0,0,0,0,13,5
+gv,Den Haag HS,stoparea:17971,osm-partial,18,15,300,110,4,0.04,0,36,0,84,0,0,0,0,0,13,5
 laa,Den Haag Laan v NOI,stoparea:17901,osm-partial,12,12,130,90,18,0.20,18,62,0,34,0,0,0,0,0,10,3
 gvm,Den Haag Mariahoeve,stoparea:18219,osm-partial,11,9,98,70,34,0.49,10,0,0,56,0,0,0,0,0,9,3
 gvmw,Den Haag Moerwijk,stoparea:18067,osm-partial,7,4,36,12,0,0.00,0,10,0,6,0,0,0,0,0,0,0
@@ -299,7 +299,7 @@ ec,Echt,stoparea:18129,osm-partial,3,2,6,2,0,0.00,0,0,0,0,0,0,0,0,0,0,0
 stoparea:615153,Ecuplein,stoparea:615153,osm-routed,2,2,2,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
 edc,Ede Centrum,stoparea:17943,heuristic,3,3,4,0,0,,0,0,0,0,0,0,0,0,0,2,1
 ed,Ede-Wageningen,stoparea:18127,osm-partial,15,14,100,72,0,0.00,0,0,0,0,1,0,0,0,0,3,1
-stoparea:617456,Eendrachtsplein,stoparea:617456,osm-partial,10,6,88,30,0,0.00,0,0,0,22,0,0,0,0,0,0,0
+stoparea:617456,Eendrachtsplein,stoparea:617456,osm-partial,10,6,88,30,0,0.00,0,0,0,26,0,0,0,0,0,0,0
 edn,Eijsden,stoparea:17937,osm-partial,3,2,6,2,0,0.00,0,0,0,0,0,0,0,0,0,1,1
 stoparea:624386,Eikelenburg,stoparea:624386,heuristic,2,0,2,0,0,,0,0,0,0,0,2,0,0,0,0,0
 ehv,Eindhoven Centraal,stoparea:345454,osm-routed,20,20,198,198,0,0.00,0,0,0,0,0,0,0,0,0,24,6
@@ -367,7 +367,7 @@ stoparea:624259,Goudenregenstraat,stoparea:624259,osm-routed,2,2,2,2,0,0.00,0,0,
 stoparea:624361,Goudriaankade,stoparea:624361,osm-routed,5,5,14,14,0,0.00,0,0,0,8,0,0,0,0,0,0,0
 gbg,Gramsbergen,stoparea:17975,osm-partial,3,2,6,2,0,0.00,0,0,2,0,0,0,0,0,0,0,0
 stoparea:617459,Graskruid,stoparea:617459,osm-partial,4,4,10,2,0,0.00,0,0,0,0,0,0,0,0,0,0,0
-stoparea:624298,Gravenstraat,stoparea:624298,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,0,0
+stoparea:624298,Gravenstraat,stoparea:624298,osm-routed,2,2,2,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
 gk,Grijpskerk,stoparea:17807,osm-partial,3,2,6,2,0,0.00,0,0,2,0,0,0,0,0,0,3,2
 g,Gronau (Westf.),stoparea:489927,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0,0,0,0
 gn,Groningen,stoparea:17808,osm-routed,15,15,154,154,0,0.00,0,0,0,0,0,0,0,0,0,0,0
@@ -531,7 +531,7 @@ hklg,Kirchlengern,stoparea:638993,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0,0
 kbk,Klarenbeek,stoparea:17886,osm-partial,3,3,6,2,0,0.00,0,0,2,0,0,0,0,0,0,2,2
 stoparea:624469,Klaverveld,stoparea:624469,osm-routed,2,2,2,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
 stoparea:617564,Kleiweg RET,stoparea:617564,osm-routed,2,2,2,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
-kmr,Klimmen-Ransdaal,stoparea:17887,osm-routed,2,2,2,2,0,0.00,0,0,0,0,0,0,0,0,0,2,1
+kmr,Klimmen-Ransdaal,stoparea:17887,osm-routed,2,2,2,2,0,0.00,0,0,2,0,0,0,0,0,0,2,1
 stoparea:624295,Kneuterdijk,stoparea:624295,osm-partial,4,2,10,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
 kko,Koblenz Hbf,stoparea:18157,heuristic,3,0,6,0,0,,0,0,0,0,0,0,0,0,0,0,0
 stoparea:618175,Koemarkt,stoparea:618175,osm-partial,5,2,14,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
@@ -645,13 +645,13 @@ emho,Mehrhoog,stoparea:645539,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0,0
 stoparea:617574,Meidoornweide,stoparea:617574,heuristic,3,1,4,0,0,,0,0,0,0,0,0,0,0,0,0,0
 stoparea:617473,Meijersplein / Airport,stoparea:617473,heuristic,4,2,10,0,0,,0,0,0,0,0,0,0,0,0,0,0
 stoparea:632738,Mekelpark,stoparea:632738,osm-partial,6,2,18,2,0,0.00,0,0,0,2,0,4,0,0,0,0,0
-stoparea:617476,Melanchthonweg,stoparea:617476,osm-partial,6,4,28,2,0,0.00,0,0,0,0,0,0,0,0,0,0,0
+stoparea:617476,Melanchthonweg,stoparea:617476,osm-partial,6,4,28,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
 hmel,Melle,stoparea:638983,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0,0
 mp,Meppel,stoparea:17970,osm-partial,10,10,34,2,0,0.00,0,0,0,0,0,0,0,0,0,9,2
 stoparea:615219,Mercatorplein,stoparea:615219,heuristic,4,0,12,0,0,,0,0,0,0,0,0,0,0,0,0,0
 stoparea:624413,Mgr. van Steelaan,stoparea:624413,osm-routed,4,4,10,10,0,0.00,0,0,0,6,0,0,0,0,0,0,0
 mdb,Middelburg,stoparea:18247,osm-partial,7,7,22,6,0,0.00,0,0,0,0,0,0,8,0,0,4,1
-stoparea:617744,Middeldijkerplein,stoparea:617744,osm-partial,4,4,10,6,4,0.67,0,0,0,0,0,0,0,0,0,0,0
+stoparea:617744,Middeldijkerplein,stoparea:617744,osm-partial,4,4,10,6,4,0.67,0,0,0,4,0,0,0,0,0,0,0
 emil,Millingen (bei Rees),stoparea:645538,heuristic,2,0,2,0,0,,0,0,0,0,0,0,0,0,0,0,0
 stoparea:615466,Minervaplein,stoparea:615466,osm-routed,2,2,2,2,0,0.00,0,0,0,2,0,0,0,0,0,0,0
 stoparea:617526,Molenlaan,stoparea:617526,osm-partial,4,2,10,2,0,0.00,0,0,0,0,0,0,0,0,0,0,0

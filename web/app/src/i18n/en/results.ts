@@ -139,6 +139,7 @@ export const results = {
   'results.riskBand.low': 'low',
   'results.riskBand.unknown': 'unknown',
   'results.chanceUnknown': 'Chance unknown',
+  'results.chanceUnknownWhy': 'Why the chance is unknown: {reasons}',
   'results.chancePercent': '{percent} % chance ({band})',
   'results.flag.crowded': 'Often crowded',
   'results.flag.narrowPlatform': 'Narrow platform',
