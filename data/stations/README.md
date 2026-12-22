@@ -52,7 +52,7 @@ without a code last).
 | `horizontal_m` | Walking distance on the flat of the running profile's best path, m |
 | `stairs_up_m`, `stairs_down_m` | Summed rise of the stairs up and down on that path, m |
 | `escalators`, `lifts` | Escalators and lift rides on that path |
-| `flags` | On that path, separated by `;`: the safety flags `level_crossing`, `crowded`, `narrow_platform`; `lift_only` (every path of the pair needs a lift); `rise_estimated` (a stair or escalator rise is estimated from its mapped length); `direction_unknown` (OSM does not say which way a stair or escalator goes) |
+| `flags` | On that path, separated by `;`: the safety flags `level_crossing` (crosses train tracks at a level crossing: rail, light rail or metro; a change over it has an unknown chance), `tram_tracks` (crosses tram tracks only), `crowded`, `narrow_platform`; `lift_only` (every path of the pair needs a lift); `rise_estimated` (a stair or escalator rise is estimated from its mapped length); `direction_unknown` (OSM does not say which way a stair or escalator goes) |
 | `relaxed_s`, `brisk_s`, `running_s`, `sprint_s` | Walking time of each default profile on its own best path, s: the walk on both platforms (`on_platform_default_m` at the profile's flat pace) plus `pathTime`, as the personal model computes them. **Walking only:** getting off, the personal reserve, the door-close lead, ticket gates and calibration are not included. |
 
 ## coverage.csv
@@ -70,7 +70,8 @@ Rows are ordered by station name.
 | `rise_estimated_share` | `rise_estimated` / `routed`, two decimals; empty without routed pairs |
 | `direction_unknown` | Routed pairs whose running best path has a stair or escalator of unknown direction |
 | `lift_only` | Routed pairs that only a lift connects |
-| `level_crossing` | Routed pairs whose running best path crosses tracks at a level crossing |
+| `level_crossing` | Routed pairs whose running best path crosses train tracks at a level crossing |
+| `tram_tracks` | Routed pairs whose running best path crosses tram tracks |
 | `gate_platform_far`, `gate_platform_ambiguous` | Platforms whose OSM match that gate rejected |
 | `gate_sanity`, `gate_detour`, `gate_slow` | Ordered pairs that gate rejected |
 | `stop_boards` | Stop boards on the station's platforms (a board for both directions counts twice) |

@@ -750,6 +750,82 @@ def test_a_road_level_crossing_is_walkable_and_flagged(tmp_path: Path) -> None:
     assert any("level crossing (legal; flagged" in n for n in r.artefact.notes)
 
 
+def _street_over(
+    tmp_path: Path, crossings: list[tuple[dict[str, str] | None, dict[str, str]]]
+) -> build.StationReport:
+    """Platforms 1 (y 0..5) and 2 (y 40..45), joined only by a street at x = 60 that crosses
+    each ``(track tags, node tags)`` in turn at a node so tagged, on a track along y (none
+    when the track tags are None: a crossing node with no mapped track)."""
+    o = OsmXml()
+    a = o.rect(-50, 0, 50, 5, {**PLATFORM, "ref": "1"})[1]
+    b = o.rect(-50, 40, 50, 45, {**PLATFORM, "ref": "2"})[1]
+    street = [a[1], o.node(60, 2)]
+    for i, (track, node_tags) in enumerate(crossings):
+        y = 12 + 10 * i
+        xing = o.node(60, y, node_tags)
+        if track is not None:
+            o.way([o.node(-70, y), xing, o.node(70, y)], track)
+        street.append(xing)
+    o.way([*street, o.node(60, 42), b[2]], {"highway": "residential"})
+    return _build(tmp_path, o, target(platform("A", "1", 0, 2), platform("B", "2", 0, 42)))
+
+
+LEVEL, TRAM = SafetyFlag.LEVEL_CROSSING, SafetyFlag.TRAM_TRACKS
+
+
+@pytest.mark.parametrize(
+    ("track", "node", "flags"),
+    [
+        # train tracks (decision M21): rail, light rail (sneltram, RandstadRail), metro
+        ({"railway": "rail"}, {"railway": "crossing"}, [LEVEL]),
+        ({"railway": "light_rail"}, {"railway": "level_crossing"}, [LEVEL]),
+        ({"railway": "subway"}, {"railway": "crossing"}, [LEVEL]),
+        # tram tracks only, tagged or not, even when the node says level_crossing
+        ({"railway": "tram"}, {}, [TRAM]),
+        ({"railway": "tram"}, {"railway": "level_crossing"}, [TRAM]),
+        ({"railway": "tram"}, {"railway": "tram_level_crossing"}, [TRAM]),
+        # no mapped track: a crossing tag counts as train tracks; a tram crossing tag needs its
+        # tram track
+        (None, {"railway": "crossing"}, [LEVEL]),
+        (None, {"railway": "level_crossing"}, [LEVEL]),
+        (None, {"railway": "tram_crossing"}, []),
+        (None, {}, []),
+    ],
+)
+def test_a_crossing_is_flagged_by_the_tracks_it_crosses(
+    tmp_path: Path, track: dict[str, str] | None, node: dict[str, str], flags: list[SafetyFlag]
+) -> None:
+    r = _street_over(tmp_path, [(track, node)])
+    for a, b in (("A", "B"), ("B", "A")):
+        (path,) = _pair(r, a, b)
+        assert path.safety_flags == flags
+        crossings = [s for s in path.segments if s.kind == SegmentKind.CROSSING]
+        assert [s.safety_flags for s in crossings] == ([flags] if flags else [])
+
+
+def test_a_walk_over_train_and_tram_tracks_carries_both_flags_and_the_tables_count_each(
+    tmp_path: Path,
+) -> None:
+    both = _street_over(
+        tmp_path, [({"railway": "tram"}, {}), ({"railway": "rail"}, {"railway": "crossing"})]
+    )
+    (path,) = _pair(both, "A", "B")
+    assert path.safety_flags == [LEVEL, TRAM]
+    tram = _street_over(tmp_path, [({"railway": "tram"}, {})]).artefact
+    assert any("2 pairs' best running path crosses tram tracks (legal" in n for n in tram.notes)
+    assert not any("level crossing" in n for n in tram.notes)
+    renamed = both.artefact.model_copy(update={"complex_id": "x:y"})
+    out = tables.render_tables([tram, renamed], {})
+    rows = _rows(out[tables.TRANSFER_TIMES])
+    flags = {(r["station"], r["from"], r["to"]): r["flags"] for r in rows}
+    assert flags[("stoparea:test", "1", "2")] == "tram_tracks"
+    assert flags[("x:y", "1", "2")] == "level_crossing;tram_tracks"
+    cov = {
+        r["station"]: (r["level_crossing"], r["tram_tracks"]) for r in _rows(out[tables.COVERAGE])
+    }
+    assert cov == {"stoparea:test": ("0", "2"), "x:y": ("2", "2")}
+
+
 METRO = {"public_transport": "platform", "railway": "platform", "subway": "yes"}
 
 
@@ -986,6 +1062,7 @@ def test_transfer_times_table_has_every_ordered_pair_with_the_engines_seconds(
         "direction_unknown": "0",
         "lift_only": "0",
         "level_crossing": "0",
+        "tram_tracks": "0",
         "gate_platform_far": "0",
         "gate_platform_ambiguous": "0",
         "gate_sanity": "0",

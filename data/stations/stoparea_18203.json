@@ -32,7 +32,7 @@
   "bus 3889321: GTFS has no platform code for bus; matched by mode and proximity to way/715042343 (nearest bus platform (7 m)).",
   "bus 3889322: GTFS has no platform code for bus; matched by mode and proximity to way/715042343 (nearest bus platform (9 m)).",
   "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 3889321, 1->bus 3889322, 2->bus 3889321, 2->bus 3889322, bus 3889321->1, bus 3889321->2, bus 3889322->1, bus 3889322->2.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1.",
+  "2 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1->2, 2->1.",
   "gate platform-ambiguous: bus 2860567: GTFS stops bus 2860567, bus 4220933 are all nearest to OSM platform way/161105881; OSM platform way/161105880, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [2860567]",
   "gate platform-ambiguous: bus 4220933: GTFS stops bus 2860567, bus 4220933 are all nearest to OSM platform way/161105881; OSM platform way/161105880, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4220933]",
   "gate platform-ambiguous: bus 4220934: GTFS stops bus 4220934, bus 4262649 are all nearest to OSM platform way/161105878; OSM platform way/161105880, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4220934]",

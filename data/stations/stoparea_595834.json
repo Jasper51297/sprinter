@@ -44,6 +44,6 @@
   "bus 3924081: GTFS has no platform code for bus; matched by mode and proximity to way/223276023 (nearest bus platform (3 m)).",
   "tram 3924091: GTFS has no platform code for tram; matched by mode and proximity to way/671980449 (nearest tram platform (0 m)).",
   "tram 3924092: GTFS has no platform code for tram; matched by mode and proximity to way/671980450 (nearest tram platform (3 m)).",
-  "10 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): bus 3552536->tram 3924092, bus 3552537->tram 3924091, bus 3896954->tram 3924092, bus 3924081->tram 3924091, tram 3924091->bus 3552537, tram 3924091->bus 3924081, tram 3924091->tram 3924092, tram 3924092->bus 3552536, tram 3924092->bus 3896954, tram 3924092->tram 3924091."
+  "10 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): bus 3552536->tram 3924092, bus 3552537->tram 3924091, bus 3896954->tram 3924092, bus 3924081->tram 3924091, tram 3924091->bus 3552537, tram 3924091->bus 3924081, tram 3924091->tram 3924092, tram 3924092->bus 3552536, tram 3924092->bus 3896954, tram 3924092->tram 3924091."
  ]
 }

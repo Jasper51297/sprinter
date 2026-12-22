@@ -37,6 +37,6 @@
   "tram 3924534: GTFS has no platform code for tram; matched by mode and proximity to way/217991020 (nearest tram platform (6 m)).",
   "bus 3924535: GTFS has no platform code for bus; matched by mode and proximity to way/1255972335 (nearest bus platform (2 m)).",
   "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 3257449->tram 3924533, bus 3257449->tram 3924534, tram 3924533->bus 3257449, tram 3924533->bus 3924535, tram 3924534->bus 3257449, tram 3924534->bus 3924535, bus 3924535->tram 3924533, bus 3924535->tram 3924534.",
-  "6 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): bus 3257444->tram 3924533, bus 3924419->tram 3924533, tram 3924533->bus 3257444, tram 3924533->bus 3924419, tram 3924533->tram 3924534, tram 3924534->tram 3924533."
+  "6 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): bus 3257444->tram 3924533, bus 3924419->tram 3924533, tram 3924533->bus 3257444, tram 3924533->bus 3924419, tram 3924533->tram 3924534, tram 3924534->tram 3924533."
  ]
 }

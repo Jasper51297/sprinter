@@ -42,6 +42,6 @@
   "bus 4274916: GTFS has no platform code for bus; matched by mode and proximity to way/412986749 (nearest bus platform (82 m)).",
   "bus 4274917: GTFS has no platform code for bus; matched by mode and proximity to way/222183808 (nearest bus platform (0 m)).",
   "bus 4274918: GTFS has no platform code for bus; matched by mode and proximity to way/222183808 (nearest bus platform (0 m)).",
-  "16 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 2->bus 4274915, 2->bus 4274916, 2->bus 4274917, 2->bus 4274918, 3->bus 4274915, 3->bus 4274916, 3->bus 4274917, 3->bus 4274918, bus 4274915->2, bus 4274915->3, bus 4274916->2, bus 4274916->3 (+4 more)."
+  "16 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 2->bus 4274915, 2->bus 4274916, 2->bus 4274917, 2->bus 4274918, 3->bus 4274915, 3->bus 4274916, 3->bus 4274917, 3->bus 4274918, bus 4274915->2, bus 4274915->3, bus 4274916->2, bus 4274916->3 (+4 more)."
  ]
 }

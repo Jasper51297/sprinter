@@ -379,6 +379,82 @@ def test_uses_calibration_alpha_for_the_required_pace() -> None:
     assert close(leg.required_pace_mps, (0.9 * 170) / (120 - 8 - 3 - 0.9 * vertical), 9)
 
 
+# -- level crossings (decision M21) -----------------------------------------------------------
+
+
+def _hub_walk(*flags: str) -> BuiltNetwork:
+    """KNOWN, with the walk 5 → 14 carrying ``flags``."""
+    return (
+        hub()
+        .walk(
+            "hub",
+            "5",
+            "14",
+            horizontal_m=150,
+            stairs_down_rise_m=6,
+            stairs_up_rise_m=6,
+            geometry="osm",
+            safety_flags=list(flags),
+        )
+        .build()
+    )
+
+
+def test_a_tight_change_over_a_level_crossing_has_an_unknown_chance() -> None:
+    net = _hub_walk("level_crossing")
+    result = engine_for(net, delay_model=PUNCTUAL).search(query(net, "a", "b", "07:59"))
+    (it,) = result.aggressive
+    (leg,) = transfers(it)
+    assert leg.tight and leg.needed.safety_flags == ("level_crossing",)
+    assert (leg.risk.p_make, leg.risk.band) == (None, "unknown")
+    assert leg.risk.drivers[0].code == "level-crossing"
+    assert it.bet is not None and it.bet.p_make is None and it.bet.expected_saving_s is None
+    # The official option's change over the same walk is unknown too, as bus-time-approximate.
+    (official,) = transfers(result.baseline[0])
+    assert official.risk.p_make is None
+    assert official.risk.drivers[0].code == "level-crossing"
+
+
+def test_crossing_tram_tracks_keeps_the_chance() -> None:
+    net = _hub_walk("tram_tracks")
+    it = engine_for(net, delay_model=PUNCTUAL).search(query(net, "a", "b", "07:59")).aggressive[0]
+    (leg,) = transfers(it)
+    assert leg.needed.safety_flags == ("tram_tracks",)
+    assert leg.risk.p_make is not None and leg.risk.p_make > 0.9
+    assert "level-crossing" not in [d.code for d in leg.risk.drivers]
+    assert it.bet is not None and it.bet.p_make == leg.risk.p_make
+
+
+def test_a_relaxed_change_over_a_level_crossing_leaves_the_bet_known() -> None:
+    """M3: a bet's chance counts its tight changes only. The change at x has ten minutes and
+    crosses train tracks: its own chance is unknown, the bet's is the tight change's."""
+    net = (
+        network()
+        .station("a", "A", ["1"])
+        .station("hub", "Hub", ["5", "14"], standard_change_s=180)
+        .station("x", "X", ["1", "2"], standard_change_s=180)
+        .station("d", "D", ["1"])
+        .trip("IC 1", [("a", "1", "07:59"), ("hub", "5", "08:03")])
+        .trip("IC 2", [("hub", "14", "08:05"), ("x", "1", "08:40")])
+        .trip("IC 3", [("hub", "14", "08:20"), ("x", "1", "08:55")])
+        .trip("IC 5", [("x", "2", "08:50"), ("d", "1", "09:20")])
+        .trip("IC 6", [("x", "2", "09:20"), ("d", "1", "09:50")])
+        .walk("hub", "5", "14", horizontal_m=150, stairs_down_rise_m=6, stairs_up_rise_m=6,
+              geometry="osm")
+        .walk("x", "1", "2", horizontal_m=120, geometry="osm", safety_flags=["level_crossing"])
+        .build()
+    )  # fmt: skip
+    result = engine_for(net, delay_model=PUNCTUAL).search(query(net, "a", "d", "07:59"))
+    (it,) = result.aggressive
+    tight, relaxed = transfers(it)
+    assert tight.tight and not relaxed.tight
+    assert relaxed.needed.safety_flags == ("level_crossing",)
+    assert relaxed.risk.p_make is None and relaxed.risk.drivers[0].code == "level-crossing"
+    assert tight.risk.p_make is not None and tight.risk.p_make > 0.9
+    assert it.bet is not None and it.bet.p_make == tight.risk.p_make
+    assert it.bet.expected_saving_s is not None
+
+
 # -- bet_of and rank --------------------------------------------------------------------------
 
 

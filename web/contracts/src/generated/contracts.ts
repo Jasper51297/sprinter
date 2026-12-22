@@ -66,10 +66,14 @@ export type GeometrySource = 'osm' | 'osm+manual' | 'heuristic';
 /**
  * Places where running is unsafe or discouraged. Shown prominently; pace is not changed.
  *
+ * ``level_crossing``: the walk crosses train tracks (rail, light rail, metro) at grade, where
+ * barriers may close; a change over one has an unknown chance (decision M21).
+ * ``tram_tracks``: the walk crosses tram tracks only, as in a street; a warning only.
+ *
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SafetyFlag".
  */
-export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing';
+export type SafetyFlag = 'crowded' | 'narrow_platform' | 'level_crossing' | 'tram_tracks';
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "SegmentKind".
@@ -107,7 +111,8 @@ export type RiskDriver =
   | RiskDriverBoardsAfterWhistle
   | RiskDriverEstimateShort
   | RiskDriverPositionUnvalidated
-  | RiskDriverBusTimeApproximate;
+  | RiskDriverBusTimeApproximate
+  | RiskDriverLevelCrossing;
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "DelayLevel".
@@ -2080,6 +2085,19 @@ export interface RiskDriverBusTimeApproximate {
    */
   detail: string;
   kind: 'bus-time-approximate';
+  params: NoParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverLevelCrossing".
+ */
+export interface RiskDriverLevelCrossing {
+  code: 'level-crossing';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'level-crossing';
   params: NoParams;
 }
 /**

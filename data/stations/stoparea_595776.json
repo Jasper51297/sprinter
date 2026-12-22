@@ -38,6 +38,6 @@
  "unmapped_platforms": [],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "10 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): B->D, A->D, B->D, A->D, C->D, D->B, D->A, D->B, D->A, D->C."
+  "10 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): B->D, A->D, B->D, A->D, C->D, D->B, D->A, D->B, D->A, D->C."
  ]
 }

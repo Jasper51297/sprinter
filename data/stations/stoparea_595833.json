@@ -30,6 +30,6 @@
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: C->A, C->B, A->C, B->C.",
-  "6 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): E->A, A->E, A->B, D->B, B->A, B->D."
+  "6 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): E->A, A->E, A->B, D->B, B->A, B->D."
  ]
 }

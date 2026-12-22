@@ -29,6 +29,6 @@
   "bus 3888973: unmapped: no OSM bus platform within 150 m.",
   "bus 3888979: unmapped: no OSM bus platform within 150 m.",
   "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: bus 2860440->1, bus 2860440->2, bus 3888973->1, bus 3888973->2, bus 3888979->1, bus 3888979->2, 1->bus 2860440, 1->bus 3888973, 1->bus 3888979, 2->bus 2860440, 2->bus 3888973, 2->bus 3888979.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1."
+  "2 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1->2, 2->1."
  ]
 }

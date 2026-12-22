@@ -14,8 +14,8 @@
   {"platform_id":"3989682","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3989360","to_platform_id":"3989392","paths":[{"horizontal_m":66.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":4.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":59.2,"rise_m":0.0,"label":"Bergse Dorpsstraat (street)","safety_flags":[]},{"kind":"crossing","length_m":2.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":2.8,"to_position_m":1.5}]},
-  {"from_platform_id":"3989392","to_platform_id":"3989360","paths":[{"horizontal_m":66.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":2.9,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]},{"kind":"walk","length_m":59.2,"rise_m":0.0,"label":"Bergse Dorpsstraat (street)","safety_flags":[]},{"kind":"crossing","length_m":4.3,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":1.5,"to_position_m":2.8}]}
+  {"from_platform_id":"3989360","to_platform_id":"3989392","paths":[{"horizontal_m":66.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":4.3,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]},{"kind":"walk","length_m":59.2,"rise_m":0.0,"label":"Bergse Dorpsstraat (street)","safety_flags":[]},{"kind":"crossing","length_m":2.9,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":2.8,"to_position_m":1.5}]},
+  {"from_platform_id":"3989392","to_platform_id":"3989360","paths":[{"horizontal_m":66.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":2.9,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]},{"kind":"walk","length_m":59.2,"rise_m":0.0,"label":"Bergse Dorpsstraat (street)","safety_flags":[]},{"kind":"crossing","length_m":4.3,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":1.5,"to_position_m":2.8}]}
  ],
  "unmapped_platforms": [
   "3989679",
@@ -28,6 +28,6 @@
   "bus 3989679: unmapped: no OSM bus platform within 150 m.",
   "bus 3989682: unmapped: no OSM bus platform within 150 m.",
   "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3989360->bus 3989679, tram 3989360->bus 3989682, tram 3989392->bus 3989679, tram 3989392->bus 3989682, bus 3989679->tram 3989360, bus 3989679->tram 3989392, bus 3989682->tram 3989360, bus 3989682->tram 3989392.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3989360->tram 3989392, tram 3989392->tram 3989360."
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 3989360->tram 3989392, tram 3989392->tram 3989360."
  ]
 }

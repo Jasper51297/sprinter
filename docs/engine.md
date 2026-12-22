@@ -425,6 +425,10 @@ A query names either `depart_after` or `arrive_by`; a `Query` with both or neith
 `docs/risk-model.md` is the specification. In short:
 
 - Risk is **unknown** (`pMake = null`) in these cases:
+  - the selected walk crosses train tracks at a level crossing (its `safety_flags` hold
+    `level_crossing`): the barriers may close for the train being run to (driver
+    `level-crossing`, decision M21, listed first). Crossing tram tracks (`tram_tracks`) is only
+    a warning;
   - no delay model is loaded;
   - the inbound ride is not a train (metro, tram, bus): the delay model covers rail only, so
     this holds in live mode too (driver `no-delay-history.metro`, `.tram`, `.bus`, or

@@ -58,7 +58,7 @@
  ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "28 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 2->F, 2->A, 2->B, 2->C, 2->D, 2->E, 2->G, 3->F, 3->A, 3->B, 3->C, 3->D (+16 more).",
+  "28 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 2->F, 2->A, 2->B, 2->C, 2->D, 2->E, 2->G, 3->F, 3->A, 3->B, 3->C, 3->D (+16 more).",
   "gate platform-ambiguous: bus 4246717: GTFS stops bus 4246717, bus 4274817 are all nearest to OSM platform way/1133798396; OSM platform way/222189114, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4246717]",
   "gate platform-ambiguous: bus 4274817: GTFS stops bus 4246717, bus 4274817 are all nearest to OSM platform way/1133798396; OSM platform way/222189114, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4274817]"
  ]

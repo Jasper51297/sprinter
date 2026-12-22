@@ -58,7 +58,8 @@ export const RISK_DRIVER_PARAMS = {
   "position-unvalidated": [
     "source"
   ],
-  "bus-time-approximate": []
+  "bus-time-approximate": [],
+  "level-crossing": []
 } as const;
 
 /** Every code of an assumption (`TransferEstimate.assumptions[].code`). */

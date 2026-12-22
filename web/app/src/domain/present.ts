@@ -78,9 +78,10 @@ const SAFETY_FLAG_KEY = {
   crowded: 'results.flag.crowded',
   narrow_platform: 'results.flag.narrowPlatform',
   level_crossing: 'results.flag.levelCrossing',
+  tram_tracks: 'results.flag.tramTracks',
 } as const satisfies Record<SafetyFlag, Key>;
 
-/** 'Often crowded', 'Narrow platform', 'Pedestrian level crossing'. */
+/** 'Often crowded', 'Narrow platform', 'Level crossing over train tracks', 'Crosses tram tracks'. */
 export function safetyFlagText(flag: SafetyFlag): string {
   return t(SAFETY_FLAG_KEY[flag]);
 }

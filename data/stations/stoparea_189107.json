@@ -79,7 +79,7 @@
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "24 ordered platform pairs have no OSM path; the engine uses its heuristic for them: D->A, D->B, D->1, D->2, D->3, D->4, D->A, D->B, D->1, D->2, D->3, D->4 (+12 more).",
-  "14 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): C->A, C->A, A->C, A->C, A->B, A->1, A->2, A->3, A->4, B->A, 1->A, 2->A (+2 more).",
+  "14 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): C->A, C->A, A->C, A->C, A->B, A->1, A->2, A->3, A->4, B->A, 1->A, 2->A (+2 more).",
   "24 pairs' best running path has a stair or escalator rise estimated from mapped length (no step_count or levels in OSM); see segment labels: C->A, C->B, C->A, C->B, A->C, A->C, A->1, A->2, A->3, A->4, B->C, B->C (+12 more)."
  ]
 }

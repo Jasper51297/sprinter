@@ -672,8 +672,10 @@ One change, in full:
 - when the change only works by boarding after the whistle (decision M11), the warning
   "You'd board after the whistle: NS doesn't allow this and the doors may already be closing."
   The same sentence appears on the bet card, in the itinerary and in live mode;
-- **safety warnings**, in an amber box (crowded, narrow platform, level crossing), before the
-  numbers. Sprinter only warns; it never slows your pace down for them (decision M5);
+- **safety warnings**, in an amber box (often crowded, narrow platform, level crossing over
+  train tracks, crosses tram tracks), before the numbers. Sprinter never slows your pace down
+  for them (decision M5); a change over a level crossing has an unknown chance, and its risk
+  driver says why (decision M21);
 - available time, the time you need, the slack with its band and meter, the pace you would need
   on the flat (m/s and km/h), the chance with its risk icon (tight changes only), and the official
   change time (or "Change not allowed by official rules"); with coach advice, the numbers of the

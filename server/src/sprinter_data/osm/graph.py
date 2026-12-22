@@ -14,9 +14,14 @@ Areas are crossed in straight lines between the walkable nodes on or inside them
 the line stays inside the area.
 
 Tracks are never crossed except at a mapped level crossing (``railway=crossing`` for
-pedestrians, ``railway=level_crossing`` where a walkable road crosses) or over tram tracks;
-all are flagged ``level_crossing`` (decision M5). A walkway that meets a rail track at any other
-node is cut there and reported.
+pedestrians, ``railway=level_crossing`` where a walkable road crosses) or over tram tracks.
+Every such edge is a ``crossing`` segment, flagged by what it crosses (decisions M5 and M21):
+- ``level_crossing``: a node of a train track (``TRACK_RAILWAYS``: rail, light rail, subway,
+  narrow gauge, monorail), or a node tagged ``railway=crossing|level_crossing`` that lies on no
+  tram track (with no mapped track, the tag alone counts as train tracks);
+- ``tram_tracks``: a node of a tram track only (``railway=tram``), whatever its tags.
+An edge with nodes of both kinds carries both flags. A walkway that meets a train track at any
+other node is cut there and reported.
 """
 
 from __future__ import annotations
@@ -639,6 +644,19 @@ class _Builder:
         na, nb = self.d.nodes[a], self.d.nodes[b]
         return math.dist(self.g.proj.xy(na.lat, na.lon), self.g.proj.xy(nb.lat, nb.lon))
 
+    def _crossing(self, n: int) -> SafetyFlag | None:
+        """What a walkway crosses at OSM node ``n`` (decision M21): ``LEVEL_CROSSING`` for train
+        tracks, ``TRAM_TRACKS`` for tram tracks only, None where it crosses no track. A train
+        track node reaches here only when tagged as a crossing (``_add_flat`` cuts the others)."""
+        railway = self.d.nodes[n].tags.get("railway")
+        if n in self.track_nodes:
+            return SafetyFlag.LEVEL_CROSSING
+        if n in self.tram_nodes:
+            return SafetyFlag.TRAM_TRACKS
+        if railway in LEVEL_CROSSINGS:
+            return SafetyFlag.LEVEL_CROSSING
+        return None
+
     def _add_flat(
         self,
         a: int,
@@ -658,16 +676,11 @@ class _Builder:
                 )
                 self.g.count("blocked_track_nodes")
                 return
-        crossing = any(
-            n in self.track_nodes
-            or n in self.tram_nodes
-            or self.d.nodes[n].tags.get("railway") in LEVEL_CROSSINGS
-            for n in (a, b)
-        )
-        if crossing:
+        crossed = {f for f in (self._crossing(a), self._crossing(b)) if f is not None}
+        if crossed:
             kind = SegmentKind.CROSSING
             label = "level crossing"
-            flags = flags | {SafetyFlag.LEVEL_CROSSING}
+            flags = flags | crossed
         u, v = self.gnode(a, port), self.gnode(b, port)
         self.way_gnodes.setdefault(src, set()).update((u, v))
         for x, y in ((u, v), (v, u)):

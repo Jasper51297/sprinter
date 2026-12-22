@@ -51,7 +51,7 @@
  ],
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
-  "14 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1a->2, 2->1a, 2->C, 2->B, 2->E, 2->D, 2->A, 2->BB, C->2, B->2, E->2, D->2 (+2 more).",
+  "14 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1a->2, 2->1a, 2->C, 2->B, 2->E, 2->D, 2->A, 2->BB, C->2, B->2, E->2, D->2 (+2 more).",
   "gate platform-far: 1b: OSM platform way/1224661237 with ref 1b is 183 m from the GTFS stop (limit 50 m); its pairs use the engine's heuristic [2993594]"
  ]
 }

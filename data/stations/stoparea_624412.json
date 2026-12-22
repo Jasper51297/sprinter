@@ -14,8 +14,8 @@
   {"platform_id":"4031911","code":null,"mode":"bus","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"4031357","to_platform_id":"4031358","paths":[{"horizontal_m":8.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":60.6,"to_position_m":61.9}]},
-  {"from_platform_id":"4031358","to_platform_id":"4031357","paths":[{"horizontal_m":8.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.4,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":61.9,"to_position_m":60.6}]}
+  {"from_platform_id":"4031357","to_platform_id":"4031358","paths":[{"horizontal_m":8.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.4,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":60.6,"to_position_m":61.9}]},
+  {"from_platform_id":"4031358","to_platform_id":"4031357","paths":[{"horizontal_m":8.4,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.4,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":61.9,"to_position_m":60.6}]}
  ],
  "unmapped_platforms": [
   "4031910",
@@ -28,6 +28,6 @@
   "bus 4031910: unmapped: no OSM bus platform within 150 m.",
   "bus 4031911: unmapped: no OSM bus platform within 150 m.",
   "8 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 4031357->bus 4031910, tram 4031357->bus 4031911, tram 4031358->bus 4031910, tram 4031358->bus 4031911, bus 4031910->tram 4031357, bus 4031910->tram 4031358, bus 4031911->tram 4031357, bus 4031911->tram 4031358.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 4031357->tram 4031358, tram 4031358->tram 4031357."
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 4031357->tram 4031358, tram 4031358->tram 4031357."
  ]
 }

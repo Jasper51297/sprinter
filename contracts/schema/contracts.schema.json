@@ -4834,6 +4834,7 @@
           "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
           "inbound-delay.history": "#/$defs/RiskDriverInboundDelayHistory",
           "inbound-delay.realtime": "#/$defs/RiskDriverInboundDelayRealtime",
+          "level-crossing": "#/$defs/RiskDriverLevelCrossing",
           "lift-required": "#/$defs/RiskDriverLiftRequired",
           "model-uncertainty": "#/$defs/RiskDriverModelUncertainty",
           "no-delay-history.bus": "#/$defs/RiskDriverNoDelayHistoryBus",
@@ -4930,6 +4931,9 @@
         },
         {
           "$ref": "#/$defs/RiskDriverBusTimeApproximate"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverLevelCrossing"
         }
       ],
       "title": "RiskDriver"
@@ -5204,6 +5208,34 @@
         "delayS"
       ],
       "title": "RiskDriverInboundDelayRealtimeParams",
+      "type": "object"
+    },
+    "RiskDriverLevelCrossing": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "level-crossing",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "level-crossing",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/NoParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverLevelCrossing",
       "type": "object"
     },
     "RiskDriverLiftRequired": {
@@ -5852,11 +5884,12 @@
       "type": "object"
     },
     "SafetyFlag": {
-      "description": "Places where running is unsafe or discouraged. Shown prominently; pace is not changed.",
+      "description": "Places where running is unsafe or discouraged. Shown prominently; pace is not changed.\n\n``level_crossing``: the walk crosses train tracks (rail, light rail, metro) at grade, where\nbarriers may close; a change over one has an unknown chance (decision M21).\n``tram_tracks``: the walk crosses tram tracks only, as in a street; a warning only.",
       "enum": [
         "crowded",
         "narrow_platform",
-        "level_crossing"
+        "level_crossing",
+        "tram_tracks"
       ],
       "title": "SafetyFlag",
       "type": "string"
