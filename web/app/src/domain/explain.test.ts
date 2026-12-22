@@ -50,6 +50,11 @@ const SAMPLE_PARAMS: Readonly<Record<string, unknown>> = {
   defaultS: 120,
 };
 
+/** Parameters whose sample value depends on the code. */
+const CODE_PARAMS: Readonly<Record<string, Record<string, unknown>>> = {
+  'inbound-delay.line-history': { level: 'line_stop_bucket', samples: 812 },
+};
+
 const params = (names: readonly string[]): Record<string, unknown> =>
   Object.fromEntries(names.map((n) => [n, SAMPLE_PARAMS[n]]));
 
@@ -58,7 +63,10 @@ const driver = (code: string): RiskDriver =>
     kind: code.split('.')[0],
     code,
     detail: 'the server sentence',
-    params: params(RISK_DRIVER_PARAMS[code as keyof typeof RISK_DRIVER_PARAMS]),
+    params: {
+      ...params(RISK_DRIVER_PARAMS[code as keyof typeof RISK_DRIVER_PARAMS]),
+      ...CODE_PARAMS[code],
+    },
   }) as unknown as RiskDriver;
 
 const assumption = (code: string): Assumption =>
@@ -156,6 +164,31 @@ describe('writing explanations', () => {
     expect(riskDriverText(driver('bus-time-approximate'))).toBe(
       'de tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken, dus de kans wordt niet geschat',
     );
+  });
+
+  it("names a metro, tram or bus line's delay history at each level", () => {
+    const history = (level: unknown, bucket: unknown, samples = 812) =>
+      riskDriverText({
+        ...driver('inbound-delay.line-history'),
+        params: { level, samples, bucket },
+      } as unknown as RiskDriver);
+    expect(history('line_stop_bucket', 'weekday-peak')).toBe(
+      'inbound arrival delay (history of this line at this stop on weekdays at peak hours: 812 arrivals in the last 8 weeks)',
+    );
+    expect(history('line_stop', null)).toBe(
+      'inbound arrival delay (history of this line at this stop: 812 arrivals in the last 8 weeks)',
+    );
+    expect(history('line_bucket', 'weekend')).toContain('history of this line at weekends');
+    expect(history('line', null, 1)).toBe(
+      'inbound arrival delay (history of all stops of this line: 1 arrival in the last 8 weeks)',
+    );
+    // A rail level, or a level the app does not know: the server's sentence.
+    expect(history('station', null)).toBe('the server sentence');
+    setLanguageChoice('nl');
+    expect(history('line_stop_bucket', 'weekday-offpeak')).toBe(
+      'aankomstvertraging (historie van deze lijn bij deze halte op werkdagen buiten de spits: 812 aankomsten in de laatste 8 weken)',
+    );
+    expect(history('line', null)).toContain('historie van alle haltes van deze lijn');
   });
 
   it('names the time of day from the bucket, and says "at this time of day" without one', () => {

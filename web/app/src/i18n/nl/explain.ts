@@ -11,6 +11,10 @@ export const explain = {
   'explain.when.unknown': 'op dit moment van de dag',
   'explain.level.station': 'dit station',
   'explain.level.global': 'alle stations',
+  'explain.lineLevel.lineStopBucket': 'deze lijn bij deze halte {when}',
+  'explain.lineLevel.lineStop': 'deze lijn bij deze halte',
+  'explain.lineLevel.lineBucket': 'deze lijn {when}',
+  'explain.lineLevel.line': 'alle haltes van deze lijn',
   'explain.geometry.osm': 'stationskaart van OpenStreetMap',
   'explain.geometry.osmManual': 'stationskaart van OpenStreetMap, met de hand gecontroleerd',
   'explain.geometry.heuristic': 'geschatte indeling van het station',
@@ -18,6 +22,10 @@ export const explain = {
   'explain.driver.inboundDelayHistory': {
     one: 'aankomstvertraging van je trein (historie: {level}, {count} aankomst)',
     other: 'aankomstvertraging van je trein (historie: {level}, {count} aankomsten)',
+  },
+  'explain.driver.inboundDelayLineHistory': {
+    one: 'aankomstvertraging (historie van {level}: {count} aankomst in de laatste 8 weken)',
+    other: 'aankomstvertraging (historie van {level}: {count} aankomsten in de laatste 8 weken)',
   },
   'explain.driver.inboundDelayRealtime': 'je trein heeft {delay} vertraging (live-gegevens)',
   'explain.driver.modelUncertainty': 'overstaptijd ± {sigma} ({geometry})',

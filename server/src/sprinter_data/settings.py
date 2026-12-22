@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from sprinter_contracts.line_delay_model import LINE_DELAY_FILE
 from sprinter_contracts.realtime import OVERLAY_FILE
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -102,6 +103,8 @@ class DataPaths:
         self.archive = data_dir / "archive" / "realtime"
         self.rdt = data_dir / "raw" / "rdt"
         self.delay_model = data_dir / "models" / "delay-model.json"
+        # Metro, tram and bus (decision R5): fitted from this server's archive, never committed.
+        self.line_delay_model = data_dir / "models" / LINE_DELAY_FILE
         self.database = data_dir / "sprinter.db"  # the outcome log (sprinter_api/outcomes.py)
         self.stations = stations_dir if stations_dir is not None else data_dir / "stations"
         self.modes = REPO_ROOT / "config" / "modes.yaml"

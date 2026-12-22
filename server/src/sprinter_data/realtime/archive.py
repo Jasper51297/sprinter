@@ -5,8 +5,10 @@ previous poll (an event), so a day of minute-by-minute polling stays small. Rows
 and written as ``<root>/date=YYYY-MM-DD/<feed>-<HHMMSS>-<n>.parquet`` (partitioned by service
 date); ``compact_day`` merges one day's parts into ``part-0.parquet`` once the day is over.
 
-No server code reads the archive; decision R2 names it as the data source for metro risk.
-Contents are public timetable/realtime data only.
+A day's folder may also hold its line delay summary (a file whose name starts with
+``SUMMARY_PREFIX``, written by ``sprinter_data.delays.line_fit``): it is not part of the
+archive's rows, and ``day_parts`` and ``compact_day`` leave it out. The line delay fit is the
+only reader of the archive (decision R5). Contents are public timetable/realtime data only.
 """
 
 from __future__ import annotations
@@ -40,6 +42,8 @@ SCHEMA: Final = {
     "skipped": pl.Boolean,
 }
 COMPACT_NAME: Final = "part-0.parquet"
+SUMMARY_PREFIX: Final = "line-delays"
+"""Files in a day's folder whose names start with this are summaries, not archive rows."""
 
 _StateKey = tuple[str, str, str, str, int]
 _StateValue = tuple[Any, ...]
@@ -141,10 +145,22 @@ class RealtimeArchive:
         return written
 
 
+def day_folder(root: Path, day: date) -> Path:
+    return root / f"date={day.isoformat()}"
+
+
+def day_parts(folder: Path) -> list[Path]:
+    """The archive's Parquet files of one day's folder (compacted or not), sorted; never its
+    summaries."""
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.glob("*.parquet") if not p.name.startswith(SUMMARY_PREFIX))
+
+
 def compact_day(root: Path, day: date) -> Path | None:
     """Merge every part of one day into a single sorted file. Safe to re-run."""
-    folder = root / f"date={day.isoformat()}"
-    parts = sorted(folder.glob("*.parquet")) if folder.is_dir() else []
+    folder = day_folder(root, day)
+    parts = day_parts(folder)
     if not parts or parts == [folder / COMPACT_NAME]:
         return folder / COMPACT_NAME if parts else None
     frame = pl.concat([pl.read_parquet(p) for p in parts]).sort(

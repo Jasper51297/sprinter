@@ -1,0 +1,645 @@
+"""Delay history of metro, tram and bus lines from the realtime archive (decision R5): day
+summaries, the fit, the model file and the CLI."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import random
+import zipfile
+from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import polars as pl
+import pyarrow as pa
+import pytest
+
+from sprinter_contracts.line_delay_model import (
+    LINE_DELAY_METADATA_KEY,
+    LineDelayModel,
+    line_delay_table,
+)
+from sprinter_contracts.realtime import MAX_DELAY_S, MIN_DELAY_S
+from sprinter_data.delays import line_fit
+from sprinter_data.delays.line_file import (
+    LineModelError,
+    line_model_from_bytes,
+    line_model_table,
+    read_line_entries,
+    read_line_model,
+    write_line_model,
+)
+from sprinter_data.delays.line_fit import (
+    BIN_COLUMNS,
+    LINE_BIN_EDGES_S,
+    SUMMARY_NAME,
+    build_line_model,
+    ensure_summaries,
+    read_feed_lines,
+    summarise_day,
+    summary_is_current,
+)
+from sprinter_data.realtime.archive import SCHEMA, compact_day, day_folder, day_parts
+from sprinter_engine.risk.line import line_of
+from sprinter_engine.time_ams import time_bucket
+
+AMS = ZoneInfo("Europe/Amsterdam")
+TODAY = date(2026, 12, 22)  # a Tuesday
+STOPS = ["s1", "s2", "s3", "m1", "b1", "b2"]
+
+
+def feed_zip(path: Path) -> Path:
+    """A GTFS feed of a few lines: tram GVB:6, metro GVB:53 (GTFS trip ids g53-*), buses
+    QBUZZ:m090 and ARR:23500, rail IFF:IC, a ferry WPD:1 and XX:1 with two route types."""
+    trips = [
+        ("r6", "g6-1", "GVB:6:1"),
+        ("r53", "g53-1", "GVB:53:1"),
+        ("r53", "g53-2", "GVB:53:2"),
+        ("r90", "q-1", "QBUZZ:m090:1"),
+        ("r500", "a-1", "ARR:23500:1"),
+        ("ric", "i-1", "IFF:IC:3567"),
+        ("rf", "f-1", "WPD:1:1"),
+        ("rx0", "x-1", "XX:1:1"),
+        ("rx3", "x-2", "XX:1:2"),
+    ]
+    routes = [
+        ("r6", "0"),
+        ("r53", "1"),
+        ("r90", "3"),
+        ("r500", "3"),
+        ("ric", "2"),
+        ("rf", "4"),
+        ("rx0", "0"),
+        ("rx3", "3"),
+    ]
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(
+            "trips.txt",
+            "route_id,service_id,trip_id,realtime_trip_id\n"
+            + "".join(f"{r},1,{t},{rt}\n" for r, t, rt in trips),
+        )
+        zf.writestr(
+            "routes.txt",
+            "route_id,agency_id,route_type\n" + "".join(f"{r},A,{t}\n" for r, t in routes),
+        )
+        zf.writestr("stops.txt", "stop_id,stop_name\n" + "".join(f"{s},S\n" for s in STOPS))
+    return path
+
+
+def local(day: date, hhmm: str) -> int:
+    h, m = (int(x) for x in hhmm.split(":"))
+    return int(datetime(day.year, day.month, day.day, h, m, tzinfo=AMS).timestamp())
+
+
+def event(
+    day: date,
+    at: int,
+    rt: str | None,
+    stop: str | None,
+    delay: int | None,
+    *,
+    seq: int = 1,
+    gtfs: str | None = "g",
+    feed: str = "tripUpdates",
+    cancelled: bool = False,
+    skipped: bool = False,
+) -> dict[str, Any]:
+    return {
+        "fetched_at": at,
+        "feed": feed,
+        "service_date": day.strftime("%Y%m%d"),
+        "realtime_trip_id": rt,
+        "gtfs_trip_id": gtfs,
+        "train_number": None,
+        "trip_cancelled": cancelled,
+        "stop_index": seq - 1,
+        "seq": seq,
+        "stop_id": stop,
+        "station_code": None,
+        "arrival_delay_s": delay,
+        "departure_delay_s": delay,
+        "scheduled_track": None,
+        "actual_track": None,
+        "skipped": skipped,
+    }
+
+
+def write_day(archive: Path, day: date, rows: list[dict[str, Any]], name: str = "part-0") -> Path:
+    folder = day_folder(archive, day)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.parquet"
+    pl.DataFrame(rows, schema=SCHEMA).write_parquet(path)
+    return path
+
+
+def summary_rows(summary: pl.DataFrame) -> dict[tuple[str, str, str, str], list[int]]:
+    return {
+        (r["mode"], r["line"], r["stop"], r["bucket"]): [r[c] for c in BIN_COLUMNS]
+        for r in summary.to_dicts()
+    }
+
+
+def bin_of(delay: int) -> int:
+    return sum(delay >= e for e in LINE_BIN_EDGES_S[1:-1])
+
+
+def one(delay: int) -> list[int]:
+    out = [0] * len(BIN_COLUMNS)
+    out[bin_of(delay)] = 1
+    return out
+
+
+# ---- one day ------------------------------------------------------------------------------------
+
+
+def test_a_day_summary_keeps_the_last_arrival_of_each_trip_at_each_stop(tmp_path: Path) -> None:
+    feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    day = date(2026, 12, 14)  # Monday
+    peak, offpeak = local(day, "08:00"), local(day, "12:00")
+    rows = [
+        # The last recorded arrival delay wins; a later event without one does not erase it.
+        event(day, peak, "GVB:6:1", "s1", 10, gtfs="g6-1"),
+        event(day, peak + 60, "GVB:6:1", "s1", 70, gtfs="g6-1"),
+        event(day, peak + 120, "GVB:6:1", "s1", None, gtfs="g6-1"),
+        # Out of order in the file: fetched_at decides.
+        event(day, offpeak + 60, "GVB:6:1", "s2", 200, seq=2, gtfs="g6-1"),
+        event(day, offpeak, "GVB:6:1", "s2", -50, seq=2, gtfs="g6-1"),
+        # A trip whose last event at any stop says cancelled is left out entirely.
+        event(day, peak, "GVB:6:2", "s1", 5),
+        event(day, peak + 60, "GVB:6:2", "s2", 5, seq=2, cancelled=True),
+        # A stop whose last event says skipped is left out; the trip's other stops stay.
+        event(day, peak, "QBUZZ:m090:1", "b1", 30),
+        event(day, peak + 60, "QBUZZ:m090:1", "b1", 30, skipped=True),
+        event(day, peak, "QBUZZ:m090:1", "b2", 95, seq=2),
+        # Rail: the train feed, and IFF ids in the other feed, are left out.
+        event(day, peak, "IFF:IC:3567", "s1", 60, feed="trainUpdates"),
+        event(day, peak, "IFF:BST:926619", "b1", 60),
+        # GVB metro comes without a realtime trip id: its GTFS trip gives the line.
+        event(day, peak, None, "m1", -20, gtfs="g53-1"),
+        event(day, peak, None, "m1", 15, gtfs="unknown-trip"),
+        # Other route types, a line of two route types, a line the feed lacks, a stop the feed
+        # lacks, delays out of bounds or missing: left out.
+        event(day, peak, "WPD:1:1", "s1", 0),
+        event(day, peak, "XX:1:1", "s1", 0),
+        event(day, peak, "ZZ:7:1", "s1", 0),
+        event(day, peak, "ARR:23500:1", "nowhere", 0),
+        event(day, peak, "ARR:23500:2", "b1", MIN_DELAY_S - 1),
+        event(day, peak, "ARR:23500:3", "b1", None),
+        event(day, peak, "ARR:23500:4", None, 10),
+        # Kept: an extreme but plausible delay lands in the last bin.
+        event(day, offpeak, "ARR:23500:5", "b1", MAX_DELAY_S),
+        event(day, local(date(2026, 12, 12), "08:00"), "ARR:23500:6", "b1", -1000),
+    ]
+    summary = summarise_day([write_day(tmp_path, day, rows)], day, feed)
+    assert summary.schema == pl.Schema(line_fit.SUMMARY_SCHEMA)
+    assert summary["service_date"].unique().to_list() == [day]
+    got = summary_rows(summary)
+    assert got == {
+        ("tram", "GVB:6", "s1", "weekday-peak"): one(70),
+        ("tram", "GVB:6", "s2", "weekday-offpeak"): one(200),
+        ("bus", "QBUZZ:m090", "b2", "weekday-peak"): one(95),
+        ("metro", "GVB:53", "m1", "weekday-peak"): one(-20),
+        ("bus", "ARR:23500", "b1", "weekday-offpeak"): one(MAX_DELAY_S),
+        ("bus", "ARR:23500", "b1", "weekend"): one(-1000),
+    }
+    assert one(MAX_DELAY_S)[-1] == 1 and one(-1000)[0] == 1  # clipped into the end bins
+    # Slicing the day by trip changes nothing.
+    single = summarise_day([write_day(tmp_path, day, rows)], day, feed, slices=1)
+    assert single.equals(summary)
+
+
+def test_the_feeds_lines_and_their_modes(tmp_path: Path) -> None:
+    feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    assert feed.lines.rows() == [
+        ("ARR:23500", "bus"),
+        ("GVB:53", "metro"),
+        ("GVB:6", "tram"),
+        ("QBUZZ:m090", "bus"),
+    ]
+    assert dict(feed.trips.rows())["g53-2"] == "GVB:53"
+    assert "i-1" not in dict(feed.trips.rows())
+    assert sorted(feed.stops["stop"]) == sorted(STOPS)
+    # The polars rule and the engine's are the same.
+    for rt in ("GVB:6:1", "IFF:IC:1", "GVB:6", ":6:1", "A|B:1:2", "CXX:U020:1", "GVB::1"):
+        frame = pl.DataFrame({"rt": [rt]}).select(line_fit.line_expr("rt"))
+        assert frame.item() == (line_of(rt) if "|" not in rt else None), rt
+
+
+def test_compaction_leaves_a_summary_alone(tmp_path: Path) -> None:
+    feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    day = date(2026, 12, 14)
+    rows = [event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)]
+    write_day(tmp_path, day, rows, "tripUpdates-080000-1")
+    write_day(tmp_path, day, rows, "tripUpdates-080100-2")
+    assert ensure_summaries(tmp_path, [day], feed) == [day]
+    folder = day_folder(tmp_path, day)
+    compact_day(tmp_path, day)
+    assert sorted(p.name for p in folder.iterdir()) == ["line-delays-v1.parquet", "part-0.parquet"]
+    assert day_parts(folder) == [folder / "part-0.parquet"]
+    # The compacted file is newer than the summary, so the summary is written again.
+    assert not summary_is_current(folder)
+    assert ensure_summaries(tmp_path, [day], feed) == [day]
+
+
+# ---- many days -----------------------------------------------------------------------------------
+
+
+def synthetic_archive(archive: Path, seed: int = 1) -> None:
+    """Archive days before ``TODAY``: GVB:6 every day of the last 40 (span 40 ≥ 28), GVB:53 on
+    the last 20 days only (span 20 < 28), QBUZZ:m090 on two days 27 days apart (span 28) with
+    40 arrivals each, ARR:23500 every day but with few arrivals per stop; several events per
+    stop, cancelled trips, skipped stops and rail rows in between."""
+    rng = random.Random(seed)  # noqa: S311 - test data
+    for back in range(1, 41):
+        day = TODAY - timedelta(days=back)
+        rows: list[dict[str, Any]] = []
+        plans: list[tuple[str, str, list[str], int, str | None]] = [
+            ("GVB:6", "g", ["s1", "s2", "s3"], 6, "tram")
+        ]
+        if back <= 20:
+            plans.append(("GVB:53", "g53-1", ["m1"], 4, None))
+        if back in (1, 28):
+            plans.append(("QBUZZ:m090", "q", ["b1", "b2"], 40, "bus"))
+        plans.append(("ARR:23500", "a", ["b1"], 1, "bus"))
+        for line, gtfs, stops, trips, _ in plans:
+            for t in range(trips):
+                rt = None if line == "GVB:53" else f"{line}:{back}{t:03d}"
+                start = local(day, f"{rng.randint(5, 22):02d}:{rng.randint(0, 59):02d}")
+                cancelled = rng.random() < 0.05
+                for k, stop in enumerate(stops):
+                    at = start + 180 * k
+                    for e in range(rng.randint(1, 4)):
+                        delay = rng.choice([None, *range(-400, 1900, 7)])
+                        rows.append(
+                            event(
+                                day,
+                                at + 25 * e,
+                                rt,
+                                stop,
+                                delay,
+                                seq=k + 1,
+                                gtfs=gtfs if line == "GVB:53" else f"{gtfs}{back}{t}",
+                                cancelled=cancelled and k == len(stops) - 1,
+                                skipped=rng.random() < 0.03,
+                            )
+                        )
+        rows.append(event(day, local(day, "09:00"), "IFF:IC:3567", "s1", 60, feed="trainUpdates"))
+        rng.shuffle(rows)
+        half = len(rows) // 2
+        write_day(archive, day, rows[:half], "tripUpdates-000000-1")
+        write_day(archive, day, rows[half:], "tripUpdates-000000-2")
+
+
+def reference_fit(archive: Path, feed_path: Path, *, days: int = 56) -> pl.DataFrame:
+    """The fit computed straight from the archive's rows, in plain Python."""
+    with zipfile.ZipFile(feed_path) as zf:
+        trips = list(
+            pl.read_csv(io.BytesIO(zf.read("trips.txt")), infer_schema=False).iter_rows(named=True)
+        )
+        types = dict(
+            pl.read_csv(io.BytesIO(zf.read("routes.txt")), infer_schema=False)
+            .select("route_id", "route_type")
+            .iter_rows()
+        )
+        stops = set(pl.read_csv(io.BytesIO(zf.read("stops.txt")), infer_schema=False)["stop_id"])
+    route_types: dict[str, set[str]] = defaultdict(set)
+    trip_line: dict[str, str] = {}
+    for t in trips:
+        line = line_of(t["realtime_trip_id"])
+        if line is not None:
+            route_types[line].add(types[t["route_id"]])
+            trip_line[t["trip_id"]] = line
+    modes = {"0": "tram", "1": "metro", "3": "bus"}
+    mode_of = {
+        line: modes[next(iter(ts))]
+        for line, ts in route_types.items()
+        if len(ts) == 1 and next(iter(ts)) in modes
+    }
+    sums: dict[tuple[str, str, str, str], list[int]] = defaultdict(lambda: [0] * len(BIN_COLUMNS))
+    seen: dict[tuple[str, str], list[date]] = defaultdict(list)
+    for back in range(1, days + 1):
+        day = TODAY - timedelta(days=back)
+        parts = day_parts(day_folder(archive, day))
+        if not parts:
+            continue
+        rows = pl.concat([pl.read_parquet(p) for p in parts]).to_dicts()
+        groups: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
+        for r in rows:
+            if r["feed"] == "tripUpdates":
+                groups[(r["realtime_trip_id"], r["gtfs_trip_id"], r["seq"], r["stop_id"])].append(r)
+        last: dict[tuple[Any, ...], dict[str, Any]] = {}
+        cancelled: set[tuple[Any, Any]] = set()
+        for key, events in groups.items():
+            events.sort(key=lambda r: r["fetched_at"])
+            final = events[-1]
+            if final["trip_cancelled"]:
+                cancelled.add(key[:2])
+            delays = [r["arrival_delay_s"] for r in events if r["arrival_delay_s"] is not None]
+            last[key] = {
+                "delay": delays[-1] if delays else None,
+                "skipped": final["skipped"],
+                "at": max(r["fetched_at"] for r in events),
+            }
+        for (rt, gtfs, _, stop), v in last.items():
+            if (rt, gtfs) in cancelled or v["skipped"] or v["delay"] is None or stop is None:
+                continue
+            if not MIN_DELAY_S <= v["delay"] <= MAX_DELAY_S:
+                continue
+            line = line_of(rt) or trip_line.get(gtfs)
+            if line is None or line not in mode_of or stop not in stops:
+                continue
+            key = (mode_of[line], line, stop, time_bucket(v["at"]))
+            sums[key][bin_of(v["delay"])] += 1
+            seen[(mode_of[line], line)].append(day)
+    out: list[dict[str, Any]] = []
+    levels = {
+        "line_stop_bucket": (True, True),
+        "line_stop": (True, False),
+        "line_bucket": (False, True),
+        "line": (False, False),
+    }
+    for level, (with_stop, with_bucket) in levels.items():
+        pooled: dict[tuple[Any, ...], list[int]] = defaultdict(lambda: [0] * len(BIN_COLUMNS))
+        for (mode, line, stop, bucket), c in sums.items():
+            dates = seen[(mode, line)]
+            if (max(dates) - min(dates)).days + 1 < 28:
+                continue
+            key = (mode, line, stop if with_stop else None, bucket if with_bucket else None)
+            pooled[key] = [a + b for a, b in zip(pooled[key], c, strict=True)]
+        for (mode, line, stop, bucket), c in pooled.items():
+            if sum(c) >= 30:
+                out.append(
+                    {
+                        "level": level,
+                        "mode": mode,
+                        "line": line,
+                        "stop": stop,
+                        "bucket": bucket,
+                        "n": sum(c),
+                    }
+                    | dict(zip(BIN_COLUMNS, c, strict=True))
+                )
+    return pl.DataFrame(out).cast({c: pl.Int32 for c in ("n", *BIN_COLUMNS)})
+
+
+def ordered(entries: pl.DataFrame) -> pl.DataFrame:
+    return entries.select("level", "mode", "line", "stop", "bucket", "n", *BIN_COLUMNS).sort(
+        "level", "mode", "line", "stop", "bucket", nulls_last=True
+    )
+
+
+@pytest.fixture(scope="module")
+def archive(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    root = tmp_path_factory.mktemp("archive")
+    synthetic_archive(root / "realtime")
+    return root / "realtime", feed_zip(root / "feed.zip")
+
+
+def test_day_summaries_add_up_to_the_direct_fit(archive: tuple[Path, Path]) -> None:
+    root, feed = archive
+    header, entries = build_line_model(root, TODAY, built_at=1, feed_zip=feed)
+    expected = reference_fit(root, feed)
+    assert ordered(entries).equals(ordered(expected))
+    assert header.days == 40
+    assert (header.first_service_date, header.last_service_date) == ("20261112", "20261221")
+    assert (header.min_days, header.min_samples, header.entries) == (28, 30, entries.height)
+    lines = {(m, ln) for m, ln in entries.select("mode", "line").unique().iter_rows()}
+    # GVB:53 spans 20 days only; QBUZZ:m090 spans exactly 28; ARR:23500 has entries at the
+    # line levels only (too few arrivals per stop and bucket).
+    assert lines == {("tram", "GVB:6"), ("bus", "QBUZZ:m090"), ("bus", "ARR:23500")}
+    arr = entries.filter(pl.col("line") == "ARR:23500")
+    assert set(arr["level"]) <= {"line_stop", "line_bucket", "line"}
+    assert (entries["n"] >= 30).all()
+    # Every entry belongs to one line: no entry across lines or modes.
+    assert entries["line"].null_count() == 0 and set(entries["level"]) == {
+        "line_stop_bucket",
+        "line_stop",
+        "line_bucket",
+        "line",
+    }
+    # Slicing the fit by line changes nothing.
+    paths = [p for _, p in line_fit.summaries_in(root, line_fit.window(TODAY))]
+    assert ordered(line_fit.fit_entries(paths, slices=1)).equals(ordered(entries))
+
+
+def test_back_fill_summarises_only_days_without_a_current_summary(tmp_path: Path) -> None:
+    feed = read_feed_lines(feed_zip(tmp_path / "feed.zip"))
+    archive = tmp_path / "realtime"
+    days = [TODAY - timedelta(days=b) for b in (3, 2, 1)]
+    for day in days:
+        write_day(archive, day, [event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+    assert ensure_summaries(archive, line_fit.window(TODAY), feed) == days
+    assert ensure_summaries(archive, line_fit.window(TODAY), feed) == []
+    # A day whose files changed after its summary is summarised again; a summary of another
+    # format counts as missing.
+    newer = write_day(
+        archive, days[0], [event(days[0], local(days[0], "08:00"), "GVB:6:1", "s1", 99)], "late"
+    )
+    stamp = (day_folder(archive, days[0]) / SUMMARY_NAME).stat().st_mtime_ns + 1000
+    os.utime(newer, ns=(stamp, stamp))
+    pl.DataFrame({"x": [1]}).write_parquet(day_folder(archive, days[2]) / SUMMARY_NAME)
+    assert ensure_summaries(archive, line_fit.window(TODAY), feed) == [days[0], days[2]]
+    redone = pl.read_parquet(day_folder(archive, days[0]) / SUMMARY_NAME)
+    assert int(redone.select(BIN_COLUMNS).sum_horizontal().sum()) == 1  # one trip, one stop
+    # A day that cannot be read is logged and skipped.
+    (day_folder(archive, days[1]) / "part-0.parquet").write_bytes(b"not parquet")
+    assert ensure_summaries(archive, line_fit.window(TODAY), feed) == []
+    assert not any(p.suffix == ".tmp" for p in day_folder(archive, days[1]).iterdir())
+
+
+def test_an_empty_archive_gives_an_empty_model(tmp_path: Path) -> None:
+    header, entries = build_line_model(tmp_path, TODAY, built_at=5)
+    assert (header.days, header.first_service_date, header.entries) == (0, None, 0)
+    out = tmp_path / "model.arrow"
+    write_line_model(out, header, entries)
+    read_header, cols = read_line_model(out)
+    assert read_header == header and len(cols) == 0
+
+
+# ---- the model file ------------------------------------------------------------------------------
+
+
+def small_model() -> tuple[LineDelayModel, pl.DataFrame]:
+    counts = [0] * len(BIN_COLUMNS)
+    counts[6], counts[7] = 25, 15
+    rows = [
+        ("line", "tram", "GVB:6", None, None),
+        ("line_stop", "tram", "GVB:6", "s1", None),
+        ("line_bucket", "tram", "GVB:6", None, "weekend"),
+        ("line_stop_bucket", "bus", "QBUZZ:m090", "b1", "weekday-peak"),
+    ]
+    entries = pl.DataFrame(
+        [
+            {"level": lv, "mode": m, "line": ln, "stop": s, "bucket": b, "n": 40}
+            | dict(zip(BIN_COLUMNS, counts, strict=True))
+            for lv, m, ln, s, b in rows
+        ],
+        schema={
+            "level": pl.String, "mode": pl.String, "line": pl.String, "stop": pl.String,
+            "bucket": pl.String, "n": pl.Int32, **dict.fromkeys(BIN_COLUMNS, pl.Int32),
+        },
+    )  # fmt: skip
+    header = LineDelayModel(
+        built_at=1_797_000_000,
+        source=line_fit.SOURCE,
+        first_service_date="20261101",
+        last_service_date="20261221",
+        days=51,
+        min_days=28,
+        min_samples=30,
+        bin_edges_s=LINE_BIN_EDGES_S,
+        entries=len(rows),
+    )
+    return header, entries
+
+
+def test_the_model_file_round_trips(tmp_path: Path) -> None:
+    header, entries = small_model()
+    path = tmp_path / "models" / "line-delay-model.arrow"
+    write_line_model(path, header, entries)
+    assert not path.with_suffix(".arrow.tmp").exists()
+    read_header, cols = read_line_model(path)
+    assert read_header == header
+    assert [cols.key[i] for i in range(len(cols))] == sorted(
+        [
+            "line|tram|GVB:6||",
+            "line_bucket|tram|GVB:6||weekend",
+            "line_stop|tram|GVB:6|s1|",
+            "line_stop_bucket|bus|QBUZZ:m090|b1|weekday-peak",
+        ]
+    )
+    assert cols.counts.shape == (4, 18) and cols.n.tolist() == [40] * 4
+    again_header, frame = read_line_entries(path)
+    assert again_header == header and ordered(frame).equals(ordered(entries))
+
+
+def test_the_header_is_checked() -> None:
+    header, _ = small_model()
+    data = header.model_dump()
+    LineDelayModel.model_validate(json.loads(header.model_dump_json()))
+    for bad in (
+        {"bin_edges_s": [0, 30, 30]},
+        {"bin_edges_s": [0]},
+        {"bin_edges_s": list(range(70))},
+        {"first_service_date": None},
+        {"first_service_date": "20261231"},
+        {"days": 0},
+        {"min_samples": 0},
+        {"entries": -1},
+        {"source": ""},
+        {"format_version": 2},
+    ):
+        with pytest.raises(ValueError):
+            LineDelayModel.model_validate(data | bad)
+    empty = data | {"first_service_date": None, "last_service_date": None, "days": 0}
+    assert LineDelayModel.model_validate(empty).days == 0
+    with pytest.raises(ValueError):
+        line_delay_table(0)
+
+
+def _bytes(table: pa.Table) -> bytes:
+    sink = pa.BufferOutputStream()
+    with pa.ipc.new_file(sink, table.schema) as writer:
+        writer.write_table(table)
+    return bytes(sink.getvalue().to_pybytes())
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda e: e.with_columns(n=pl.lit(41, dtype=pl.Int32)), "sum to n"),
+        (
+            lambda e: e.with_columns(b0=pl.lit(-1, dtype=pl.Int32), n=pl.lit(39, dtype=pl.Int32)),
+            "negative",
+        ),
+        (lambda e: e.with_columns(level=pl.lit("global")), "level"),
+        (lambda e: e.with_columns(mode=pl.lit("rail")), "mode"),
+        (lambda e: e.with_columns(bucket=pl.lit("night")), "bucket"),
+        (lambda e: e.with_columns(stop=pl.lit("s9")), "stop is given"),
+        (lambda e: e.with_columns(bucket=pl.lit(None, dtype=pl.String)), "bucket is given"),
+        (lambda e: e.with_columns(line=pl.lit("GVB|6")), "'|'"),
+        (lambda e: e.with_columns(line=pl.lit("")), "bytes"),
+        (
+            lambda e: e.with_columns(n=pl.lit(20, dtype=pl.Int32), b6=pl.lit(5, dtype=pl.Int32)),
+            "min_samples",
+        ),
+        (lambda e: pl.concat([e, e.head(1)]), "each key once"),
+    ],
+)
+def test_the_writer_refuses_entries_that_break_the_contract(
+    tmp_path: Path, change: Any, message: str
+) -> None:
+    header, entries = small_model()
+    broken = change(entries)
+    header = header.model_copy(update={"entries": broken.height})
+    with pytest.raises(LineModelError, match=message):
+        write_line_model(tmp_path / "m.arrow", header, broken)
+
+
+def test_the_reader_refuses_broken_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    header, entries = small_model()
+    table = line_model_table(header, entries)
+    path = tmp_path / "m.arrow"
+    with pytest.raises(LineModelError, match="Arrow"):
+        line_model_from_bytes(b"not arrow")
+    with pytest.raises(LineModelError, match="header"):
+        line_model_from_bytes(_bytes(table.replace_schema_metadata({})))
+    bad_json = {LINE_DELAY_METADATA_KEY: '{"format_version": 1}'}
+    with pytest.raises(LineModelError, match="invalid"):
+        line_model_from_bytes(_bytes(table.replace_schema_metadata(bad_json)))
+    meta = table.schema.metadata
+    with pytest.raises(LineModelError, match="schema"):
+        line_model_from_bytes(_bytes(table.drop_columns(["b17"]).replace_schema_metadata(meta)))
+    with pytest.raises(LineModelError, match="entry count"):
+        other = header.model_copy(update={"entries": 3})
+        line_model_from_bytes(
+            _bytes(
+                table.replace_schema_metadata({LINE_DELAY_METADATA_KEY: other.model_dump_json()})
+            )
+        )
+    reversed_rows = table.take(pa.array(range(table.num_rows - 1, -1, -1)))
+    with pytest.raises(LineModelError, match="sorted"):
+        line_model_from_bytes(_bytes(reversed_rows))
+    # Not a regular file, and too large.
+    os.mkfifo(tmp_path / "fifo")
+    with pytest.raises(LineModelError, match="regular"):
+        read_line_model(tmp_path / "fifo")
+    path.write_bytes(_bytes(table))
+    monkeypatch.setattr("sprinter_data.delays.line_file.MAX_LINE_MODEL_BYTES", 100)
+    with pytest.raises(LineModelError, match="too large"):
+        read_line_model(path)
+    with pytest.raises(OSError):
+        read_line_model(tmp_path / "missing.arrow")
+
+
+# ---- the command line ----------------------------------------------------------------------------
+
+
+def test_the_command_line_fits_and_prints_coverage(
+    archive: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, feed = archive
+    out = tmp_path / "line-delay-model.arrow"
+    argv = ["--archive", str(root), "--feed", str(feed), "--out", str(out), "--today", "2026-12-22"]
+    assert line_fit.main(argv) == 0
+    fitted = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert fitted["days"] == 40
+    assert fitted["modes"]["metro"] == {
+        "lines": 0,
+        "entries": {"line_stop_bucket": 0, "line_stop": 0, "line_bucket": 0, "line": 0},
+        "samples": 0,
+    }
+    assert fitted["modes"]["tram"]["lines"] == 1 and fitted["modes"]["bus"]["lines"] == 2
+    assert line_fit.main(["--summary", "--out", str(out)]) == 0
+    assert json.loads(capsys.readouterr().out) == fitted
+    assert line_fit.main([]) == 2
+
+
+def test_the_window_is_the_days_before_today() -> None:
+    days = line_fit.window(TODAY)
+    assert (days[0], days[-1], len(days)) == (date(2026, 10, 27), date(2026, 12, 21), 56)
+    assert datetime(2026, 12, 21, tzinfo=UTC).date() in days

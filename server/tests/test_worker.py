@@ -189,6 +189,60 @@ def test_archive_housekeeping_compacts_past_days(tmp_path: Path) -> None:
     assert [p.name for p in day.iterdir()] == ["part-0.parquet"]
 
 
+def test_archive_housekeeping_writes_the_line_delay_summaries(tmp_path: Path) -> None:
+    from test_line_delays import event, feed_zip, local, write_day
+
+    paths = DataPaths(tmp_path)
+    today = date(2026, 12, 22)
+    days = [date(2026, 12, 21), date(2026, 11, 10), date(2026, 10, 20)]  # the last: too old
+    for day in days:
+        write_day(paths.archive, day, [event(day, local(day, "08:00"), "GVB:6:1", "s1", 10)])
+    jobs.archive_housekeeping(paths, today)  # without the feed: compaction only
+    assert not list(paths.archive.glob("*/line-delays*"))
+    jobs.archive_housekeeping(paths, today, feed=feed_zip(tmp_path / "feed.zip"))
+    written = sorted(p.parent.name for p in paths.archive.glob("*/line-delays-v1.parquet"))
+    assert written == ["date=2026-11-10", "date=2026-12-21"]
+    # An unreadable feed is logged; compaction is done and the job ends normally.
+    (tmp_path / "broken.zip").write_bytes(b"not a zip")
+    jobs.archive_housekeeping(paths, today, feed=tmp_path / "broken.zip")
+
+
+def test_refit_line_delay_model_replaces_the_file_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sprinter_data.delays.line_file import read_line_model
+    from test_line_delays import event, feed_zip, local, write_day
+
+    paths = DataPaths(tmp_path)
+    today = date(2026, 12, 22)
+    for back in range(1, 31):
+        day = date.fromordinal(today.toordinal() - back)
+        rows = [event(day, local(day, "12:00") + k, f"GVB:6:{k}", "s1", 10 * k) for k in range(3)]
+        write_day(paths.archive, day, rows)
+    paths.feeds.mkdir(parents=True)
+    feed_zip(paths.feeds / jobs.FEED_NAME)
+    replaced: list[tuple[str, str]] = []
+    real_replace = os.replace
+
+    def replace(src: Any, dst: Any) -> None:
+        replaced.append((Path(src).name, Path(dst).name))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    jobs.refit_line_delay_model(paths, today)
+    # The 30 day summaries are written first (back-fill), then the model, each by a rename.
+    assert len(replaced) == 31
+    assert replaced[-1] == ("line-delay-model.arrow.tmp", "line-delay-model.arrow")
+    assert not paths.line_delay_model.with_suffix(".arrow.tmp").exists()
+    header, cols = read_line_model(paths.line_delay_model)
+    assert (header.days, header.first_service_date, header.last_service_date) == (
+        30,
+        "20261122",
+        "20261221",
+    )
+    assert len(cols) > 0  # 90 arrivals of tram GVB:6 at s1 over 30 days
+
+
 def test_refit_delay_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     paths = DataPaths(tmp_path)
     paths.rdt.mkdir(parents=True)
@@ -265,6 +319,12 @@ def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.Mon
         raise RuntimeError("archive down")
 
     monkeypatch.setattr(worker, "monthly", monthly)
+
+    def line_model() -> None:
+        calls.append("line model")
+        raise RuntimeError("archive down")
+
+    monkeypatch.setattr(worker, "line_model", line_model)
     monkeypatch.setattr(worker_main, "POLL_EVERY_S", 0.01)
 
     async def tick() -> None:
@@ -277,6 +337,8 @@ def test_worker_run_bootstraps_and_stops(tmp_path: Path, monkeypatch: pytest.Mon
     asyncio.run(asyncio.wait_for(worker.run(), timeout=5))
     assert calls[:2] == ["nightly", "monthly"]
     assert calls.count("tick") >= 2
+    # Without a line delay model it is fitted in the background, while polling goes on.
+    assert calls.count("line model") == 1
 
 
 def test_worker_start_skips_the_build_for_a_current_snapshot(
@@ -291,6 +353,9 @@ def test_worker_start_skips_the_build_for_a_current_snapshot(
     calls: list[str] = []
     monkeypatch.setattr(worker, "nightly", lambda: calls.append("nightly"))
     monkeypatch.setattr(worker, "monthly", lambda: calls.append("monthly"))
+    worker.paths.line_delay_model.parent.mkdir(parents=True, exist_ok=True)
+    worker.paths.line_delay_model.write_bytes(b"")  # a line model exists: not fitted at start
+    monkeypatch.setattr(worker, "line_model", lambda: calls.append("line model"))
 
     async def tick() -> None:
         worker.stop.set()
@@ -325,11 +390,29 @@ def test_worker_nightly_and_monthly_call_jobs(
     monkeypatch.setattr(
         jobs, "build_daily_snapshot", lambda *a, **k: calls.append(f"build {k}") or "id"
     )
-    monkeypatch.setattr(jobs, "archive_housekeeping", lambda *a: calls.append("housekeeping"))
+    monkeypatch.setattr(
+        jobs, "archive_housekeeping", lambda *a, **k: calls.append(f"housekeeping {k}")
+    )
     monkeypatch.setattr(jobs, "refit_delay_model", lambda *a: calls.append("refit"))
+    monkeypatch.setattr(jobs, "refit_line_delay_model", lambda *a: calls.append("line refit"))
     worker.nightly()
     worker.monthly()
-    assert calls == ["dl", "build {'days': 5}", "housekeeping", "refit"]
+    assert calls == [
+        "dl",
+        "build {'days': 5}",
+        "housekeeping {'feed': PosixPath('f')}",
+        "refit",
+        "line refit",
+    ]
+
+    # A failed rail refit still refits the lines (and the failure is raised for the log).
+    def rail_down(*a: Any) -> None:
+        raise RuntimeError("rdt down")
+
+    monkeypatch.setattr(jobs, "refit_delay_model", rail_down)
+    with pytest.raises(RuntimeError, match="rdt down"):
+        worker.monthly()
+    assert calls[-1] == "line refit" and calls.count("line refit") == 2
 
 
 def test_a_snapshot_of_another_builder_version_is_rebuilt(tmp_path: Path) -> None:

@@ -84,6 +84,7 @@ export type SegmentKind = 'platform' | 'walk' | 'stairs' | 'escalator' | 'lift' 
  */
 export type RiskDriver =
   | RiskDriverInboundDelayHistory
+  | RiskDriverInboundDelayLineHistory
   | RiskDriverInboundDelayRealtime
   | RiskDriverModelUncertainty
   | RiskDriverHeuristicGeometryNoOutcomes
@@ -113,6 +114,11 @@ export type RiskDriver =
  * via the `definition` "DelayLevel".
  */
 export type DelayLevel = 'series_station_bucket' | 'station_bucket' | 'station' | 'global';
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LineDelayLevel".
+ */
+export type LineDelayLevel = 'line_stop_bucket' | 'line_stop' | 'line_bucket' | 'line';
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "Coverage".
@@ -1690,6 +1696,28 @@ export interface RiskDriverInboundDelayHistoryParams {
 }
 /**
  * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverInboundDelayLineHistory".
+ */
+export interface RiskDriverInboundDelayLineHistory {
+  code: 'inbound-delay.line-history';
+  /**
+   * The English sentence.
+   */
+  detail: string;
+  kind: 'inbound-delay';
+  params: RiskDriverInboundDelayLineHistoryParams;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "RiskDriverInboundDelayLineHistoryParams".
+ */
+export interface RiskDriverInboundDelayLineHistoryParams {
+  bucket: ('weekday-peak' | 'weekday-offpeak' | 'weekend') | null;
+  level: LineDelayLevel;
+  samples: number;
+}
+/**
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
  * via the `definition` "RiskDriverInboundDelayRealtime".
  */
 export interface RiskDriverInboundDelayRealtime {
@@ -2477,6 +2505,51 @@ export interface ImportResult {
  */
 export interface InviteCreate {
   validHours?: number;
+}
+/**
+ * The header of the line delay model file: what the entries were fitted from and how.
+ *
+ * This interface was referenced by `SprinterContracts`'s JSON-Schema
+ * via the `definition` "LineDelayModel".
+ */
+export interface LineDelayModel {
+  /**
+   * k+1 strictly increasing edges in seconds -> k bins. Delays outside are clipped into the first/last bin.
+   *
+   * @minItems 2
+   * @maxItems 65
+   */
+  bin_edges_s: [number, number, ...number[]];
+  /**
+   * UTC seconds since 1970-01-01. Never a naive local time.
+   */
+  built_at: number;
+  /**
+   * Service days the fit read.
+   */
+  days: number;
+  /**
+   * Rows in the table.
+   */
+  entries: number;
+  /**
+   * The first service date of the archive the fit read; null when it read none.
+   */
+  first_service_date: string | null;
+  format_version: 1;
+  /**
+   * The last service date of the archive the fit read; null when it read none.
+   */
+  last_service_date: string | null;
+  /**
+   * A line has entries only when its arrivals span at least this many service days (first to last, both counted).
+   */
+  min_days: number;
+  /**
+   * Every entry holds at least this many arrivals.
+   */
+  min_samples: number;
+  source: string;
 }
 /**
  * An invite or recovery link's token, shown once (the server keeps only its SHA-256).

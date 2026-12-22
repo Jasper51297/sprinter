@@ -29,10 +29,17 @@ def _checked_info(zf: zipfile.ZipFile, name: str) -> zipfile.ZipInfo:
     return info
 
 
-def read_member(zf: zipfile.ZipFile, name: str) -> pl.DataFrame:
-    """Read a (small) GTFS table into memory, all columns as strings."""
+def read_member(
+    zf: zipfile.ZipFile, name: str, columns: Sequence[str] | None = None
+) -> pl.DataFrame:
+    """Read a (small) GTFS table into memory, all columns as strings; only ``columns`` when
+    given (each must exist)."""
     with zf.open(_checked_info(zf, name)) as fh:
-        return pl.read_csv(io.BytesIO(fh.read()), infer_schema=False)
+        return pl.read_csv(
+            io.BytesIO(fh.read()),
+            infer_schema=False,
+            columns=None if columns is None else list(columns),
+        )
 
 
 def active_services(zf: zipfile.ZipFile, dates: list[date]) -> pl.DataFrame:

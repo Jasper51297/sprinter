@@ -8,6 +8,11 @@ export const RISK_DRIVER_PARAMS = {
     "samples",
     "bucket"
   ],
+  "inbound-delay.line-history": [
+    "level",
+    "samples",
+    "bucket"
+  ],
   "inbound-delay.realtime": [
     "delayS"
   ],
