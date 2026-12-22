@@ -706,6 +706,10 @@ legend {
   margin: 0.25rem 0;
 }
 
+.chance-why {
+  margin: 0.25rem 0;
+}
+
 .estimate-label {
   font-size: 0.8rem;
   font-style: italic;
@@ -943,6 +947,16 @@ legend {
 .live-reason {
   font-size: 1.35rem;
   font-weight: 750;
+  margin: 0 0 0.75rem;
+}
+
+/* Beside the verdict, in the verdict's own high-contrast colours, boxed so it cannot be missed. */
+.live-warning {
+  font-size: 1.35rem;
+  font-weight: 800;
+  border: 3px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
   margin: 0 0 0.75rem;
 }
 

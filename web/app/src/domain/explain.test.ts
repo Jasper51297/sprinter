@@ -158,6 +158,16 @@ describe('writing explanations', () => {
     );
   });
 
+  it('says why a change over a level crossing has no chance', () => {
+    expect(riskDriverText(driver('level-crossing'))).toBe(
+      "this walk crosses train tracks at a level crossing: the barriers may close for the train you're running to",
+    );
+    setLanguageChoice('nl');
+    expect(riskDriverText(driver('level-crossing'))).toBe(
+      'deze looproute steekt het spoor over bij een overweg: de slagbomen kunnen dichtgaan voor de trein die je wilt halen',
+    );
+  });
+
   it('names the time of day from the bucket, and says "at this time of day" without one', () => {
     const history = (bucket: unknown, level = 'station_bucket') =>
       riskDriverText({

@@ -54,6 +54,8 @@ export const explain = {
     "the train's position {source} is not yet validated against where trains stop, so the chance is not estimated",
   'explain.driver.busTimeApproximate':
     "the bus's time at this stop is an estimate: it may leave early, so the chance is not estimated",
+  'explain.driver.levelCrossing':
+    "this walk crosses train tracks at a level crossing: the barriers may close for the train you're running to",
   'explain.driver.estimateShort': 'your estimate needs {short} more than the time available',
   'explain.driver.boardsAfterWhistle':
     'boarding {into} into the last {lead} before departure: the operator does not allow it and the doors may already be closing',

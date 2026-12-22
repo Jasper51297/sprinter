@@ -36,6 +36,6 @@
   "bus 3893079: GTFS has no platform code for bus; matched by mode and proximity to way/1528172672 (nearest bus platform (1 m)).",
   "bus 3893080: GTFS has no platform code for bus; matched by mode and proximity to way/1528172672 (nearest bus platform (13 m)).",
   "bus 4284774: GTFS has no platform code for bus; matched by mode and proximity to way/1528172672 (nearest bus platform (4 m)).",
-  "8 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 1->bus 3893079, 1->bus 3893080, 1->bus 4284774, 2->1, bus 3893079->1, bus 3893080->1, bus 4284774->1."
+  "8 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1->2, 1->bus 3893079, 1->bus 3893080, 1->bus 4284774, 2->1, bus 3893079->1, bus 3893080->1, bus 4284774->1."
  ]
 }

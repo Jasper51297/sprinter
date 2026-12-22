@@ -150,6 +150,7 @@ const DRIVER: { readonly [C in RiskDriverCode]: (p: DriverParams<C>) => string }
   'position-unvalidated': (p) =>
     t('explain.driver.positionUnvalidated', { source: positionFrom(p.source) }),
   'bus-time-approximate': () => t('explain.driver.busTimeApproximate'),
+  'level-crossing': () => t('explain.driver.levelCrossing'),
 };
 
 /** Where a train's position comes from, in a sentence. */

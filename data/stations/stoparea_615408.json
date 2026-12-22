@@ -13,8 +13,8 @@
   {"platform_id":"3980977","code":null,"mode":"bus","length_m":21.8,"access_points":[{"id":"node/2020337473","position_m":10.2,"lat":52.3692464,"lon":4.8443423,"level":null,"kind":"walk"}],"axis_start":{"lat":52.369245,"lon":4.8441922},"axis_end":{"lat":52.369248,"lon":4.8445134},"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3980794","to_platform_id":"3980948","paths":[{"horizontal_m":8.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":81.3,"to_position_m":73.2}]},
-  {"from_platform_id":"3980948","to_platform_id":"3980794","paths":[{"horizontal_m":8.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":73.2,"to_position_m":81.3}]}
+  {"from_platform_id":"3980794","to_platform_id":"3980948","paths":[{"horizontal_m":8.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":81.3,"to_position_m":73.2}]},
+  {"from_platform_id":"3980948","to_platform_id":"3980794","paths":[{"horizontal_m":8.0,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.0,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":73.2,"to_position_m":81.3}]}
  ],
  "unmapped_platforms": [],
  "notes": [
@@ -23,6 +23,6 @@
   "tram 3980948: GTFS has no platform code for tram; matched by mode and proximity to way/191458078 (nearest tram platform (3 m)).",
   "bus 3980977: GTFS has no platform code for bus; matched by mode and proximity to way/191458080 (nearest bus platform (5 m)).",
   "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3980794->bus 3980977, tram 3980948->bus 3980977, bus 3980977->tram 3980794, bus 3980977->tram 3980948.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3980794->tram 3980948, tram 3980948->tram 3980794."
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 3980794->tram 3980948, tram 3980948->tram 3980794."
  ]
 }

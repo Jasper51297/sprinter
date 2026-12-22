@@ -26,7 +26,7 @@
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "bus 4274461: GTFS has no platform code for bus; matched by mode and proximity to way/1310928627 (nearest bus platform (1 m)).",
   "4 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->bus 4274461, 2->bus 4274461, bus 4274461->1, bus 4274461->2.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 2->1.",
+  "2 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1->2, 2->1.",
   "gate platform-ambiguous: bus 4274462: GTFS stops bus 4274462, bus 4274463 are all nearest to OSM platform way/1310928626; OSM platform way/1310928628, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4274462]",
   "gate platform-ambiguous: bus 4274463: GTFS stops bus 4274462, bus 4274463 are all nearest to OSM platform way/1310928626; OSM platform way/1310928628, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4274463]"
  ]

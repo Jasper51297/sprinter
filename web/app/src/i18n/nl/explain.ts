@@ -55,6 +55,8 @@ export const explain = {
     'de positie van de trein {source} is nog niet getoetst aan waar treinen stoppen, dus de kans wordt niet geschat',
   'explain.driver.busTimeApproximate':
     'de tijd van de bus bij deze halte is een schatting: hij kan eerder vertrekken, dus de kans wordt niet geschat',
+  'explain.driver.levelCrossing':
+    'deze looproute steekt het spoor over bij een overweg: de slagbomen kunnen dichtgaan voor de trein die je wilt halen',
   'explain.driver.estimateShort': 'je schatting heeft {short} meer nodig dan de beschikbare tijd',
   'explain.driver.boardsAfterWhistle':
     'instappen {into} binnen de laatste {lead} voor vertrek: de vervoerder staat dat niet toe en de deuren kunnen al sluiten',

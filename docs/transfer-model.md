@@ -373,9 +373,12 @@ finite and within its bounds.
 - **`escalators`:** in travel order. `direction` is the direction you travel. A path may only use
   an escalator in its running direction; when the direction is unknown, assume both.
 - **`lifts`:** the number of lift rides.
-- **`safety_flags`:** the union of the segments' flags (crowded, narrow platform, level
-  crossing). Only legal pedestrian ways are routed; a pedestrian level crossing is legal, but
-  always flagged.
+- **`safety_flags`:** the union of the segments' flags: `crowded`, `narrow_platform`,
+  `level_crossing` (the path crosses train tracks at grade: rail, light rail or metro) and
+  `tram_tracks` (it crosses tram tracks only). Only legal pedestrian ways are routed; a level
+  crossing is legal, but always flagged. A change whose selected path has `level_crossing` has
+  an unknown chance (`docs/risk-model.md`, decision M21); the other flags are warnings only
+  (decision M5).
 - **`segments`:** ordered, for the transfer-detail view.
 - **`from_position_m` / `to_position_m`:** where the path leaves A and reaches B, as positions
   along the platforms' axes (the axis of `AccessPoint.position_m`, from `axis_start` to

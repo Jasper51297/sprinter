@@ -2,8 +2,10 @@
 import type { Itinerary, SearchLookup, SearchView } from '@sprinter/contracts';
 import type { Epoch } from '../engine/api.ts';
 import {
+  betChance,
   boardsAfterWhistle,
   decisiveTransfer,
+  driverText,
   estimateLabel,
   itinerarySafetyFlags,
   riskText,
@@ -104,6 +106,9 @@ export function BetCard(props: {
   const { it, index } = props;
   const mode = props.mode ?? 'depart-after';
   const decisive = decisiveTransfer(it);
+  // The bet's own chance (decision M3), never the decisive change's alone.
+  const chance = betChance(it);
+  const unknown = chance !== null && chance.risk.pMake === null;
   const flags = itinerarySafetyFlags(it);
   const titleId = `bet-${index}-title`;
   return (
@@ -134,11 +139,11 @@ export function BetCard(props: {
           </div>
           <div>
             <dt>{t('results.chance')}</dt>
-            <dd className={decisive?.risk.pMake == null ? 'unknown' : undefined}>
-              {decisive !== null && (
-                <RiskIcon band={decisive.risk.band} known={decisive.risk.pMake !== null} />
+            <dd className={chance === null || unknown ? 'unknown' : undefined}>
+              {chance !== null && (
+                <RiskIcon band={chance.risk.band} known={chance.risk.pMake !== null} />
               )}
-              {decisive === null ? '—' : riskText(decisive.risk)}
+              {chance === null ? '—' : riskText(chance.risk)}
             </dd>
           </div>
           <div>
@@ -150,6 +155,11 @@ export function BetCard(props: {
             <dd>{expectedText(it, mode)}</dd>
           </div>
         </dl>
+        {unknown && chance.reasons.length > 0 && (
+          <p className="chance-why" data-testid="chance-why">
+            {t('results.chanceUnknownWhy', { reasons: chance.reasons.map(driverText).join('; ') })}
+          </p>
+        )}
         {flags.length > 0 && (
           <p className="flag-line">
             {t('results.warningFlags', { flags: flags.map(safetyFlagText).join(', ') })}

@@ -21,11 +21,16 @@ above ``length_m`` beyond the platform's end (a point on an area beyond the plat
 
 
 class SafetyFlag(StrEnum):
-    """Places where running is unsafe or discouraged. Shown prominently; pace is not changed."""
+    """Places where running is unsafe or discouraged. Shown prominently; pace is not changed.
+
+    ``level_crossing``: the walk crosses train tracks (rail, light rail, metro) at grade, where
+    barriers may close; a change over one has an unknown chance (decision M21).
+    ``tram_tracks``: the walk crosses tram tracks only, as in a street; a warning only."""
 
     CROWDED = "crowded"
     NARROW_PLATFORM = "narrow_platform"
     LEVEL_CROSSING = "level_crossing"
+    TRAM_TRACKS = "tram_tracks"
 
 
 class GeometrySource(StrEnum):

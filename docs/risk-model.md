@@ -38,7 +38,15 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
 
 ## Evaluation (engine)
 
-1. **No delay model loaded**, or the inbound trip is of **any mode but rail** (metro, tram,
+1. **The walk crosses train tracks at a level crossing** (decision M21): the selected path of the
+   estimate the change uses (`TransferEstimate.safety_flags`) holds `level_crossing` → `pMake =
+   null`, band `unknown`, driver `level-crossing`, first among the risk model's drivers,
+   whatever the slack and in live mode too. On a change of a search's itinerary only the
+   drivers the search adds (`official-only`, `estimate-short`, `boards-after-whistle`) come
+   before it. The barriers may close for the very train being run to. A walk that crosses tram
+   tracks only (`tram_tracks`) keeps its chance; the flag is a warning (decision M5). This holds for every change the risk model assesses: a bet's, an official
+   option's and a refined itinerary's.
+2. **No delay model loaded**, or the inbound trip is of **any mode but rail** (metro, tram,
    bus; the delay model covers rail only, decisions R2, D31 and D32) → `pMake = null`, band
    `unknown`, driver `no-delay-history` (variant `no-model`, `metro`, `tram`, `bus`, or
    `other-mode` with the mode as a parameter). This holds in live mode too: a realtime delay
@@ -47,7 +55,7 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    its published time there is an estimate and it may leave early → `pMake = null`, band
    `unknown`, driver `bus-time-approximate`, whatever the slack and in live mode too. Only the
    boarding stop counts; an onward trip of another mode keeps its chance at such a stop.
-2. **Heuristic geometry with fewer than one logged outcome** for the pair: the calibration's
+3. **Heuristic geometry with fewer than one logged outcome** for the pair: the calibration's
    age-weighted counts summed over the time buckets are below 1 (`KNOWN_GEOMETRY_OUTCOMES`), so one
    years-old outcome is not enough → `pMake = null`, band `unknown`, driver `heuristic-geometry`. **The only path needs a lift**
    (decision M4) → `pMake = null`, band `unknown`, driver `lift-required`. **The estimate uses a
@@ -56,7 +64,7 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    agreeing items; `docs/transfer-model.md`) → `pMake = null`, band `unknown`, driver
    `position-unvalidated`, one per source. Only an itinerary refined with the trains' positions
    has such an estimate.
-3. Otherwise, use the most specific entry with `n ≥ 30`: series_station_bucket → station_bucket
+4. Otherwise, use the most specific entry with `n ≥ 30`: series_station_bucket → station_bucket
    → station, else the global entry (with any `n > 0`). With no usable entry at all →
    `pMake = null`, driver `no-delay-history`.
    - `D` = inbound arrival delay in **whole minutes**, as the archive records it. A bin 60 s wide
@@ -68,13 +76,13 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    - `pMake = P(D + E ≤ slack) = Σ over whole minutes d: P(D = d) × Φ((slack − d) / σ_E)`
      (an exact sum; no quadrature).
    - Onward delay is ignored (conservative).
-4. **Bands:** p ≥ 0.9 `high`, p ≥ 0.7 `medium`, otherwise `low`.
-5. **Live mode:** `D` is the realtime delay (a point value), and the residual σ is 30 s. The
+5. **Bands:** p ≥ 0.9 `high`, p ≥ 0.7 `medium`, otherwise `low`.
+6. **Live mode:** `D` is the realtime delay (a point value), and the residual σ is 30 s. The
    engine passes realtime only when the update covers the inbound arrival at the transfer stop
    (a delay given there or at an earlier stop) and is at most 60 s old (decision M9). The
    available time already uses realtime times, so `pMake = Φ(slack / √(σ_model² + 30²))`. Older
    data falls back to the history above, with the driver `realtime-stale`.
-6. **Drivers** are always listed, most important first, e.g.:
+7. **Drivers** are always listed, most important first, e.g.:
    - `inbound-delay` (when the delay term dominates)
    - `model-uncertainty`
    - `platform-change-likely` (`p_platform_change ≥ 0.15`; an inbound train only: the share
@@ -100,7 +108,7 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    Baseline (pass 1) transfers, including those of a `fallbackFrom` itinerary, are always
    judged with your profile *as if it respected the whistle*, so their risk does not change with
    the switch.
-7. **Codes** (decision D27). Each driver has a `code` and `params` next to its English `detail`
+8. **Codes** (decision D27). Each driver has a `code` and `params` next to its English `detail`
    (`sprinter_contracts/texts.py` lists them with their types; numbers are the rounded ones the
    sentence shows):
 
@@ -113,6 +121,7 @@ which turns it into `pMake`). Decisions R1–R4 are in `docs/decisions.md`.
    | `no-delay-history.no-model`, `no-delay-history.metro`, `no-delay-history.tram`, `no-delay-history.bus`, `no-delay-history.no-entry` | none |
    | `no-delay-history.other-mode` | `mode` (the inbound trip's mode, e.g. `ferry`) |
    | `bus-time-approximate` | none |
+   | `level-crossing` | none |
    | `platform-not-confirmed`, `lift-required`, `official-change-not-allowed`, `onward-may-wait` | none |
    | `platform-change-likely` | `percent` |
    | `realtime-stale` | `ageS` |
@@ -140,13 +149,16 @@ freeBet                 = every F_i exists and F_i ≤ baselineArrival
 ```
 
 An itinerary without a `baselineArrival` has no bet (`null`). In a depart-after query
-`lateIfMissedS` is always null.
+`lateIfMissedS` is always null. A change that is neither tight nor official-only does not enter
+the bet, whatever its own chance: a relaxed change over a level crossing (`level-crossing`) or
+onto a bus at an estimated time (`bus-time-approximate`) leaves the bet's chance known.
 
 **A fallback carries no risk.** `F_i` is the arrival of the fallback's journey as planned; its own
 changes are official-style ones (the conservative model) and get no chance, so the bet counts a
 fallback as certain. In particular, a fallback whose first boarding is a bus at a stop that is
 not a timing point (where an onward bus would get `bus-time-approximate`) is not flagged: neither
-the fallback nor the bet says that this bus may leave that stop early. A fallback boards only
+the fallback nor the bet says that this bus may leave that stop early. Likewise, a fallback's
+change over a level crossing (where a change would get `level-crossing`) counts as certain. A fallback boards only
 trips of the modes the search chose (decision D34).
 
 **Arrive by** (decision D24). The reference is the latest official option: the latest pass-1

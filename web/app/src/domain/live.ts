@@ -13,6 +13,11 @@
  *    that estimate exists (or if none can be made), the best possible answer is TIGHT.
  * 4. Otherwise: slack < 0 → NO-GO; slack < 30 s → TIGHT; else GO.
  * 5. A side without live data (e.g. metro, which has no train number) caps the answer at TIGHT.
+ * 7. The verdict reads the slack only. A change whose chance is unknown for a reason live data
+ *    cannot settle carries a warning beside it (`LiveTarget.warnings`, shown with the verdict):
+ *    its walk crosses train tracks at a level crossing, where the barriers may close for the
+ *    train you are running to (decision M21), or it boards a bus at a stop where the bus's time
+ *    is an estimate and it may leave early (decision D32).
  *
  * "Slack" = (onward departure − inbound arrival) − the time you need. The time you need is your
  * own personal estimate (`TransferLeg.personalNeeded`, never NS's official time), so it includes
@@ -21,6 +26,7 @@
  */
 import {
   OUTCOME_LIMITS,
+  type TransferLeg,
   type LiveContext,
   type LiveRequest,
   type LiveResponse,
@@ -58,6 +64,39 @@ export interface LiveTarget {
   readonly doorLeadS: Seconds;
   /** The profile's whistle setting (decision M11); `neededS` includes the lead only when true. */
   readonly respectDoorCloseLead: boolean;
+  /** What makes this change's chance unknown whatever the live data says (`liveWarnings`). */
+  readonly warnings: readonly LiveWarning[];
+}
+
+/** A reason a change's chance is unknown that live mode shows beside its verdict (rule 7). */
+export type LiveWarning = 'level-crossing' | 'bus-time-approximate';
+
+/**
+ * The warnings of a change: `level-crossing` when the walk of your estimate or of the time the
+ * change uses crosses train tracks at a level crossing (safety flag `level_crossing`), and
+ * `bus-time-approximate` when its risk carries that driver (an onward bus at a stop where its
+ * time is an estimate).
+ */
+export function liveWarnings(leg: TransferLeg): LiveWarning[] {
+  const walks = [leg.needed, leg.personalNeeded ?? leg.needed];
+  const out: LiveWarning[] = [];
+  if (walks.some((e) => e.safetyFlags.includes('level_crossing'))) {
+    out.push('level-crossing');
+  }
+  if (leg.risk.drivers.some((d) => d.kind === 'bus-time-approximate')) {
+    out.push('bus-time-approximate');
+  }
+  return out;
+}
+
+const WARNING_KEY = {
+  'level-crossing': 'live.warning.levelCrossing',
+  'bus-time-approximate': 'live.warning.busTimeApproximate',
+} as const satisfies Record<LiveWarning, Key>;
+
+/** A live warning in the active language: what it is, and that the chance is unknown. */
+export function liveWarningText(w: LiveWarning): string {
+  return t(WARNING_KEY[w]);
 }
 
 export type Verdict = 'GO' | 'TIGHT' | 'NO-GO' | 'STALE';

@@ -14,9 +14,21 @@ Areas are crossed in straight lines between the walkable nodes on or inside them
 the line stays inside the area.
 
 Tracks are never crossed except at a mapped level crossing (``railway=crossing`` for
-pedestrians, ``railway=level_crossing`` where a walkable road crosses) or over tram tracks;
-all are flagged ``level_crossing`` (decision M5). A walkway that meets a rail track at any other
-node is cut there and reported.
+pedestrians, ``railway=level_crossing`` where a walkable road crosses) or over tram tracks.
+Every such edge is a ``crossing`` segment, flagged by what it crosses (decisions M5 and M21):
+- ``level_crossing``: a node of a train track (``TRACK_RAILWAYS``: rail, light rail, subway,
+  narrow gauge, monorail); a node of a tram track only that is mapped with barriers
+  (``crossing:barrier`` in ``CROSSING_BARRIERS``); or a node tagged
+  ``railway=crossing|level_crossing`` that lies on no tram track (with no mapped track, the tag
+  alone counts as train tracks);
+- ``tram_tracks``: any other node of a tram track only (``railway=tram``).
+An edge with nodes of both kinds carries both flags. A walkway that meets a train track at any
+other node is cut there and reported.
+
+A flat edge (a linear way's, or a straight line across an area) that crosses a track segment
+without sharing a node with it, both at grade on the same plane (``_at_grade_together``), gets
+the same flag: ``level_crossing`` for a train track, ``tram_tracks`` for a tram track. Such an
+edge keeps its kind, label and length.
 """
 
 from __future__ import annotations
@@ -40,6 +52,7 @@ from .geo import (
     point_in_polygon,
     principal_axis,
     segment_within,
+    segments_cross,
 )
 from .model import OsmData, Way, element_key
 from .overrides import StationOverrides, empty_overrides
@@ -80,6 +93,8 @@ MIN_RISE_M = 1.0
 MAX_ESTIMATED_RISE_M = 8.0
 AREA_LINKS_PER_NODE = 12
 LEVEL_CROSSINGS = frozenset({"crossing", "level_crossing"})  # railway=* where tracks are crossed
+CROSSING_BARRIERS = frozenset({"yes", "full", "half", "double_half"})  # crossing:barrier=*
+TRACK_CELL_M = 20.0  # grid cell of the track segment index
 # Words in segment labels that mark estimated numbers (read back by quality.marks).
 RISE_ESTIMATED = "rise estimated from length"
 DIRECTION_UNKNOWN = "direction unknown"
@@ -324,6 +339,40 @@ def _same_plane(a: Mapping[str, str], b: Mapping[str, str]) -> bool:
     return ya is None or yb is None or ya == yb
 
 
+def _at_grade_together(a: Mapping[str, str], b: Mapping[str, str]) -> bool:
+    """Are two ways that cross in the plan provably on one plane at grade (decision M21)?
+    Neither is a tunnel, underground, below ground or a bridge, their layers are equal (a
+    missing ``layer`` is 0), and so are their ``level`` values (a missing ``level`` is 0; a way
+    on several levels is not on one plane). Stricter than ``_same_plane``: a crossing is only
+    flagged where nothing suggests the two pass over each other."""
+    if _below(a) or _below(b) or _above(a) or _above(b):
+        return False
+    if (_explicit_layer(a) or 0) != (_explicit_layer(b) or 0):
+        return False
+    la, lb = _level_values(a) or [0.0], _level_values(b) or [0.0]
+    return len(la) == 1 and la == lb
+
+
+def _cells(a: Point, b: Point) -> Iterable[tuple[int, int]]:
+    """The ``TRACK_CELL_M`` grid cells of the bounding box of segment a-b."""
+    x0, x1 = sorted((a[0], b[0]))
+    y0, y1 = sorted((a[1], b[1]))
+    for cx in range(math.floor(x0 / TRACK_CELL_M), math.floor(x1 / TRACK_CELL_M) + 1):
+        for cy in range(math.floor(y0 / TRACK_CELL_M), math.floor(y1 / TRACK_CELL_M) + 1):
+            yield (cx, cy)
+
+
+@dataclass(frozen=True)
+class _TrackSegment:
+    """One segment of a train or tram track, for ``_Builder._tracks_crossed``."""
+
+    nodes: frozenset[int]
+    a: Point
+    b: Point
+    flag: SafetyFlag
+    tags: Mapping[str, str]
+
+
 def _port_key(tags: Mapping[str, str], fallback: str) -> str:
     lv = _level_values(tags)
     if len(lv) == 1:
@@ -391,6 +440,8 @@ class _Builder:
         self.ports: dict[int, dict[str, int]] = {}  # elevator OSM node -> port key -> graph id
         self.track_nodes: set[int] = set()
         self.tram_nodes: set[int] = set()
+        # track segments by grid cell (TRACK_CELL_M): crossings without a shared node
+        self.track_cells: dict[tuple[int, int], list[_TrackSegment]] = {}
         self.elevators: set[int] = set()
         # flat walkable ways / areas through each OSM node: (source key, tags)
         self.node_planes: dict[int, list[tuple[str, Mapping[str, str]]]] = {}
@@ -440,8 +491,10 @@ class _Builder:
             rw = t.get("railway")
             if rw in TRACK_RAILWAYS:
                 self.track_nodes.update(w.nodes)
+                self._index_track(w, SafetyFlag.LEVEL_CROSSING)
             elif rw in ON_STREET_TRACKS:
                 self.tram_nodes.update(w.nodes)
+                self._index_track(w, SafetyFlag.TRAM_TRACKS)
         for n in d.nodes.values():
             if n.tags.get("highway") == "elevator" and self._osm_ok("node", n.id):
                 self.elevators.add(n.id)
@@ -633,11 +686,61 @@ class _Builder:
         if wov is not None and wov.length_m is not None and sum(seg_len) > 0:
             scale = wov.length_m / sum(seg_len)
         for (a, b), length in zip(itertools.pairwise(nodes), seg_len, strict=True):
-            self._add_flat(a, b, port, kind, length * scale, label, src, flags, manual)
+            self._add_flat(a, b, port, kind, length * scale, label, src, flags, manual, t)
 
     def _dist(self, a: int, b: int) -> float:
         na, nb = self.d.nodes[a], self.d.nodes[b]
         return math.dist(self.g.proj.xy(na.lat, na.lon), self.g.proj.xy(nb.lat, nb.lon))
+
+    def _crossing(self, n: int) -> SafetyFlag | None:
+        """What a walkway crosses at OSM node ``n`` (decision M21): ``LEVEL_CROSSING`` for train
+        tracks, and for tram tracks only where the node is mapped with barriers;
+        ``TRAM_TRACKS`` for other tram tracks only; None where it crosses no track. Train tracks
+        win over tram tracks at a node of both. A train track node reaches here only when
+        tagged as a crossing (``_add_flat`` cuts the others)."""
+        tags = self.d.nodes[n].tags
+        railway = tags.get("railway")
+        if n in self.track_nodes:
+            return SafetyFlag.LEVEL_CROSSING
+        if n in self.tram_nodes:
+            if tags.get("crossing:barrier") in CROSSING_BARRIERS:
+                return SafetyFlag.LEVEL_CROSSING  # barriers, as at a level crossing of a train
+            return SafetyFlag.TRAM_TRACKS
+        if railway in LEVEL_CROSSINGS:
+            return SafetyFlag.LEVEL_CROSSING
+        return None
+
+    def _index_track(self, w: Way, flag: SafetyFlag) -> None:
+        for a, b in itertools.pairwise(w.nodes):
+            if a not in self.d.nodes or b not in self.d.nodes:
+                continue
+            pa, pb = self._xy(a), self._xy(b)
+            seg = _TrackSegment(frozenset((a, b)), pa, pb, flag, w.tags)
+            for cell in _cells(pa, pb):
+                self.track_cells.setdefault(cell, []).append(seg)
+
+    def _xy(self, osm_id: int) -> Point:
+        n = self.d.nodes[osm_id]
+        return self.g.proj.xy(n.lat, n.lon)
+
+    def _tracks_crossed(self, a: int, b: int, tags: Mapping[str, str]) -> frozenset[SafetyFlag]:
+        """The flags of the track segments that the walk edge between OSM nodes ``a`` and ``b``
+        (of a way or area with ``tags``) crosses without sharing a node, at grade on the same
+        plane (``_at_grade_together``). Touching a track at the edge's end does not count
+        (``geo.segments_cross``)."""
+        pa, pb = self._xy(a), self._xy(b)
+        found: set[SafetyFlag] = set()
+        seen: set[int] = set()
+        for cell in _cells(pa, pb):
+            for seg in self.track_cells.get(cell, ()):
+                if id(seg) in seen or seg.flag in found:
+                    continue
+                seen.add(id(seg))
+                if a in seg.nodes or b in seg.nodes or not _at_grade_together(tags, seg.tags):
+                    continue
+                if segments_cross(pa, pb, seg.a, seg.b):
+                    found.add(seg.flag)
+        return frozenset(found)
 
     def _add_flat(
         self,
@@ -650,6 +753,7 @@ class _Builder:
         src: str,
         flags: frozenset[SafetyFlag],
         manual: bool,
+        tags: Mapping[str, str],
     ) -> None:
         for n in (a, b):
             if n in self.track_nodes and self.d.nodes[n].tags.get("railway") not in LEVEL_CROSSINGS:
@@ -658,16 +762,11 @@ class _Builder:
                 )
                 self.g.count("blocked_track_nodes")
                 return
-        crossing = any(
-            n in self.track_nodes
-            or n in self.tram_nodes
-            or self.d.nodes[n].tags.get("railway") in LEVEL_CROSSINGS
-            for n in (a, b)
-        )
-        if crossing:
+        crossed = {f for f in (self._crossing(a), self._crossing(b)) if f is not None}
+        if crossed:
             kind = SegmentKind.CROSSING
             label = "level crossing"
-            flags = flags | {SafetyFlag.LEVEL_CROSSING}
+        flags = flags | crossed | self._tracks_crossed(a, b, tags)
         u, v = self.gnode(a, port), self.gnode(b, port)
         self.way_gnodes.setdefault(src, set()).update((u, v))
         for x, y in ((u, v), (v, u)):
@@ -958,6 +1057,7 @@ class _Builder:
         kind = SegmentKind.PLATFORM if feature is not None else SegmentKind.WALK
         label = feature.label if feature is not None else _way_label(tags)
         src = f"area/{key}"
+        osm = self.g.osm_node
         for a in nodes:
             pa = self.g.xy[a]
             others = sorted((math.dist(pa, self.g.xy[b]), b) for b in nodes if b != a)[
@@ -965,8 +1065,9 @@ class _Builder:
             ]
             for dist, b in others:
                 if segment_within(pa, self.g.xy[b], rings):
-                    self.g.add_edge(Edge(a, b, kind, dist, 0.0, label, src))
-                    self.g.add_edge(Edge(b, a, kind, dist, 0.0, label, src))
+                    flags = self._tracks_crossed(osm[a], osm[b], tags)
+                    self.g.add_edge(Edge(a, b, kind, dist, 0.0, label, src, flags))
+                    self.g.add_edge(Edge(b, a, kind, dist, 0.0, label, src, flags))
 
     # overrides --------------------------------------------------------------------------
     def _add_links(self) -> None:

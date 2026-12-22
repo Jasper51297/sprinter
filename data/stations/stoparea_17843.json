@@ -2074,6 +2074,6 @@
  "notes": [
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "bus 3133796: GTFS has no platform code for bus; matched by mode and proximity to way/385586946 (nearest bus platform (7 m)).",
-  "88 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 18->H2, 19->H2, 20->H2, 21->H2, bus 3133796->H2, C1->H2, C3->H2, C4->H2, C6->H2, C8->H2, C9->H2, C10->H2 (+76 more)."
+  "88 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 18->H2, 19->H2, 20->H2, 21->H2, bus 3133796->H2, C1->H2, C3->H2, C4->H2, C6->H2, C8->H2, C9->H2, C10->H2 (+76 more)."
  ]
 }

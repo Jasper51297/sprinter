@@ -20,6 +20,6 @@
   "Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). This artefact is a derived database of OpenStreetMap.",
   "tram 3924529: GTFS has no platform code for tram; matched by mode and proximity to way/52531947 (nearest tram platform (2 m)).",
   "tram 3924530: GTFS has no platform code for tram; matched by mode and proximity to way/52531948 (nearest tram platform (0 m)).",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3924529->tram 3924530, tram 3924530->tram 3924529."
+  "2 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): tram 3924529->tram 3924530, tram 3924530->tram 3924529."
  ]
 }

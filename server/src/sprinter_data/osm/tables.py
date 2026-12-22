@@ -70,6 +70,7 @@ COVERAGE_COLUMNS = (
     "direction_unknown",
     "lift_only",
     "level_crossing",
+    "tram_tracks",
     *(f"gate_{g.value.replace('-', '_')}" for g in Gate),
     "stop_boards",
     "platforms_with_boards",
@@ -194,6 +195,7 @@ def coverage_row(a: StationArtefact, code: str) -> dict[str, str]:
         "direction_unknown": str(sum(1 for p in best if Mark.DIRECTION_UNKNOWN in marks(p))),
         "lift_only": str(sum(1 for p in best if p.lifts)),
         "level_crossing": str(sum(1 for p in best if SafetyFlag.LEVEL_CROSSING in p.safety_flags)),
+        "tram_tracks": str(sum(1 for p in best if SafetyFlag.TRAM_TRACKS in p.safety_flags)),
     }
     for g, count in gates.items():
         row[f"gate_{g.value.replace('-', '_')}"] = str(count)

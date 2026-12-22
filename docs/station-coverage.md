@@ -91,8 +91,10 @@ Haven).
 - **Flags** on the running profile's best path of the routed pairs (kept): a rise estimated
   from mapped length in 3,146 pairs at 89 stations; a stair or escalator of unknown direction
   in 1,042 pairs at 32 stations; only a lift connects 454 pairs at 15 stations (risk unknown,
-  decision M4); a level crossing in 2,922 pairs at 514 stations (legal, flagged, M5; crossing a
-  street with tram tracks between the two stops of a tram stop counts).
+  decision M4); a level crossing over train tracks in 952 pairs at 148 stations (legal; flagged,
+  and a change over it has an unknown chance, M21); tram tracks crossed in 2,030 pairs at 373
+  stations (legal, flagged, M5; crossing a street with tram tracks between the two stops of a
+  tram stop counts); 4 pairs cross both.
 - **Paths per routed pair:** 12,919 of the 16,182 have one path, 2,829 two to four, 434 five to
   eleven (the pair's own candidates, then the paths per access group, below). A pair with a
   bus stop has its own candidates only: 9,318 of the 10,150 have one path, the others two or
@@ -154,9 +156,20 @@ Nieuwegein, Zoetermeer) or `subway=yes` + `tram=yes` (Leidschenveen).
 Only mapped, legal pedestrian ways: footways, paths, corridors, pedestrian streets and areas,
 steps, platforms, and streets where `foot`/`access` allow. Tracks are crossed only at
 `railway=crossing` (pedestrians) or `railway=level_crossing` (a walkable road), or over tram
-tracks; every such segment is a `crossing` flagged `level_crossing`. A walkway that meets a rail
-track at any other node is cut there and listed by the survey. Areas are crossed in straight
-lines that stay inside them. Lifts are `highway=elevator` nodes split into one port per level
+tracks. Every such segment is a `crossing`, flagged by what it crosses (decision M21):
+`level_crossing` at a node of a train track (`railway=rail`, `light_rail`, `subway`,
+`narrow_gauge` or `monorail`), at a node of a tram track only that is mapped with barriers
+(`crossing:barrier` `yes`, `full`, `half` or `double_half`), or at a node tagged
+`railway=crossing` or `level_crossing` on no tram track (with no mapped track at all, the tag
+counts as train tracks); `tram_tracks` at any other node of a `railway=tram` track only. A
+segment with nodes of both kinds carries both flags. A walkway that meets a train track at any
+other node is cut there and listed by the survey. Areas are crossed in straight lines that stay
+inside them. A walk edge (of a way, or a straight line across an area) that crosses a track
+segment without a shared node gets the same flag as at a node (`level_crossing` for a train
+track, `tram_tracks` for a tram track) and keeps its kind, label and length, but only when
+both are at grade on one plane: neither is a tunnel, underground, below ground or a bridge, and
+their `layer` and `level` are equal (missing counts as 0; a walk on several levels is not at
+grade). Touching a track at an edge's end does not count. Lifts are `highway=elevator` nodes split into one port per level
 (by `level`, else per way or area), with a lift ride between ports; a stair or escalator end
 at a lift node on a platform area stands on that area, as any stair end does.
 
@@ -279,8 +292,8 @@ On tram stops the other gates reject:
   and Leidsewallen.
 - **`sanity`:** 8 pairs between tram stops at De Savornin Lohmanplein, Seghwaert and Dorp.
 
-Flagged but kept: lift-only pairs, level crossings, rises estimated from mapped length, and
-stairs or escalators of unknown direction. The artefact notes count each per station with
+Flagged but kept: lift-only pairs, level crossings over train tracks, walks over tram tracks,
+rises estimated from mapped length, and stairs or escalators of unknown direction. The artefact notes count each per station with
 examples; `transfer-times.csv` marks each pair (`flags`).
 
 ### Stop boards (`boards.py`, decision D30)
@@ -473,7 +486,7 @@ ways:                                # corrections to one OSM way
     incline: up                      # up | down, relative to the way's node order
     conveying: forward               # forward | backward | reversible | no
     length_m: 22                     # measured walking length (replaces the geometry)
-    safety_flags: [crowded]          # crowded | narrow_platform | level_crossing
+    safety_flags: [crowded]          # crowded | narrow_platform | level_crossing | tram_tracks
 links:                               # connections OSM is missing (both ways unless one_way)
   - from: node/4635994663
     to: node/4635994664

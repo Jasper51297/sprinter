@@ -1,6 +1,9 @@
 """Risk: the chance of making a transfer (docs/risk-model.md, decisions R1–R4 and M4).
 
 Unknown (``p_make = None``, never a guess), with every reason that applies as a driver:
+- a walk that crosses train tracks at a level crossing (``TransferEstimate.safety_flags`` holds
+  ``level_crossing``): the barriers may close for the very train you are running to
+  (``level-crossing``, decision M21); crossing tram tracks (``tram_tracks``) is not a reason;
 - no delay model, or an inbound trip of any mode but rail: the delay model covers rail only
   (``no-delay-history``, variant ``metro``, ``tram``, ``bus`` or ``other-mode``; decisions R2,
   D31 and D32);
@@ -29,6 +32,7 @@ import math
 from typing import Literal
 
 from sprinter_contracts.delay_model import DelayModel
+from sprinter_contracts.station import SafetyFlag
 
 from ..jsmath import js_round, num_str
 from ..time_ams import time_bucket
@@ -174,6 +178,15 @@ class RiskModel:
         context = self._context_drivers(inp, key, inbound_mode)
 
         unknown: list[RiskDriver] = []
+        if SafetyFlag.LEVEL_CROSSING in inp.needed.safety_flags:
+            unknown.append(
+                _driver(
+                    "level-crossing",
+                    {},
+                    "this walk crosses train tracks at a level crossing: the barriers may close "
+                    "for the train you're running to, so the chance is not estimated",
+                )
+            )
         if self.delays is None:
             unknown.append(
                 _driver("no-delay-history", {}, "no delay model loaded", variant="no-model")

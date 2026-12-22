@@ -543,11 +543,14 @@ decision M17):
     meter of four dots (●●●● for 2 min or more down to ●○○○ under 30 s). A change whose coach
     advice makes it longer than the time available has the band "does not fit" (○○○○; the
     server's band 4);
-  - the chance of making it, or **"Chance unknown"** when Sprinter cannot estimate it honestly.
-    An unknown chance is never shown as a number. The band in brackets is the server's band of
-    the chance: high (90 % or more), medium (70 % or more) or low. An icon repeats it: ✓ high,
-    ! medium, !! low, ? unknown. The words carry the meaning; the icons and their colours repeat it, and
-    screen readers skip them (`components/Indicators.tsx`);
+  - the bet's chance of making it (`bet.pMake`: the product of the chances of its tight changes
+    and of those only an official rule allows, decision M3), or **"Chance unknown"** when
+    Sprinter cannot estimate one of them honestly, followed by a line saying why ("Why the chance
+    is unknown: …", each such change's first reason once). An unknown chance is never shown as a
+    number. The band in brackets uses the server's bands of a chance: high (90 % or more),
+    medium (70 % or more) or low. An icon repeats it: ✓ high, ! medium, !! low, ? unknown. The
+    words carry the meaning; the icons and their colours repeat it, and screen readers skip them
+    (`components/Indicators.tsx`);
   - what missing it costs compared with the official option, or "Cost unknown";
   - the expected saving (chance-weighted gain minus loss), or "Unknown (chance unknown)";
   - a green **Free bet** badge when missing it costs nothing compared with the official option;
@@ -675,8 +678,10 @@ One change, in full:
 - when the change only works by boarding after the whistle (decision M11), the warning
   "You'd board after the whistle: NS doesn't allow this and the doors may already be closing."
   The same sentence appears on the bet card, in the itinerary and in live mode;
-- **safety warnings**, in an amber box (crowded, narrow platform, level crossing), before the
-  numbers. Sprinter only warns; it never slows your pace down for them (decision M5);
+- **safety warnings**, in an amber box (often crowded, narrow platform, level crossing over
+  train tracks, crosses tram tracks), before the numbers. Sprinter never slows your pace down
+  for them (decision M5); a change over a level crossing has an unknown chance, and its risk
+  driver says why (decision M21);
 - available time, the time you need, the slack with its band and meter, the pace you would need
   on the flat (m/s and km/h), the chance with its risk icon (tight changes only), and the official
   change time (or "Change not allowed by official rules"); with coach advice, the numbers of the
@@ -710,6 +715,8 @@ A full-screen view meant to be read at arm's length while running:
 
 - a huge **GO**, **TIGHT**, **NO-GO** or **STALE**, on a green, yellow, dark red or grey
   background (all colour pairs have a contrast of at least 7:1; a test checks this);
+- beside the verdict, in a framed line, why the change's chance is unknown whatever the live data
+  says (rule 7 below);
 - a countdown to the moment the doors close (the departure minus the operator's door-close lead),
   shown whatever your whistle setting;
 - the currently assigned platform, marked "live", "planned" or "CHANGED": a train's platform by
@@ -772,6 +779,13 @@ estimate: The timetable on your server was updated after this search. Search aga
    slack is shorter than the operator's door-close lead, or the whistle has already gone, the
    screen shows "You'd board after the whistle: NS doesn't allow this and the doors may already
    be closing." The verdict follows the same profile setting as the search.
+7. **Warnings beside the verdict.** The verdict reads the slack only. When the walk of the
+   change (your estimate's, or that of the time the change uses) crosses train tracks at a level
+   crossing (safety flag `level_crossing`, decision M21), the screen shows "This walk crosses
+   train tracks at a level crossing: the barriers may close for the train you're running to.
+   Chance unknown." When the change's risk carries `bus-time-approximate` (decision D32), it
+   shows "The bus's time at this stop is an estimate: it may leave early. Chance unknown." Both
+   come from the search's answer; live mode asks the server for nothing more.
 
 The 30-second GO threshold and the 60-second staleness limit are constants in
 `web/app/src/domain/live.ts`.

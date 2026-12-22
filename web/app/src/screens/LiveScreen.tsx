@@ -18,6 +18,8 @@ import {
   assessLive,
   liveObservationOf,
   liveRequestFor,
+  liveWarnings,
+  liveWarningText,
   verdictText,
   type LiveTarget,
   type Verdict,
@@ -89,6 +91,7 @@ export function buildLiveTarget(
     // Operator rule from the server's ModeConfig; 20 s is the documented default for every mode.
     doorLeadS: doorCloseLeadS[outTrip.mode] ?? 20,
     respectDoorCloseLead,
+    warnings: liveWarnings(leg),
   };
 }
 
@@ -290,6 +293,11 @@ export function LiveScreen(props: {
         {verdictText(a.verdict)}
       </p>
       <p className="live-reason">{a.reasons[0]}</p>
+      {target.warnings.map((w) => (
+        <p key={w} className="live-warning" role="alert" data-testid={`warning-${w}`}>
+          {liveWarningText(w)}
+        </p>
+      ))}
       {re !== null && re.code === changedCode && re.problem !== null && (
         <div className="live-problem" role="alert" data-testid="reestimate-problem">
           <p>

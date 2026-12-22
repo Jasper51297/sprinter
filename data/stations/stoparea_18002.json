@@ -39,7 +39,7 @@
   "B: OSM platform way/512043473 is not connected to any mapped pedestrian way.",
   "C: OSM platform way/512043471 is not connected to any mapped pedestrian way.",
   "12 ordered platform pairs have no OSM path; the engine uses its heuristic for them: 1->B, 1->C, 2->B, 2->C, 3->B, 3->C, B->1, B->2, B->3, C->1, C->2, C->3.",
-  "4 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): 1->2, 1->3, 2->1, 3->1.",
+  "4 pairs' best running path crosses train tracks at a level crossing (legal; flagged, and a change over it has an unknown chance, decision M21): 1->2, 1->3, 2->1, 3->1.",
   "gate platform-ambiguous: bus 4277434: GTFS stops bus 4277434, bus 4277435, A are all nearest to OSM platform way/512043473; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277434]",
   "gate platform-ambiguous: bus 4277435: GTFS stops bus 4277434, bus 4277435, A are all nearest to OSM platform way/512043473; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277435]",
   "gate platform-ambiguous: A: GTFS stops bus 4277434, bus 4277435, A are all nearest to OSM platform way/512043473; OSM platform way/512043472, matched to no bus stop, is at most 15 m farther from one of them. Which stop is on which platform is unclear, so its pairs use the engine's heuristic [4277438]",

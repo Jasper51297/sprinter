@@ -14,8 +14,8 @@
   {"platform_id":"3980523","code":"1","mode":"metro","length_m":null,"access_points":[],"axis_start":null,"axis_end":null,"stop_boards":[]}
  ],
  "pairs": [
-  {"from_platform_id":"3979987","to_platform_id":"3980383","paths":[{"horizontal_m":8.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":72.3,"to_position_m":73.6}]},
-  {"from_platform_id":"3980383","to_platform_id":"3979987","paths":[{"horizontal_m":8.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["level_crossing"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.2,"rise_m":0.0,"label":"level crossing","safety_flags":["level_crossing"]}],"from_position_m":73.6,"to_position_m":72.3}]}
+  {"from_platform_id":"3979987","to_platform_id":"3980383","paths":[{"horizontal_m":8.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.2,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":72.3,"to_position_m":73.6}]},
+  {"from_platform_id":"3980383","to_platform_id":"3979987","paths":[{"horizontal_m":8.2,"stairs_up_rise_m":0.0,"stairs_down_rise_m":0.0,"escalators":[],"lifts":0,"safety_flags":["tram_tracks"],"geometry":"osm","segments":[{"kind":"crossing","length_m":8.2,"rise_m":0.0,"label":"level crossing","safety_flags":["tram_tracks"]}],"from_position_m":73.6,"to_position_m":72.3}]}
  ],
  "unmapped_platforms": [
   "3980395",
@@ -28,6 +28,6 @@
   "2: unmapped: no OSM metro platform within 150 m.",
   "1: unmapped: no OSM metro platform within 150 m.",
   "10 ordered platform pairs have no OSM path; the engine uses its heuristic for them: tram 3979987->2, tram 3979987->1, tram 3980383->2, tram 3980383->1, 2->tram 3979987, 2->tram 3980383, 2->1, 1->tram 3979987, 1->tram 3980383, 1->2.",
-  "2 pairs' best running path crosses tracks at a level crossing (legal; flagged, decision M5): tram 3979987->tram 3980383, tram 3980383->tram 3979987."
+  "2 pairs' best running path crosses tram tracks (legal; flagged, decision M21): tram 3979987->tram 3980383, tram 3980383->tram 3979987."
  ]
 }
