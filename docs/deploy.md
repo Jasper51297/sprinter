@@ -2,7 +2,7 @@
 
 Sprinter runs as two containers from one image (`compose.yaml`): **api** (FastAPI, the routing
 engine and the built PWA) and **worker** (realtime poller every minute, nightly snapshot at 04:30
-Amsterdam time, delay-model refit on the 5th of each month at 05:30). Both share the
+Amsterdam time, delay-model refits on the 5th of each month at 05:30). Both share the
 `sprinter-data` volume. Threat model: `docs/security.md`.
 
 The app needs the api container: it is a thin client of the API, which signs people in, plans
@@ -143,7 +143,9 @@ docker compose up -d
 ```
 
 On first start, when there is no current snapshot, the worker builds today's snapshot, and when
-there is no delay model it fits one. Until the first snapshot the API answers 503 (error code
+there is no delay model it fits one. When there is no metro, tram and bus delay model
+(`models/line-delay-model.arrow`) it fits that one in the background, while polling goes on
+(see "Delay history of metro, tram and bus" below). Until the first snapshot the API answers 503 (error code
 `no-data`) on `/api/search`, `/api/reestimate` and `/api/station-options`, and the app says the
 server has no timetable yet. Until the first realtime overlay, searches use planned times and
 say so. `GET /api/status` reports `engineState`: `no-data`, `loading`, `warming-up`, `ready`
@@ -336,9 +338,52 @@ docker compose up -d
 (`SECURITY_UPDATES_STAMP`, see the Dockerfile), and `make scan-image` and `make smoke-image` check
 it as CI does.
 
-Data in the `sprinter-data` volume (GTFS download, snapshots, overlay, realtime archive, delay
-history, delay model, the database `sprinter.db` with the accounts and their outcome logs)
-survives updates.
+Data in the `sprinter-data` volume (GTFS download, snapshots, overlay, realtime archive with its
+day summaries, delay history, both delay models, the database `sprinter.db` with the accounts
+and their outcome logs) survives updates.
+
+## Delay history of metro, tram and bus
+
+A change after a metro, tram or bus gets a chance only from that line's own delay history,
+which each server fits from its own realtime archive (decision R5, `docs/risk-model.md`). On a
+new server every such change is unknown at first.
+
+- **Recording.** The worker archives OVapi's realtime feeds from its first poll. Every night,
+  after compacting the archive (04:30), it writes a summary of each of the last 56 service days
+  that has none or whose archive files changed since, one day at a time, with the GTFS feed it
+  downloaded that night.
+- **Fitting.** On the 5th of each month at 05:30, after the rail model, the worker fits
+  `models/line-delay-model.arrow` from the summaries of the 56 service days before that day,
+  and on start when the file is missing (in the background). The worker's heavy jobs (the
+  nightly job, the monthly refits and this fit) never run at the same time: a job that finds
+  another running waits for it, so their memory peaks never add up; polling is not held up. A line gets a chance only once its
+  arrivals in the archive span at least 28 days, and only at a level (stop and time of day,
+  stop, time of day, the whole line) with at least 30 arrivals. So a line becomes known at the
+  first monthly fit after the archive holds 4 weeks of it, at most about 9 weeks after the
+  worker started recording; a line that stops running drops out once its 56 days pass.
+- **Loading.** The API reads the model when it changes (checked every 30 s with the snapshot),
+  as a reload of the engine. A missing or refused file means no line model: the API logs the
+  reason, and those changes stay unknown.
+- **By hand.** In the worker container,
+  `docker compose exec worker python -m sprinter_data.delays.line_fit --archive /data/archive/realtime --feed /data/raw/gtfs-nl/gtfs-nl.zip --out /data/models/line-delay-model.arrow`
+  summarises the days without a current summary, fits, writes the file and prints the coverage
+  per mode (lines, entries per level, arrivals at the line level, days read); with `--summary`
+  and `--out` it prints the coverage of the file only. In a checkout,
+  `make line-delays ARCHIVE=dir FEED=gtfs-nl.zip [OUT=file]` does the same (without `OUT` it
+  writes `data/models/line-delay-model.arrow`, which git ignores).
+- **Memory and time.** Measured on the development machine (macOS, Apple silicon, all cores;
+  peak resident memory of the Python process, imports included) with a synthetic national day:
+  167,000 trips, 2.5 million stops and 10.0 million archive events (one 95 MB compacted file),
+  2,500 lines.
+  - Summarising that day (in eight slices by trip): 1.6 s, at most 1,072 MiB. The compaction
+    before it (`compact_day`) reads the whole day into memory: 1.8 s and at most 2,810 MiB for
+    the same day in 200 parts.
+  - Fitting 56 such day summaries (167,548 rows and 1.1 MB each): 0.6 s, at most 714 MiB;
+    writing the model with its checks raises that to at most 1,144 MiB. The model holds 347,130
+    entries (2,430 bus, 60 tram and 10 metro lines) in a 49 MB file.
+  - Reading that model in the API: 0.1 s, at most about 150 MiB above what the process held
+    before, of which the index keeps 47 MiB per engine in service (one more while a new engine
+    loads next to it).
 
 ## The API's limits and its database
 
@@ -354,7 +399,7 @@ survives updates.
 | Retention | accounts unused for 548 days are deleted (never the last enabled admin), audit entries after 365 days; checked at start and every 6 hours | `SPRINTER_INACTIVE_DAYS`, `SPRINTER_AUDIT_DAYS` |
 | Concurrency | 2 searches, re-estimates or coach-advice computations at a time on the server, and one at a time per account: an account's next request waits for its previous one before it waits for a slot, so one account never holds both slots; a request that has neither its account's turn nor a slot after 5 s gets 503 (`busy`). Several accounts can still fill both slots, and with sign-up `open` one person can create several (3 per address per hour); the admin can set sign-up to `invite` or `closed` (decision D17) | `HostOptions`, `sprinter_api/engine_host.py` |
 | Warm-up wait | before the first engine is in service, a search waits up to 20 s, then 503 (`warming-up`, `Retry-After: 5`) | `HostOptions` |
-| Data check | snapshot pointer and delay model compared every 30 s; the realtime overlay file every 5 s | `HostOptions` |
+| Data check | snapshot pointer and both delay models compared every 30 s; the realtime overlay file every 5 s | `HostOptions` |
 | Learning | fits run in one background worker, one at a time for the server: an account's log is fitted again 2 s after its latest change, and no sooner than 10 s after its previous fit. Every fit is stored with the account's calibration view, which is served from there. After a restart an account whose stored fit is current plans with it and is not fitted again; one that changed since, and every account after a new timetable, plans with its stored fit at once while it is fitted again. One request per account waits up to 2 s, on the event loop, for an account's first fit, which goes ahead of fits queued less than 30 s earlier. A failed fit, or one that cannot read the log, is tried again after 60 s, doubling up to 30 minutes. At most 4 calibrated engines (only searches keep them) and 64 calibration views are kept in memory | `HostOptions`, `SPRINTER_CALIBRATED_ENGINES` |
 | Search size | departures searched at most 4 hours (leaving after: `earlierS` and `windowS` together), at most 5 transfers | `sprinter_contracts/search.py` |
 | Profile values | pace on the flat 0.5–8 m/s; stairs up and down 0.1–2 vertical m/s; escalator speed on top of the belt 0–3 m/s; getting off and own reserve 0–120 s; confidence floor 0–1 or none (422 beyond) | `MobilityProfile`, `sprinter_contracts/search.py` |

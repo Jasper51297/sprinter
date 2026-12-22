@@ -64,6 +64,7 @@ from .calibration import CalibrationSettings, CalibrationView
 from .cases import GoldenCase, NegativeCase, ResolvedCaseSet
 from .coach import CoachRequest, CoachView
 from .delay_model import DelayModel
+from .line_delay_model import LineDelayModel
 from .modes import ModeConfig
 from .outcome import ImportResult, OutcomeExport, SpareUpdate, StoredOutcome
 from .realtime import LiveRequest, LiveResponse, OverlayHeader
@@ -88,6 +89,7 @@ BOUNDARY_MODELS: tuple[tuple[type[BaseModel], JsonSchemaMode], ...] = (
     (SnapshotManifest, "serialization"),
     (StationArtefact, "serialization"),
     (DelayModel, "serialization"),
+    (LineDelayModel, "serialization"),
     (OverlayHeader, "serialization"),
     (LiveRequest, "validation"),
     (LiveResponse, "serialization"),

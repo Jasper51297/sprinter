@@ -12,6 +12,11 @@ export const explain = {
   'explain.when.unknown': 'at this time of day',
   'explain.level.station': 'this station',
   'explain.level.global': 'all stations',
+  // Where a metro, tram or bus line's delay history comes from (LineDelayLevel).
+  'explain.lineLevel.lineStopBucket': 'this line at this stop {when}',
+  'explain.lineLevel.lineStop': 'this line at this stop',
+  'explain.lineLevel.lineBucket': 'this line {when}',
+  'explain.lineLevel.line': 'all stops of this line',
   // Where the walking path comes from (GeometrySource).
   'explain.geometry.osm': 'station map from OpenStreetMap',
   'explain.geometry.osmManual': 'station map from OpenStreetMap, checked by hand',
@@ -22,7 +27,13 @@ export const explain = {
     one: 'inbound arrival delay (history: {level}, {count} arrival)',
     other: 'inbound arrival delay (history: {level}, {count} arrivals)',
   },
-  'explain.driver.inboundDelayRealtime': 'inbound train running {delay} late (live data)',
+  'explain.driver.inboundDelayLineHistory': {
+    one: 'inbound arrival delay (history of {level}: {count} recorded arrival in an 8-week period)',
+    other:
+      'inbound arrival delay (history of {level}: {count} recorded arrivals in an 8-week period)',
+  },
+  'explain.driver.inboundDelayRealtime':
+    'the vehicle you arrive on is running {delay} late (live data)',
   'explain.driver.modelUncertainty': 'transfer time ± {sigma} ({geometry})',
   'explain.driver.heuristicNoOutcomes':
     'estimated station layout and no logged outcomes for this platform pair',

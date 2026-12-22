@@ -1,4 +1,4 @@
-"""Worker jobs: nightly timetable snapshot, archive housekeeping, monthly delay-model refit.
+"""Worker jobs: nightly timetable snapshot, archive housekeeping, monthly delay-model refits.
 
 Each job is a plain function (run in a thread by the scheduler) so it can be tested and run by
 hand. Upstream etiquette: every download sends an identifying User-Agent, and the GTFS download
@@ -8,6 +8,11 @@ The snapshot build reads NS's standard change times from the committed file
 (``DataPaths.change_times``, decision D28); the worker never downloads them. When that file is
 missing or invalid, it logs a warning and builds the timetable with every station's change time
 unknown, so pass 1 uses the defaults of ``config/modes.yaml``.
+
+Archive housekeeping also writes the line delay summary of each of the last ``WINDOW_DAYS``
+service days whose summary is missing or older than its archive files, one day at a time, with
+the GTFS feed the nightly job downloaded. The monthly refit fits the rail model from Rijden de
+Treinen and the metro, tram and bus model from those summaries (decision R5).
 """
 
 from __future__ import annotations
@@ -25,6 +30,14 @@ import httpx
 from sprinter_contracts.modes import load_mode_config
 from sprinter_data.delays.download import archive_path, ensure_recent_months
 from sprinter_data.delays.fit import build_model, write_model
+from sprinter_data.delays.line_file import write_line_model
+from sprinter_data.delays.line_fit import (
+    build_line_model,
+    coverage,
+    ensure_summaries,
+    read_feed_lines,
+    window,
+)
 from sprinter_data.ns.change_times import ChangeTimes, ChangeTimesError, load_change_times
 from sprinter_data.realtime.archive import compact_day
 from sprinter_data.realtime.poller import user_agent
@@ -183,10 +196,21 @@ def prune_snapshots(paths: DataPaths, *, keep: str) -> None:
             shutil.rmtree(p, ignore_errors=True)
 
 
-def archive_housekeeping(paths: DataPaths, today: date) -> None:
-    """Compact the realtime archive partitions of the two days before ``today``."""
+def archive_housekeeping(paths: DataPaths, today: date, *, feed: Path | None = None) -> None:
+    """Compact the realtime archive partitions of the two days before ``today``; with the GTFS
+    ``feed``, then write the missing or outdated line delay summaries of the fit's window. A
+    failure there is logged and leaves them for the next night (or the monthly fit)."""
     for back in (1, 2):
         compact_day(paths.archive, today - timedelta(days=back))
+    if feed is None:
+        return
+    try:
+        done = ensure_summaries(paths.archive, window(today), read_feed_lines(feed))
+    except Exception as exc:  # e.g. an unreadable feed: the timetable job must still finish
+        log.warning("line delay summaries not written (%s)", type(exc).__name__)
+        return
+    if done:
+        log.info("line delays summarised for %d service days", len(done))
 
 
 def refit_delay_model(paths: DataPaths, today: date, *, months: int = 3) -> None:
@@ -196,3 +220,23 @@ def refit_delay_model(paths: DataPaths, today: date, *, months: int = 3) -> None
     )
     write_model(model, paths.delay_model)
     log.info("delay model refitted for %s", ", ".join(found))
+
+
+def refit_line_delay_model(paths: DataPaths, today: date) -> None:
+    """Fit the metro, tram and bus model from the archive's summaries of the ``WINDOW_DAYS``
+    service days before ``today`` (writing missing ones first when the GTFS feed is there) and
+    replace ``paths.line_delay_model`` atomically."""
+    feed = paths.feeds / FEED_NAME
+    header, entries = build_line_model(
+        paths.archive,
+        today,
+        built_at=int(datetime.now(UTC).timestamp()),
+        feed_zip=feed if feed.is_file() else None,
+    )
+    write_line_model(paths.line_delay_model, header, entries)
+    modes = coverage(header, entries)["modes"]
+    log.info(
+        "line delay model refitted from %d service days: %s",
+        header.days,
+        ", ".join(f"{mode} {info['lines']} lines" for mode, info in modes.items()),
+    )

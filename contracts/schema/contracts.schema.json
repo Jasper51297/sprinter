@@ -2840,6 +2840,106 @@
       "title": "LeftOut",
       "type": "object"
     },
+    "LineDelayLevel": {
+      "enum": [
+        "line_stop_bucket",
+        "line_stop",
+        "line_bucket",
+        "line"
+      ],
+      "title": "LineDelayLevel",
+      "type": "string"
+    },
+    "LineDelayModel": {
+      "additionalProperties": false,
+      "description": "The header of the line delay model file: what the entries were fitted from and how.",
+      "properties": {
+        "bin_edges_s": {
+          "description": "k+1 strictly increasing edges in seconds -> k bins. Delays outside are clipped into the first/last bin.",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 65,
+          "minItems": 2,
+          "type": "array"
+        },
+        "built_at": {
+          "description": "UTC seconds since 1970-01-01. Never a naive local time.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "days": {
+          "description": "Service days the fit read.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "entries": {
+          "description": "Rows in the table.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "first_service_date": {
+          "anyOf": [
+            {
+              "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+              "pattern": "^\\d{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The first service date of the archive the fit read; null when it read none."
+        },
+        "format_version": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "last_service_date": {
+          "anyOf": [
+            {
+              "description": "GTFS service date YYYYMMDD (Europe/Amsterdam).",
+              "pattern": "^\\d{8}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last service date of the archive the fit read; null when it read none."
+        },
+        "min_days": {
+          "description": "A line has entries only when its arrivals span at least this many service days (first to last, both counted).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "min_samples": {
+          "description": "Every entry holds at least this many arrivals.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "format_version",
+        "built_at",
+        "source",
+        "first_service_date",
+        "last_service_date",
+        "days",
+        "min_days",
+        "min_samples",
+        "bin_edges_s",
+        "entries"
+      ],
+      "title": "LineDelayModel",
+      "type": "object"
+    },
     "LinkCreated": {
       "additionalProperties": false,
       "description": "An invite or recovery link's token, shown once (the server keeps only its SHA-256).",
@@ -4918,6 +5018,7 @@
           "heuristic-geometry.few-outcomes": "#/$defs/RiskDriverHeuristicGeometryFewOutcomes",
           "heuristic-geometry.no-outcomes": "#/$defs/RiskDriverHeuristicGeometryNoOutcomes",
           "inbound-delay.history": "#/$defs/RiskDriverInboundDelayHistory",
+          "inbound-delay.line-history": "#/$defs/RiskDriverInboundDelayLineHistory",
           "inbound-delay.realtime": "#/$defs/RiskDriverInboundDelayRealtime",
           "level-crossing": "#/$defs/RiskDriverLevelCrossing",
           "lift-required": "#/$defs/RiskDriverLiftRequired",
@@ -4944,6 +5045,9 @@
       "oneOf": [
         {
           "$ref": "#/$defs/RiskDriverInboundDelayHistory"
+        },
+        {
+          "$ref": "#/$defs/RiskDriverInboundDelayLineHistory"
         },
         {
           "$ref": "#/$defs/RiskDriverInboundDelayRealtime"
@@ -5252,6 +5356,67 @@
         "bucket"
       ],
       "title": "RiskDriverInboundDelayHistoryParams",
+      "type": "object"
+    },
+    "RiskDriverInboundDelayLineHistory": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "const": "inbound-delay.line-history",
+          "type": "string"
+        },
+        "detail": {
+          "description": "The English sentence.",
+          "type": "string"
+        },
+        "kind": {
+          "const": "inbound-delay",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RiskDriverInboundDelayLineHistoryParams"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "code",
+        "params"
+      ],
+      "title": "RiskDriverInboundDelayLineHistory",
+      "type": "object"
+    },
+    "RiskDriverInboundDelayLineHistoryParams": {
+      "additionalProperties": false,
+      "properties": {
+        "bucket": {
+          "anyOf": [
+            {
+              "enum": [
+                "weekday-peak",
+                "weekday-offpeak",
+                "weekend"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "$ref": "#/$defs/LineDelayLevel"
+        },
+        "samples": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "level",
+        "samples",
+        "bucket"
+      ],
+      "title": "RiskDriverInboundDelayLineHistoryParams",
       "type": "object"
     },
     "RiskDriverInboundDelayRealtime": {

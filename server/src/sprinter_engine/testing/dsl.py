@@ -147,6 +147,7 @@ class _PendingTrip:
     service_date: str | None
     headsign: str | None
     approximate: frozenset[str] = frozenset()
+    realtime_trip_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,11 +269,13 @@ class NetworkBuilder:
         service_date: str | None = None,
         headsign: str | None = None,
         approximate: Sequence[str] = (),
+        realtime_trip_id: str | None = None,
     ) -> NetworkBuilder:
         """A trip. For a rail trip the label's last number becomes the train number
         ('IC 3567' → '3567'); other trips have none. The first stop does not let passengers off
         and the last does not let them board. ``approximate`` names the stations (keys) where
-        the trip's times are an estimate, not a timing point."""
+        the trip's times are an estimate, not a timing point; ``realtime_trip_id`` is GTFS-NL's
+        (``GVB:6:35032``), none by default."""
         if len(stops) < 2:
             raise ValueError(f"trip '{label}' needs at least 2 stops")
         if any(t.label == label for t in self._trips):
@@ -281,7 +284,15 @@ class NetworkBuilder:
         if unknown:
             raise ValueError(f"trip '{label}' does not stop at {sorted(unknown)}")
         self._trips.append(
-            _PendingTrip(label, tuple(stops), mode, service_date, headsign, frozenset(approximate))
+            _PendingTrip(
+                label,
+                tuple(stops),
+                mode,
+                service_date,
+                headsign,
+                frozenset(approximate),
+                realtime_trip_id,
+            )
         )
         return self
 
@@ -357,7 +368,7 @@ class NetworkBuilder:
                     route_idx=route_idx,
                     service_date=date,
                     train_number=(number[1] if number else None) if mode == "rail" else None,
-                    realtime_trip_id=None,
+                    realtime_trip_id=pending.realtime_trip_id,
                     headsign=pending.headsign,
                     product=product,
                     first_event=len(cols["trip"]),
