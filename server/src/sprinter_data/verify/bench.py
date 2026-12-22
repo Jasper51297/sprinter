@@ -84,7 +84,7 @@ BUS_STOPS = {
     "bnkc": "stoparea:557084",  # Bunnik, Centrum
     "zstb": "stoparea:524970",  # Zeist, Busstation
     "odrw": "stoparea:595629",  # Odijk, Rijnseweg
-    "ikaz": "stoparea:502608",  # Rotterdam, Ikazia Ziekenhuis
+    "ikaz": "stoparea:617717",  # Ikazia Ziekenhuis (RET; "Rotterdam, Ikazia Ziekenhuis" is another)
 }
 """The bus stops of the bus set, by a short label: their complex ids in the bus fixture."""
 BUS_PAIRS = (
