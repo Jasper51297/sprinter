@@ -32,7 +32,7 @@ dependencies = [
     "numpy>=2.1",
     # Passkeys (WebAuthn) for account sign-in: py_webauthn by Duo Labs (BSD-3-Clause). Pinned
     # exactly, so a new release of the verification code is only taken by changing this line.
-    "webauthn==3.0.1",
+    "webauthn==3.1.0",
 ]
 
 [dependency-groups]
