@@ -10,7 +10,7 @@ FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7af
 # ---- 1. PWA (skipped when web/app/package.json is absent) -------------------------------------
 # Static files only, so it runs on the build machine's platform: a multi-platform build runs npm
 # once, natively, and every target platform copies the same /pwa.
-FROM --platform=$BUILDPLATFORM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS web
+FROM --platform=$BUILDPLATFORM node:24.24.0-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS web
 WORKDIR /src/web
 COPY web/ ./
 # --ignore-scripts: no third-party install scripts run during the build (supply-chain hygiene).
